@@ -93,6 +93,11 @@ public class SecurityConfig {
                                                 "/v1/simulations/*/tasks",
                                                 "/v2/scenarios",
                                                 "/v2/scenarios/*",
+                                                "/v2/public/candidate-profiles/*",
+                                                "/v2/public/candidate-profiles/*/media/*",
+                                                "/v2/public/candidate-profiles/*/cvs/*",
+                                                "/v2/public/company-profiles/*",
+                                                "/v2/public/company-profiles/*/media/*",
                                                 "/v2/assessment-types")
                                         .permitAll()
                                         .requestMatchers("/v2/admin/**")
@@ -174,7 +179,13 @@ public class SecurityConfig {
         var c = new CorsConfiguration();
         c.setAllowedOrigins(Arrays.stream(origins.split(",")).map(String::trim).toList());
         c.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        c.setAllowedHeaders(List.of("Content-Type", "Accept", "X-CSRF-TOKEN", "If-Match"));
+        c.setAllowedHeaders(
+                List.of(
+                        "Content-Type",
+                        "Accept",
+                        "X-CSRF-TOKEN",
+                        "If-Match",
+                        "X-Education-Revision"));
         c.setAllowCredentials(true);
         var source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", c);

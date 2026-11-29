@@ -24,9 +24,16 @@ public class EnrollmentController {
     private final CompletionService completions;
     private final ActorAccess actors;
 
+    public record EnrollInput(String cvId) {}
+
     @PostMapping("/scenario-versions/{id}/enrollments")
-    public ApiResponse<?> enroll(Principal p, @PathVariable String id) {
-        return ApiResponse.success(enrollments.enroll(actors.student(p).id(), CoreValues.id(id)));
+    public ApiResponse<?> enroll(
+            Principal p,
+            @PathVariable String id,
+            @RequestBody(required = false) EnrollInput input) {
+        Long cv = input == null || input.cvId() == null ? null : CoreValues.id(input.cvId());
+        return ApiResponse.success(
+                enrollments.enroll(actors.student(p).id(), CoreValues.id(id), cv));
     }
 
     @GetMapping("/enrollments")

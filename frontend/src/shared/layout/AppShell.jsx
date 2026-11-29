@@ -15,7 +15,7 @@ const navigation = [
   { label: 'Career Simulations', to: '/simulations' },
   { label: 'Career Quizzes', to: '/assessment' },
   { label: 'For Enterprise', to: '/enterprise', coreOnly: true },
-  { label: 'Dashboard', to: '/guidance', studentOnly: true },
+  { label: coreEnabled ? 'My profile' : 'Dashboard', to: coreEnabled ? '/dashboard' : '/guidance', studentOnly: true },
 ]
 
 function AppShell() {
@@ -106,7 +106,7 @@ function AppShell() {
 
       <main id="main-content" tabIndex={-1}>
         {logoutError && <p role="alert">{t(logoutError)}</p>}
-        <Outlet context={{ openStudentAgent: account?.role === 'STUDENT' ? openStudentAgent : null }} />
+        <Outlet context={{ role: account?.role, openStudentAgent: account?.role === 'STUDENT' ? openStudentAgent : null }} />
       </main>
 
       {agentPlatformEnabled && account?.role === 'STUDENT' && <StudentAgentLauncher key={account.id} account={account} request={studentAgentRequest} onOpen={openStudentAgent} onClose={() => setStudentAgentRequest(current => ({ ...current, open: false }))} onSessionChange={(sessionId, agentId) => setStudentAgentRequest(current => ({ ...current, sessionId, agentId }))} />}
@@ -130,7 +130,7 @@ function AppShell() {
             </div>
             <div>
               <strong>{t("Learning Journey")}</strong>
-              {account?.role === 'STUDENT' && <Link to="/guidance">{t('Dashboard')}</Link>}
+              {account?.role === 'STUDENT' && <Link to={coreEnabled ? '/dashboard' : '/guidance'}>{t(coreEnabled ? 'My profile' : 'Dashboard')}</Link>}
               <a href="/#how-it-works">{t('Four-step journey')}</a>
             </div>
           </nav>

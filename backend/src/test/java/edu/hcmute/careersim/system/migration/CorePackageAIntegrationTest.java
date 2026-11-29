@@ -1942,10 +1942,191 @@ class CorePackageAIntegrationTest {
     @Autowired GuidanceService syn;
     @Autowired SynTurnLifecycleService lifecycle;
     @Autowired MockMvc mvc;
+    @Autowired edu.hcmute.careersim.identity.service.CandidateProfileService candidateProfiles;
+    @Autowired edu.hcmute.careersim.enterprise.service.CompanyProfileService companyProfiles;
+    @Autowired edu.hcmute.careersim.simulation.service.SavedScenarioService savedScenarios;
     @Autowired ObjectMapper json;
     long admin, student, other, representative, tenant;
     String email;
     static final String PASSWORD = "synthetic-fixture-password-2026";
+
+    @Test
+    void profileSharingIsOptInAndRevokingTheLinkOrCvStopsAnonymousDownloads() throws Exception {
+        var privateProfile = candidateProfiles.mine(student);
+        assertThat(privateProfile.details().publicKey()).isNull();
+        byte[] cv =
+                "%PDF-1.4\nSynthetic fixture only"
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        var asset = files.upload(student, "practice-cv.pdf", "application/pdf", cv);
+        var entry =
+                candidateProfiles.addCv(
+                        student,
+                        new edu.hcmute.careersim.identity.dto.CandidateProfileContracts.CvEdit(
+                                "Practice CV", asset.id(), false, false));
+        long cvId = Long.parseLong(entry.id());
+        assertThat(entry.defaultCv()).isTrue();
+        assertThatThrownBy(() -> candidateProfiles.ownAsset(other, "cv", cvId))
+                .isInstanceOf(ApiException.class);
+        var enabled = candidateProfiles.update(student, 0, 0, profileEdit(true));
+        var key = enabled.details().publicKey();
+        String route = "/v2/public/candidate-profiles/" + key;
+        mvc.perform(get(route))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.displayName").value("Fixture Portfolio"))
+                .andExpect(jsonPath("$.data.email").doesNotExist())
+                .andExpect(jsonPath("$.data.cvs").isEmpty());
+        mvc.perform(get(route + "/cvs/" + cvId)).andExpect(status().isNotFound());
+        var visible =
+                candidateProfiles.updateCv(
+                        student,
+                        cvId,
+                        entry.revision(),
+                        new edu.hcmute.careersim.identity.dto.CandidateProfileContracts.CvEdit(
+                                "Practice CV", null, true, true));
+        mvc.perform(get(route + "/cvs/" + cvId))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(content().bytes(cv));
+        candidateProfiles.updateCv(
+                student,
+                cvId,
+                visible.revision(),
+                new edu.hcmute.careersim.identity.dto.CandidateProfileContracts.CvEdit(
+                        "Practice CV", null, false, true));
+        mvc.perform(get(route + "/cvs/" + cvId)).andExpect(status().isNotFound());
+        assertThatThrownBy(() -> candidateProfiles.update(student, 0, 1, profileEdit(false)))
+                .isInstanceOf(ApiException.class);
+        candidateProfiles.update(student, enabled.details().revision(), 1, profileEdit(false));
+        mvc.perform(get(route)).andExpect(status().isNotFound());
+        assertThat(candidateProfiles.update(student, 2, 2, profileEdit(true)).details().publicKey())
+                .isNotEqualTo(key);
+    }
+
+    @Test
+    void selectedCvStaysPinnedOnFinalWorkAndRequiresCurrentEmployerPermission() {
+        var v = scenario(1, false);
+        long version = Long.parseLong(v.id());
+        var first = uploadCv(student, "first");
+        var selected = uploadCv(student, "selected");
+        var unauthorized = uploadCv(other, "foreign");
+        assertThatThrownBy(
+                        () ->
+                                enrollments.enroll(
+                                        student, version, Long.parseLong(unauthorized.id())))
+                .isInstanceOf(ApiException.class);
+        var e = enrollments.enroll(student, version, Long.parseLong(selected.id()));
+        assertThat(enrollments.enroll(student, version, Long.parseLong(first.id())).id())
+                .isEqualTo(e.id());
+        candidateProfiles.removeCv(student, Long.parseLong(selected.id()), selected.revision());
+        var result =
+                submissions.finalizeTask(
+                        student,
+                        Long.parseLong(e.id()),
+                        Long.parseLong(e.tasks().get(0).id()),
+                        0,
+                        new Finalize(UUID.randomUUID(), items(e.tasks().get(0))));
+        long submission = Long.parseLong(result.submissionId());
+        assertThatThrownBy(() -> sharedSimulation.submissionCv(representative, submission))
+                .isInstanceOf(ApiException.class);
+        var authorization =
+                consent.grant(
+                        student,
+                        new IdentityContracts.Grant(
+                                "SUBMISSION_SHARE",
+                                Long.toString(tenant),
+                                "enterprise:" + tenant,
+                                "careersim-purpose-v1",
+                                true));
+        assertThat(sharedSimulation.submissionCv(representative, submission).asset().originalName())
+                .isEqualTo("selected.pdf");
+        assertThatThrownBy(() -> sharedSimulation.submissionCv(other, submission))
+                .isInstanceOf(ApiException.class);
+        consent.revoke(student, Long.parseLong(authorization));
+        assertThatThrownBy(() -> sharedSimulation.submissionCv(representative, submission))
+                .isInstanceOf(ApiException.class);
+    }
+
+    @Test
+    void companyProfileAndSavedExperiencesUseOwnedAndPublishedData() {
+        var v = scenario(1, false);
+        long root = Long.parseLong(v.scenarioId());
+        var profile = companyProfiles.mine(representative);
+        assertThat(profile.enterpriseId()).isEqualTo(Long.toString(tenant));
+        var edit =
+                new edu.hcmute.careersim.enterprise.dto.CompanyProfileContracts.Edit(
+                        "Academic fixture",
+                        "Software",
+                        "Local",
+                        "https://example.test",
+                        null,
+                        null,
+                        "100 employees");
+        companyProfiles.update(representative, profile.revision(), edit);
+        assertThatThrownBy(() -> companyProfiles.update(representative, profile.revision(), edit))
+                .isInstanceOf(ApiException.class);
+        var published = companyProfiles.published(tenant);
+        assertThat(published.about()).isEqualTo("Academic fixture");
+        assertThat(published.companySize()).isEqualTo("100 employees");
+        assertThat(published.experiences())
+                .extracting(
+                        edu.hcmute.careersim.enterprise.dto.CompanyProfileContracts.Experience::id)
+                .containsExactly(Long.toString(root));
+        assertThat(companyProfiles.ownExperiences(representative))
+                .isEqualTo(published.experiences());
+        assertThatThrownBy(() -> companyProfiles.ownExperiences(student))
+                .isInstanceOf(ApiException.class);
+        companyProfiles.update(
+                representative,
+                companyProfiles.mine(representative).revision(),
+                new edu.hcmute.careersim.enterprise.dto.CompanyProfileContracts.Edit(
+                        "Compatibility edit",
+                        "Software",
+                        "Local",
+                        "https://example.test",
+                        null,
+                        null));
+        assertThat(companyProfiles.mine(representative).companySize()).isEqualTo("100 employees");
+        assertThatThrownBy(() -> companyProfiles.mine(student)).isInstanceOf(ApiException.class);
+        savedScenarios.set(student, root, true);
+        savedScenarios.set(student, root, true);
+        assertThat(savedScenarios.list(student))
+                .extracting(Summary::id)
+                .containsExactly(Long.toString(root));
+        assertThat(savedScenarios.list(other)).isEmpty();
+        savedScenarios.set(student, root, false);
+        assertThat(savedScenarios.list(student)).isEmpty();
+    }
+
+    private edu.hcmute.careersim.identity.dto.CandidateProfileContracts.Cv uploadCv(
+            long owner, String label) {
+        var file =
+                files.upload(
+                        owner,
+                        label + ".pdf",
+                        "application/pdf",
+                        ("%PDF-1.4\n" + label).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return candidateProfiles.addCv(
+                owner,
+                new edu.hcmute.careersim.identity.dto.CandidateProfileContracts.CvEdit(
+                        label, file.id(), false, false));
+    }
+
+    private edu.hcmute.careersim.identity.dto.CandidateProfileContracts.Edit profileEdit(
+            boolean shared) {
+        return new edu.hcmute.careersim.identity.dto.CandidateProfileContracts.Edit(
+                "Fixture Portfolio",
+                "Student Developer",
+                "",
+                List.of("Java"),
+                List.of(),
+                new IdentityContracts.Profile(
+                        "Fixture School", null, null, null, null, CoreValues.tree(List.of())),
+                null,
+                null,
+                shared,
+                false,
+                false);
+    }
 
     @BeforeEach
     void fixture() {

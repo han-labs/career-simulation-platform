@@ -12,7 +12,8 @@ import { coreEnabled } from '../shared/api/coreApi.js'
 import VersionedAssessmentPage from '../features/assessment/pages/VersionedAssessmentPage.jsx'
 import CoreSimulationPage from '../features/simulations/pages/CoreSimulationPage.jsx'
 import CoreSimulationResultsPage from '../features/simulations/pages/CoreSimulationResultsPage.jsx'
-import CoreDashboardPage from '../features/guidance/pages/CoreDashboardPage.jsx'
+import CandidateProfilePage, { SharedCandidateProfilePage } from '../features/profiles/CandidateProfilePage.jsx'
+import CompanyProfilePage, { PublicCompanyProfilePage } from '../features/profiles/CompanyProfilePage.jsx'
 import CoreCatalogPage from '../features/simulations/pages/CoreCatalogPage.jsx'
 import EnterpriseWorkspace from '../features/enterprise/EnterpriseWorkspace.jsx'
 import { agentPlatformEnabled } from '../features/admin/agentPlatform/platformApi.js'
@@ -88,13 +89,16 @@ function App() {
         <Route path="simulation" element={<LegacySimulationRedirect />} />
         <Route path="simulation/:slug" element={<LegacySimulationRedirect detail />} />
         {coreEnabled && <Route path="enterprise" element={<EnterpriseWorkspace />} />}
+        {coreEnabled && <Route path="enterprise/profile" element={<CompanyProfilePage />} />}
+        {coreEnabled && <Route path="profiles/:key" element={<SharedCandidateProfilePage />} />}
+        {coreEnabled && <Route path="companies/:id" element={<PublicCompanyProfilePage />} />}
         <Route path="simulations/:slug" element={coreEnabled ? <CoreSimulationPage /> : <SimulationDetailPage />} />
         {coreEnabled && <Route path="simulations/:slug/results" element={<CoreSimulationResultsPage />} />}
         <Route
           path="simulations/:slug/attempt"
           element={coreEnabled ? <CoreSimulationPage /> : <SimulationAttemptPage />}
         />
-        <Route path="dashboard" element={coreEnabled ? <CoreDashboardPage /> : <GuidancePage />} />
+        <Route path="dashboard" element={coreEnabled ? <CandidateProfilePage /> : <GuidancePage />} />
         <Route path="guidance" element={<GuidancePage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

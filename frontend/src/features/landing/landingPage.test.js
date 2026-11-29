@@ -2,6 +2,7 @@ import React from 'react'
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
+import { coreEnabled } from '../../shared/api/coreApi.js'
 import HeroSection from './components/HeroSection.jsx'
 import FeaturesSection from './components/FeaturesSection.jsx'
 import JourneySection from './components/JourneySection.jsx'
@@ -72,7 +73,7 @@ describe('Landing Page components & institutional identity', () => {
     expect(html).toContain('Analyze your results &amp; Plan for education/training')
     expect(html).toContain('href="/assessment"')
     expect(html).toContain('href="/simulations"')
-    expect(html).toContain('href="/dashboard"')
+    expect(html).toContain(coreEnabled ? 'href="/dashboard?tab=activity"' : 'href="/dashboard"')
   })
 
   it('TracksSection renders all 5 approved IT career tracks', () => {

@@ -386,13 +386,24 @@ public class ScenarioDao {
     }
 
     public List<Summary> catalog(Long after, int limit, String industry) {
+        return catalog(after, limit, industry, null, null);
+    }
+
+    public List<Summary> catalog(
+            Long after, int limit, String industry, Long enterprise, Long savedBy) {
         var args = new ArrayList<Object>();
         args.add(after == null ? 0 : after);
         if (!industry.isEmpty()) args.add(industry);
+        if (enterprise != null) args.add(enterprise);
+        if (savedBy != null) args.add(savedBy);
         args.add(limit);
         String sql =
                 "SELECT s.id,s.slug,v.id AS version_id,s.enterprise_id,e.name,s.industry_code,v.card_image_url,v.hero_image_url,v.company_logo_url,v.overview_video_url FROM public.scenario s JOIN public.scenario_version v ON v.id=s.current_version_id JOIN public.enterprise e ON e.id=s.enterprise_id WHERE s.availability_status='AVAILABLE' AND v.status='PUBLISHED' AND s.id>?";
         if (!industry.isEmpty()) sql += " AND s.industry_code=?";
+        if (enterprise != null) sql += " AND s.enterprise_id=?";
+        if (savedBy != null)
+            sql +=
+                    " AND EXISTS (SELECT 1 FROM public.candidate_saved_scenario b WHERE b.scenario_id=s.id AND b.student_id=?)";
         sql += " ORDER BY s.id LIMIT ?";
         return jdbc
                 .query(
@@ -439,6 +450,46 @@ public class ScenarioDao {
                         slug)
                 .stream()
                 .findFirst();
+    }
+
+    public boolean isSaved(long student, long scenario) {
+        return Boolean.TRUE.equals(
+                jdbc.queryForObject(
+                        "SELECT EXISTS(SELECT 1 FROM public.candidate_saved_scenario WHERE student_id=? AND scenario_id=?)",
+                        Boolean.class,
+                        student,
+                        scenario));
+    }
+
+    public int savedCount(long student) {
+        return jdbc.queryForObject(
+                """
+                SELECT count(*) FROM public.candidate_saved_scenario b
+                JOIN public.scenario s ON s.id=b.scenario_id
+                WHERE b.student_id=? AND s.availability_status='AVAILABLE' AND s.current_version_id IS NOT NULL
+                """,
+                Integer.class,
+                student);
+    }
+
+    public boolean savePublished(long student, long scenario) {
+        return jdbc.update(
+                        """
+                INSERT INTO public.candidate_saved_scenario(student_id,scenario_id)
+                SELECT ?,s.id FROM public.scenario s JOIN public.scenario_version v ON v.id=s.current_version_id
+                WHERE s.id=? AND s.availability_status='AVAILABLE' AND v.status='PUBLISHED'
+                ON CONFLICT DO NOTHING
+                """,
+                        student,
+                        scenario)
+                == 1;
+    }
+
+    public void unsave(long student, long scenario) {
+        jdbc.update(
+                "DELETE FROM public.candidate_saved_scenario WHERE student_id=? AND scenario_id=?",
+                student,
+                scenario);
     }
 
     public Metadata publicMetadata(Metadata m) {

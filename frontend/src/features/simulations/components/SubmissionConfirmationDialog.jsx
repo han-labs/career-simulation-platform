@@ -10,7 +10,7 @@ const focusableSelector = [
   'textarea:not([disabled])',
 ].join(',')
 
-function SubmissionConfirmationDialog({ open, onConfirm, onCancel, title = 'Submit simulation?', message = 'After submitting, you cannot change your answers. Your result will be shown immediately.', confirmLabel = 'Confirm submit' }) {
+function SubmissionConfirmationDialog({ open, onConfirm, onCancel, title = 'Submit simulation?', message = 'After submitting, you cannot change your answers. Your result will be shown immediately.', confirmLabel = 'Confirm submit', children }) {
   const { t } = useI18n()
   const dialogRef = useRef(null)
   const cancelButtonRef = useRef(null)
@@ -71,6 +71,7 @@ function SubmissionConfirmationDialog({ open, onConfirm, onCancel, title = 'Subm
       >
         <h2 id="submission-dialog-title">{t(title)}</h2>
         <p>{t(message)}</p>
+        {children}
         <div className="confirmation-dialog__actions">
           <button className="button button--secondary" type="button" ref={cancelButtonRef} onClick={onCancel}> {t("Cancel")} </button>
           <button className="button" type="button" onClick={onConfirm}> {t(confirmLabel)} </button>

@@ -45,6 +45,11 @@ beforeEach(() => {
     }
     if (path === '/v2/assessment-attempts/attempt-1/result') return result
     if (path === '/v2/guidance/dashboard') { if (!actor) throw unauthorized(); return {assessments:[],enrollments:[],participation:[],completions:[],legacyEvaluations:[],activePlan:null} }
+    if (path === '/v2/me/candidate-profile') {
+      if (!actor) throw unauthorized()
+      return { displayName: 'Student', education: { revision: 0 }, cvs: [],
+        details: { headline: '', about: '', skills: [], projects: [], revision: 0 } }
+    }
     throw new Error(`Unexpected mocked boundary: ${path}`)
   })
 })
@@ -101,7 +106,7 @@ it('retains real assessment selection, required-answer validation, state across 
 
 it('logs out from Dashboard to anonymous Home without restoring privileged state',async()=>{
   actor={id:'student-1',role:'STUDENT',consents:[]}
-  view('/dashboard')
+  view('/dashboard?tab=activity')
   await screen.findByRole('heading',{name:'Assessment results'})
   fireEvent.click(await screen.findByRole('button',{name:'Sign out'}))
   await screen.findByRole('heading',{name:/Explore real careers/})

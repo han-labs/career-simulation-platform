@@ -1,0 +1,22 @@
+import { Building2, UserRound } from 'lucide-react'
+import './profiles.css'
+
+export default function ProfileHero({ label, name, headline, avatar, cover, company, actions }) {
+  const Icon = company ? Building2 : UserRound
+  return <header className={'profile-hero' + (company ? ' profile-hero--company' : '')}>
+    {(!company || cover) && <div className="profile-cover">{cover && <img src={cover} alt="" />}</div>}
+    <div className="profile-hero-body">
+      <div className={'profile-avatar' + (company ? ' profile-company-logo' : '')}>
+        {avatar ? <img src={avatar} alt="" /> : <Icon aria-hidden="true" />}
+      </div>
+      <div className="profile-hero-row">
+        <div>
+          {label && <p className="profile-kicker">{label}</p>}
+          <h1>{name}</h1>
+          {headline && <p className="profile-headline">{headline}</p>}
+        </div>
+        {actions && <div className="profile-actions">{actions}</div>}
+      </div>
+    </div>
+  </header>
+}

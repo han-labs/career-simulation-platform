@@ -28,4 +28,11 @@ public class SharedSimulationController {
         return ApiResponse.success(
                 simulations.readSubmission(actors.require(p).id(), CoreValues.id(id)));
     }
+
+    @GetMapping("/submissions/{id}/cv")
+    public org.springframework.http.ResponseEntity<byte[]> submissionCv(
+            Principal p, @PathVariable String id) {
+        return edu.hcmute.careersim.common.storage.ProfileFileResponse.of(
+                simulations.submissionCv(actors.require(p).id(), CoreValues.id(id)));
+    }
 }

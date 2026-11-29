@@ -1,6 +1,7 @@
 import { useI18n } from '../../../shared/i18n/useI18n.js'
 import { Check, Compass, ShieldCheck, Sparkles, Terminal, BarChart3, Bot } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { coreEnabled } from '../../../shared/api/coreApi.js'
 
 const keyFeatures = [
   {
@@ -38,7 +39,7 @@ const keyFeatures = [
       'Reflect on interests and practised skills',
       'Standard guidance when AI is unavailable',
     ],
-    action: { label: 'Open Dashboard', to: '/dashboard' },
+    action: { label: coreEnabled ? 'Activity' : 'Open Dashboard', to: coreEnabled ? '/dashboard?tab=activity' : '/dashboard' },
   },
 ]
 

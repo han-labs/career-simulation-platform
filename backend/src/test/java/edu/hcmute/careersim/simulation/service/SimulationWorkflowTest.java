@@ -36,7 +36,14 @@ class SimulationWorkflowTest {
             new CompletionServiceImpl(
                     enrollments, records, scenarios, learning, actors, enterprises, audit);
     final EnrollmentServiceImpl enrollmentService =
-            new EnrollmentServiceImpl(enrollments, learning, scenarios, records, actors, audit);
+            new EnrollmentServiceImpl(
+                    enrollments,
+                    learning,
+                    scenarios,
+                    records,
+                    actors,
+                    audit,
+                    mock(edu.hcmute.careersim.identity.access.EnrollmentCvAccess.class));
     final TaskSubmissionServiceImpl submissions =
             new TaskSubmissionServiceImpl(
                     enrollments, learning, quiz, scenarios, actors, validator, completion, audit);

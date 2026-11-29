@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react'
-import { AlertCircle, Check, CheckCircle2, Circle, Clock3, ExternalLink, FileText, Info, LockKeyhole, Upload } from 'lucide-react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useCallback, useEffect, useState } from 'react'
+import { AlertCircle, Bookmark, Check, CheckCircle2, Circle, Clock3, ExternalLink, FileText, Info, LockKeyhole, Upload } from 'lucide-react'
+import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
 import { apiRequest, API_BASE_URL } from '../../../shared/api/httpClient.js'
 import { command, draftKey, localized, readDraft, writeDraft } from '../../../shared/api/coreApi.js'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
 import SubmissionConfirmationDialog from '../components/SubmissionConfirmationDialog.jsx'
 import TaskRichText from '../components/TaskRichText.jsx'
 import { taskReferenceMaterials } from '../data/referenceMaterials.js'
+import { cvLibrary, savedExperiences } from '../../profiles/profileApi.js'
+import useProfileRead from '../../profiles/useProfileRead.js'
 
 function choiceDefinition(task, d) { const properties = d.validationConfig?.jsonSchema?.properties; return task.taskType === 'QUIZ' && properties && Object.keys(properties).length > 0 && Object.values(properties).every(p => p.type === 'string' && Array.isArray(p.enum)) }
 function resourceLink(resource) { return resource.fileAssetId ? `${API_BASE_URL}/v2/files/${resource.fileAssetId}/download?useType=TASK_RESOURCE&useId=${resource.id}` : resource.externalUrl }
@@ -63,6 +65,7 @@ function readablePublicText(value) {
 export default function CoreSimulationPage() {
   const { t, locale } = useI18n(), { slug } = useParams(), [search, setSearch] = useSearchParams()
   const navigate = useNavigate()
+  const role = useOutletContext()?.role
   const enrollmentId = search.get('enrollment')
   const [catalog, setCatalog] = useState(null), [loadedEnrollment, setEnrollment] = useState(null), [owner, setOwner] = useState(null)
   const enrollment = loadedEnrollment?.id === enrollmentId ? loadedEnrollment : null
@@ -76,6 +79,10 @@ export default function CoreSimulationPage() {
   const [resultsRetry, setResultsRetry] = useState(0)
   const [accessDenied, setAccessDenied] = useState(false)
   const [requiresSignIn, setRequiresSignIn] = useState(false)
+  const [cvChoice, setCvChoice] = useState(null)
+  const closeCv = useCallback(() => setCvChoice(null), [])
+  const savedList = useProfileRead(role === 'STUDENT' && !enrollmentId ? savedExperiences : null)
+  const isSaved = savedList.data?.some(item => item.id === catalog?.id) ?? false
   useEffect(() => { let active = true
     const request = enrollmentId ? Promise.all([apiRequest('/v2/me'), apiRequest(`/v2/enrollments/${enrollmentId}`)]) : apiRequest(`/v2/scenarios/${encodeURIComponent(slug)}`).then(c => [null, c])
     request.then(([me, data]) => { if (!active) return; setRequiresSignIn(false); if (me) { setAccessDenied(false); setOwner(me.id); setEnrollment(data); setTaskId(data.progression?.find(p => p.accessible && !p.reviewed)?.taskId ?? data.tasks[0]?.id) } else { setCatalog(data); setSelectedTaskId(data.taskOutline?.[0]?.id ?? null) } }).catch(e => { if (active) { setRequiresSignIn(e.status === 401); setAccessDenied(Boolean(enrollmentId && [403, 404].includes(e.status))); setError(enrollmentId ? [403, 404].includes(e.status) ? 'You do not have permission to view these simulation results.' : e.message : [403, 404].includes(e.status) ? 'This simulation is unavailable.' : 'Simulation details could not be loaded. Please try again.') } })
@@ -119,7 +126,46 @@ export default function CoreSimulationPage() {
     return <Circle aria-hidden="true" />
   }
   function update(id, value) { const next = { ...values, [id]: { definitionId: id, ...value } }; setValues(next); writeDraft(key, { ...readDraft(key), values: next }); setNotice('Local draft. Save to keep it on the server.') }
-  async function enroll() { setBusy(true); setError(''); try { const me = await apiRequest('/v2/me'); setOwner(me.id); const e = await command(`/v2/scenario-versions/${catalog.scenarioVersionId}/enrollments`, {}); setEnrollment(e); setTaskId(e.tasks[0]?.id); setSearch({ enrollment: e.id }) } catch (e) { if (e.status === 401) { try { sessionStorage.setItem('careersim_pending_simulation_path', `/simulations/${encodeURIComponent(slug)}`) } catch { /* Login remains available when tab storage is blocked. */ } navigate('/account') } else setError(e.message) } finally { setBusy(false) } }
+  async function start(version, cvId) {
+    const enrollment = await command(`/v2/scenario-versions/${version}/enrollments`, cvId ? { cvId } : {})
+    setEnrollment(enrollment)
+    setTaskId(enrollment.tasks[0]?.id)
+    setSearch({ enrollment: enrollment.id })
+  }
+  async function enroll(selection) {
+    setBusy(true)
+    setError('')
+    try {
+      if (selection) {
+        if (selection.version !== catalog.scenarioVersionId) return
+        await start(selection.version, selection.id)
+        closeCv()
+      } else {
+        const me = await apiRequest('/v2/me')
+        const cvs = await apiRequest(cvLibrary)
+        setOwner(me.id)
+        if (cvs.length > 0) setCvChoice({ version: catalog.scenarioVersionId, items: cvs, id: (cvs.find(cv => cv.defaultCv) ?? cvs[0]).id })
+        else await start(catalog.scenarioVersionId, null)
+      }
+    } catch (e) {
+      if (e.status === 401) {
+        try { sessionStorage.setItem('careersim_pending_simulation_path', `/simulations/${encodeURIComponent(slug)}`) } catch { /* Login remains available when tab storage is blocked. */ }
+        navigate('/account')
+      } else {
+        closeCv()
+        setError(e.message)
+      }
+    } finally { setBusy(false) }
+  }
+  async function bookmark() {
+    setBusy(true)
+    setError('')
+    try {
+      await apiRequest(savedExperiences + '/' + catalog.id, { method: isSaved ? 'DELETE' : 'PUT' })
+      savedList.update(isSaved ? savedList.data.filter(item => item.id !== catalog.id) : [...savedList.data, catalog])
+    } catch (err) { setError(err.message) }
+    finally { setBusy(false) }
+  }
   async function upload(id, file, maxBytes) {
     if (!file) return
     if (file.size > maxBytes) { setError('The selected file exceeds the 10 MiB limit.'); return }
@@ -166,7 +212,8 @@ export default function CoreSimulationPage() {
         <div>
           <p className="core-simulation-public__company">
             {catalog.media?.companyLogoUrl && <img src={catalog.media.companyLogoUrl} alt="" />}
-            <span>{catalog.enterpriseName || t('CareerSim partner')}</span>
+            {catalog.enterpriseId && catalog.enterpriseName ? <Link to={'/companies/' + catalog.enterpriseId}>{catalog.enterpriseName}</Link>
+              : <span>{catalog.enterpriseName || t('CareerSim partner')}</span>}
           </p>
           <p className="eyebrow">{t(catalog.industryCode || 'IT')} · {localized(metadata, locale, 'careerTrack')}</p>
           <h1>{localized(metadata, locale, 'title')}</h1>
@@ -180,7 +227,9 @@ export default function CoreSimulationPage() {
         <div className="core-simulation-public__side">
           {(catalog.media?.heroImageUrl || catalog.media?.cardImageUrl) && <img className="core-simulation-public__hero-image" src={catalog.media.heroImageUrl || catalog.media.cardImageUrl} alt="" />}
           <div className="core-simulation-public__action">
-            <button className="button" disabled={busy} onClick={enroll}>{t(busy ? 'Starting…' : 'Start free simulation')}</button>
+            <button className="button" disabled={busy} onClick={() => enroll()}>{t(busy ? 'Starting…' : 'Start free simulation')}</button>
+            {savedList.data && <button className="button button--secondary" type="button" disabled={busy} aria-pressed={isSaved} onClick={bookmark}>
+              <Bookmark aria-hidden="true" /> {t(isSaved ? 'Remove saved experience' : 'Save experience')}</button>}
             <small>{t('Sign in is required to save your progress.')}</small>
           </div>
         </div>
@@ -251,5 +300,13 @@ export default function CoreSimulationPage() {
       {completion && <section className="core-completion-action" aria-labelledby="complete-simulation-heading"><CheckCircle2 aria-hidden="true" /><div><h2 id="complete-simulation-heading">{t('All required tasks are complete')}</h2><p>{t('Finish the simulation to view your completion record.')}</p></div><button className="button" type="button" onClick={() => navigate(`/simulations/${encodeURIComponent(slug)}/results?enrollment=${encodeURIComponent(enrollmentId)}`)}>{t('Complete simulation')}</button></section>}
       </section></div>}
     <SubmissionConfirmationDialog open={confirmFinal} title="Submit this task?" message="A final submission becomes read only and cannot be changed." onCancel={() => setConfirmFinal(false)} onConfirm={() => { setConfirmFinal(false); save(true) }} />
+    <SubmissionConfirmationDialog open={!enrollment && cvChoice?.version === catalog?.scenarioVersionId && Boolean(cvChoice)}
+      title="Choose the CV for this experience" message="This CV will be attached to your work for this experience." confirmLabel="Start free simulation"
+      onCancel={closeCv} onConfirm={() => { if (!busy) enroll(cvChoice) }}>
+      {cvChoice && <label className="cs-field">{t('CV to attach')}<select value={cvChoice.id} disabled={busy}
+        onChange={event => setCvChoice({ ...cvChoice, id: event.target.value })}>
+        {cvChoice.items.map(cv => <option key={cv.id} value={cv.id}>{cv.title}{cv.defaultCv ? ' · ' + t('Default CV') : ''}</option>)}
+      </select></label>}
+    </SubmissionConfirmationDialog>
   </main>
 }
