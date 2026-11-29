@@ -9,6 +9,7 @@ import AssignedAgentsPage from '../../features/agents/AssignedAgentsPage.jsx'
 import StudentAgentPage from '../../features/agents/StudentAgentPage.jsx'
 import { streamExecution } from '../../features/agents/studentAgentApi.js'
 import { apiRequest, getAccountGeneration, invalidateAccount, subscribeAccount } from '../api/httpClient.js'
+import { coreEnabled } from '../api/coreApi.js'
 
 vi.mock('../../features/admin/agentPlatform/platformApi.js',()=>({agentPlatformEnabled:true}))
 vi.mock('../../features/agents/studentAgentApi.js',async original=>({...await original(),streamExecution:vi.fn()}))
@@ -22,7 +23,7 @@ function Shell() {
 function Destination() { return <h1>{useLocation().pathname}</h1> }
 function page(path = '/assessment') {
   return render(<I18nProvider><MemoryRouter initialEntries={[path]}><Routes><Route element={<Shell />}>
-    <Route path="/agents" element={<AssignedAgentsPage/>}/><Route path="/agents/:agentId" element={<StudentAgentPage/>}/>{['/', '/assessment', '/simulations', '/simulations/demo', '/simulations/demo/results', '/guidance', '/enterprise', '/admin', '/account'].map(route => <Route key={route} path={route} element={<Destination />} />)}
+    <Route path="/agents" element={<AssignedAgentsPage/>}/><Route path="/agents/:agentId" element={<StudentAgentPage/>}/>{['/', '/assessment', '/simulations', '/simulations/demo', '/simulations/demo/results', '/guidance', '/dashboard', '/enterprise', '/admin', '/account'].map(route => <Route key={route} path={route} element={<Destination />} />)}
   </Route></Routes></MemoryRouter></I18nProvider>)
 }
 it.each(['/admin','/account','/simulations'])('always returns Home through the institutional logo from %s', async path => {
@@ -39,9 +40,9 @@ it.each(['STUDENT', 'ENTERPRISE', 'ADMIN'])('uses the server role for navigation
   await screen.findByRole('button', { name: 'Sign out' })
   expect(Boolean(screen.queryByRole('link', { name: 'Admin Studio' }))).toBe(role === 'ADMIN')
   for (const name of ['Home', 'Career Quizzes', 'Career Simulations']) expect(within(document.querySelector('header')).getByRole('link', { name })).toBeTruthy()
-  expect(Boolean(within(document.querySelector('header')).queryByRole('link', { name: 'Dashboard', exact: true }))).toBe(role === 'STUDENT')
-  if (role === 'STUDENT') expect(within(document.querySelector('header')).getByRole('link', { name: 'Dashboard', exact: true }).getAttribute('href')).toBe('/guidance')
-  expect(document.querySelector('header a[href="/dashboard"]')).toBeNull()
+  const profileLink = within(document.querySelector('header')).queryByRole('link', { name: coreEnabled ? 'My profile' : 'Dashboard', exact: true })
+  expect(Boolean(profileLink)).toBe(role === 'STUDENT')
+  if (role === 'STUDENT') expect(profileLink.getAttribute('href')).toBe(coreEnabled ? '/dashboard' : '/guidance')
   expect(document.querySelector('a[href="/admin/assessments"], .syn-widget, .syn-launcher')).toBeNull()
 })
 it('never exposes privileged navigation while anonymous or when session lookup fails', async () => {
@@ -50,7 +51,7 @@ it('never exposes privileged navigation while anonymous or when session lookup f
   await waitFor(() => expect(apiRequest).toHaveBeenCalledTimes(2))
   expect(screen.queryByRole('link', { name: 'Admin Studio' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull()
-  expect(within(document.querySelector('header')).queryByRole('link', { name: 'Dashboard', exact: true })).toBeNull()
+  expect(within(document.querySelector('header')).queryByRole('link', { name: coreEnabled ? 'My profile' : 'Dashboard', exact: true })).toBeNull()
 })
 it.each(['/assessment', '/enterprise', '/admin'])('logs out through the existing API, isolates account state and returns to Home from %s', async path => {
   let signedIn = true

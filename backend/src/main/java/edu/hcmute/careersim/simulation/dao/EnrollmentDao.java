@@ -83,12 +83,23 @@ public class EnrollmentDao {
                 .findFirst();
     }
 
-    public long enroll(long owner, long version) {
+    public long enroll(long owner, long version, Long cvFile) {
         return jdbc.queryForObject(
-                "INSERT INTO public.simulation_enrollment(student_id,scenario_version_id) VALUES (?,?) ON CONFLICT(student_id,scenario_version_id) DO UPDATE SET student_id=EXCLUDED.student_id RETURNING id",
+                "INSERT INTO public.simulation_enrollment(student_id,scenario_version_id,cv_file_id) VALUES (?,?,?) ON CONFLICT(student_id,scenario_version_id) DO UPDATE SET student_id=EXCLUDED.student_id RETURNING id",
                 Long.class,
                 owner,
-                version);
+                version,
+                cvFile);
+    }
+
+    public Optional<Long> attachedCv(long id) {
+        return jdbc
+                .query(
+                        "SELECT cv_file_id FROM public.simulation_enrollment WHERE id=? AND cv_file_id IS NOT NULL",
+                        (r, n) -> r.getLong(1),
+                        id)
+                .stream()
+                .findFirst();
     }
 
     public List<Long> list(long owner, long after, int limit) {

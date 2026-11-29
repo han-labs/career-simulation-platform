@@ -88,6 +88,17 @@ it('preserves login entries after failure and permits a successful retry', async
   expect(command).toHaveBeenCalledTimes(2)
 })
 
+it('shows the generic invalid-credentials response in Vietnamese', async () => {
+  command.mockRejectedValueOnce(Object.assign(new Error('Invalid sign-in details.'), { status: 401 }))
+  const authenticated = page('vi')
+  const email = screen.getByRole('textbox', { name: /email/i })
+  fireEvent.change(email, { target: { value: 'new@example.test' } })
+  fireEvent.change(screen.getByLabelText(/mật khẩu\s*\*/i), { target: { value: 'synthetic-password-only' } })
+  fireEvent.submit(email.closest('form'))
+  expect((await screen.findByRole('alert')).textContent).toBe('Email hoặc mật khẩu không chính xác.')
+  expect(authenticated).not.toHaveBeenCalled()
+})
+
 it('maps service failure without claiming success and blocks concurrent submissions and cancellation', async () => {
   let reject
   command.mockImplementation(() => new Promise((_, fail) => { reject = fail }))

@@ -6,6 +6,8 @@ import java.util.List;
 public interface EnrollmentService {
     Enrollment enroll(long actor, long version);
 
+    Enrollment enroll(long actor, long version, Long cv);
+
     Enrollment read(long actor, long id);
 
     edu.hcmute.careersim.simulation.dto.ScenarioContracts.Results results(long actor, long id);

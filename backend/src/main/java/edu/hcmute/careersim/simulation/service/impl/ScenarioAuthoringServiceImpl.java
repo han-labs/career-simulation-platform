@@ -425,6 +425,11 @@ public class ScenarioAuthoringServiceImpl
     }
 
     @Transactional(readOnly = true)
+    public List<Summary> companyExperiences(long enterprise) {
+        return dao.catalog(null, 100, "", enterprise, null);
+    }
+
+    @Transactional(readOnly = true)
     public Summary find(String slug) {
         long v =
                 dao.bySlug(slug)

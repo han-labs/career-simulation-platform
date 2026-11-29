@@ -1,11 +1,12 @@
 import { ArrowRight, BriefcaseBusiness, ChartNoAxesColumnIncreasing, Trophy, UserRound } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { coreEnabled } from '../../../shared/api/coreApi.js'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
 
 const journey = [
   { icon: UserRound, title: 'Get to know yourself', copy: 'Take career quizzes to discover your interests, strengths, and values.', to: '/assessment', actionLabel: 'Take Assessment' },
   { icon: BriefcaseBusiness, title: 'Explore the career simulation', copy: 'Experience real-world tasks in various career fields.', to: '/simulations', actionLabel: 'Browse Roles' },
-  { icon: ChartNoAxesColumnIncreasing, title: 'Analyze your results & Plan for education/training', copy: 'Receive detailed feedback and personalized learning suggestions.', to: '/dashboard', actionLabel: 'Open Dashboard' },
+  { icon: ChartNoAxesColumnIncreasing, title: 'Analyze your results & Plan for education/training', copy: 'Receive detailed feedback and personalized learning suggestions.', to: coreEnabled ? '/dashboard?tab=activity' : '/dashboard', actionLabel: coreEnabled ? 'Activity' : 'Open Dashboard' },
   { icon: Trophy, title: 'Stand out to employers', copy: 'Build your skills and showcase your potential through practical experience.' },
 ]
 

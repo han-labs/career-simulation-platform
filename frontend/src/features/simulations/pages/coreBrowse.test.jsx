@@ -231,6 +231,34 @@ it('stores the selected detail path and opens account when Start is unauthentica
   expect(apiRequest.mock.calls.some(([path]) => path.includes('/enrollments'))).toBe(false)
 })
 
+it('selects the default CV without enrolling until the learner confirms their chosen CV', async () => {
+  apiRequest.mockImplementation(async (path, options) => {
+    if (path === '/v2/scenarios/api-triage') return published
+    if (path === '/v2/me') return { id: '7', role: 'STUDENT' }
+    if (path === '/v2/me/cvs') return [
+      { id: '101', title: 'Default portfolio', defaultCv: true },
+      { id: '102', title: 'Backend portfolio', defaultCv: false },
+    ]
+    if (path === '/v2/scenario-versions/20/enrollments') {
+      expect(JSON.parse(options.body)).toEqual({ cvId: '102' })
+      return { id: '44', tasks: [], metadata: published.metadata }
+    }
+    if (path === '/v2/enrollments/44') return { id: '44', tasks: [], metadata: published.metadata }
+    if (path === '/v2/enrollments/44/results') return {}
+    throw new Error('Unexpected path')
+  })
+  renderRoute(<CoreSimulationPage />, '/simulations/api-triage')
+  fireEvent.click(await screen.findByRole('button', { name: 'Start free simulation' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Choose the CV for this experience' })
+  const picker = within(dialog).getByRole('combobox', { name: 'CV to attach' })
+  expect(picker.value).toBe('101')
+  expect(apiRequest.mock.calls.some(([path]) => path.endsWith('/enrollments'))).toBe(false)
+  fireEvent.change(picker, { target: { value: '102' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Start free simulation' }))
+  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/v2/scenario-versions/20/enrollments',
+    expect.objectContaining({ method: 'POST', body: '{"cvId":"102"}' })))
+})
+
 it('returns to the selected detail after successful regular login without enrolling', async () => {
   sessionStorage.setItem('careersim_pending_simulation_path', '/simulations/api-triage')
   let signedIn = false

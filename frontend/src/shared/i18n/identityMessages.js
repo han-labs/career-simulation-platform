@@ -20,6 +20,7 @@ export const identityMessages = {
   'Google sign-in was cancelled. You can try again or use email and password.': 'Bạn đã hủy đăng nhập Google. Bạn có thể thử lại hoặc dùng email và mật khẩu.',
   'Sign-in is temporarily unavailable. Please try again later.': 'Hiện chưa thể đăng nhập. Vui lòng thử lại sau.',
   'Your sign-in could not be verified. Please sign in again.': 'Không xác minh được phiên đăng nhập. Vui lòng đăng nhập lại.',
+  'Invalid sign-in details.': 'Email hoặc mật khẩu không chính xác.',
   'You do not have permission to access this account.': 'Bạn không có quyền truy cập tài khoản này.',
   'Restoring your Google sign-in session…': 'Đang khôi phục phiên đăng nhập Google của bạn…',
   'Your space to explore what comes next': 'Không gian khám phá hướng đi tiếp theo của bạn',
