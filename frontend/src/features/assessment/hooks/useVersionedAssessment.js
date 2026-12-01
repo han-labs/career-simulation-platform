@@ -85,15 +85,15 @@ export function useVersionedAssessment(assessmentType, requestedAttemptId = null
       if (live.current) setResult(stored)
     }
   }
-  function start() {
+  function start(version = selected) {
     return run(async () => {
-      const key = draftKey(owner, 'assessment-start', selected)
-      const pendingId = starts.current[selected] ?? readDraft(key)?.requestId
+      const key = draftKey(owner, 'assessment-start', version)
+      const pendingId = starts.current[version] ?? readDraft(key)?.requestId
       const requestId = typeof pendingId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(pendingId)
         ? pendingId : crypto.randomUUID()
-      starts.current[selected] = requestId
+      starts.current[version] = requestId
       persist(key, { requestId })
-      try { const a = await assessmentApi.start(selected, requestId); await load(a.id); await refreshHistory(); return a.id }
+      try { const a = await assessmentApi.start(version, requestId); await load(a.id); await refreshHistory(); return a.id }
       catch (e) {
         if (e.status === 404) { setAttempt(null); setSelected(''); setError(unavailable) }
         else throw e

@@ -50,6 +50,8 @@ class ScenarioAnalyticsControllerTest {
     void bothEndpointsRequireAuthentication() throws Exception {
         mvc.perform(get(PATH)).andExpect(status().isUnauthorized());
         mvc.perform(get(PATH + "/evidence")).andExpect(status().isUnauthorized());
+        mvc.perform(get(PATH + "/participants").param("scenarioId", "4"))
+                .andExpect(status().isUnauthorized());
         verifyNoInteractions(service);
     }
 
@@ -66,6 +68,27 @@ class ScenarioAnalyticsControllerTest {
         mvc.perform(get(PATH).with(user("fixture")).param("to", "not-a-date"))
                 .andExpect(status().is4xxClientError());
         verifyNoInteractions(service);
+    }
+
+    @Test
+    void participantsRequireAProgramAndPassFiltersToTheAuthorizedService() throws Exception {
+        mvc.perform(get(PATH + "/participants").with(user("fixture")))
+                .andExpect(status().is4xxClientError());
+        verifyNoInteractions(service);
+        var filter = AnalyticsFilter.of("4", null, null, "IN_PROGRESS");
+        when(service.participants(7, 11, filter, "NAME", 2, "fixture"))
+                .thenReturn(new AnalyticsParticipantsPage(List.of(), false));
+        mvc.perform(
+                        get(PATH + "/participants")
+                                .with(user("fixture"))
+                                .param("scenarioId", "4")
+                                .param("status", "IN_PROGRESS")
+                                .param("sort", "NAME")
+                                .param("page", "2")
+                                .param("q", "fixture"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.hasNext").value(false));
+        verify(service).participants(7, 11, filter, "NAME", 2, "fixture");
     }
 
     @Test

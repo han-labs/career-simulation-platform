@@ -46,15 +46,27 @@ public class ConsentServiceImpl implements ConsentService {
     }
 
     public String grant(long owner, Grant g) {
-        return change(owner, () -> grantLocked(owner, g));
+        return change(owner, () -> grantLocked(owner, g, false));
     }
 
-    private String grantLocked(long owner, Grant g) {
+    public String grantRecruitmentContact(long owner, long completionEnterprise) {
+        var grant =
+                new Grant(
+                        "RECRUITMENT_CONTACT",
+                        Long.toString(completionEnterprise),
+                        "enterprise:" + completionEnterprise,
+                        POLICY,
+                        true);
+        return change(owner, () -> grantLocked(owner, grant, true));
+    }
+
+    private String grantLocked(long owner, Grant g, boolean recruitmentResult) {
         var a = actors.lock(owner);
         if (!g.confirmed() || !POLICY.equals(g.policyVersion()))
             CoreValues.invalid("Explicit confirmation of the current policy is required.");
         Long enterprise = null;
-        if (SHARE.contains(g.purpose())) {
+        if (SHARE.contains(g.purpose())
+                || (recruitmentResult && "RECRUITMENT_CONTACT".equals(g.purpose()))) {
             ActorAccess.requireRole(a, "STUDENT");
             enterprise = CoreValues.id(g.enterpriseId());
             if (!dao.enterpriseExists(enterprise)
@@ -87,6 +99,17 @@ public class ConsentServiceImpl implements ConsentService {
                 owner,
                 () -> {
                     revokeLocked(owner, id);
+                    return null;
+                });
+    }
+
+    public void revokePurpose(long owner, String purpose, String recipient) {
+        change(
+                owner,
+                () -> {
+                    actors.lock(owner);
+                    dao.currentGrant(owner, purpose, recipient)
+                            .ifPresent(id -> revokeLocked(owner, id));
                     return null;
                 });
     }

@@ -6,6 +6,7 @@ import edu.hcmute.careersim.identity.access.ActorAccess;
 import edu.hcmute.careersim.simulation.domain.AnalyticsFilter;
 import edu.hcmute.careersim.simulation.dto.ScenarioContracts.Analytics;
 import edu.hcmute.careersim.simulation.dto.ScenarioContracts.AnalyticsEvidencePage;
+import edu.hcmute.careersim.simulation.dto.ScenarioContracts.AnalyticsParticipantsPage;
 import edu.hcmute.careersim.simulation.service.ScenarioAnalyticsService;
 import java.security.Principal;
 import java.time.LocalDate;
@@ -37,6 +38,29 @@ public class ScenarioAnalyticsController {
                         actors.require(principal).id(),
                         CoreValues.id(id),
                         AnalyticsFilter.of(scenarioId, from, to, status)));
+    }
+
+    @GetMapping("/participants")
+    public ApiResponse<AnalyticsParticipantsPage> participants(
+            Principal principal,
+            @PathVariable String id,
+            @RequestParam String scenarioId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+                    LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+                    LocalDate to,
+            @RequestParam(required = false) String status,
+            @RequestParam(defaultValue = "RECENT") String sort,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(required = false) String q) {
+        return ApiResponse.success(
+                service.participants(
+                        actors.require(principal).id(),
+                        CoreValues.id(id),
+                        AnalyticsFilter.of(scenarioId, from, to, status),
+                        sort,
+                        page,
+                        q));
     }
 
     @GetMapping("/evidence")

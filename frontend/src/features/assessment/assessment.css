@@ -33,7 +33,7 @@
 .assessment-workflow label { display: grid; gap: 8px; }
 .assessment-workflow select { max-width: 100%; min-height: 44px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); background: var(--paper); }
 .assessment-workflow button { min-height: 44px; }
-.assessment-workflow button:not(.button) { border: 1px solid var(--line); border-radius: 12px; padding: 10px 16px; background: var(--paper); color: var(--ink); font: inherit; cursor: pointer; }
+.assessment-workflow button:not(.button, .cs-button) { border: 1px solid var(--line); border-radius: 12px; padding: 10px 16px; background: var(--paper); color: var(--ink); font: inherit; cursor: pointer; }
 .assessment-workflow button:disabled { opacity: .6; cursor: not-allowed; }
 .assessment-workflow__actions, .assessment-workflow__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin: 24px 0; }
 .assessment-workflow__history { margin-top: 48px; border-top: 1px solid var(--line); padding-top: 32px; }
@@ -49,6 +49,52 @@
   .assessment-workflow__actions > *, .assessment-workflow__meta > button, .assessment-workflow__history li > button { width: 100%; }
   .assessment-workflow .assessment-result__summary, .assessment-workflow .assessment-result__scores, .assessment-workflow .assessment-result__limitations { padding: 18px; }
   .assessment-workflow .assessment-profile__card { padding: 16px; }
+}
+.assessment-workflow.browse-page { padding-top: 5px; }
+.assessment-workflow .browse-heading {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: 12px 12px 13px;
+  border: 0;
+  background: transparent;
+}
+.assessment-workflow .browse-heading :is(h1, p) { text-align: center; margin: 0; }
+.assessment-workflow .browse-heading p { width: min(100%, 58ch); justify-self: center; text-wrap: balance; }
+.assessment-library.assessment-choice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 0; }
+.assessment-library .assessment-choice-card {
+  --quiz-accent: var(--brand-primary);
+  --quiz-soft: var(--brand-soft);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.assessment-library .assessment-choice-card[data-quiz="INTERESTS"] { --quiz-accent: #147082; --quiz-soft: #e4f4f7; }
+.assessment-library .assessment-choice-card[data-quiz="ABILITIES"] { --quiz-accent: #355f9b; --quiz-soft: #eaf0fc; }
+.assessment-library .assessment-choice-card[data-quiz="WORK_ACTIVITIES"] { --quiz-accent: #22576f; --quiz-soft: #e6f1f5; }
+.assessment-library .assessment-choice-card:hover,
+.assessment-library .assessment-choice-card:focus-within { border-color: var(--quiz-accent); box-shadow: 0 3px 12px rgb(25 60 92 / 10%); }
+.quiz-card-heading { display: flex; align-items: center; gap: 9px; }
+.assessment-library .assessment-choice-card__icon { width: 36px; height: 36px; flex: 0 0 36px; color: var(--quiz-accent); background: var(--quiz-soft); }
+.assessment-library .assessment-choice-card h2 { margin: 0; font-size: 1.08rem; font-weight: 650; }
+.assessment-library .assessment-choice-card p { flex: initial; margin: 0; font-size: .88rem; line-height: 1.45; }
+.assessment-library .assessment-choice-card .quiz-card-pitch { flex: 1; color: var(--ink); }
+.assessment-library .assessment-choice-card .quiz-card-guide { padding: 6px 8px; border-radius: 6px; background: var(--quiz-soft); font-size: .8rem; overflow-wrap: anywhere; }
+.quiz-card-guide strong { color: var(--quiz-accent); margin-inline-end: 4px; }
+.quiz-card-actions { display: flex; gap: 6px; flex-wrap: wrap; padding-top: 2px; }
+.assessment-workflow .quiz-card-actions .cs-button { min-height: 36px; padding: 5px 9px; font-size: .82rem; border-radius: 7px; }
+.assessment-history-modal .assessment-workflow__history { margin: 0; padding: 0; border: 0; }
+.assessment-history-modal .assessment-workflow__history li { padding: 10px 0; margin: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+.quiz-next-step { display: inline-flex; align-items: center; gap: 5px; margin-top: 14px; }
+@media (max-width: 600px) {
+  .assessment-library.assessment-choice-grid { grid-template-columns: minmax(0, 1fr); }
+  .assessment-workflow .quiz-card-actions .cs-button { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .assessment-workflow *, .assessment-workflow *::before, .assessment-workflow *::after { transition: none !important; animation: none !important; }

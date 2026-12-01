@@ -41,7 +41,7 @@ function SimulationCatalog({ status, simulations, onRetry, onClear, emptyState =
         <div className="catalog-card__topline">
           <span className="catalog-card__company">
             {simulation.media?.companyLogoUrl && <img src={simulation.media.companyLogoUrl} alt="" loading="lazy" />}
-            {simulation.enterpriseName || t('CareerSim partner')}
+            {simulation.enterpriseName || t('JobVibe catalogue')}
           </span>
           <span>{t(simulation.industryCode || 'IT')}</span>
         </div>

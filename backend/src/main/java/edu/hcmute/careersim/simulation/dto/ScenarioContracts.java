@@ -9,7 +9,34 @@ import java.util.*;
 public final class ScenarioContracts {
     private ScenarioContracts() {}
 
-    public record AnalyticsProgram(String scenarioId, String title) {}
+    public record AnalyticsProgram(
+            String scenarioId,
+            String title,
+            String targetRole,
+            String careerTrack,
+            int versionNumber,
+            int estimatedMinutes,
+            String availability) {
+        public AnalyticsProgram(String scenarioId, String title) {
+            this(scenarioId, title, null, null, 0, 0, null);
+        }
+    }
+
+    public record AnalyticsParticipant(
+            String reference,
+            String displayName,
+            int versionNumber,
+            String status,
+            Instant enrolledAt,
+            Instant completedAt,
+            Long finalizedTasks,
+            Long requiredTasks,
+            String cvSubmissionId,
+            String completionReference,
+            boolean canInvite,
+            RecruitmentContracts.Status invitation) {}
+
+    public record AnalyticsParticipantsPage(List<AnalyticsParticipant> items, boolean hasNext) {}
 
     public record AnalyticsCounts(
             long enrollments, long started, long completed, long participants) {}
@@ -38,7 +65,16 @@ public final class ScenarioContracts {
             List<AnalyticsTask> tasks) {}
 
     public record AnalyticsEvidence(
-            String reference, String programTitle, int versionNumber, Instant completedAt) {}
+            String reference,
+            String programTitle,
+            int versionNumber,
+            Instant completedAt,
+            RecruitmentContracts.Status invitation) {
+        public AnalyticsEvidence(
+                String reference, String programTitle, int versionNumber, Instant completedAt) {
+            this(reference, programTitle, versionNumber, completedAt, null);
+        }
+    }
 
     public record AnalyticsEvidencePage(List<AnalyticsEvidence> items, String nextBefore) {}
 

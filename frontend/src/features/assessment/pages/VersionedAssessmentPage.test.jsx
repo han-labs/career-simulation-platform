@@ -34,11 +34,8 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 function page(path = '/assessment', locale = 'en') { render(<I18nProvider initialLocale={locale}><MemoryRouter initialEntries={[path]}><VersionedAssessmentPage /></MemoryRouter></I18nProvider>) }
 async function clickStart(locale = 'en') {
-  const label = locale === 'vi' ? 'Bắt đầu hoặc tiếp tục' : 'Start or resume'
-  if (!screen.queryByRole('button', { name: label })) {
-    fireEvent.click((await screen.findAllByRole('button', { name: locale === 'vi' ? /^Đọc hướng dẫn/ : /^Read instructions/ }))[0])
-  }
-  fireEvent.click(await screen.findByRole('button', { name: label }))
+  const label = locale === 'vi' ? /^(Bắt đầu|Tiếp tục) ·/ : /^(Start quiz|Resume quiz) ·/
+  fireEvent.click((await screen.findAllByRole('button', { name: label }))[0])
 }
 async function start() { await clickStart(); await screen.findByRole('button', { name: 'Submit Answers' }); await waitFor(() => expect(screen.getByRole('button', { name: 'Save draft' }).disabled).toBe(false)) }
 function answerAll() { screen.getAllByRole('radio', { name: 'Strongly Like' }).forEach(radio => fireEvent.click(radio)) }
@@ -49,47 +46,41 @@ function profileStored(code) {
   } }
 }
 
-it.each(['en', 'vi'])('shows only cards by default and changes instructions in place without scrolling or requesting data (%s)', async locale => {
+it.each(['en', 'vi'])('shows inline guidance and two actions per quiz, with history modal focus restoration (%s)', async locale => {
   const catalogue = ['RIASEC', ...Object.keys(quizLabels)].map((code, i) => ({ id: String(i + 1), code, name: code, activeVersionId: String(11 + i) }))
   const original = apiRequest.getMockImplementation()
   apiRequest.mockImplementation((path, ...args) => path === '/v2/assessment-types' ? Promise.resolve(catalogue) : original(path, ...args))
   page('/assessment', locale)
-  const cards = await screen.findAllByRole('button', { name: locale === 'vi' ? /^Đọc hướng dẫn/ : /^Read instructions/ })
-  expect(cards).toHaveLength(4)
-  expect(screen.queryByRole('combobox')).toBeNull()
-  expect(document.getElementById('assessment-instructions-panel')).toBeNull()
-  expect(screen.queryByRole('button', { name: locale === 'vi' ? 'Bắt đầu hoặc tiếp tục' : 'Start or resume' })).toBeNull()
+  const actions = await screen.findAllByRole('button', { name: locale === 'vi' ? /^Lịch sử ·/ : /^Quiz history ·/ })
+  expect(actions).toHaveLength(4)
+  expect(screen.getAllByRole('button', { name: locale === 'vi' ? /^Bắt đầu ·/ : /^Start quiz ·/ })).toHaveLength(4)
+  expect(screen.getAllByText(locale === 'vi' ? 'Cách trả lời' : 'How to answer')).toHaveLength(4)
+  expect(screen.queryByRole('dialog')).toBeNull()
   const scrollCount = window.scrollTo.mock.calls.length
   const requestCount = apiRequest.mock.calls.length
-  const focused = document.activeElement
-  for (const card of cards) {
-    fireEvent.click(card)
-    expect(card.getAttribute('aria-expanded')).toBe('true')
-    expect(cards.filter(item => item.getAttribute('aria-expanded') === 'true')).toHaveLength(1)
-    expect(document.getElementById('assessment-instructions-panel')).not.toBeNull()
-    expect(screen.getAllByRole('button', { name: locale === 'vi' ? /^Đọc hướng dẫn/ : /^Read instructions/ })).toHaveLength(4)
-    expect(window.scrollTo).toHaveBeenCalledTimes(scrollCount)
-    expect(document.activeElement).toBe(focused)
-    expect(apiRequest).toHaveBeenCalledTimes(requestCount)
-  }
-  const panel = document.getElementById('assessment-instructions-panel')
-  expect(panel.textContent).toContain(locale === 'vi' ? 'Bài đánh giá hoạt động công việc' : 'Work Activities Test')
-  fireEvent.click(screen.getByRole('button', { name: locale === 'vi' ? 'Trở về chọn bài đánh giá' : 'Back to assessment selection' }))
-  expect(document.getElementById('assessment-instructions-panel')).toBeNull()
+  const historyButton = actions.at(-1)
+  historyButton.focus()
+  fireEvent.click(historyButton)
+  const dialog = screen.getByRole('dialog')
+  expect(dialog.textContent).toContain(locale === 'vi' ? 'Bài đánh giá hoạt động công việc' : 'Work Activities Test')
+  expect(dialog.contains(document.activeElement)).toBe(true)
+  fireEvent.keyDown(dialog, { key: 'Escape' })
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(document.activeElement).toBe(historyButton)
   expect(window.scrollTo).toHaveBeenCalledTimes(scrollCount)
   expect(apiRequest).toHaveBeenCalledTimes(requestCount)
 })
 
-it('starts the assessment chosen through cards after switching instructions', async () => {
+it('starts exactly the published quiz chosen on a card', async () => {
   const catalogue = ['RIASEC', ...Object.keys(quizLabels)].map((code, i) => ({ id: String(i + 1), code, name: code, activeVersionId: String(11 + i) }))
   const original = apiRequest.getMockImplementation()
   apiRequest.mockImplementation((path, ...args) => path === '/v2/assessment-types' ? Promise.resolve(catalogue) : original(path, ...args))
   current = { ...attempt, assessmentVersionId: '12' }
   page()
-  fireEvent.click(await screen.findByRole('button', { name: /^Read instructions.*Work Activities Test$/ }))
-  fireEvent.click(screen.getByRole('button', { name: /^Read instructions.*Interests Quiz$/ }))
+  const button = await screen.findByRole('button', { name: /^Start quiz.*Interests Quiz$/ })
   const selectionScrolls = window.scrollTo.mock.calls.length
-  await start()
+  fireEvent.click(button)
+  await screen.findByRole('button', { name: 'Submit Answers' })
   expect(apiRequest.mock.calls.some(([path]) => path === '/v2/assessment-versions/12/attempts')).toBe(true)
   expect(screen.getAllByRole('radio', { name: 'Extremely interested' })).toHaveLength(6)
   expect(window.scrollTo.mock.calls.length).toBeGreaterThan(selectionScrolls)
@@ -109,7 +100,7 @@ it('resets only committed assessment navigation, preserving position on answers 
   expect(document.activeElement.tagName).toBe('H1')
   const submitted = window.scrollTo.mock.calls.length
   fireEvent.click(screen.getByRole('button', { name: 'Back to assessment selection' }))
-  await screen.findByRole('button', { name: /^Read instructions/ })
+  await screen.findByRole('button', { name: /^Start quiz/ })
   expect(screen.queryByRole('button', { name: 'Start or resume' })).toBeNull()
   expect(window.scrollTo.mock.calls.length).toBeGreaterThan(submitted)
 })
@@ -142,6 +133,7 @@ it('honors the latest history target when navigation changes during an outstandi
 it('retries the requested history entry after a read failure without showing the previous form as that entry', async () => {
   page(); await start(); answerAll()
   history = [{ id: '3', assessmentTypeCode: 'RIASEC', assessmentVersionId: '11', status: 'SUBMITTED', startedAt: stored.calculatedAt }]
+  fireEvent.click(screen.getByRole('button', { name: /^Quiz history/ }))
   fireEvent.click(screen.getByRole('button', { name: 'Refresh history' }))
   const button = await screen.findByRole('button', { name: 'View saved result · #3' })
   const original = apiRequest.getMockImplementation()
@@ -163,7 +155,7 @@ it('provides loading, retry and independent simulation access when catalogue loa
   expect(screen.queryByText('No assessment attempts yet.')).toBeNull()
   expect(screen.getByRole('link', { name: 'Explore IT simulations' }).getAttribute('href')).toBe('/simulations')
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
-  await waitFor(() => expect(screen.getByRole('button', { name: /^Read instructions/ }).disabled).toBe(false))
+  await waitFor(() => expect(screen.getByRole('button', { name: /^Start quiz/ }).disabled).toBe(false))
 })
 it('focuses missing questions, shows Vietnamese field guidance and sends no invalid submit', async () => {
   page('/assessment', 'vi')
@@ -220,6 +212,7 @@ it('returns to selection for unavailable versions without creating a result', as
 it('postpones without submitting and resumes an owner draft from history', async () => {
   history = [{ id: '2', assessmentTypeCode: 'RIASEC', assessmentVersionId: '11', status: 'IN_PROGRESS', startedAt: '2026-10-23T00:00:00Z' }]
   page(); await start(); answerAll(); fireEvent.click(screen.getByRole('button', { name: 'Postpone assessment' }))
+  fireEvent.click(screen.getByRole('button', { name: /^Quiz history/ }))
   fireEvent.click(screen.getByRole('button', { name: /Resume draft/ }))
   await waitFor(() => expect(screen.getAllByRole('radio').filter(r => r.checked)).toHaveLength(6))
   expect(apiRequest.mock.calls.some(([p]) => p.endsWith('/submit'))).toBe(false)
@@ -236,7 +229,7 @@ it('retries stored result reads, ignores later local drafts and rotates request 
   fireEvent.click(screen.getByRole('button', { name: 'Retake assessment' }))
   expect(JSON.parse(localStorage.getItem(draftKey('7', 'assessment-start', '11'))).requestId).not.toBe(oldId)
   expect(screen.queryByRole('button', { name: 'Start or resume' })).toBeNull()
-  expect(screen.getByRole('button', { name: /^Read instructions/ })).toBeTruthy()
+  expect(screen.getByRole('button', { name: /^Start quiz/ })).toBeTruthy()
 })
 it('keeps server saving usable when browser storage fails', async () => {
   page(); await start()
@@ -281,16 +274,24 @@ it('keeps different result types and versions separately in history', async () =
     { id: '2', assessmentTypeCode: 'RIASEC', assessmentVersionId: '11', status: 'SUBMITTED', startedAt: '2026-10-23T00:00:00Z' },
     { id: '3', assessmentTypeCode: 'ABILITIES', assessmentVersionId: '15', status: 'SUBMITTED', startedAt: '2026-10-23T01:00:00Z' },
   ]
+  const original = apiRequest.getMockImplementation()
+  apiRequest.mockImplementation((path, ...args) => path === '/v2/assessment-types'
+    ? Promise.resolve([...types, { id: '5', code: 'ABILITIES', name: 'Abilities', activeVersionId: '15' }])
+    : original(path, ...args))
   page()
+  fireEvent.click(await screen.findByRole('button', { name: /^Quiz history.*Abilities Quiz$/ }))
   const buttons = await screen.findAllByRole('button', { name: /View saved result/ })
-  expect(buttons).toHaveLength(2)
+  expect(buttons).toHaveLength(1)
+  expect(buttons[0].textContent).toContain('#3')
   current = { ...attempt, id: '3', assessmentVersionId: '15', status: 'SUBMITTED' }
   apiRequest.mockImplementationOnce(async () => current).mockImplementationOnce(async () => ({ ...profileStored('ABILITIES'), attemptId: '3', assessmentVersionId: '15' }))
-  fireEvent.click(buttons[1])
+  fireEvent.click(buttons[0])
   const bar = await screen.findByRole('progressbar', { name: 'Technical learning' })
   expect(bar.getAttribute('aria-valuenow')).toBe('12')
   expect(bar.getAttribute('aria-valuemax')).toBe('15')
-  expect(screen.getAllByRole('button', { name: /View saved result/ })).toHaveLength(2)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: /^Quiz history/ }))
+  expect(screen.getAllByRole('button', { name: /View saved result/ })).toHaveLength(1)
   expect(screen.queryByText('Your six interest dimensions')).toBeNull()
 })
 

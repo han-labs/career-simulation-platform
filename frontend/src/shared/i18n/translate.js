@@ -8,12 +8,17 @@ import { usageMessages } from './usageMessages.js'
 import { landingRedesignMessages } from './landingRedesignMessages.js'
 import { simulationMessages } from './simulationMessages.js'
 import { workspaceMessages } from './workspaceMessages.js'
+import { discoveryMessages } from './discoveryMessages.js'
 import { enterpriseAnalyticsMessages } from './enterpriseAnalyticsMessages.js'
+import { recruitmentMessages } from './recruitmentMessages.js'
 import { profileMessages } from './profileMessages.js'
+import { workspacePolishMessages } from './workspacePolishMessages.js'
 
 // Existing shared labels retain their translations in other owners' features.
 const dictionary = {
   ...profileMessages,
+  ...enterpriseAnalyticsMessages,
+  ...recruitmentMessages,
   ...usageMessages,
   ...messages,
   ...contentMessages,
@@ -24,7 +29,8 @@ const dictionary = {
   ...landingRedesignMessages,
   ...simulationMessages,
   ...workspaceMessages,
-  ...enterpriseAnalyticsMessages,
+  ...discoveryMessages,
+  ...workspacePolishMessages,
 }
 // Templates are presentation-only. Numbers, IDs and API payloads never change.
 const templates = [

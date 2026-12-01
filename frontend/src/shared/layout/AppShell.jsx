@@ -1,9 +1,10 @@
 import { useI18n } from '../i18n/useI18n.js'
-import { Menu, X, ShieldCheck } from 'lucide-react'
+import { Menu, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import StudentAgentLauncher from '../../features/agents/StudentAgentLauncher.jsx'
 import { agentPlatformEnabled } from '../../features/admin/agentPlatform/platformApi.js'
+import Breadcrumbs from './Breadcrumbs.jsx'
 import BrandMark from '../ui/BrandMark.jsx'
 import LanguageSwitcher from '../i18n/LanguageSwitcher.jsx'
 import { apiRequest } from '../api/httpClient.js'
@@ -11,10 +12,10 @@ import { command, coreEnabled } from '../api/coreApi.js'
 
 const navigation = [
   { label: 'Home', to: '/' },
-  { label: 'How It Works', href: '/#how-it-works' },
-  { label: 'Career Simulations', to: '/simulations' },
-  { label: 'Career Quizzes', to: '/assessment' },
-  { label: 'For Enterprise', to: '/enterprise', coreOnly: true },
+  { label: 'Jobs', to: '/simulations' },
+  { label: 'How it works', href: '/#how-it-works' },
+  { label: 'Career quizzes', to: '/assessment' },
+  { label: 'For enterprise', to: '/enterprise', coreOnly: true, enterpriseEntry: true },
   { label: coreEnabled ? 'My profile' : 'Dashboard', to: coreEnabled ? '/dashboard' : '/guidance', studentOnly: true },
 ]
 
@@ -24,6 +25,7 @@ function AppShell() {
   const [studentAgentRequest, setStudentAgentRequest] = useState({ open: false })
   const openStudentAgent = useCallback(target => setStudentAgentRequest(current => ({ ...current, ...(target?.agentId && target.agentId !== current.agentId ? { sessionId: null } : {}), ...target, open: true, activated: true })), [])
   const [account, setAccount] = useState(null)
+  const [accountReady, setAccountReady] = useState(false)
   const [localWorkspace,setLocalWorkspace]=useState(null)
   const [logoutError, setLogoutError] = useState('')
   const [loggingOut, setLoggingOut] = useState(false)
@@ -36,6 +38,7 @@ function AppShell() {
     let active = true
     apiRequest('/v2/auth/providers').then(value=>{if(active)setLocalWorkspace(value.localWorkspace===true)}).catch(()=>{if(active)setLocalWorkspace(null)})
     apiRequest('/v2/me').then(value => { if (active) setAccount(value) }).catch(() => {})
+      .finally(() => { if (active) setAccountReady(true) })
     return () => { active = false }
   }, [])
 
@@ -56,20 +59,20 @@ function AppShell() {
     <div className="app-shell">
       <header className="site-header hcmute-header" onKeyDown={event => { if (event.key === 'Escape' && menuOpen) { setMenuOpen(false); menuTrigger.current?.focus() } }}>
         <div className="site-header__inner">
-          <Link className="brand-link" to="/" aria-label={t("HCM-UTE Career Simulation Platform Home")}>
+          <Link className="brand-link" to="/" aria-label={t('JobVibe home')}>
             <BrandMark />
           </Link>
 
           {!adminStudio && <nav id="site-navigation" aria-label={t('Main navigation')} className={`site-nav ${menuOpen ? 'site-nav--open' : ''}`}>
-            {account?.role === 'ADMIN' && <NavLink to="/admin" onClick={() => setMenuOpen(false)}>{t('Admin Studio')}</NavLink>}
-            {!adminStudio && navigation.filter(item => (!item.coreOnly || coreEnabled) && (!item.studentOnly || account?.role === 'STUDENT')).map((item) =>
+            {account?.role === 'ADMIN' && <NavLink to="/admin" onClick={() => setMenuOpen(false)}>{t('Admin studio')}</NavLink>}
+            {!adminStudio && navigation.filter(item => (!item.coreOnly || coreEnabled) && (!item.studentOnly || account?.role === 'STUDENT') && (!item.enterpriseEntry || (accountReady && account?.role !== 'STUDENT'))).map((item) =>
               item.to ? (
                 <NavLink
                   key={item.label}
                   to={item.to}
                   onClick={() => setMenuOpen(false)}
                 >
-                  {t(item.label)}
+                  {t(item.enterpriseEntry && account?.role === 'ENTERPRISE' ? 'Enterprise workspace' : item.label)}
                 </NavLink>
               ) : (
                 <a
@@ -84,7 +87,7 @@ function AppShell() {
           </nav>}
 
           <div className="header-actions">
-            {!adminStudio && !account && <Link className="button button--primary header-auth" to="/account" onClick={() => setMenuOpen(false)}>{t('Sign In / Sign Up')}</Link>}
+            {!adminStudio && !account && <Link className="button button--primary header-auth" to="/account" onClick={() => setMenuOpen(false)}>{t('Sign in / sign up')}</Link>}
             <LanguageSwitcher />
             {account && localWorkspace === true && <span className="session-local-workspace" role="status" title={t('Developer auto-admin is explicitly enabled. Disable LOCAL_DEMO_MODE to use real authentication.')}>{t('Local demo')}</span>}
             {account && localWorkspace === false && <button type="button" className="button button--small session-signout" disabled={loggingOut} onClick={logout}>{t('Sign out')}</button>}
@@ -105,8 +108,9 @@ function AppShell() {
       </header>
 
       <main id="main-content" tabIndex={-1}>
+        <Breadcrumbs role={account?.role} />
         {logoutError && <p role="alert">{t(logoutError)}</p>}
-        <Outlet context={{ role: account?.role, openStudentAgent: account?.role === 'STUDENT' ? openStudentAgent : null }} />
+        <Outlet context={{ role: account?.role, accountReady, openStudentAgent: account?.role === 'STUDENT' ? openStudentAgent : null }} />
       </main>
 
       {agentPlatformEnabled && account?.role === 'STUDENT' && <StudentAgentLauncher key={account.id} account={account} request={studentAgentRequest} onOpen={openStudentAgent} onClose={() => setStudentAgentRequest(current => ({ ...current, open: false }))} onSessionChange={(sessionId, agentId) => setStudentAgentRequest(current => ({ ...current, sessionId, agentId }))} />}
@@ -114,32 +118,28 @@ function AppShell() {
         <div className="site-footer__inner">
           <div className="site-footer__brand">
             <BrandMark compact />
-            <p className="site-footer__description"> {t("Explore careers through practical tasks, career assessment and guidance from Ho Chi Minh City University of Technology and Engineering (HCM-UTE).")} </p>
-            <div className="site-footer__trust">
-              <ShieldCheck size={16} aria-hidden="true" />
-              <span>{t("Objective scores · Guidance you control")}</span>
-            </div>
+            <p className="site-footer__description">{t('Beyond the CV. Experience the role.')}</p>
           </div>
 
           <nav className="site-footer__nav" aria-label={t("Footer navigation links")}>
             <div>
-              <strong>{t("Career Exploration")}</strong>
-              <Link to="/assessment">{t("Career Assessments")}</Link>
-              <Link to="/simulations">{t("IT Career Simulations")}</Link>
-              <a href="/#starter-catalog">{t("Starter Projects")}</a>
+              <strong>{t('Candidates')}</strong>
+              <Link to="/simulations">{t('Jobs')}</Link>
+              <Link to="/assessment">{t('Career Assessments')}</Link>
+              {account?.role === 'STUDENT' && <Link to={coreEnabled ? '/dashboard' : '/guidance'}>{t(coreEnabled ? 'My profile' : 'Dashboard')}</Link>}
             </div>
             <div>
-              <strong>{t("Learning Journey")}</strong>
-              {account?.role === 'STUDENT' && <Link to={coreEnabled ? '/dashboard' : '/guidance'}>{t(coreEnabled ? 'My profile' : 'Dashboard')}</Link>}
-              <a href="/#how-it-works">{t('Four-step journey')}</a>
+              <strong>{t('About JobVibe')}</strong>
+              <a href="/#how-it-works">{t('How it works')}</a>
+              {coreEnabled && accountReady && account?.role !== 'STUDENT' && <Link to="/enterprise">{t(account?.role === 'ENTERPRISE' ? 'Enterprise workspace' : 'For enterprise')}</Link>}
             </div>
           </nav>
         </div>
 
         <div className="site-footer__bottom">
           <div className="site-footer__bottom-inner">
-            <span>© {t(new Date().getFullYear())} {t("Ho Chi Minh City University of Technology and Engineering (HCM-UTE). Developed for OOSE / Scientific Research Project.")}</span>
-            <span className="site-footer__disclaimer"> {t("Explore your options. Your career decisions remain yours.")} </span>
+            <span>© {new Date().getFullYear()} JobVibe</span>
+            <span>{t('A project by students at HCM-UTE.')}</span>
           </div>
         </div>
       </footer>}

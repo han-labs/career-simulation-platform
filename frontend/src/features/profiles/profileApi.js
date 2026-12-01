@@ -29,6 +29,17 @@ export function saveCandidate(body, revision, educationRevision) {
   })
 }
 
+export function updateCandidateFields(profile, fields) {
+  const { details, education } = profile
+  const { revision: educationRevision, ...educationFields } = education
+  return saveCandidate({
+    displayName: profile.displayName, headline: details.headline, about: details.about,
+    skills: details.skills, projects: details.projects, avatarId: details.avatarId, coverId: details.coverId,
+    shared: Boolean(details.publicKey), showActivity: details.showActivity, showQuizzes: details.showQuizzes,
+    education: educationFields, ...fields,
+  }, details.revision, educationRevision)
+}
+
 export async function profileImageId(change, saved, upload) {
   if (change === undefined) return saved
   if (change === null) return null

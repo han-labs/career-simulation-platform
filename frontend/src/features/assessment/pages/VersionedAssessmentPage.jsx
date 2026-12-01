@@ -1,17 +1,24 @@
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { Compass, Heart, Lightbulb, Layers, ArrowRight } from 'lucide-react'
+import { Compass, Heart, Lightbulb, Layers, ArrowRight, History } from 'lucide-react'
 import { useState } from 'react'
 import { localized } from '../../../shared/api/coreApi.js'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
 import { useVersionedAssessment } from '../hooks/useVersionedAssessment.js'
 import { useAssessmentScroll } from '../hooks/useAssessmentScroll.js'
+import Dialog from '../../../shared/ui/Dialog.jsx'
+import Button from '../../../shared/ui/Button.jsx'
 import AssessmentForm from '../components/AssessmentForm.jsx'
 import AssessmentResult from '../components/AssessmentResult.jsx'
 import ProfileAssessmentResult from '../components/ProfileAssessmentResult.jsx'
 import { assessmentInstructions, assessmentTitle } from '../data/assessmentInstructions.js'
 import '../assessment.css'
 
-const icons = { RIASEC: Compass, INTERESTS: Heart, ABILITIES: Lightbulb, WORK_ACTIVITIES: Layers }
+const quizCards = {
+  RIASEC: [Compass, 'See which of six work styles draws you in, then explore roles that put those interests to use.'],
+  INTERESTS: [Heart, 'Do you enjoy analysing, creating, collaborating, or organising? See which activities you want more of.'],
+  ABILITIES: [Lightbulb, 'Map the skills you feel confident using today and choose one to practise next.'],
+  WORK_ACTIVITIES: [Layers, 'People, information, or hands-on work? Find out which tasks you would choose on a typical workday.'],
+}
 
 export default function VersionedAssessmentPage() {
   const { assessmentType } = useParams()
@@ -20,7 +27,7 @@ export default function VersionedAssessmentPage() {
 
 function AssessmentWorkflow({ assessmentType }) {
   const { t, locale } = useI18n()
-  const [introduction, setIntroduction] = useState(false)
+  const [historyType, setHistoryType] = useState(null)
   const [query, setQuery] = useSearchParams()
   const requestedId = query.get('attempt')
   const quiz = useVersionedAssessment(assessmentType, requestedId)
@@ -28,6 +35,7 @@ function AssessmentWorkflow({ assessmentType }) {
   const type = quiz.types.find(row => row.activeVersionId === (attempt?.assessmentVersionId ?? quiz.selected))
   const code = result?.assessmentTypeCode ?? quiz.history.find(row => row.id === attempt?.id)?.assessmentTypeCode ?? type?.code
   const instructions = assessmentInstructions(code)
+  const history = quiz.history.filter(row => row.assessmentTypeCode === historyType?.code)
   const pendingView = requestedId && requestedId !== attempt?.id
   const view = quiz.loading || pendingView ? 'loading' : result ? `result:${result.attemptId}` : attempt ? `questions:${attempt.id}:${attempt.status}` : 'selection'
   const heading = useAssessmentScroll(view)
@@ -37,27 +45,28 @@ function AssessmentWorkflow({ assessmentType }) {
     topDimensions: result.resultData.topDimensions,
   }
   function showAttempt(id) {
+    setHistoryType(null)
     const next = new URLSearchParams(query)
     next.set('attempt', id)
     setQuery(next)
   }
-  async function start() {
-    const id = await quiz.start()
+  async function start(version, draftId) {
+    if (draftId) { showAttempt(draftId); return }
+    quiz.setSelected(version)
+    const id = await quiz.start(version)
     if (id) showAttempt(id)
   }
   function selection(retake = false) {
-    setIntroduction(false)
+    setHistoryType(null)
     quiz.selection(retake)
     const next = new URLSearchParams(query)
     next.delete('attempt')
     setQuery(next)
   }
-  return <section className="feature-page section-shell assessment-workflow" aria-busy={quiz.loading || busy}>
-    <header className="assessment-workflow__header">
-      <span className="eyebrow">CareerSim · {t('Self-exploration')}</span>
-      <h1 ref={heading} tabIndex={-1}>{t(attempt ? assessmentTitle(code) : 'Career Assessments')}</h1>
-      <p>{t('Choose an optional quiz. Your results stay separate for each attempt and content version.')}</p>
-      <Link className="button button--secondary" to="/simulations">{t('Explore IT simulations')}</Link>
+  return <section className="feature-page section-shell assessment-workflow browse-page cs-ui" aria-busy={quiz.loading || busy}>
+    <header className="assessment-workflow__header browse-heading">
+      <h1 ref={heading} tabIndex={-1}>{t(attempt ? assessmentTitle(code) : 'Career quizzes')}</h1>
+      {!attempt && <p>{t('Find work that fits the way you think, learn, and like to spend your day.')}</p>}
     </header>
     {quiz.error && <p className="assessment-api-error" role="alert">{t(quiz.error)}</p>}
     {quiz.storageError && <p role="alert">{t(quiz.storageError)}</p>}
@@ -70,33 +79,36 @@ function AssessmentWorkflow({ assessmentType }) {
       {quiz.error && !attempt && <button type="button" disabled={busy} onClick={requestedId ? () => quiz.open(requestedId) : quiz.initialize}>{t('Try again')}</button>}
       {quiz.ready && <>
       {!attempt && <>
-        <h2>{t('Choose your assessment')}</h2>
-        <div className="assessment-choice-grid">
+        <div className="assessment-choice-grid assessment-library" aria-label={t('Career quizzes')}>
           {quiz.types.map(row => {
-            const Icon = icons[row.code] ?? Compass
-            return <article key={row.id} className={`assessment-choice-card assessment-choice-card--available${introduction && row.activeVersionId === quiz.selected ? ' assessment-choice-card--selected' : ''}`}>
-              <div className="assessment-choice-card__topline"><span className="assessment-choice-card__icon"><Icon size={24} aria-hidden="true" /></span><span className="assessment-status assessment-status--available">{t('Available')}</span></div>
-              <h3>{t(assessmentTitle(row.code, row.name))}</h3>
-              <p>{t(assessmentInstructions(row.code).description)}</p>
-              <button className="button button--secondary" disabled={busy} aria-expanded={introduction && row.activeVersionId === quiz.selected} aria-controls="assessment-instructions-panel" onClick={() => { quiz.setSelected(row.activeVersionId); setIntroduction(true) }}>
-                {t('Read instructions')}<ArrowRight size={18} aria-hidden="true" /><span className="sr-only"> · {t(assessmentTitle(row.code, row.name))}</span>
-              </button>
+            const guide = assessmentInstructions(row.code)
+            const [Icon, description] = quizCards[row.code] ?? [Compass, guide.description]
+            const title = assessmentTitle(row.code, row.name)
+            const draft = quiz.history.find(entry => entry.assessmentTypeCode === row.code && entry.status === 'IN_PROGRESS')
+            return <article key={row.id} className="assessment-choice-card assessment-choice-card--available" data-quiz={row.code}>
+              <header className="quiz-card-heading"><span className="assessment-choice-card__icon"><Icon size={22} aria-hidden="true" /></span>
+                <h2>{t(title)}</h2></header>
+              <p className="quiz-card-pitch">{t(description)}</p>
+              <p className="quiz-card-guide"><strong>{t('How to answer')}</strong> {t(guide.description)}</p>
+              <div className="quiz-card-actions">
+                <Button variant="primary" icon={<ArrowRight size={17} />} disabled={busy || !row.activeVersionId}
+                  aria-label={t(draft ? 'Resume quiz' : 'Start quiz') + ' · ' + t(title)}
+                  onClick={() => start(row.activeVersionId, draft?.id)}>{t(draft ? 'Resume quiz' : 'Start quiz')}</Button>
+                <Button icon={<History size={16} />} aria-haspopup="dialog" disabled={busy}
+                  aria-label={t('Quiz history') + ' · ' + t(title)}
+                  onClick={() => setHistoryType({ code: row.code, title })}>{t('Quiz history')}</Button>
+              </div>
             </article>
           })}
         </div>
-        {introduction && <article id="assessment-instructions-panel" className="assessment-workflow__panel" aria-labelledby="assessment-instructions-title">
-          <h2 id="assessment-instructions-title">{t('Instructions')} · {t(assessmentTitle(code))}</h2>
-          <p>{t(instructions.description)}</p>
-          <p>{t('Read the questions in the fixed version before answering. You can save a draft or postpone without creating a result.')}</p>
-          <button className="button button--primary" disabled={!quiz.selected || busy} onClick={start}>{t(busy ? 'Opening assessment…' : 'Start or resume')}</button>
-          <button className="button button--secondary" disabled={busy} onClick={() => setIntroduction(false)}>{t('Back to assessment selection')}</button>
-        </article>}
+
         {!quiz.types.length && <p>{t('No reviewed assessment version is published yet.')}</p>}
         {quiz.types.length > 0 && assessmentType && !quiz.selected && <p role="status">{t('The requested assessment type has no published version.')}</p>}
       </>}
       {attempt && <div className="assessment-workflow__meta">
         <p><span className="assessment-status">{t(attempt.status === 'SUBMITTED' ? 'Submitted' : 'In progress')}</span> · {t('Version')} {attempt.assessmentVersionId}</p>
         <button disabled={busy} onClick={() => quiz.open(attempt.id)}>{t('Reload saved work')}</button>
+        <Button icon={<History size={16} />} disabled={busy} onClick={() => setHistoryType({ code, title: assessmentTitle(code) })}>{t('Quiz history')}</Button>
         <button disabled={busy} onClick={() => selection()}>{t('Back to assessment selection')}</button>
       </div>}
       {attempt?.status === 'IN_PROGRESS' && <>
@@ -120,18 +132,20 @@ function AssessmentWorkflow({ assessmentType }) {
       {result && <p className="assessment-workflow__saved"><span>{t('Saved result')}</span> · <time dateTime={result.calculatedAt}>{new Date(result.calculatedAt).toLocaleString(locale)}</time></p>}
       {projected && <AssessmentResult result={projected} disabled={busy} titleAs="h2" onRestart={() => selection(true)} />}
       {result?.resultData.categories && <ProfileAssessmentResult result={result} disabled={busy} onRestart={() => selection(true)} />}
-      <section className="assessment-workflow__history" aria-labelledby="assessment-history-title">
-        <h2 id="assessment-history-title">{t('Assessment history')}</h2>
-        <p>{t('Your latest 100 attempts, including drafts. Results from different types and versions are kept separately.')}</p>
+      {historyType && <Dialog className="assessment-history-modal" title={t('Quiz history') + ' · ' + t(historyType.title)} closeLabel={t('Close')}
+        description={t('Open a saved result or continue a draft.')} onRequestClose={() => setHistoryType(null)}>
+        <section className="assessment-workflow__history">
         {quiz.historyError && <p role="alert">{t(quiz.historyError)}</p>}
         <button disabled={busy} onClick={quiz.refreshHistory}>{t('Refresh history')}</button>
-        {!quiz.history.length && !quiz.historyError && <p>{t('No assessment attempts yet.')}</p>}
-        <ul>{quiz.history.map(row => <li key={row.id}>
+        {!history.length && !quiz.historyError && <p>{t('No assessment attempts yet.')}</p>}
+        <ul>{history.map(row => <li key={row.id}>
           <div><strong>{t(assessmentTitle(row.assessmentTypeCode))}</strong><p>{t('Version')} {row.assessmentVersionId} · <time dateTime={row.submittedAt ?? row.startedAt}>{new Date(row.submittedAt ?? row.startedAt).toLocaleString(locale)}</time></p><span className="assessment-status">{t(row.status === 'SUBMITTED' ? 'Submitted' : 'In progress')}</span></div>
           <button disabled={busy} onClick={() => showAttempt(row.id)}>{t(row.status === 'SUBMITTED' ? 'View saved result' : 'Resume draft')} · #{row.id}</button>
         </li>)}</ul>
-      </section>
+        </section>
+      </Dialog>}
       </>}
     </>}
+    {!attempt && <Link className="text-link quiz-next-step" to="/simulations">{t('Explore IT simulations')} <ArrowRight size={15} aria-hidden="true" /></Link>}
   </section>
 }

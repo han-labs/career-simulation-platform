@@ -19,6 +19,10 @@ Assert-Setup ([IO.File]::ReadAllText($freshPath) -ceq $freshContents) 'Second se
 $secondPath = Join-Path $testDirectory 'second.env'
 & $setupScript -EnvironmentFile $secondPath | Out-Null
 Assert-Setup ((Read-Key $secondPath) -cne (Read-Key $freshPath)) 'Independent installations need distinct keys.'
+$freshPassword = [regex]::Match($freshContents, '(?m)^POSTGRES_PASSWORD=([^\r\n]+)').Groups[1].Value
+$otherPassword = [regex]::Match([IO.File]::ReadAllText($secondPath), '(?m)^POSTGRES_PASSWORD=([^\r\n]+)').Groups[1].Value
+Assert-Setup ([Convert]::FromBase64String($freshPassword).Length -eq 32) 'Fresh setup must generate a database password.'
+Assert-Setup ($freshPassword -cne $otherPassword) 'Independent databases need distinct passwords.'
 
 $existingPath = Join-Path $testDirectory 'existing.env'
 $settings = "# synthetic fixture`r`nGOOGLE_CLIENT_SECRET='synthetic-only'`r`nGOOGLE_OAUTH_ENABLED=true`r`nJWT_SIGNING_KEY=`r`n"

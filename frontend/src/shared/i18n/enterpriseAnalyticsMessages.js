@@ -33,4 +33,12 @@ export const enterpriseAnalyticsMessages = {
   'Analytics could not be loaded. Please refresh the page or try again later.': 'Không tải được thống kê. Vui lòng làm mới trang hoặc thử lại sau.',
   'Individual participant evidence is not available for this view.': 'Không có minh chứng cá nhân để hiển thị trong lựa chọn này.',
   'Insufficient data for the selected segment.': 'Chưa đủ dữ liệu trong nhóm đã chọn.',
+  'Filters': 'Bộ lọc',
+  'Applied filters': 'Bộ lọc đang áp dụng',
+  'Unique participants': 'Người tham gia không trùng',
+  'Completed ÷ enrollments': 'Lượt hoàn thành ÷ lượt đăng ký',
+  'No task progress is available for this selection.': 'Không có tiến độ nhiệm vụ cho lựa chọn này.',
+  'Only completion records currently shared with your company are available.': 'Chỉ hiển thị minh chứng hoàn thành đang được chia sẻ với doanh nghiệp của bạn.',
+  'Try a different program, date range, or status.': 'Hãy thử chương trình, khoảng ngày hoặc trạng thái khác.',
+  'Broaden your filters to see the completion rate and task breakdown.': 'Mở rộng bộ lọc để xem tỷ lệ hoàn thành và chi tiết theo nhiệm vụ.',
 }

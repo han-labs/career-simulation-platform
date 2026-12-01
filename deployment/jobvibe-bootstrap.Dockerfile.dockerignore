@@ -1,0 +1,13 @@
+**
+!backend/
+!backend/pom.xml
+!backend/src/
+!backend/src/**
+!frontend/
+!frontend/src/
+!frontend/src/shared/
+!frontend/src/shared/i18n/
+!frontend/src/shared/i18n/contentMessages.js
+!frontend/src/shared/i18n/assessmentMessages.js
+!scripts/
+!scripts/us03-translations.mjs

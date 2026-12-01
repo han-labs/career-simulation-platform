@@ -19,7 +19,10 @@ import edu.hcmute.careersim.guidance.service.*;
 import edu.hcmute.careersim.identity.access.*;
 import edu.hcmute.careersim.identity.dto.IdentityContracts;
 import edu.hcmute.careersim.identity.service.*;
+import edu.hcmute.careersim.simulation.dao.RecruitmentDao;
 import edu.hcmute.careersim.simulation.domain.AnalyticsFilter;
+import edu.hcmute.careersim.simulation.domain.RecruitmentPolicy;
+import edu.hcmute.careersim.simulation.dto.RecruitmentContracts;
 import edu.hcmute.careersim.simulation.dto.ScenarioContracts.*;
 import edu.hcmute.careersim.simulation.service.*;
 import edu.hcmute.careersim.simulation.service.CompletionService;
@@ -36,6 +39,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.*;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.*;
@@ -53,6 +57,221 @@ import org.testcontainers.utility.DockerImageName;
 @AutoConfigureMockMvc
 @Testcontainers
 class CorePackageAIntegrationTest {
+    @Autowired RecruitmentService recruitment;
+    @MockitoSpyBean RecruitmentDao recruitmentDao;
+    @MockitoSpyBean InvitationInboxDelivery recruitmentDelivery;
+    private static final RecruitmentContracts.Draft INVITATION =
+            new RecruitmentContracts.Draft(
+                    "Interview invitation", "Discuss your experience.", "Choose a meeting slot.");
+
+    @Test
+    void recruitmentUsesCompletionOwnershipAndBothConsentsAndExposesNextStepOnlyAfterAccept() {
+        var a = scenario(1, false);
+        var bRep = recruitmentEnterprise();
+        var b = scenario(bRep, 1, false);
+        long reference = recruitmentCompletion(student, a);
+        recruitmentCompletion(other, b);
+        var filter = AnalyticsFilter.of(a.scenarioId(), null, null, "COMPLETED");
+        assertThatThrownBy(() -> recruitment.preview(representative, filter, List.of(reference), 1))
+                .hasMessage(RecruitmentPolicy.NO_CONTACT);
+        recruitment.setConsent(student, reference, RecruitmentPolicy.COMPLETION, true);
+        assertThatThrownBy(() -> recruitment.preview(representative, filter, List.of(reference), 1))
+                .hasMessage(RecruitmentPolicy.NO_CONTACT);
+        var contact = recruitment.setConsent(student, reference, RecruitmentPolicy.CONTACT, true);
+        assertThat(contact.profileShare()).isFalse();
+        assertThat(contact.submissionShare()).isFalse();
+        assertThat(recruitment.setConsent(student, reference, "PROFILE_SHARE", true).profileShare())
+                .isTrue();
+        assertThat(
+                        recruitment
+                                .setConsent(student, reference, "SUBMISSION_SHARE", true)
+                                .submissionShare())
+                .isTrue();
+        assertThat(
+                        recruitment
+                                .setConsent(student, reference, "SUBMISSION_SHARE", false)
+                                .submissionShare())
+                .isFalse();
+        assertThatThrownBy(
+                        () ->
+                                recruitment.setConsent(
+                                        other, reference, RecruitmentPolicy.CONTACT, true))
+                .isInstanceOf(ApiException.class);
+        assertThatThrownBy(
+                        () ->
+                                recruitment.preview(
+                                        bRep,
+                                        AnalyticsFilter.of(null, null, null, null),
+                                        List.of(reference),
+                                        1))
+                .hasMessage(RecruitmentPolicy.NO_CONTACT);
+        var preview = recruitment.preview(representative, filter, List.of(reference), 1);
+        assertThatThrownBy(() -> recruitment.send(bRep, preview.previewId(), INVITATION))
+                .isInstanceOf(ApiException.class);
+        var result = recruitment.send(representative, preview.previewId(), INVITATION);
+        var sent = result.invitations().get(0);
+        long id = Long.parseLong(sent.id());
+        assertThat(sent.deliveryStatus()).isEqualTo("DELIVERED");
+        assertThat(recruitment.inbox(student, 0).invitations().get(0).nextStep()).isNull();
+        assertThat(recruitment.inbox(other, 0).invitations()).isEmpty();
+        assertThatThrownBy(() -> recruitment.respond(other, id, "ACCEPTED"))
+                .isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> recruitment.retry(bRep, id)).isInstanceOf(ApiException.class);
+        assertThat(recruitment.respond(student, id, "ACCEPTED").nextStep())
+                .isEqualTo(INVITATION.nextStep());
+        assertThat(recruitment.respond(student, id, "ACCEPTED").responseStatus())
+                .isEqualTo("ACCEPTED");
+        assertThatThrownBy(() -> recruitment.respond(student, id, "DECLINED"))
+                .isInstanceOf(ApiException.class);
+        var evidence = analytics.evidence(representative, tenant, filter, null, 20);
+        assertThat(evidence.items().get(0).invitation().responseStatus()).isEqualTo("ACCEPTED");
+    }
+
+    @Test
+    void recruitmentBatchScansAllEvidenceDeduplicatesBeforeLimitAndDoesNotBackfillOnRevocation() {
+        var first = scenario(1, false);
+        var copy =
+                scenarios.cloneVersion(
+                        representative,
+                        Long.parseLong(first.scenarioId()),
+                        Long.parseLong(first.id()));
+        var second = scenarios.publish(representative, Long.parseLong(copy.id()), copy.revision());
+        var olderDuplicate = recruitmentCompletion(student, first);
+        var newerDuplicate = recruitmentCompletion(student, second);
+        allowRecruitment(student, newerDuplicate);
+        var refs = new ArrayList<Long>();
+        for (int i = 0; i < 21; i++) {
+            long learner = analyticsStudent();
+            long r = recruitmentCompletion(learner, first);
+            allowRecruitment(learner, r);
+            refs.add(r);
+        }
+        var filter = AnalyticsFilter.of(first.scenarioId(), null, null, "COMPLETED");
+        assertThat(analytics.evidence(representative, tenant, filter, null, 20).nextBefore())
+                .isNotNull();
+        var preview = recruitment.preview(representative, filter, List.of(), 20);
+        assertThat(preview.recipients()).hasSize(20);
+        assertThat(preview.skipped()).isEqualTo(2);
+        assertThat(preview.recipients().get(0).reference()).isEqualTo(refs.get(20).toString());
+        var pair =
+                recruitment.preview(
+                        representative, filter, List.of(olderDuplicate, newerDuplicate), 20);
+        assertThat(pair.recipients())
+                .extracting(RecruitmentContracts.Reference::reference)
+                .containsExactly(Long.toString(newerDuplicate));
+        long revoked = Long.parseLong(preview.recipients().get(0).reference());
+        long owner = recruitmentDao.completion(revoked).orElseThrow().student();
+        recruitment.setConsent(owner, revoked, RecruitmentPolicy.CONTACT, false);
+        var sent = recruitment.send(representative, preview.previewId(), INVITATION);
+        assertThat(sent.skipped()).isEqualTo(1);
+        assertThat(sent.invitations())
+                .extracting(RecruitmentContracts.Status::reference)
+                .containsExactlyElementsOf(
+                        preview.recipients().subList(1, 20).stream()
+                                .map(RecruitmentContracts.Reference::reference)
+                                .toList());
+        recruitment.setConsent(owner, revoked, RecruitmentPolicy.CONTACT, true);
+        assertThat(recruitment.send(representative, preview.previewId(), INVITATION))
+                .isEqualTo(sent);
+    }
+
+    @Test
+    void recruitmentConcurrentPreviewsSendOneInvitationAndDeclineDoesNotRevealNextStep()
+            throws Exception {
+        long reference = recruitmentCompletion(student, scenario(1, false));
+        allowRecruitment(student, reference);
+        var filter = AnalyticsFilter.of(null, null, null, null);
+        var one = recruitment.preview(representative, filter, List.of(reference), 1);
+        var two = recruitment.preview(representative, filter, List.of(reference), 1);
+        var choices =
+                new java.util.concurrent.ConcurrentLinkedQueue<>(
+                        List.of(one.previewId(), two.previewId()));
+        var results =
+                parallel(() -> recruitment.send(representative, choices.remove(), INVITATION));
+        assertThat(results.get(0).invitations().get(0).id())
+                .isEqualTo(results.get(1).invitations().get(0).id());
+        var row = recruitment.inbox(student, 0).invitations().get(0);
+        assertThat(recruitment.inbox(student, 0).invitations()).hasSize(1);
+        assertThat(recruitment.respond(student, Long.parseLong(row.id()), "DECLINED").nextStep())
+                .isNull();
+    }
+
+    @Test
+    void recruitmentSaveFailureRollsBackAndDeliveryRetryReusesIdAndRechecksConsent() {
+        long reference = recruitmentCompletion(student, scenario(1, false));
+        allowRecruitment(student, reference);
+        var preview =
+                recruitment.preview(
+                        representative,
+                        AnalyticsFilter.of(null, null, null, null),
+                        List.of(reference),
+                        1);
+        org.mockito.Mockito.doThrow(
+                        new org.springframework.dao.TransientDataAccessResourceException("fixture"))
+                .doCallRealMethod()
+                .when(recruitmentDao)
+                .save(tenant, student, reference, INVITATION);
+        assertThatThrownBy(() -> recruitment.send(representative, preview.previewId(), INVITATION))
+                .hasMessage(RecruitmentPolicy.SAVE_FAILED);
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT count(*) FROM public.recruitment_invitation WHERE completion_id=?",
+                                Long.class,
+                                reference))
+                .isZero();
+        org.mockito.Mockito.doThrow(new RecruitmentService.DeliveryFailure())
+                .doCallRealMethod()
+                .when(recruitmentDelivery)
+                .deliver(org.mockito.ArgumentMatchers.anyLong());
+        var sent = recruitment.send(representative, preview.previewId(), INVITATION);
+        var failed = sent.invitations().get(0);
+        assertThat(sent.deliveryFailed()).isTrue();
+        assertThat(failed.deliveryStatus()).isEqualTo("FAILED");
+        assertThat(recruitment.inbox(student, 0).invitations()).isEmpty();
+        recruitment.setConsent(student, reference, RecruitmentPolicy.CONTACT, false);
+        assertThatThrownBy(() -> recruitment.retry(representative, Long.parseLong(failed.id())))
+                .hasMessage(RecruitmentPolicy.NO_CONTACT);
+        recruitment.setConsent(student, reference, RecruitmentPolicy.CONTACT, true);
+        var delivered = recruitment.retry(representative, Long.parseLong(failed.id()));
+        assertThat(delivered.id()).isEqualTo(failed.id());
+        assertThat(delivered.deliveryStatus()).isEqualTo("DELIVERED");
+        assertThat(recruitment.inbox(student, 0).invitations()).hasSize(1);
+    }
+
+    private long recruitmentEnterprise() {
+        long rep =
+                Long.parseLong(
+                        identity.register(
+                                        new IdentityContracts.Registration(
+                                                "recruitment-rep-"
+                                                        + UUID.randomUUID()
+                                                        + "@example.test",
+                                                PASSWORD,
+                                                "Synthetic rep",
+                                                "ENTERPRISE",
+                                                "Other company"))
+                                .id());
+        long org = Long.parseLong(memberships.mine(rep).enterpriseId());
+        enterprises.verification(admin, org, 0, "VERIFIED");
+        enterprises.publishing(admin, org, 1, "ENABLED");
+        enterprises.member(admin, org, rep, 0, "ACTIVE", true);
+        return rep;
+    }
+
+    private long recruitmentCompletion(long learner, Version version) {
+        var enrollment = enrollments.enroll(learner, Long.parseLong(version.id()));
+        completeAnalyticsEnrollment(learner, enrollment);
+        return jdbc.queryForObject(
+                "SELECT id FROM public.simulation_completion WHERE enrollment_id=?",
+                Long.class,
+                Long.parseLong(enrollment.id()));
+    }
+
+    private void allowRecruitment(long learner, long reference) {
+        recruitment.setConsent(learner, reference, RecruitmentPolicy.COMPLETION, true);
+        recruitment.setConsent(learner, reference, RecruitmentPolicy.CONTACT, true);
+    }
+
     @Test
     void analyticsCountsDistinctLearnersAndPreservesPublishedVersionTaskBoundaries() {
         var first = scenario(2, false);
@@ -202,6 +421,23 @@ class CorePackageAIntegrationTest {
                                 "enterprise:" + tenant,
                                 "careersim-purpose-v1",
                                 true));
+        var candidates =
+                analytics.participants(
+                        representative,
+                        tenant,
+                        AnalyticsFilter.of(a.scenarioId(), null, null, "COMPLETED"),
+                        "RECENT",
+                        0);
+        assertThat(candidates.items())
+                .hasSize(2)
+                .allSatisfy(
+                        row -> {
+                            assertThat(row.completionReference()).isNotNull();
+                            assertThat(row.displayName()).isNull();
+                            assertThat(row.finalizedTasks()).isNull();
+                            assertThat(row.cvSubmissionId()).isNull();
+                            assertThat(row.canInvite()).isFalse();
+                        });
         var page = analytics.evidence(representative, tenant, filter, null, 1);
         assertThat(page.items()).hasSize(1);
         assertThat(page.nextBefore()).isEqualTo(page.items().get(0).reference());
@@ -235,6 +471,95 @@ class CorePackageAIntegrationTest {
         enterprises.member(admin, tenant, representative, 2, "SUSPENDED", false);
         assertThatThrownBy(() -> analytics.evidence(representative, tenant, filter, null, 20))
                 .isInstanceOf(ApiException.class);
+    }
+
+    @Test
+    void participantTableRequiresProgramOwnershipAndKeepsSharingPurposesSeparate() {
+        var version = scenario(2, false);
+        var scoped = AnalyticsFilter.of(version.scenarioId(), null, null, null);
+        var attached = uploadCv(student, "candidate-task");
+        var enrollment =
+                enrollments.enroll(
+                        student, Long.parseLong(version.id()), Long.parseLong(attached.id()));
+        enrollments.enroll(other, Long.parseLong(version.id()));
+        var finalized =
+                submissions.finalizeTask(
+                        student,
+                        Long.parseLong(enrollment.id()),
+                        Long.parseLong(enrollment.tasks().get(0).id()),
+                        0,
+                        new Finalize(UUID.randomUUID(), items(enrollment.tasks().get(0))));
+        assertThat(analytics.participants(representative, tenant, scoped, "RECENT", 0).items())
+                .isEmpty();
+
+        long secondRepresentative = recruitmentEnterprise();
+        assertThatThrownBy(
+                        () ->
+                                analytics.participants(
+                                        secondRepresentative, tenant, scoped, "RECENT", 0))
+                .isInstanceOf(ApiException.class);
+        assertThatThrownBy(
+                        () -> analytics.participants(representative, tenant, scoped, "UNKNOWN", 0))
+                .isInstanceOf(ApiException.class);
+
+        var grant =
+                consent.grant(
+                        student,
+                        new IdentityContracts.Grant(
+                                "SUBMISSION_SHARE",
+                                Long.toString(tenant),
+                                "enterprise:" + tenant,
+                                "careersim-purpose-v1",
+                                true));
+        var rows = analytics.participants(representative, tenant, scoped, "PROGRESS", 0);
+        String sharedName = identity.me(student).displayName();
+        assertThat(
+                        analytics
+                                .participants(representative, tenant, scoped, "NAME", 0, sharedName)
+                                .items())
+                .isEmpty();
+        assertThat(
+                        analytics
+                                .participants(
+                                        representative,
+                                        tenant,
+                                        scoped,
+                                        "NAME",
+                                        0,
+                                        "#" + enrollment.id())
+                                .items())
+                .hasSize(1);
+        assertThat(rows.hasNext()).isFalse();
+        assertThat(rows.items())
+                .singleElement()
+                .satisfies(
+                        row -> {
+                            assertThat(row.displayName()).isNull();
+                            assertThat(row.cvSubmissionId()).isEqualTo(finalized.submissionId());
+                            assertThat(row.finalizedTasks()).isEqualTo(1);
+                            assertThat(row.requiredTasks()).isEqualTo(2);
+                            assertThat(row.completionReference()).isNull();
+                            assertThat(row.canInvite()).isFalse();
+                        });
+        assertThat(analytics.participants(representative, tenant, scoped, "OLDEST", 1).items())
+                .isEmpty();
+        consent.grant(
+                student,
+                new IdentityContracts.Grant(
+                        "PROFILE_SHARE",
+                        Long.toString(tenant),
+                        "enterprise:" + tenant,
+                        "careersim-purpose-v1",
+                        true));
+        assertThat(
+                        analytics
+                                .participants(representative, tenant, scoped, "NAME", 0, sharedName)
+                                .items())
+                .singleElement()
+                .satisfies(row -> assertThat(row.displayName()).isNotBlank());
+        consent.revoke(student, Long.parseLong(grant));
+        assertThat(analytics.participants(representative, tenant, scoped, "RECENT", 0).items())
+                .isEmpty();
     }
 
     private long analyticsStudent() {
@@ -2220,6 +2545,63 @@ class CorePackageAIntegrationTest {
         mvc.perform(get(route)).andExpect(status().isNotFound());
         assertThat(candidateProfiles.update(student, 2, 2, profileEdit(true)).details().publicKey())
                 .isNotEqualTo(key);
+    }
+
+    @Test
+    void contactEmailRequiresExplicitSharingAndLegacyEditsPreserveProfileSections()
+            throws Exception {
+        var profile = profileEdit(true);
+        var section =
+                new edu.hcmute.careersim.identity.dto.CandidateProfileContracts.Section(
+                        "Languages", "Vietnamese and English");
+        var contact =
+                new edu.hcmute.careersim.identity.dto.CandidateProfileContracts.Edit(
+                        profile.displayName(),
+                        profile.headline(),
+                        profile.about(),
+                        profile.skills(),
+                        profile.projects(),
+                        profile.education(),
+                        null,
+                        null,
+                        true,
+                        false,
+                        false,
+                        "Ho Chi Minh City",
+                        "portfolio@example.test",
+                        false,
+                        java.util.List.of(section));
+        var first = candidateProfiles.update(student, 0, 0, contact);
+        String route = "/v2/public/candidate-profiles/" + first.details().publicKey();
+        mvc.perform(get(route))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.location").value("Ho Chi Minh City"))
+                .andExpect(jsonPath("$.data.contactEmail").doesNotExist())
+                .andExpect(jsonPath("$.data.extraSections[0].title").value("Languages"));
+        var optIn =
+                new edu.hcmute.careersim.identity.dto.CandidateProfileContracts.Edit(
+                        profile.displayName(),
+                        profile.headline(),
+                        profile.about(),
+                        profile.skills(),
+                        profile.projects(),
+                        profile.education(),
+                        null,
+                        null,
+                        true,
+                        false,
+                        false,
+                        null,
+                        null,
+                        true,
+                        null);
+        var shared = candidateProfiles.update(student, first.details().revision(), 1, optIn);
+        var legacy = candidateProfiles.update(student, shared.details().revision(), 2, profile);
+        assertThat(legacy.details().extraSections()).containsExactly(section);
+        mvc.perform(get(route))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.contactEmail").value("portfolio@example.test"))
+                .andExpect(jsonPath("$.data.email").doesNotExist());
     }
 
     @Test

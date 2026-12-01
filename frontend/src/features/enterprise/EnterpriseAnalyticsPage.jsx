@@ -1,119 +1,71 @@
-import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { apiRequest } from '../../shared/api/httpClient.js'
+import { useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { ArrowRight, Briefcase, Search, SlidersHorizontal } from 'lucide-react'
+import { useAnalyticsRead } from './useAnalyticsRead.js'
 import { useI18n } from '../../shared/i18n/useI18n.js'
 import Button from '../../shared/ui/Button.jsx'
+import CandidateParticipants from './CandidateParticipants.jsx'
 import '../../shared/ui/ui.css'
 import './enterpriseAnalytics.css'
 
 const EMPTY_FILTER = { scenarioId: '', from: '', to: '', status: '' }
-const TIME_ZONE = 'Asia/Ho_Chi_Minh'
-const STATUS = {
-  ENROLLED: 'Enrolled',
-  IN_PROGRESS: 'Work in progress',
-  COMPLETED: 'Completed',
-}
-
-function useRead(path) {
-  const [revision, setRevision] = useState(0)
-  const [result, setResult] = useState(null)
-  useEffect(() => {
-    if (!path) return
-    const controller = new AbortController()
-    apiRequest(path, { signal: controller.signal }).then(
-      data => { if (!controller.signal.aborted) setResult({ path, revision, data }) },
-      error => { if (!controller.signal.aborted) setResult({ path, revision, error }) },
-    )
-    return () => controller.abort()
-  }, [path, revision])
-  const current = result?.path === path && result.revision === revision ? result : null
-  return { ...current, loading: Boolean(path && !current), refresh: () => setRevision(value => value + 1) }
-}
+const STATUS = { ENROLLED: 'Enrolled', IN_PROGRESS: 'Work in progress', COMPLETED: 'Completed' }
+const LISTING_STATUS = { AVAILABLE: 'Available', ARCHIVED: 'Archived', SUSPENDED: 'Suspended' }
+const JOB_PAGE_SIZE = 10
 
 function ReadError({ error, refresh }) {
   const { t } = useI18n()
   if ([401, 403, 404].includes(error.status)) {
-    return <div role="alert">
+    return <div role="alert" className="cs-feedback cs-feedback--error">
       <p>{t('You do not have permission to view these analytics.')}</p>
       {error.status === 401 && <Link to="/account">{t('Sign in')}</Link>}
     </div>
   }
-  return <div role="alert">
+  return <div role="alert" className="cs-feedback cs-feedback--error">
     <p>{t('Analytics could not be loaded. Please refresh the page or try again later.')}</p>
     <Button onClick={refresh}>{t('Try again')}</Button>
   </div>
 }
 
-function TaskProgress({ tasks, number }) {
-  const { t } = useI18n()
-  const labels = [t('Not submitted'), t('Draft'), t('Final submitted')]
-  return <section className="cs-surface" aria-labelledby="analytics-task-heading">
-    <h2 id="analytics-task-heading">{t('Progress by task')}</h2>
-    <div className="enterprise-task-list" role="list">
-      {tasks.map(task => <article role="listitem" key={task.taskId} className="enterprise-task">
-        <div>
-          <h3>{task.position}. {task.taskTitle}</h3>
-          <p className="cs-caption">{task.programTitle} · {t('Version')} {task.versionNumber}</p>
-        </div>
-        <dl>{[task.notSubmitted, task.drafts, task.submitted].map((value, index) =>
-          <div key={labels[index]}><dt>{labels[index]}</dt><dd>{number.format(value)}</dd></div>)}</dl>
-      </article>)}
-    </div>
-  </section>
-}
-
-function Evidence({ path, query }) {
+function Metrics({ data }) {
   const { t, locale } = useI18n()
-  const [cursors, setCursors] = useState([])
-  const cursor = cursors.at(-1)
-  const params = new URLSearchParams(query)
-  if (cursor) params.set('before', cursor)
-  const result = useRead(cursors.length ? `${path}/evidence?${params}` : null)
-  const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: TIME_ZONE })
-  return <section className="cs-surface cs-stack" aria-labelledby="analytics-evidence-heading">
-    <h2 id="analytics-evidence-heading">{t('Shared completion evidence')}</h2>
-    <div className="cs-actions">
-      {!cursors.length
-        ? <Button onClick={() => { result.refresh(); setCursors([null]) }}>{t('View shared evidence')}</Button>
-        : <Button onClick={() => setCursors([])}>{t('Hide evidence')}</Button>}
-      {!!cursors.length && <Button onClick={result.refresh} disabled={result.loading}>{t('Refresh evidence')}</Button>}
-    </div>
-    {result.loading && <p role="status">{t('Loading shared evidence…')}</p>}
-    {result.error && <ReadError error={result.error} refresh={result.refresh} />}
-    {result.data && <>
-      {result.data.items.length === 0
-        ? <p role="status">{t('Individual participant evidence is not available for this view.')}</p>
-        : <ul className="enterprise-evidence-list">{result.data.items.map(item => <li key={item.reference}>
-          <strong>{item.programTitle}</strong>
-          <span>{t('Version')} {item.versionNumber} · {t('Reference')} {item.reference}</span>
-          <time dateTime={item.completedAt}>{date.format(new Date(item.completedAt))}</time>
-        </li>)}</ul>}
-      {(cursors.length > 1 || result.data.nextBefore) && <div className="cs-actions">
-        <Button disabled={cursors.length <= 1} onClick={() => {
-          result.refresh()
-          setCursors(value => value.slice(0, -1))
-        }}>{t('Previous page')}</Button>
-        <Button disabled={!result.data.nextBefore} onClick={() => setCursors(value => [...value, result.data.nextBefore])}>{t('Next page')}</Button>
-      </div>}
-    </>}
-  </section>
-}
-
-function Analytics({ member }) {
-  const { t, locale } = useI18n()
-  const [draft, setDraft] = useState(EMPTY_FILTER)
-  const [selected, setSelected] = useState(EMPTY_FILTER)
-  const [programs, setPrograms] = useState([])
-  const [validation, setValidation] = useState(false)
-  const [evidenceEpoch, setEvidenceEpoch] = useState(0)
-  const path = `/v2/enterprises/${member.enterpriseId}/analytics`
-  const query = new URLSearchParams(Object.entries(selected).filter(([, value]) => value)).toString()
-  const result = useRead(query ? `${path}?${query}` : path)
-  const data = result.data
-  // Preserve the authorized options even when a filtered request fails.
-  if (data && programs !== data.programs) setPrograms(data.programs)
   const number = new Intl.NumberFormat(locale)
   const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 })
+  const { enrollments, started, completed, participants } = data?.counts ?? {}
+  const available = data?.detailStatus === 'AVAILABLE'
+  const count = value => data ? number.format(value) : '…'
+  const rate = available && enrollments > 0 ? percent.format(completed / enrollments) : '—'
+  const items = [
+    ['Enrollment count', count(enrollments), Number.isFinite(participants) && available
+      ? t('Unique participants') + ' · ' + number.format(participants) : ''],
+    ['Started', count(started), ''],
+    ['Completed enrollments', count(completed), ''],
+    ['Completion rate', data ? rate : '…', ''],
+  ]
+  return <dl className="enterprise-analytics-kpis" aria-busy={!data}>
+    {items.map(([label, value, note]) => <div key={label}>
+      <dt>{t(label)}</dt><dd>{value}{note && <span className="cs-caption">{note}</span>}</dd>
+    </div>)}
+  </dl>
+}
+
+function Analytics({ member, scenarioId }) {
+  const { t } = useI18n()
+  const defaults = scenarioId ? { ...EMPTY_FILTER, scenarioId } : EMPTY_FILTER
+  const [draft, setDraft] = useState(defaults)
+  const [selected, setSelected] = useState(defaults)
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [programs, setPrograms] = useState([])
+  const [validation, setValidation] = useState(false)
+  const [tableEpoch, setTableEpoch] = useState(0)
+  const path = `/v2/enterprises/${member.enterpriseId}/analytics`
+  const query = new URLSearchParams(Object.entries(selected).filter(([, value]) => value)).toString()
+  const result = useAnalyticsRead(query ? `${path}?${query}` : path)
+  const data = result.data
+  if (data && programs !== data.programs) setPrograms(data.programs)
+  const program = programs.find(item => item.scenarioId === scenarioId)
+  const activeCount = Number(Boolean(!scenarioId && selected.scenarioId))
+    + Number(Boolean(selected.from || selected.to)) + Number(Boolean(selected.status))
   function edit(event) {
     setDraft(current => ({ ...current, [event.target.name]: event.target.value }))
     setValidation(false)
@@ -125,19 +77,35 @@ function Analytics({ member }) {
     }
     setValidation(false)
     setSelected(next)
-    setEvidenceEpoch(value => value + 1)
+    setTableEpoch(value => value + 1)
     result.refresh()
   }
   return <>
-    <p className="cs-caption">{member.name}</p>
-    <form className="cs-surface cs-stack" onSubmit={event => { event.preventDefault(); apply(draft) }}>
-      <div className="enterprise-analytics-filters">
-        <label className="cs-field">{t('Program')}<select name="scenarioId" value={draft.scenarioId} onChange={edit}>
+    <header className="analytics-header browse-heading">
+      <h1>{program?.title ?? t(scenarioId ? 'Participants' : 'Participation analytics')}</h1>
+      <p>{[member.name, program?.targetRole, program?.careerTrack].filter(Boolean).join(' · ')}</p>
+    </header>
+    <section className="cs-surface analytics-summary" aria-label={t(scenarioId ? 'Job summary' : 'Participation summary')}>
+      <div className="analytics-summary-grid">
+        {(data || result.loading) && <Metrics data={data} />}
+        <Button className="analytics-filter-toggle" icon={<SlidersHorizontal size={16} />} onClick={() => setFiltersOpen(open => !open)}
+          aria-expanded={filtersOpen} aria-controls="analytics-summary-filters">
+          {t('Filters')}{activeCount ? ' (' + activeCount + ')' : ''}
+        </Button>
+      </div>
+      {activeCount > 0 && <ul className="analytics-applied" aria-label={t('Applied filters')}>
+        {!scenarioId && selected.scenarioId && <li>{programs.find(item => item.scenarioId === selected.scenarioId)?.title}</li>}
+        {(selected.from || selected.to) && <li>{selected.from || '…'} – {selected.to || '…'}</li>}
+        {selected.status && <li>{t(STATUS[selected.status])}</li>}
+      </ul>}
+      {filtersOpen && <form id="analytics-summary-filters" className="enterprise-analytics-filters" aria-label={t('Filters')}
+        onSubmit={event => { event.preventDefault(); apply(draft) }}>
+        {!scenarioId && <label className="cs-field">{t('Program')}<select name="scenarioId" value={draft.scenarioId} onChange={edit}>
           <option value="">{t('All programs')}</option>
-          {programs.map(program => <option key={program.scenarioId} value={program.scenarioId}>{program.title}</option>)}
-        </select></label>
+          {programs.map(job => <option key={job.scenarioId} value={job.scenarioId}>{job.title}</option>)}
+        </select></label>}
         <fieldset>
-          <legend>{t('Registration date (Vietnam time)')}</legend>
+          <legend className="sr-only">{t('Registration date (Vietnam time)')}</legend>
           <div className="enterprise-analytics-dates">
             <label className="cs-field">{t('From date')}<input type="date" name="from" value={draft.from} onChange={edit} /></label>
             <label className="cs-field">{t('Through date')}<input type="date" name="to" value={draft.to} onChange={edit} /></label>
@@ -147,43 +115,87 @@ function Analytics({ member }) {
           <option value="">{t('All statuses')}</option>
           {Object.entries(STATUS).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
         </select></label>
-      </div>
-      {validation && <p role="alert">{t('The registration start date must be on or before the end date.')}</p>}
-      <div className="cs-actions">
-        <Button variant="primary" type="submit">{t('Apply filters')}</Button>
-        <Button onClick={() => { setDraft(EMPTY_FILTER); apply(EMPTY_FILTER) }}>{t('Clear filters')}</Button>
-      </div>
-    </form>
-    {result.loading && <p role="status">{t('Loading analytics…')}</p>}
+        <div className="cs-actions analytics-filter-actions">
+          <Button variant="primary" type="submit">{t('Apply filters')}</Button>
+          <Button variant="quiet" onClick={() => { setDraft(defaults); apply(defaults) }}>{t('Clear filters')}</Button>
+        </div>
+        {validation && <p role="alert" className="cs-field-error">{t('The registration start date must be on or before the end date.')}</p>}
+      </form>}
+      {data?.detailStatus === 'EMPTY' && <p className="cs-caption" role="status">{t('No activity is available for this selection.')}</p>}
+      {data?.detailStatus === 'INSUFFICIENT' && <p className="cs-caption" role="status">{t('Insufficient data for the selected segment.')}</p>}
+    </section>
+    {result.loading && <p role="status" className="cs-caption">{t('Loading analytics…')}</p>}
     {result.error && <ReadError error={result.error} refresh={result.refresh} />}
-    {data && <>
-      <dl className="enterprise-analytics-kpis">
-        <div className="cs-surface"><dt>{t('Enrollment count')}</dt><dd>{number.format(data.counts.enrollments)}</dd></div>
-        <div className="cs-surface"><dt>{t('Started')}</dt><dd>{number.format(data.counts.started)}</dd></div>
-        <div className="cs-surface"><dt>{t('Completed enrollments')}</dt><dd>{number.format(data.counts.completed)}</dd></div>
-        <div className="cs-surface"><dt>{t('Completion rate')}</dt><dd>{data.detailStatus === 'AVAILABLE'
-          ? percent.format(data.counts.completed / data.counts.enrollments) : '—'}</dd></div>
-      </dl>
-      {data.detailStatus === 'EMPTY' && <p role="status">{t('No activity is available for this selection.')}</p>}
-      {data.detailStatus === 'INSUFFICIENT' && <p role="status">{t('Insufficient data for the selected segment.')}</p>}
-      {data.detailStatus === 'AVAILABLE' && <TaskProgress tasks={data.tasks} number={number} />}
-      <Evidence key={evidenceEpoch} path={path} query={query} />
-    </>}
+    {!scenarioId && (data || programs.length > 0) && <PublishedPrograms
+      programs={selected.scenarioId ? programs.filter(item => item.scenarioId === selected.scenarioId) : programs} />}
+    {data && scenarioId && <CandidateParticipants key={tableEpoch} path={path} query={query} ReadError={ReadError} />}
   </>
+}
+
+function PublishedPrograms({ programs }) {
+  const { t, locale } = useI18n()
+  const [search, setSearch] = useState('')
+  const [listingStatus, setListingStatus] = useState('')
+  const [order, setOrder] = useState('NAME_ASC')
+  const [page, setPage] = useState(0)
+  const keyword = search.trim().toLocaleLowerCase(locale)
+  const matches = programs.filter(job => (!listingStatus || job.availability === listingStatus)
+    && [job.title, job.targetRole, job.careerTrack].filter(Boolean).some(value => value.toLocaleLowerCase(locale).includes(keyword)))
+  matches.sort((a, b) => (order === 'NAME_ASC' ? 1 : -1) * a.title.localeCompare(b.title, locale))
+  const pages = Math.max(1, Math.ceil(matches.length / JOB_PAGE_SIZE))
+  const currentPage = Math.min(page, pages - 1)
+  const rows = matches.slice(currentPage * JOB_PAGE_SIZE, (currentPage + 1) * JOB_PAGE_SIZE)
+  return <section className="cs-surface analytics-programs" aria-labelledby="published-roles-heading">
+    <header className="analytics-section-heading">
+      <h2 id="published-roles-heading">{t('Published job experiences')}</h2>
+      <span className="cs-caption" role="status">{new Intl.NumberFormat(locale).format(matches.length)} {t('matching jobs')}</span>
+    </header>
+    <div className="analytics-list-toolbar">
+      <label className="cs-field analytics-search">
+        <span className="sr-only">{t('Search published jobs')}</span><Search size={16} aria-hidden="true" />
+        <input type="search" maxLength={100} placeholder={t('Search by job, role or track')} value={search}
+          onChange={event => { setSearch(event.target.value); setPage(0) }} />
+      </label>
+      <label className="cs-field"><span className="sr-only">{t('Job availability')}</span>
+        <select value={listingStatus} onChange={event => { setListingStatus(event.target.value); setPage(0) }}>
+          <option value="">{t('All job statuses')}</option>
+          {Object.entries(LISTING_STATUS).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
+        </select>
+      </label>
+      <label className="cs-field"><span className="sr-only">{t('Sort jobs')}</span>
+        <select value={order} onChange={event => { setOrder(event.target.value); setPage(0) }}>
+          <option value="NAME_ASC">{t('Job title A–Z')}</option>
+          <option value="NAME_DESC">{t('Job title Z–A')}</option>
+        </select>
+      </label>
+    </div>
+    {rows.length ? <ul>{rows.map(job => <li key={job.scenarioId}>
+      <Link to={'/enterprise/analytics/' + job.scenarioId}>
+        <span className="analytics-icon"><Briefcase size={17} aria-hidden="true" /></span>
+        <span><strong>{job.title}</strong>
+          <span className="cs-caption">{[job.targetRole, job.careerTrack, job.estimatedMinutes > 0 && t(job.estimatedMinutes + ' minutes')].filter(Boolean).join(' · ')}</span>
+        </span>
+        {job.availability && <span className="analytics-job-state cs-caption">{t(LISTING_STATUS[job.availability])}</span>}
+        <span className="analytics-program-link"><span>{t('View participants')}</span><ArrowRight size={16} aria-hidden="true" /></span>
+      </Link>
+    </li>)}</ul> : <p className="cs-feedback">{t(programs.length ? 'No jobs match these filters.' : 'Published job experiences will appear here.')}</p>}
+    {pages > 1 && <nav className="analytics-pagination cs-actions" aria-label={t('Job pages')}>
+      <Button disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>{t('Previous page')}</Button>
+      <span className="cs-caption">{t('Page')} {currentPage + 1} / {pages}</span>
+      <Button disabled={currentPage + 1 >= pages} onClick={() => setPage(currentPage + 1)}>{t('Next page')}</Button>
+    </nav>}
+  </section>
 }
 
 export default function EnterpriseAnalyticsPage() {
   const { t } = useI18n()
-  const membership = useRead('/v2/enterprises/me')
-  return <section className="section-shell cs-ui cs-stack enterprise-analytics">
-    <header>
-      <Link to="/enterprise" className="text-link">{t('Back to enterprise workspace')}</Link>
-      <h1>{t('Participation analytics')}</h1>
-    </header>
+  const { scenarioId } = useParams()
+  const membership = useAnalyticsRead('/v2/enterprises/me')
+  return <section className="section-shell cs-ui enterprise-analytics browse-page">
     {membership.loading && <p role="status">{t('Loading analytics…')}</p>}
     {membership.error && <ReadError error={membership.error} refresh={membership.refresh} />}
     {membership.data?.membershipStatus !== 'ACTIVE' && membership.data &&
       <ReadError error={{ status: 403 }} refresh={membership.refresh} />}
-    {membership.data?.membershipStatus === 'ACTIVE' && <Analytics key={membership.data.enterpriseId} member={membership.data} />}
+    {membership.data?.membershipStatus === 'ACTIVE' && <Analytics key={membership.data.enterpriseId + ':' + (scenarioId ?? '')} member={membership.data} scenarioId={scenarioId} />}
   </section>
 }

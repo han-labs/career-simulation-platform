@@ -32,7 +32,7 @@ function CareerQuizResult({ quizType, result, onRetake }) {
       </div>
       <div className="assessment-result__limitations">
         <h2>Use this as a starting point</h2>
-        <p>This CareerSim self-reflection quiz is not a validated aptitude test, certification, or prediction of career success. Ratings reflect your answers today. Try a related task and decide what you want to explore further.</p>
+        <p>This JobVibe self-reflection quiz is not a validated aptitude test, certification, or prediction of career success. Ratings reflect your answers today. Try a related task and decide what you want to explore further.</p>
       </div>
       <div className="assessment-result__actions"><button className="button button--primary" type="button" onClick={onRetake}>Retake quiz</button></div>
     </section>

@@ -4,6 +4,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { apiRequest, API_BASE_URL } from '../../../shared/api/httpClient.js'
 import { localized } from '../../../shared/api/coreApi.js'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
+import RecruitmentConsent from '../../enterprise/RecruitmentConsent.jsx'
 
 export default function CoreSimulationResultsPage() {
   const { t, locale } = useI18n()
@@ -51,6 +52,7 @@ export default function CoreSimulationResultsPage() {
         <section className="core-results__skills"><h3>{t('Practiced skills')}</h3>{results.practicedSkills?.length ? <ul>{results.practicedSkills.map(skill => <li key={skill}>{t(skill)}</li>)}</ul> : <p>{t('No practiced skills recorded yet.')}</p>}</section>
       </section>
       {completion && <article className="core-results__artifact"><h2>{t('Completion record')}</h2><p>{t('This records simulation participation, not professional competence.')}</p>{completion.certificateCode && <a className="button" href={`${API_BASE_URL}/v2/completions/${completion.id}/certificate`} target="_blank" rel="noreferrer">{t('View certificate')}</a>}</article>}
+      {completion && <RecruitmentConsent key={completion.id} completionId={completion.id} />}
     </>}
   </main>
 }

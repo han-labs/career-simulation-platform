@@ -1,0 +1,26 @@
+.recruitment-form fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.recruitment-form :is(input, textarea) {
+  border: 1px solid var(--cs-control-border);
+  border-radius: var(--cs-radius-control);
+  background: var(--cs-surface);
+  color: var(--cs-text);
+  font: inherit;
+  padding: 8px 12px;
+  min-width: 0;
+  min-height: 44px;
+}
+.recruitment-form textarea { resize: vertical; }
+.recruitment-form [aria-invalid="true"] { border-color: var(--cs-danger); }
+.recruitment-scope { margin: 0; padding-inline-start: 24px; max-height: 10rem; overflow-y: auto; }
+.recruitment-review { margin: 0; display: grid; gap: 8px; }
+.recruitment-review dt { font-weight: 650; }
+.recruitment-review dd { margin: 2px 0 0; }
+.recruitment-review dd, .recruitment-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.recruitment-inbox-item { border-top: 1px solid var(--cs-border); padding-top: 16px; }
+.enterprise-evidence-list .recruitment-row-actions { grid-column: 1 / -1; }
+.recruitment-row-actions label { display: inline-flex; gap: 8px; align-items: center; min-height: 44px; }

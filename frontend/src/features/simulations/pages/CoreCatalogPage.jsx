@@ -107,10 +107,9 @@ export default function CoreCatalogPage() {
   })) ?? []
   const hasSearchCriteria = Boolean(query.q || query.careerTrack || query.difficulty)
 
-  return <main className="catalog-page section-shell core-flow core-catalog">
-    <header className="core-catalog__header">
-      <p className="eyebrow">{t('Explore by doing')}</p>
-      <h1>{t('Career simulations')}</h1>
+  return <section className="catalog-page section-shell core-flow core-catalog browse-page">
+    <header className="core-catalog__header browse-heading">
+      <h1>{t('Jobs')}</h1>
       <p>{t('Explore published IT simulations through representative workplace tasks.')}</p>
     </header>
 
@@ -170,5 +169,5 @@ export default function CoreCatalogPage() {
       {query.cursor && <button className="button button--secondary" type="button" onClick={() => moveToCursor('')}>{t('First page')}</button>}
       {currentState.page?.nextCursor && <button className="button" type="button" onClick={() => moveToCursor(currentState.page.nextCursor)}>{t('Next page')}</button>}
     </nav>}
-  </main>
+  </section>
 }

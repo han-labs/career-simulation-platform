@@ -10,15 +10,15 @@ import ProfileHero from './ProfileHero.jsx'
 import { ownCompany, profileAsset, profileImageId, sharedCompany, uploadProfileAsset } from './profileApi.js'
 import useProfileRead from './useProfileRead.js'
 
-function CompanyMap({ address }) {
+function CompanyMap({ address, autoLoad }) {
   const { t } = useI18n()
   const [show, setShow] = useState(false)
   if (!address) return null
   const query = encodeURIComponent(address)
-  return <section className="profile-panel">
+  return <section className="profile-panel company-location">
     <h2>{t('Company location')}</h2>
     <div className="profile-detail-row"><span className="profile-symbol"><MapPin aria-hidden="true" /></span><p>{address}</p></div>
-    {show ? <iframe className="company-map-frame" title={t('Company location map')} loading="lazy"
+    {autoLoad || show ? <iframe className="company-map-frame" title={t('Company location map')} loading="lazy"
       referrerPolicy="no-referrer" src={'https://www.google.com/maps?q=' + query + '&output=embed'} />
       : <Button className="company-map-preview" icon={<MapPin />} onClick={() => setShow(true)}>{t('Load Google Map')}</Button>}
     <a className="company-map-link" href={'https://www.google.com/maps/search/?api=1&query=' + query}
@@ -26,10 +26,10 @@ function CompanyMap({ address }) {
   </section>
 }
 
-function CompanyDetails({ company, experiences, editingError, onRetry }) {
+function CompanyDetails({ company, experiences, editingError, onRetry, publicView }) {
   const { t } = useI18n()
   const facts = [[Building2, 'Industry', company.industry], [Users, 'Company size', company.companySize], [Globe2, 'Website', company.website]]
-  return <div className="profile-summary-grid">
+  return <div className="profile-summary-grid company-summary-grid">
     <div className="profile-stack">
       <section className="profile-panel" id="company-overview"><h2>{t('About the company')}</h2>
         <p className="profile-copy">{company.about ? t(company.about) : t('No company introduction yet.')}</p>
@@ -49,7 +49,7 @@ function CompanyDetails({ company, experiences, editingError, onRetry }) {
         </dl>
         {!facts.some(([, , value]) => value) && <p className="profile-muted">{t('No company details yet.')}</p>}
       </section>
-      <CompanyMap key={company.location} address={company.location} />
+      <CompanyMap key={company.location} address={company.location} autoLoad={publicView || company.published} />
     </aside>
   </div>
 }
@@ -103,14 +103,15 @@ export default function CompanyProfilePage() {
   const catalogue = useProfileRead(company.data ? ownCompany + '/experiences' : null)
   const [editing, setEditing] = useState(false)
   const p = company.data
-  return <div className="cs-ui feature-page section-shell profile-page">
+  return <div className="cs-ui feature-page section-shell profile-page company-profile-page">
     <Link className="back-link" to="/enterprise"><ArrowLeft aria-hidden="true" /> {t('Enterprise workspace')}</Link>
     {company.error ? <div role="alert">{t('Company profile unavailable.')} {company.error.status === 401
       ? <Link to="/account">{t('Sign in')}</Link> : <Button onClick={company.reload}>{t('Try again')}</Button>}</div>
       : !p ? <p role="status">{t('Loading profile…')}</p>
-      : <><ProfileHero company label={t('Company profile')} name={p.name}
+      : <><ProfileHero company name={p.name} headline={p.industry && t(p.industry)}
           avatar={p.logoId ? profileAsset(ownCompany + '/media/logo', p.revision) : catalogue.data?.find(row => row.media?.companyLogoUrl)?.media.companyLogoUrl}
           cover={p.coverId && profileAsset(ownCompany + '/media/cover', p.revision)}
+          metadata={catalogue.data && <p className="company-experience-count">{t('Published experiences')} <strong>{catalogue.data.length}</strong></p>}
           actions={<>
             {p.published && <Link to={'/companies/' + p.enterpriseId} className="cs-button cs-button--secondary"><ExternalLink aria-hidden="true" /> {t('View company page')}</Link>}
             <Button variant="primary" icon={<Pencil />} onClick={() => setEditing(true)}>{t('Edit company profile')}</Button>
@@ -127,14 +128,14 @@ export function PublicCompanyProfilePage() {
   const path = sharedCompany(id)
   const company = useProfileRead(path)
   const p = company.data
-  return <div className="cs-ui feature-page section-shell profile-page">
+  return <div className="cs-ui feature-page section-shell profile-page company-profile-page">
     <Link className="back-link" to="/simulations"><ArrowLeft aria-hidden="true" /> {t('Back to catalog')}</Link>
     {company.error ? <h1>{t('Company profile unavailable.')}</h1> : !p ? <p role="status">{t('Loading profile…')}</p> :
-      <><ProfileHero company label={t('Company profile')} name={p.name} headline={p.industry && t(p.industry)}
+      <><ProfileHero company name={p.name} headline={p.industry && t(p.industry)}
         avatar={p.logo ? profileAsset(path + '/media/logo') : p.experiences.find(row => row.media?.companyLogoUrl)?.media.companyLogoUrl}
         cover={p.cover && profileAsset(path + '/media/cover')}
-        actions={<a className="cs-button cs-button--secondary" href="#company-experiences">{t('Published experiences')} · {p.experiences.length}</a>} />
-        <CompanyDetails company={p} experiences={p.experiences} />
+        metadata={<p className="company-experience-count">{t('Published experiences')} <strong>{p.experiences.length}</strong></p>} />
+        <CompanyDetails company={p} experiences={p.experiences} publicView />
       </>}
   </div>
 }

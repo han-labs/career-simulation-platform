@@ -6,6 +6,7 @@ import edu.hcmute.careersim.common.value.CoreValues;
 import edu.hcmute.careersim.enterprise.access.EnterpriseAccess;
 import edu.hcmute.careersim.simulation.dao.ScenarioAnalyticsDao;
 import edu.hcmute.careersim.simulation.domain.AnalyticsFilter;
+import edu.hcmute.careersim.simulation.domain.ParticipantOrder;
 import edu.hcmute.careersim.simulation.dto.ScenarioContracts.*;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -47,6 +48,40 @@ public class ScenarioAnalyticsService {
         if (items.size() <= limit) return new AnalyticsEvidencePage(items, null);
         return new AnalyticsEvidencePage(
                 List.copyOf(items.subList(0, limit)), items.get(limit - 1).reference());
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public AnalyticsParticipantsPage participants(
+            long actor, long enterprise, AnalyticsFilter filter, String sort, int page) {
+        return participants(actor, enterprise, filter, sort, page, null);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public AnalyticsParticipantsPage participants(
+            long actor, long enterprise, AnalyticsFilter filter, String sort, int page, String q) {
+        authorize(actor, enterprise, filter);
+        String search = q == null ? "" : q.strip();
+        if (search.length() > 100)
+            CoreValues.invalid("Participant search must be at most 100 characters.");
+        if (filter.scenario() == null || page < 0 || page > 10_000)
+            CoreValues.invalid("Invalid participant page.");
+        var ordering =
+                switch (sort) {
+                    case "RECENT" -> ParticipantOrder.RECENT;
+                    case "OLDEST" -> ParticipantOrder.OLDEST;
+                    case "NAME" -> ParticipantOrder.NAME;
+                    case "PROGRESS" -> ParticipantOrder.PROGRESS;
+                    default ->
+                            throw new ApiException(
+                                    ErrorCode.DOMAIN_VALIDATION, "Invalid participant sort.");
+                };
+        int pageSize = 20;
+        var rows =
+                dao.participants(
+                        enterprise, filter, ordering, search, page * pageSize, pageSize + 1);
+        boolean hasNext = rows.size() > pageSize && page < 10_000;
+        return new AnalyticsParticipantsPage(
+                List.copyOf(rows.subList(0, Math.min(pageSize, rows.size()))), hasNext);
     }
 
     private List<AnalyticsProgram> authorize(long actor, long enterprise, AnalyticsFilter filter) {

@@ -23,8 +23,8 @@ export default function ProfileExperienceList({ title, experiences, empty, onRem
             </span>
             <ArrowUpRight aria-hidden="true" />
           </Link>
-          {onRemove && <button className="cs-button cs-button--secondary" type="button" disabled={Boolean(pending)} onClick={() => onRemove(item.id)}>
-            <BookmarkMinus aria-hidden="true" /> {t('Remove saved experience')}
+          {onRemove && <button className="cs-button cs-button--secondary profile-pill" type="button" disabled={Boolean(pending)} onClick={() => onRemove(item.id)}>
+            <BookmarkMinus aria-hidden="true" /> {t('Unsave')}
           </button>}
         </li>)}
       </ul>}

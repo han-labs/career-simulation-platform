@@ -1,4 +1,4 @@
-import { Link, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
+import { Link, Navigate, Route, Routes, useLocation, useOutletContext, useParams } from 'react-router-dom'
 import { useEffect, useSyncExternalStore } from 'react'
 import { getAccountGeneration, subscribeAccount } from '../shared/api/httpClient.js'
 import AppShell from '../shared/layout/AppShell.jsx'
@@ -16,6 +16,7 @@ import CandidateProfilePage, { SharedCandidateProfilePage } from '../features/pr
 import CompanyProfilePage, { PublicCompanyProfilePage } from '../features/profiles/CompanyProfilePage.jsx'
 import CoreCatalogPage from '../features/simulations/pages/CoreCatalogPage.jsx'
 import EnterpriseWorkspace from '../features/enterprise/EnterpriseWorkspace.jsx'
+import EnterpriseIntroPage from '../features/enterprise/EnterpriseIntroPage.jsx'
 import EnterpriseAnalyticsPage from '../features/enterprise/EnterpriseAnalyticsPage.jsx'
 import { agentPlatformEnabled } from '../features/admin/agentPlatform/platformApi.js'
 import KnowledgeStudioPage from '../features/admin/knowledge/KnowledgeStudioPage.jsx'
@@ -64,6 +65,13 @@ export function LegacySimulationRedirect({ detail = false }) {
   return <Navigate to={`${path}${search}`} replace />
 }
 
+function EnterpriseEntry() {
+  const { role, accountReady } = useOutletContext()
+  const { t } = useI18n()
+  if (!accountReady) return <p className="section-shell" role="status">{t('Checking your session…')}</p>
+  return role === 'ENTERPRISE' ? <EnterpriseWorkspace /> : <EnterpriseIntroPage />
+}
+
 function NotFoundPage() {
   const { t } = useI18n()
   return <section className="section-shell core-flow"><h1>{t('Page not found')}</h1><Link to="/admin">{t('Open Admin Studio')}</Link></section>
@@ -89,8 +97,9 @@ function App() {
         <Route path="simulations" element={coreEnabled ? <CoreCatalogPage /> : <SimulationCatalogPage />} />
         <Route path="simulation" element={<LegacySimulationRedirect />} />
         <Route path="simulation/:slug" element={<LegacySimulationRedirect detail />} />
-        {coreEnabled && <Route path="enterprise" element={<EnterpriseWorkspace />} />}
+        {coreEnabled && <Route path="enterprise" element={<EnterpriseEntry />} />}
         {coreEnabled && <Route path="enterprise/analytics" element={<EnterpriseAnalyticsPage />} />}
+        {coreEnabled && <Route path="enterprise/analytics/:scenarioId" element={<EnterpriseAnalyticsPage />} />}
         {coreEnabled && <Route path="enterprise/profile" element={<CompanyProfilePage />} />}
         {coreEnabled && <Route path="profiles/:key" element={<SharedCandidateProfilePage />} />}
         {coreEnabled && <Route path="companies/:id" element={<PublicCompanyProfilePage />} />}

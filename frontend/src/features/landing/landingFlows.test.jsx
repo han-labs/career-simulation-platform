@@ -57,13 +57,22 @@ afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllGlobals()})
 
 it('connects the one guest account action to the existing AccountPage form', async()=>{
   view()
-  const action=await screen.findByRole('link',{name:'Sign In / Sign Up'})
-  expect(screen.getAllByRole('link',{name:'Sign In / Sign Up'})).toHaveLength(1)
+  const action=await screen.findByRole('link',{name:'Sign in / sign up'})
+  expect(screen.getAllByRole('link',{name:'Sign in / sign up'})).toHaveLength(1)
   expect(action.getAttribute('href')).toBe('/account')
   fireEvent.click(action)
   await screen.findByRole('heading',{name:'Welcome back'})
   expect(screen.getByLabelText('Email *')).toBeTruthy()
   expect(screen.getByRole('button',{name:'Register',exact:true})).toBeTruthy()
+})
+
+it('opens a public enterprise introduction without requesting workspace data', async () => {
+  view()
+  const nav = within(screen.getByRole('navigation', { name: 'Main navigation' }))
+  fireEvent.click(await nav.findByRole('link', { name: 'For enterprise' }))
+  expect(await screen.findByRole('heading', { name: 'See how candidates work' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Sign in or register' }).getAttribute('href')).toBe('/account')
+  expect(apiRequest.mock.calls.some(([path]) => path === '/v2/enterprises/me')).toBe(false)
 })
 
 it('returns guest Start to the exact simulation after account-generation remount without automatic enrollment',async()=>{
@@ -85,16 +94,15 @@ it('returns guest Start to the exact simulation after account-generation remount
 it('retains real assessment selection, required-answer validation, state across VI/EN, server draft and server result flow from the new header',async()=>{
   actor={id:'student-1',role:'STUDENT',consents:[]}
   view()
-  fireEvent.click(screen.getByRole('link',{name:'Career Quizzes'}))
-  fireEvent.click(await screen.findByRole('button',{name:/Read instructions.*RIASEC Assessment/}))
-  fireEvent.click(screen.getByRole('button',{name:'Start or resume'}))
+  fireEvent.click(within(screen.getByRole('banner')).getByRole('link',{name:'Career quizzes'}))
+  fireEvent.click(await screen.findByRole('button',{name:/Start quiz.*RIASEC Assessment/}))
   await screen.findByRole('button',{name:'Submit Answers'})
   fireEvent.click(screen.getByRole('button',{name:'Submit Answers'}))
   expect(apiRequest.mock.calls.some(([path])=>path.endsWith('/submit'))).toBe(false)
   for(const group of screen.getAllByRole('radiogroup')) fireEvent.click(within(group).getByRole('radio',{name:'Neutral',exact:true}))
-  fireEvent.change(screen.getByRole('combobox',{name:'Website language'}),{target:{value:'vi'}})
+  fireEvent.click(screen.getByRole('button',{name:'Switch to Vietnamese'}))
   expect(screen.getAllByRole('radio',{checked:true})).toHaveLength(6)
-  fireEvent.change(screen.getByRole('combobox',{name:'Ngôn ngữ website'}),{target:{value:'en'}})
+  fireEvent.click(screen.getByRole('button',{name:'Chuyển sang tiếng Anh'}))
   fireEvent.click(screen.getByRole('button',{name:'Save draft'}))
   await screen.findByText('Saved on the server.')
   expect(result).toBeNull()
@@ -109,10 +117,22 @@ it('logs out from Dashboard to anonymous Home without restoring privileged state
   view('/dashboard?tab=activity')
   await screen.findByRole('heading',{name:'Assessment results'})
   fireEvent.click(await screen.findByRole('button',{name:'Sign out'}))
-  await screen.findByRole('heading',{name:/Explore real careers/})
-  expect(screen.getByRole('link',{name:'Sign In / Sign Up'})).toBeTruthy()
+  await screen.findByRole('heading',{name:'Beyond the CV. Experience the role.'})
+  expect(screen.getByRole('link',{name:'Sign in / sign up'})).toBeTruthy()
   expect(apiRequest).toHaveBeenCalledWith('/v2/auth/logout',expect.objectContaining({method:'POST',body:'{}'}))
   expect(screen.queryByRole('heading',{name:'Assessment results'})).toBeNull()
+})
+
+it('sends the homepage search to the actual catalogue and keeps the selected track', async () => {
+  view()
+  const search = within(screen.getByRole('search', { name: 'Find an experience' }))
+  const track = search.getByRole('combobox', { name: 'Career track' })
+  await search.findByRole('option', { name: 'BACKEND_DEVELOPMENT' })
+  fireEvent.change(search.getByRole('searchbox', { name: 'Role or keyword' }), { target: { value: 'API' } })
+  fireEvent.change(track, { target: { value: 'BACKEND_DEVELOPMENT' } })
+  fireEvent.submit(screen.getByRole('search', { name: 'Find an experience' }))
+  await screen.findByRole('heading', { name: 'Jobs', level: 1 })
+  expect(apiRequest.mock.calls.some(([path]) => path.includes('q=API') && path.includes('careerTrack=BACKEND_DEVELOPMENT'))).toBe(true)
 })
 
 it('reuses shared error/retry and truthful empty states without fallback simulations',async()=>{

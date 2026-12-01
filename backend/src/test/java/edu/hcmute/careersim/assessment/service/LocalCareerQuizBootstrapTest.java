@@ -8,9 +8,12 @@ import edu.hcmute.careersim.assessment.dto.VersionedAssessmentContracts.*;
 import edu.hcmute.careersim.common.value.CoreValues;
 import edu.hcmute.careersim.identity.dao.IdentityDao;
 import edu.hcmute.careersim.identity.dto.IdentityContracts.*;
+import edu.hcmute.careersim.identity.service.IdentityService;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfEnvironmentVariable;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -50,25 +53,19 @@ class LocalCareerQuizBootstrapTest {
     @Autowired RiasecQuestionRepository riasec;
     @Autowired CareerQuizQuestionRepository profiles;
     @Autowired IdentityDao identities;
+    @Autowired IdentityService identity;
     @Autowired TransactionTemplate transaction;
     @Autowired JdbcTemplate jdbc;
 
     @Test
+    @DisabledIfEnvironmentVariable(named = "LOCAL_US03_SKIP_PUBLISHED", matches = "true")
     void bootstrapReviewedLocalContent() throws Exception {
+        checkServerIdentity();
         Map<String, String> translations =
                 new ObjectMapper()
                         .readValue(
                                 Files.readString(Path.of(System.getenv("LOCAL_US03_TRANSLATIONS"))),
                                 new TypeReference<>() {});
-        String expectedServer = System.getenv("LOCAL_US03_SYSTEM_IDENTIFIER");
-        if (expectedServer == null
-                || !expectedServer.matches("[0-9]+")
-                || !expectedServer.equals(
-                        jdbc.queryForObject(
-                                "SELECT system_identifier::text FROM pg_control_system()",
-                                String.class)))
-            throw new IllegalStateException(
-                    "Canonical Compose PostgreSQL identity does not match.");
         transaction.executeWithoutResult(
                 status -> {
                     jdbc.execute(
@@ -210,6 +207,56 @@ class LocalCareerQuizBootstrapTest {
                     System.out.println(
                             "Local assessment bootstrap validated four published versions; no Student accounts or credentials created.");
                 });
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "RUN_LOCAL_JOBVIBE_DEMO", matches = "true")
+    void bootstrapSyntheticJobVibeAccounts() throws Exception {
+        checkServerIdentity();
+        String sql;
+        try (var input = getClass().getResourceAsStream("/jobvibe/demo-participation.sql")) {
+            sql = new String(Objects.requireNonNull(input).readAllBytes(), StandardCharsets.UTF_8);
+        }
+        transaction.executeWithoutResult(
+                status -> {
+                    jdbc.execute(
+                            "SELECT pg_advisory_xact_lock(hashtext('jobvibe-local-demo-bootstrap'))");
+                    ensureDemoAccount(
+                            "hr@jobvibe.test",
+                            "JobVibe Demo HR",
+                            "ENTERPRISE",
+                            "JobVibe Demo Company");
+                    ensureDemoAccount(
+                            "student@jobvibe.test", "JobVibe Demo Student", "STUDENT", null);
+                    jdbc.execute(sql);
+                });
+    }
+
+    private void ensureDemoAccount(String email, String name, String role, String company) {
+        var existing = identities.credential(email);
+        if (existing.isEmpty()) {
+            identity.register(new Registration(email, "JobVibeDemo!2026", name, role, company));
+            return;
+        }
+        if (!role.equals(existing.get().role())
+                || !name.equals(
+                        jdbc.queryForObject(
+                                "SELECT display_name FROM public.app_users WHERE id=?",
+                                String.class,
+                                existing.get().id())))
+            throw new IllegalStateException("Demo email already belongs to another account.");
+    }
+
+    private void checkServerIdentity() {
+        String expectedServer = System.getenv("LOCAL_US03_SYSTEM_IDENTIFIER");
+        if (expectedServer == null
+                || !expectedServer.matches("[0-9]+")
+                || !expectedServer.equals(
+                        jdbc.queryForObject(
+                                "SELECT system_identifier::text FROM pg_control_system()",
+                                String.class)))
+            throw new IllegalStateException(
+                    "Canonical Compose PostgreSQL identity does not match.");
     }
 
     private QuestionDraft question(
