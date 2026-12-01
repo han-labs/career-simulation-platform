@@ -10,4 +10,6 @@ public interface ScenarioCatalogAccess {
     List<Summary> list(Long after, int limit, String industry);
 
     Summary find(String slug);
+
+    List<Summary> companyExperiences(long enterprise);
 }

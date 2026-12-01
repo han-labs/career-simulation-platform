@@ -9,6 +9,9 @@ public interface FileAssetService {
 
     Download download(long actor, long id, String useType, long useId);
 
+    /** Internal use only, after the owning service authorizes the exact file association. */
+    Download readAssociated(long id);
+
     record Asset(
             String id,
             String originalName,

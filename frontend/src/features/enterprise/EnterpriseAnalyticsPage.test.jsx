@@ -121,9 +121,13 @@ it('opens the authoring form independently of analytics', async () => {
     '/v2/enterprises/me': member,
     '/v2/enterprise/scenario-versions': [],
     '/v2/career-skills': [],
+    [`/v2/enterprises/${member.enterpriseId}/participation-summary`]: [],
   }[url]))
   open(EnterpriseWorkspace)
+  const analytics = await screen.findByRole('link', { name: 'View analytics' })
+  expect(analytics.getAttribute('href')).toBe('/enterprise/analytics')
+  expect(screen.getByRole('link', { name: 'Company profile' }).getAttribute('href')).toBe('/enterprise/profile')
+  fireEvent.click(screen.getByRole('button', { name: 'New scenario draft' }))
   expect(await screen.findByLabelText('Title')).toBeTruthy()
-  expect(screen.getByRole('link', { name: 'View analytics' }).getAttribute('href')).toBe('/enterprise/analytics')
-  await waitFor(() => expect(apiRequest).toHaveBeenCalledTimes(4))
+  await waitFor(() => expect(apiRequest).toHaveBeenCalledTimes(5))
 })

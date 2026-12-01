@@ -1,7 +1,9 @@
 package edu.hcmute.careersim.simulation.service.impl;
 
 import edu.hcmute.careersim.common.exception.*;
+import edu.hcmute.careersim.common.storage.FileAssetService;
 import edu.hcmute.careersim.common.storage.FileUseAuthorizer;
+import edu.hcmute.careersim.common.storage.ReadyFileReader;
 import edu.hcmute.careersim.enterprise.access.EnterpriseAccess;
 import edu.hcmute.careersim.identity.access.*;
 import edu.hcmute.careersim.simulation.access.SharedSimulationAccess;
@@ -23,6 +25,7 @@ public class SharedSimulationService implements SharedSimulationAccess, FileUseA
     private final EnrollmentDao enrollments;
     private final LearningPolicyDao learning;
     private final CompletionDao completions;
+    private final ReadyFileReader files;
 
     @Transactional(readOnly = true)
     public List<Completion> readCompletions(long actor, long student) {
@@ -59,6 +62,17 @@ public class SharedSimulationService implements SharedSimulationAccess, FileUseA
 
     public boolean supports(String type) {
         return Set.of("TASK_RESOURCE", "SUBMISSION").contains(type);
+    }
+
+    @Transactional(readOnly = true)
+    public FileAssetService.Download submissionCv(long actor, long id) {
+        var work = access.work(id);
+        shared(actor, work);
+        ActorAccess.requireRole(actors.requireId(work.owner()), "STUDENT");
+        return files.readAssociated(
+                enrollments
+                        .attachedCv(work.enrollment())
+                        .orElseThrow(() -> new NotFoundException("Submission CV unavailable.")));
     }
 
     @Transactional(readOnly = true)

@@ -24,6 +24,7 @@ public class LocalFileAssetService implements FileAssetService {
             "application/vnd.openxmlformats-officedocument.presentationml.presentation";
     private final FileAssetDao dao;
     private final PrivateFileStorage storage;
+    private final ReadyFileReader reader;
     private final ActorAccess actors;
     private final FileUploadContext upload;
     private final List<FileUseAuthorizer> policies;
@@ -33,6 +34,7 @@ public class LocalFileAssetService implements FileAssetService {
     public LocalFileAssetService(
             FileAssetDao dao,
             PrivateFileStorage storage,
+            ReadyFileReader reader,
             ActorAccess actors,
             FileUploadContext upload,
             List<FileUseAuthorizer> policies,
@@ -40,6 +42,7 @@ public class LocalFileAssetService implements FileAssetService {
             PlatformTransactionManager tm) {
         this.dao = dao;
         this.storage = storage;
+        this.reader = reader;
         this.actors = actors;
         this.upload = upload;
         this.policies = policies;
@@ -219,12 +222,10 @@ public class LocalFileAssetService implements FileAssetService {
                         .findFirst()
                         .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN));
         policy.authorize(actor, id, useType, useId);
-        var r = dao.get(id);
-        if (!"READY".equals(r.asset().state())) throw new NotFoundException("Asset unavailable.");
-        byte[] bytes = storage.read(r.key());
-        if (bytes.length != r.asset().sizeBytes()
-                || !CoreValues.bytesHash(bytes).equals(r.asset().checksum()))
-            throw new ApiException(ErrorCode.SERVICE_UNAVAILABLE, "File integrity check failed.");
-        return new Download(r.asset(), bytes);
+        return readAssociated(id);
+    }
+
+    public Download readAssociated(long id) {
+        return reader.readAssociated(id);
     }
 }

@@ -9,9 +9,11 @@ import { landingRedesignMessages } from './landingRedesignMessages.js'
 import { simulationMessages } from './simulationMessages.js'
 import { workspaceMessages } from './workspaceMessages.js'
 import { enterpriseAnalyticsMessages } from './enterpriseAnalyticsMessages.js'
+import { profileMessages } from './profileMessages.js'
 
 // Existing shared labels retain their translations in other owners' features.
 const dictionary = {
+  ...profileMessages,
   ...usageMessages,
   ...messages,
   ...contentMessages,
