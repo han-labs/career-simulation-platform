@@ -16,6 +16,7 @@ import CandidateProfilePage, { SharedCandidateProfilePage } from '../features/pr
 import CompanyProfilePage, { PublicCompanyProfilePage } from '../features/profiles/CompanyProfilePage.jsx'
 import CoreCatalogPage from '../features/simulations/pages/CoreCatalogPage.jsx'
 import EnterpriseWorkspace from '../features/enterprise/EnterpriseWorkspace.jsx'
+import EnterpriseAnalyticsPage from '../features/enterprise/EnterpriseAnalyticsPage.jsx'
 import { agentPlatformEnabled } from '../features/admin/agentPlatform/platformApi.js'
 import KnowledgeStudioPage from '../features/admin/knowledge/KnowledgeStudioPage.jsx'
 import AgentBuilderPage from '../features/admin/agents/AgentBuilderPage.jsx'
@@ -89,6 +90,7 @@ function App() {
         <Route path="simulation" element={<LegacySimulationRedirect />} />
         <Route path="simulation/:slug" element={<LegacySimulationRedirect detail />} />
         {coreEnabled && <Route path="enterprise" element={<EnterpriseWorkspace />} />}
+        {coreEnabled && <Route path="enterprise/analytics" element={<EnterpriseAnalyticsPage />} />}
         {coreEnabled && <Route path="enterprise/profile" element={<CompanyProfilePage />} />}
         {coreEnabled && <Route path="profiles/:key" element={<SharedCandidateProfilePage />} />}
         {coreEnabled && <Route path="companies/:id" element={<PublicCompanyProfilePage />} />}

@@ -58,7 +58,10 @@ export default function EnterpriseWorkspace() {
         <h1>{t('Enterprise workspace')}</h1>
         {membership && <p>{membership.name}</p>}
       </div></div>
-      {membership?.membershipStatus === 'ACTIVE' && <Link className="cs-button cs-button--secondary" to="/enterprise/profile">{t('Company profile')} <ArrowUpRight aria-hidden="true" /></Link>}
+      {membership?.membershipStatus === 'ACTIVE' && <div className="profile-actions">
+        <Link className="cs-button cs-button--primary" to="/enterprise/analytics">{t('View analytics')}</Link>
+        <Link className="cs-button cs-button--secondary" to="/enterprise/profile">{t('Company profile')} <ArrowUpRight aria-hidden="true" /></Link>
+      </div>}
     </header>
     {error && <p role="alert" className="profile-panel profile-error">{t(error)}</p>}
     {!membership && !error && <p role="status" className="profile-panel">{t('Loading enterprise workspace…')}</p>}
