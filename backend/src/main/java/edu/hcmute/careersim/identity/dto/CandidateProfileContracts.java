@@ -14,6 +14,9 @@ public final class CandidateProfileContracts {
             @NotBlank @Size(max = 120) String title,
             @NotNull @Size(max = 600) String description) {}
 
+    public record Section(
+            @NotBlank @Size(max = 80) String title, @NotBlank @Size(max = 1200) String content) {}
+
     public record Edit(
             @NotBlank @Size(max = 150) String displayName,
             @NotNull @Size(max = 160) String headline,
@@ -25,7 +28,41 @@ public final class CandidateProfileContracts {
             String coverId,
             boolean shared,
             boolean showActivity,
-            boolean showQuizzes) {}
+            boolean showQuizzes,
+            @Size(max = 160) String location,
+            @Email @Size(max = 254) String contactEmail,
+            Boolean showContactEmail,
+            @Size(max = 6) List<@NotNull @Valid Section> extraSections) {
+        public Edit(
+                String displayName,
+                String headline,
+                String about,
+                List<String> skills,
+                List<Project> projects,
+                Profile education,
+                String avatarId,
+                String coverId,
+                boolean shared,
+                boolean showActivity,
+                boolean showQuizzes) {
+            this(
+                    displayName,
+                    headline,
+                    about,
+                    skills,
+                    projects,
+                    education,
+                    avatarId,
+                    coverId,
+                    shared,
+                    showActivity,
+                    showQuizzes,
+                    null,
+                    null,
+                    null,
+                    null);
+        }
+    }
 
     public record Details(
             String headline,
@@ -37,7 +74,11 @@ public final class CandidateProfileContracts {
             UUID publicKey,
             boolean showActivity,
             boolean showQuizzes,
-            long revision) {}
+            long revision,
+            String location,
+            String contactEmail,
+            boolean showContactEmail,
+            List<Section> extraSections) {}
 
     public record Owner(String displayName, JsonNode education, Details details, List<Cv> cvs) {}
 
@@ -64,7 +105,10 @@ public final class CandidateProfileContracts {
             List<CvLink> cvs,
             List<String> completedExperiences,
             List<String> practicedSkills,
-            List<String> completedQuizzes) {}
+            List<String> completedQuizzes,
+            String location,
+            String contactEmail,
+            List<Section> extraSections) {}
 
     public record CvLink(String id, String title) {}
 }

@@ -21,7 +21,7 @@ describe('Landing Page components & institutional identity', () => {
       ),
     )
 
-    expect(html).toContain('Career Simulation Platform')
+    expect(html).toContain('JobVibe')
     expect(html).toContain('Explore real careers.')
     expect(html).toContain('Build your brighter future.')
     expect(html).toContain('Explore career assessments')
@@ -131,24 +131,24 @@ describe('Landing Page components & institutional identity', () => {
     expect(html).toContain('href="/simulations"')
   })
 
-  it('AppShell renders compact HCM-UTE branding, real account entry and educational footer', () => {
+  it('AppShell renders JobVibe branding, real account entry and project attribution', () => {
     const html = renderToStaticMarkup(
       React.createElement(MemoryRouter, null, React.createElement(AppShell)),
     )
 
-    expect(html).toContain('HCMC University of Technology and Engineering')
-    expect(html).toContain('Sign In / Sign Up')
+    expect(html).toContain('alt="JobVibe"')
+    expect(html).toContain('Sign in / sign up')
     expect(html).not.toContain('institutional-bar')
     expect(html).not.toContain('Technology and Education')
     expect(html).not.toContain('CareerSim')
     expect(html).not.toContain('RIASEC Assessment')
-    expect(html).toContain('/images/hcmute/logo.jpg')
-    expect(html).toContain('Career Simulation Platform')
+    expect(html).toContain('/images/jobvibe-wordmark.png')
+    expect(html).toContain('Beyond the CV. Experience the role.')
     expect(html).toContain('href="/assessment"')
     expect(html).toContain('href="/simulations"')
     expect(html).not.toContain('href="/dashboard"')
     expect(html).not.toContain('href="/guidance"')
-    expect(html).toContain('Developed for OOSE / Scientific Research Project')
+    expect(html).toContain('A project by students at HCM-UTE.')
   })
 
   it('uses clear assessment actions on all landing assessment links', () => {

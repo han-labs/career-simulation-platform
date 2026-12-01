@@ -9,7 +9,7 @@ function AssessmentIntro({ status = 'intro' }) {
   return (
     <div className="assessment-discovery">
       <header className="assessment-discovery__header">
-        <span className="eyebrow">{t('CareerSim · Self-exploration')}</span>
+        <span className="eyebrow">{t('JobVibe · Self-exploration')}</span>
         <h1>{t('Career exploration assessments')}</h1>
         <p>{t('Explore your interests, strengths, and career directions through assessments that fit your goals.')}</p>
         <p className="assessment-discovery__note">

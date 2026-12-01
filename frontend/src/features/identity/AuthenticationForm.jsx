@@ -1,7 +1,9 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import { Eye, EyeOff } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { command } from '../../shared/api/coreApi.js'
 import { useI18n } from '../../shared/i18n/useI18n.js'
+import BrandMark from '../../shared/ui/BrandMark.jsx'
 import './identity.css'
 import googleLogo from './assets/google-g.png'
 
@@ -88,18 +90,14 @@ export default function AuthenticationForm({ google, providerError = false, onRe
     : google == null ? 'Checking Google availability…' : !google ? 'Google sign-in is not configured in this environment. You can use email and password.' : ''
 
   return <div className="identity-layout">
-    <aside className="identity-intro"><h2>{t('Welcome to HCM-UTE Career Simulation Platform!')}</h2>
-      <p>{t('Experience real-world tasks, discover your strengths, and get personalized career guidance with the support of AI.')}</p>
-      <p>{t('Join us now.')}</p>
-      <Link to="/simulations">{t('Explore simulations')}</Link>
-    </aside>
     <div className="identity-card">
+      <div className="identity-card-brand"><BrandMark compact /></div>
       <div className="identity-modes" aria-label={t('Account access')}>
         <button type="button" aria-pressed={!registering} disabled={locked} onClick={() => changeMode('login')}>{t('Sign in')}</button>
         <button type="button" aria-pressed={registering} disabled={locked} onClick={() => changeMode('register')}>{t('Register')}</button>
       </div>
       <h2>{t(registering ? 'Create your account' : 'Welcome back')}</h2>
-      <p>{t(registering ? 'Required fields are marked with an asterisk.' : 'Sign in to continue your career exploration.')}</p>
+      <p>{t(registering ? 'Required fields are marked with an asterisk.' : 'Sign in to continue on JobVibe.')}</p>
       {notice && <p role="status">{t(notice)}</p>}
       {error && <p role="alert">{t(error)}</p>}
       <form key={mode} ref={formRef} noValidate onSubmit={submit} aria-busy={locked}>
@@ -108,7 +106,10 @@ export default function AuthenticationForm({ google, providerError = false, onRe
           <div><label htmlFor="identity-email">{t('Email')} *</label><input {...attributes('email')} type="email" required autoComplete="username" maxLength={255} />{fieldError('email')}</div>
           <div><label htmlFor="identity-password">{t('Password')} *</label>
             <div className="identity-password"><input {...attributes('password', registering ? 'identity-password-hint' : undefined)} type={visible ? 'text' : 'password'} required minLength={registering ? 12 : undefined} maxLength={128} autoComplete={registering ? 'new-password' : 'current-password'} />
-              <button type="button" aria-controls="identity-password" aria-pressed={visible} onClick={() => setVisible(v => !v)}>{t(visible ? 'Hide password' : 'Show password')}</button></div>
+              <button type="button" aria-controls="identity-password" aria-pressed={visible}
+                aria-label={t(visible ? 'Hide password' : 'Show password')} onClick={() => setVisible(v => !v)}>
+                {visible ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
+              </button></div>
             {registering && <small id="identity-password-hint">{t('Use between 12 and 128 characters.')}</small>}{fieldError('password')}
           </div>
           {registering && <><div><label htmlFor="identity-role">{t('Role')} *</label><select {...attributes('role')} value={role} onChange={e => { setRole(e.target.value); setFields({}); setError('') }}><option value="STUDENT">{t('Student')}</option><option value="ENTERPRISE">{t('Enterprise')}</option></select></div>
@@ -124,7 +125,8 @@ export default function AuthenticationForm({ google, providerError = false, onRe
       {providerNote && <p id="identity-provider-note" className="identity-provider-note" aria-live="polite">{t(providerNote)}
         {providerError && <button type="button" className="identity-provider-retry" onClick={onRetryProvider}>{t('Try again')}</button>}</p>}
       {authorizing && <p className="identity-provider-note" role="status">{t('Opening Google securely. If navigation is blocked, try again.')} <button type="button" className="identity-provider-retry" onClick={() => setAuthorizing(false)}>{t('Try again')}</button></p>}
-      {registering && <button type="button" disabled={locked} className="identity-cancel" onClick={() => { formRef.current?.reset(); navigate('/') }}>{t('Cancel registration')}</button>}
+      {registering ? <button type="button" disabled={locked} className="identity-cancel" onClick={() => { formRef.current?.reset(); navigate('/') }}>{t('Cancel registration')}</button>
+        : <Link className="identity-browse" to="/simulations">{t('Explore published jobs')}</Link>}
     </div>
   </div>
 }

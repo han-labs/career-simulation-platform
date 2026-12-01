@@ -6,6 +6,7 @@ export function normalizeSimulation(item) {
     id: item.id,
     slug: item.slug,
     title: item.title,
+    targetRole: item.targetRole,
     careerTrack: item.careerTrack,
     summary: item.summary,
     difficulty: item.difficulty,

@@ -50,3 +50,23 @@ Các nhóm test đi qua gồm `CorePackageAIntegrationTest`, `AgentExperienceUpg
 - V36 thêm quy mô và dữ liệu thực tế cho HPE cùng Datacom, với nguồn trình bày trong [hợp đồng API](../../docs/api/candidate-company-profiles.md). PostgreSQL cô lập đã kiểm tra cài mới V1–V36 và nâng V35 → V36, gồm V34 từ nhánh tuyển dụng. Hồ sơ đã sửa và checksum migration cũ được giữ.
 - Browser trên `127.0.0.1:18085`: đổi CV mặc định, xem tiến độ, mở/đóng editor và giữ bản nháp. HPE hiển thị 3 trải nghiệm cùng bản đồ Google thực tế. Datacom hiển thị 6 trải nghiệm và nội dung tiếng Việt. Workspace và Datacom không cuộn ngang ở viewport 375 px. Hồ sơ HR mở được và hiển thị trạng thái rỗng chính xác cho doanh nghiệp demo chưa có trải nghiệm công bố.
 - Frontend lint, build và 465 test pass. Lượt backend toàn bộ có 571 test pass, 6 skip, 0 lỗi test. Gate định dạng báo thay đổi test giữa lượt chạy. Sau khi format, `verify` tập trung chạy 13 test hồ sơ/kiến trúc/Flyway thành công, gồm gate định dạng và package cuối. V36 chỉ chạy trên PostgreSQL cô lập.
+
+## Thu gọn bố cục hồ sơ
+
+- Hồ sơ ứng viên đưa phần Tổng quan lên gần hơn, với ảnh bìa 84–144 px và tên 22–28 px, độ đậm 600. Hồ sơ doanh nghiệp dùng logo cạnh tên, ảnh bìa thấp nếu có và điều hướng đến phần giới thiệu hoặc trải nghiệm.
+- Browser xác nhận hai cột công ty ở 820 px, một cột ở 375 px và không cuộn ngang ở cả hai độ rộng. Google Maps hiện trong hồ sơ HPE mà không cần bấm để tải. Hồ sơ chưa công bố giữ thao tác mở bản đồ theo yêu cầu.
+- Frontend lint, build và 13 test hồ sơ/i18n đều pass. Không thay đổi backend hay migration.
+
+## Hồ sơ và trang chủ ngày 30/11/2026
+
+- Hồ sơ ứng viên tăng kích thước ảnh bìa và avatar. Avatar mở trình cập nhật ảnh, ảnh bìa có nút bút riêng, cụm thao tác bên phải chỉ hiển thị biểu tượng chỉnh sửa và sao chép liên kết khi có link. Hộp liên hệ hỗ trợ vị trí, link và email riêng, mặc định ẩn email trên bản chia sẻ. Tổng quan hỗ trợ tối đa sáu mục bổ sung. CV mặc định được đổi trong form sửa CV. Tab Đã lưu được rút gọn và chỉ có trong hồ sơ chủ tài khoản.
+- Trang doanh nghiệp thay điều hướng theo phần bằng số trải nghiệm công bố thực tế. Trang chủ dùng danh mục công bố để tạo carousel, tìm theo tiêu đề/vị trí/từ khóa, chọn nhóm nghề và lọc nhanh độ khó. Nút cờ chuyển EN/VI trực tiếp. Phần Cách sử dụng giới thiệu nhiệm vụ mô phỏng và nêu phản hồi có AI hỗ trợ là hướng phát triển để HR duyệt.
+- V37 bổ sung trường hồ sơ, không đổi checksum cũ. Backend verify tập trung chạy 16 test pass, gồm quyền chia sẻ email/CV, compatibility khi client không gửi trường mới, kiến trúc và Flyway mới/V28 → V37. Bản thử PostgreSQL cô lập ở 18085 nâng V36 → V37 và tiếp tục đọc dữ liệu hiện hữu. Mốc tích hợp chung còn cần kiểm tra cùng V34 tuyển dụng.
+- Frontend Core V2 qua lint, 468 test trong 44 file và production build. Vite vẫn báo chunk vượt 500 kB.
+- Browser 18085 kiểm tra đăng nhập ứng viên mẫu, mở cả hai hộp cập nhật ảnh, lưu vị trí và email mẫu riêng tư, thêm và lưu mục, tìm tùy chọn CV mặc định trong form sửa, xem Đã lưu và Bỏ lưu, kiểm tra link chia sẻ ẩn email cùng tab Đã lưu. Trang chủ đổi ngôn ngữ, chuyển carousel, lọc và gửi tìm kiếm vào danh mục. Trang HPE hiển thị thứ tự dữ liệu và 3 trải nghiệm cùng khung bản đồ. Hồ sơ ứng viên, doanh nghiệp và trang chủ không cuộn ngang tại viewport 390 × 844. Cả hai nút cập nhật đã tải và hiển thị ảnh PNG thử nghiệm, sau đó hồ sơ mẫu được trả về ảnh mặc định.
+
+## Nhận diện JobVibe
+
+- JobVibe dùng wordmark do Hân cung cấp, slogan EN/VI, màu hành động chung và đường dẫn phân cấp có các liên kết cha. Trang khách doanh nghiệp, danh mục công bố và đăng nhập dùng chung nhận diện.
+- Nội dung Cách sử dụng tóm tắt vai trò của bài làm trong tuyển dụng. AI hỗ trợ soạn phản hồi là hướng phát triển và HR chịu trách nhiệm duyệt cũng như quyết định tuyển dụng.
+- Bản JobVibe ở 18085 và bản thống kê UC-13 ở 18086. Chi tiết kiểm thử có trong [nhật ký hỗ trợ](ai/2026-11-30-jobvibe-presentation.md).

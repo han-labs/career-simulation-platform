@@ -17,8 +17,8 @@ export default function I18nProvider({ children, initialLocale }) {
   const value = useMemo(() => ({ locale, setLocale, t }), [locale, setLocale, t])
   useEffect(() => {
     document.documentElement.lang = locale
-    document.title = `${t('Career Simulation Platform')} | HCM-UTE`
-    document.querySelector('meta[name="description"]')?.setAttribute('content', t('Explore careers through practical tasks, career assessment and guidance from Ho Chi Minh City University of Technology and Engineering (HCM-UTE).'))
+    document.title = `JobVibe | ${t('Beyond the CV. Experience the role.')}`
+    document.querySelector('meta[name="description"]')?.setAttribute('content', t('Explore jobs through practical tasks and give recruiters work they can discuss with you.'))
   }, [locale, t])
   useEffect(() => {
     const onStorage = (event) => {

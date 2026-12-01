@@ -5,6 +5,7 @@ import { apiRequest } from '../../../shared/api/httpClient.js'
 import { command, localized } from '../../../shared/api/coreApi.js'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
 import Button from '../../../shared/ui/Button.jsx'
+import RecruitmentInbox from '../../enterprise/RecruitmentInbox.jsx'
 import ProfileStatus from '../../profiles/ProfileStatus.jsx'
 import '../../profiles/profiles.css'
 
@@ -25,6 +26,7 @@ export default function CoreDashboardPage({ embedded = false }) {
     {!embedded && <h1>{t('Dashboard')}</h1>}{error && <p role="alert" className="profile-error">{t(error)}</p>}
     {!data && !error && <p role="status">{t('Loading your dashboard…')}</p>}
     {data && <>
+      <RecruitmentInbox />
       <dl className="activity-metrics">
         <div><dt>{t('Enrollments')}</dt><dd>{data.enrollments.length}</dd></div>
         <div><dt>{t('Assessment results')}</dt><dd>{data.assessments.length}</dd></div>

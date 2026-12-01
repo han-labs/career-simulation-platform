@@ -17,7 +17,7 @@ export const assessmentMessages = {
   'Your category breakdown': 'Chi tiết từng nhóm',
   'Score range': 'Khoảng điểm',
   'Use this as a starting point': 'Dùng kết quả làm điểm khởi đầu',
-  'This CareerSim self-reflection quiz is not a validated aptitude test, certification, or prediction of career success. Ratings reflect your answers today. Try a related task and decide what you want to explore further.': 'Bài tự suy ngẫm CareerSim này không phải trắc nghiệm năng khiếu đã được kiểm định, chứng nhận hay dự đoán thành công nghề nghiệp. Điểm phản ánh câu trả lời của bạn hôm nay. Hãy thử một nhiệm vụ liên quan rồi chọn điều bạn muốn khám phá tiếp.',
+  'This JobVibe self-reflection quiz is not a validated aptitude test, certification, or prediction of career success. Ratings reflect your answers today. Try a related task and decide what you want to explore further.': 'Bài tự suy ngẫm JobVibe này không phải trắc nghiệm năng khiếu đã được kiểm định, chứng nhận hay dự đoán thành công nghề nghiệp. Điểm phản ánh câu trả lời của bạn hôm nay. Hãy thử một nhiệm vụ liên quan rồi chọn điều bạn muốn khám phá tiếp.',
   'Choose one response for every required question. You can change your answers before submitting.': 'Chọn một câu trả lời cho mỗi câu hỏi bắt buộc. Bạn có thể thay đổi câu trả lời trước khi nộp.',
   'Assessment progress': 'Tiến độ bài đánh giá',
   'Investigating information, patterns, and system behavior.': 'Tìm hiểu thông tin, quy luật và cách hệ thống hoạt động.',

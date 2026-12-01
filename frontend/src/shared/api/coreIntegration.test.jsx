@@ -91,13 +91,11 @@ it.each(['work-activities', 'WORK_ACTIVITIES'])('opens the exact published type 
   const draft = { id: '44', assessmentVersionId: '22', status: 'IN_PROGRESS', revision: 0, questions: [], responses: [] }
   apiRequest.mockImplementation(path => Promise.resolve(path === '/v2/me' ? { id: '7' } : path === '/v2/assessment-types' ? published : path === '/v2/assessment-attempts' ? [] : draft))
   render(<I18nProvider><MemoryRouter initialEntries={[`/assessment/${slug}`]}><Routes><Route path="/assessment/:assessmentType" element={<VersionedAssessmentPage />} /></Routes></MemoryRouter></I18nProvider>)
-  const card = await screen.findByRole('button', { name: /^Read instructions.*Work Activities Test$/ })
+  const card = await screen.findByRole('button', { name: /^Start quiz.*Work Activities Test$/ })
   expect(screen.queryByRole('combobox')).toBeNull()
   expect(screen.queryByRole('button', { name: 'Start or resume' })).toBeNull()
   expect(apiRequest.mock.calls.some(([path]) => path.includes('/attempts'))).toBe(false)
   fireEvent.click(card)
-  expect(screen.getByRole('heading', { name: 'Instructions · Work Activities Test' })).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Start or resume' }))
   await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/v2/assessment-versions/22/attempts', expect.objectContaining({ method: 'POST' })))
   expect(apiRequest.mock.calls.some(([path]) => path === '/v2/assessment-versions/11/attempts')).toBe(false)
 })
@@ -107,7 +105,7 @@ it('does not substitute RIASEC when a typed deep link has no published version',
   expect(await screen.findByText('The requested assessment type has no published version.')).toBeTruthy()
   expect(screen.queryByRole('combobox')).toBeNull()
   expect(screen.queryByRole('button', { name: 'Start or resume' })).toBeNull()
-  expect(screen.queryByRole('button', { name: /Read instructions.*Work Activities Test/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Start quiz.*Work Activities Test/ })).toBeNull()
   expect(apiRequest.mock.calls.some(([path]) => path.includes('/attempts'))).toBe(false)
 })
 it('keeps zero-score final work complete and requires explicit review to unlock the next task', async () => {

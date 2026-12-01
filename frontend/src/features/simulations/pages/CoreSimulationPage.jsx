@@ -213,7 +213,7 @@ export default function CoreSimulationPage() {
           <p className="core-simulation-public__company">
             {catalog.media?.companyLogoUrl && <img src={catalog.media.companyLogoUrl} alt="" />}
             {catalog.enterpriseId && catalog.enterpriseName ? <Link to={'/companies/' + catalog.enterpriseId}>{catalog.enterpriseName}</Link>
-              : <span>{catalog.enterpriseName || t('CareerSim partner')}</span>}
+              : <span>{catalog.enterpriseName || t('JobVibe catalogue')}</span>}
           </p>
           <p className="eyebrow">{t(catalog.industryCode || 'IT')} · {localized(metadata, locale, 'careerTrack')}</p>
           <h1>{localized(metadata, locale, 'title')}</h1>

@@ -66,10 +66,10 @@ export default function AccountPage() {
   const destination = account && (account.role === 'STUDENT' ? (pendingDestination || '/')
     : ['ENTERPRISE', 'ADMIN'].includes(account.role) ? '/' : null)
   if (destination) return <Navigate to={destination} replace />
-  return <section className="feature-page section-shell core-flow identity-page"><h1>{t('Account access')}</h1>
+  return <section className="feature-page section-shell core-flow identity-page"><h1 className="sr-only">{t('Account access')}</h1>
     {error && <p role="alert">{t(error)}</p>}
     {oauthError && <p role="alert">{t(oauthError)}</p>}
-    {loading ? <p role="status">{t(oauthSuccess ? 'Restoring your Google sign-in session…' : 'Checking your session…')}</p> : loadError ? <><p role="alert">{t(loadError)}</p><button onClick={() => { setLoadError(''); setLoading(true); setRetry(value => value + 1) }}>{t('Try again')}</button>{oauthSuccess && <Link to="/account" onClick={() => setLoadError('')}>{t('Sign in')}</Link>}</> : !account ? <AuthenticationForm google={google} providerError={providerError} onRetryProvider={() => { setGoogle(null); setProviderError(false); setProviderRetry(value => value + 1) }} onAuthenticated={() => { setLoading(true); setRetry(value => value + 1) }} /> : <>
+    {loading ? <p role="status">{t(oauthSuccess ? 'Restoring your Google sign-in session…' : 'Checking your session…')}</p> : loadError ? <><p role="alert">{t(loadError)}</p><button type="button" className="button button--secondary" onClick={() => { setLoadError(''); setLoading(true); setRetry(value => value + 1) }}>{t('Try again')}</button>{oauthSuccess && <Link to="/account" onClick={() => setLoadError('')}>{t('Sign in')}</Link>}</> : !account ? <AuthenticationForm google={google} providerError={providerError} onRetryProvider={() => { setGoogle(null); setProviderError(false); setProviderRetry(value => value + 1) }} onAuthenticated={() => { setLoading(true); setRetry(value => value + 1) }} /> : <>
       <p>{account.displayName} · {account.role}</p>
       {account.role !== 'ENTERPRISE' && <p role="alert">{t('You do not have permission to access this account.')}</p>}
       {localWorkspace ? <p role="status">{t('Local workspace')}</p> : <button disabled={busy} onClick={logout}>{t('Sign out')}</button>}

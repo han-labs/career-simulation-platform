@@ -5,11 +5,20 @@ param(
 $ErrorActionPreference = 'Stop'
 $templatePath = Join-Path (Split-Path $PSScriptRoot -Parent) '.env.example'
 $environmentPath = [IO.Path]::GetFullPath($EnvironmentFile)
-if (-not (Test-Path -LiteralPath $environmentPath)) {
-    Copy-Item -LiteralPath $templatePath -Destination $environmentPath -ErrorAction Stop
+function New-LocalSecret {
+    $bytes = New-Object byte[] 32
+    $generator = [Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $generator.GetBytes($bytes) }
+    finally { $generator.Dispose() }
+    return [Convert]::ToBase64String($bytes)
 }
 
-$contents = [IO.File]::ReadAllText($environmentPath)
+if (Test-Path -LiteralPath $environmentPath) {
+    $contents = [IO.File]::ReadAllText($environmentPath)
+} else {
+    $contents = [IO.File]::ReadAllText($templatePath)
+    $contents = $contents -replace '(?m)^POSTGRES_PASSWORD=[^\r\n]*', ('POSTGRES_PASSWORD=' + (New-LocalSecret))
+}
 $keyLine = [regex]::Match($contents, '(?m)^JWT_SIGNING_KEY=([^\r\n]*)')
 $encodedKey = $keyLine.Groups[1].Value.Trim().Trim('"').Trim("'")
 if (-not [string]::IsNullOrWhiteSpace($encodedKey)) {
@@ -22,11 +31,7 @@ if (-not [string]::IsNullOrWhiteSpace($encodedKey)) {
     return
 }
 
-$randomBytes = New-Object byte[] 32
-$generator = [Security.Cryptography.RandomNumberGenerator]::Create()
-try { $generator.GetBytes($randomBytes) }
-finally { $generator.Dispose() }
-$replacement = 'JWT_SIGNING_KEY=' + [Convert]::ToBase64String($randomBytes)
+$replacement = 'JWT_SIGNING_KEY=' + (New-LocalSecret)
 if ($keyLine.Success) {
     $contents = $contents.Remove($keyLine.Index, $keyLine.Length).Insert($keyLine.Index, $replacement)
 } else {

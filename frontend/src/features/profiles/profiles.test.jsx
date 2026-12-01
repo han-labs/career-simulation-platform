@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import I18nProvider from '../../shared/i18n/I18nProvider.jsx'
 import { apiRequest } from '../../shared/api/httpClient.js'
 import CandidateProfilePage, { SharedCandidateProfilePage } from './CandidateProfilePage.jsx'
-import { PublicCompanyProfilePage } from './CompanyProfilePage.jsx'
+import CompanyProfilePage, { PublicCompanyProfilePage } from './CompanyProfilePage.jsx'
 
 vi.mock('../../shared/api/httpClient.js', async original => ({ ...await original(), apiRequest: vi.fn() }))
 const profile = {
@@ -21,6 +21,7 @@ function view(path, locale = 'en') {
     <Route path="/dashboard" element={<CandidateProfilePage />} />
     <Route path="/profiles/:key" element={<SharedCandidateProfilePage />} />
     <Route path="/companies/:id" element={<PublicCompanyProfilePage />} />
+    <Route path="/enterprise/profile" element={<CompanyProfilePage />} />
   </Routes></main></MemoryRouter></I18nProvider>)
 }
 beforeEach(() => { localStorage.clear(); vi.resetAllMocks() })
@@ -38,10 +39,36 @@ it('opens the owner profile in Vietnamese and saves sharing with both original r
   fireEvent.click(screen.getByRole('button', { name: 'Chỉnh sửa hồ sơ' }))
   fireEvent.click(screen.getByRole('switch', { name: 'Cho phép người có liên kết xem hồ sơ' }))
   fireEvent.click(screen.getByRole('button', { name: 'Lưu hồ sơ' }))
-  expect((await screen.findByRole('link', { name: 'Xem hồ sơ chia sẻ' })).getAttribute('href')).toBe('/profiles/shared-key')
+  await screen.findByRole('button', { name: 'Sao chép liên kết hồ sơ' })
+  fireEvent.click(screen.getByRole('button', { name: 'Thông tin liên hệ' }))
+  const contact = screen.getByRole('dialog', { name: 'Thông tin liên hệ' })
+  expect(within(contact).getByRole('link').getAttribute('href')).toBe('/profiles/shared-key')
+  expect(screen.queryByRole('link', { name: 'Xem hồ sơ chia sẻ' })).toBeNull()
   const write = apiRequest.mock.calls.find(([, options]) => options?.method === 'PUT')[1]
   expect(write.headers).toMatchObject({ 'If-Match': '4', 'X-Education-Revision': '2' })
   expect(JSON.parse(write.body)).toMatchObject({ shared: true, showActivity: false, showQuizzes: false })
+})
+
+it('opens direct photo controls and saves an additional Overview section', async () => {
+  apiRequest.mockImplementation(async (_path, options) => options?.method === 'PUT'
+    ? { ...profile, details: { ...profile.details, extraSections: JSON.parse(options.body).extraSections } } : profile)
+  view('/dashboard')
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit profile photo' }))
+  expect(screen.getByRole('dialog', { name: 'Edit profile photo' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Edit cover photo' }))
+  expect(screen.getByRole('dialog', { name: 'Edit cover photo' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Add section' }))
+  const dialog = within(screen.getByRole('dialog', { name: 'Add section' }))
+  fireEvent.change(dialog.getByLabelText('Section name'), { target: { value: 'Languages' } })
+  fireEvent.change(dialog.getByLabelText('Section details'), { target: { value: 'Vietnamese, English' } })
+  fireEvent.click(dialog.getByRole('button', { name: 'Save' }))
+  expect(await screen.findByRole('heading', { name: 'Languages' })).toBeTruthy()
+  expect(screen.getByText('Vietnamese, English')).toBeTruthy()
+  expect(apiRequest).toHaveBeenCalledWith('/v2/me/candidate-profile', expect.objectContaining({
+    method: 'PUT', headers: expect.objectContaining({ 'If-Match': '4', 'X-Education-Revision': '2' }),
+  }))
 })
 
 it('updates only the selected CV visibility and preserves its default status', async () => {
@@ -58,14 +85,16 @@ it('updates only the selected CV visibility and preserves its default status', a
   }))
 })
 
-it('shows the default control on both CV rows and can select the other CV', async () => {
+it('sets a different default CV from its edit form', async () => {
   const twoCvs = { ...profile, cvs: [...profile.cvs, { id: '12', title: 'QA CV', defaultCv: false, visible: false, revision: 3 }] }
   apiRequest.mockResolvedValue(twoCvs)
   view('/dashboard?tab=cv')
-  const active = await screen.findByRole('button', { name: 'Default CV' })
-  expect(active.getAttribute('aria-pressed')).toBe('true')
-  expect(active.disabled).toBe(true)
-  fireEvent.click(screen.getByRole('button', { name: 'Set as default' }))
+  expect(await screen.findByText('Default CV')).toBeTruthy()
+  expect(screen.queryByRole('checkbox', { name: 'Set as default' })).toBeNull()
+  fireEvent.click(screen.getAllByRole('button', { name: 'Edit CV' })[1])
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Set as default' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save CV' }))
+  await screen.findByText('CV library updated.')
   expect(apiRequest).toHaveBeenCalledWith('/v2/me/cvs/12', expect.objectContaining({
     method: 'PUT', body: JSON.stringify({ title: 'QA CV', defaultCv: true, visible: false }),
   }))
@@ -79,10 +108,11 @@ it('renders a read-only public profile and offers only the returned shared CV', 
   const page = screen.getByRole('main')
   expect(await within(page).findByRole('heading', { name: 'Synthetic Candidate' })).toBeTruthy()
   expect(within(page).queryByRole('button', { name: 'Edit profile' })).toBeNull()
+  expect(within(page).queryByRole('link', { name: 'Saved' })).toBeNull()
   expect(within(page).getByRole('link', { name: 'Shared CV' }).getAttribute('href')).toBe('/api/v2/public/candidate-profiles/key/cvs/72')
 })
 
-it('links from the company profile to its published experiences', async () => {
+it('shows the public company map and links to its published experiences', async () => {
   apiRequest.mockResolvedValue({ name: 'Fixture Company', about: 'Practice', industry: 'IT',
     location: '58 Gaunt Street, Auckland', website: 'https://example.test/', companySize: '1,000 employees', logo: false, cover: false, experiences: [{
       id: '9', slug: 'practice', metadata: { title: 'API practice', difficulty: 'INTRODUCTORY',
@@ -92,7 +122,21 @@ it('links from the company profile to its published experiences', async () => {
   expect(await screen.findByRole('heading', { name: 'Fixture Company' })).toBeTruthy()
   expect(screen.getByRole('link', { name: /API practice/ }).getAttribute('href')).toBe('/simulations/practice')
   expect(screen.getByText('1,000 employees')).toBeTruthy()
+  expect(screen.queryByRole('link', { name: 'Overview' })).toBeNull()
+  expect(screen.getByText('Published experiences', { selector: '.company-experience-count' }).textContent).toBe('Published experiences 1')
+  const map = screen.getByTitle('Company location map')
+  expect(map.getAttribute('loading')).toBe('lazy')
+  expect(map.getAttribute('referrerpolicy')).toBe('no-referrer')
+  expect(map.getAttribute('src')).toBe('https://www.google.com/maps?q=58%20Gaunt%20Street%2C%20Auckland&output=embed')
+})
+
+it('keeps the unpublished company address out of the map frame until the representative opens it', async () => {
+  apiRequest.mockImplementation(async path => path.endsWith('/experiences') ? [] : {
+    name: 'Draft Company', location: 'Fixture Road', published: false, revision: 0,
+  })
+  view('/enterprise/profile')
+  expect(await screen.findByRole('heading', { name: 'Draft Company' })).toBeTruthy()
   expect(screen.queryByTitle('Company location map')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Load Google Map' }))
-  expect(screen.getByTitle('Company location map').getAttribute('src')).toBe('https://www.google.com/maps?q=58%20Gaunt%20Street%2C%20Auckland&output=embed')
+  expect(screen.getByTitle('Company location map').getAttribute('src')).toContain('Fixture%20Road')
 })

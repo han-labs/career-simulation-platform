@@ -45,7 +45,7 @@ public class CandidateProfileServiceImpl implements CandidateProfileService {
                 edit.shared()
                         ? (current.publicKey() == null ? UUID.randomUUID() : current.publicKey())
                         : null;
-        dao.save(student, edit, avatar, cover, key);
+        dao.save(student, edit, avatar, cover, key, current);
         return mine(student);
     }
 
@@ -116,7 +116,12 @@ public class CandidateProfileServiceImpl implements CandidateProfileService {
                         .toList(),
                 details.showActivity() ? activity.completedExperiences(student) : List.of(),
                 details.showActivity() ? activity.practicedSkills(student) : List.of(),
-                details.showQuizzes() ? activity.assessmentTypes(student) : List.of());
+                details.showQuizzes() ? activity.assessmentTypes(student) : List.of(),
+                details.location(),
+                details.showContactEmail() && !details.contactEmail().isBlank()
+                        ? details.contactEmail()
+                        : null,
+                details.extraSections());
     }
 
     public Download ownAsset(long student, String kind, Long cv) {

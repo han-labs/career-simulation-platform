@@ -1,7 +1,5 @@
 /* HCM-UTE presentation; existing routes, state and feature layouts are retained. */
 :root {
-  --hcmute-blue: #0072bd;
-  --hcmute-blue-hover: #005e9f;
   --experience-tag-bg: #dcefff;
   --experience-tag-ink: #075485;
   --experience-hero-bg: #ffdf84;
@@ -28,7 +26,6 @@
 .hcmute-header .header-actions { grid-area:actions; display:flex; align-items:center; justify-content:flex-end; gap:8px; min-width:0; }
 .hcmute-header .header-auth,.hcmute-header .session-signout { white-space:nowrap; min-height:40px; padding-inline:12px; font-size:12px; }
 .hcmute-header .language-switcher { min-height:40px; border-radius:8px; padding-inline:8px; }
-.hcmute-header .language-switcher select { min-height:38px; width:44px; max-width:none; font-size:12px; padding-inline:0; }
 .site-header.hcmute-header .menu-button { display:none; min-width:40px; min-height:40px; padding:8px; flex-shrink:0; }
 @media(max-width:1100px) {
  .site-header.hcmute-header .site-header__inner { width:calc(100% - 32px); min-height:68px; }

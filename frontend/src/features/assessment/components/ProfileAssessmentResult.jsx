@@ -55,7 +55,7 @@ export default function ProfileAssessmentResult({ result, onRestart, disabled = 
     </div>
     <div className="assessment-result__limitations">
       <h2>{t('Use this as a starting point')}</h2>
-      <p>{t('This CareerSim self-reflection quiz is not a validated aptitude test, certification, or prediction of career success. Ratings reflect your answers today. Try a related task and decide what you want to explore further.')}</p>
+      <p>{t('This JobVibe self-reflection quiz is not a validated aptitude test, certification, or prediction of career success. Ratings reflect your answers today. Try a related task and decide what you want to explore further.')}</p>
     </div>
     <div className="assessment-result__actions">
       <Link className="button button--secondary" to="/simulations">{t('Explore IT simulations')}</Link>

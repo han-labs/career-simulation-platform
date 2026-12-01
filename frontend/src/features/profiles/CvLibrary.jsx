@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { FileText, Pencil, Plus, Star, Trash2 } from 'lucide-react'
+import { FileText, Pencil, Plus, Trash2 } from 'lucide-react'
 import { apiRequest } from '../../shared/api/httpClient.js'
 import { command } from '../../shared/api/coreApi.js'
 import { useI18n } from '../../shared/i18n/useI18n.js'
@@ -48,7 +48,7 @@ export default function CvLibrary({ cvs, shared, onUpdated }) {
           throw new Error('Use a PDF file up to 10 MiB.')
         body.fileId = await uploadProfileAsset(file)
       }
-      if (editing.id) return update(editing, body)
+      if (editing.id) return update(editing, { ...body, defaultCv: editing.defaultCv || form.has('defaultCv') })
       if (!body.fileId) throw new Error('Choose a PDF file.')
       return command(cvLibrary, { ...body, visible: false, defaultCv: false })
     })
@@ -56,8 +56,8 @@ export default function CvLibrary({ cvs, shared, onUpdated }) {
 
   return <section className="profile-panel">
     <div className="profile-panel-heading">
-      <div><h2>{t('My CVs')}</h2><p>{t('Choose a default CV for new experiences. You can change it before you start.')}</p></div>
-      <Button variant="primary" icon={<Plus />} disabled={busy || Boolean(editing) || cvs.length >= 10} onClick={() => setEditing({ title: '' })}>{t('Add CV')}</Button>
+      <h2>{t('My CVs')}</h2>
+      <Button variant="primary" className="profile-pill" icon={<Plus />} disabled={busy || Boolean(editing) || cvs.length >= 10} onClick={() => setEditing({ title: '' })}>{t('Add CV')}</Button>
     </div>
     {error && <p role="alert" className="profile-error">{t(error)}</p>}
     {notice && <p role="status">{t(notice)}</p>}
@@ -65,7 +65,11 @@ export default function CvLibrary({ cvs, shared, onUpdated }) {
     {editing && <form onSubmit={save} className="profile-form profile-subpanel">
       <label className="cs-field">{t('CV name')}<input name="title" required maxLength={100} defaultValue={editing.title} /></label>
       <label className="cs-field">{t(editing.id ? 'Replace PDF (optional)' : 'PDF file')}<input type="file" name="file" accept="application/pdf,.pdf" required={!editing.id} /></label>
-      {editing.id && <p className="profile-muted">{t('A replacement is hidden from the shared profile until you choose to show it again.')}</p>}
+      {editing.id && <>
+        <label className="profile-check"><input type="checkbox" name="defaultCv" defaultChecked={editing.defaultCv}
+          disabled={editing.defaultCv || busy} />{t('Set as default')}</label>
+        <p className="profile-muted">{t('A replacement is hidden from the shared profile until you choose to show it again.')}</p>
+      </>}
       <div className="profile-actions">
         <Button variant="primary" type="submit" busy={busy}>{t('Save CV')}</Button>
         <Button disabled={busy} onClick={() => setEditing(null)}>{t('Cancel')}</Button>
@@ -81,14 +85,11 @@ export default function CvLibrary({ cvs, shared, onUpdated }) {
           </div>
           <label className="profile-check"><input type="checkbox" role="switch" checked={cv.visible}
             disabled={busy} onChange={e => mutate(() => update(cv, { visible: e.target.checked }))} />
-            <span aria-hidden="true">{t('On profile')}</span><span className="profile-sr-only">{t('Show on shared profile')}</span></label>
+            <span aria-hidden="true">{t(cv.visible ? 'Visible' : 'Private')}</span><span className="profile-sr-only">{t('Show on shared profile')}</span></label>
           <div className="profile-actions profile-cv-actions">
-            <Button className="profile-icon-button" icon={<Star fill={cv.defaultCv ? 'currentColor' : 'none'} />}
-              title={t(cv.defaultCv ? 'Default CV' : 'Set as default')} aria-label={t(cv.defaultCv ? 'Default CV' : 'Set as default')}
-              aria-pressed={cv.defaultCv} disabled={busy || cv.defaultCv} onClick={() => mutate(() => update(cv, { defaultCv: true }))} />
-            <Button className="profile-icon-button" icon={<Pencil />} title={t('Edit CV')} aria-label={t('Edit CV')}
+            <Button className="profile-round" icon={<Pencil />} title={t('Edit CV')} aria-label={t('Edit CV')}
               disabled={busy || Boolean(editing)} onClick={() => setEditing(cv)} />
-            <Button className="profile-icon-button" icon={<Trash2 />} title={t('Remove CV')} aria-label={t('Remove CV')}
+            <Button className="profile-round" icon={<Trash2 />} title={t('Remove CV')} aria-label={t('Remove CV')}
               disabled={busy} onClick={() => setRemoving(cv)} />
           </div>
           {removing?.id === cv.id && <div className="profile-subpanel">

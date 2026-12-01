@@ -12,8 +12,10 @@ import {
   Target,
 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useOutletContext } from 'react-router-dom'
 import { getExplorationDashboard } from '../api/guidanceApi.js'
+import { coreEnabled } from '../../../shared/api/coreApi.js'
+import RecruitmentInbox from '../../enterprise/RecruitmentInbox.jsx'
 
 function completedLabel(result, locale = 'en') {
   if (!result.completedAt) return result.completedLabel
@@ -44,6 +46,7 @@ function EmptyState({ children }) {
 
 function GuidancePage() {
   const { t, locale } = useI18n()
+  const { role } = useOutletContext() ?? {}
   const [dashboard, setDashboard] = useState(null)
   const [loadError, setLoadError] = useState('')
   const [showAllResults, setShowAllResults] = useState(false)
@@ -105,6 +108,7 @@ function GuidancePage() {
         <Link className="button button--secondary" to="/simulations"> {t("Browse simulations")} <ArrowRight size={17} />
         </Link>
       </header>
+      {coreEnabled && role === 'STUDENT' && <RecruitmentInbox />}
 
       {dashboard.source === 'PREVIEW' && (
         <div className="preview-notice" role="status">

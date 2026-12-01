@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowUpRight, Building2, Plus } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, BarChart3, Building2, Plus } from 'lucide-react'
 import { apiRequest } from '../../shared/api/httpClient.js'
 import { command, draftKey, readDraft, writeDraft } from '../../shared/api/coreApi.js'
 import { useI18n } from '../../shared/i18n/useI18n.js'
@@ -9,6 +9,7 @@ import Button from '../../shared/ui/Button.jsx'
 import ProfileStatus from '../profiles/ProfileStatus.jsx'
 import ScenarioTaskEditor from './ScenarioTaskEditor.jsx'
 import '../profiles/profiles.css'
+import './enterpriseAnalytics.css'
 
 const blankMetadata = { title: '', targetRole: '', careerTrack: '', summary: '', introduction: '', learningObjectives: '', difficulty: 'INTRODUCTORY', estimatedMinutes: 30, translations: {}, provenance: {} }
 const textDefinition = () => ({ id: null, position: 1, name: 'Response', format: 'TEXT', required: true, validationConfig: { schemaVersion: 1, minLength: 1, maxLength: 10000 } })
@@ -21,7 +22,26 @@ export default function EnterpriseWorkspace() {
   const [version, setVersion] = useState(null), [draft, setDraft] = useState({ metadata: blankMetadata, tasks: [] }), [slug, setSlug] = useState('')
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [preview, setPreview] = useState(false), [dirty, setDirty] = useState(false)
   const [editorOpen, setEditorOpen] = useState(false)
-  useEffect(() => { let active = true; Promise.all([apiRequest('/v2/me'), apiRequest('/v2/enterprises/me'), apiRequest('/v2/enterprise/scenario-versions'), apiRequest('/v2/career-skills')]).then(async ([user, member, list, vocabulary]) => { const summary = await apiRequest(`/v2/enterprises/${member.enterpriseId}/participation-summary`); if (active) { setMe(user); setMembership(member); setVersions(list); setStats(summary); setSkills(vocabulary.filter(s => s.status === 'ACTIVE')); setDraft(readDraft(draftKey(user.id, 'enterprise-scenario', 'new')) || { metadata: blankMetadata, tasks: [] }); setSlug(readDraft(draftKey(user.id, 'enterprise-slug', 'new')) || '') } }).catch(e => { if (active) setError(e.message) }); return () => { active = false } }, [])
+  const [summaryError, setSummaryError] = useState(false)
+  useEffect(() => {
+    const controller = new AbortController()
+    const read = path => apiRequest(path, { signal: controller.signal })
+    Promise.all(['/v2/me', '/v2/enterprises/me', '/v2/enterprise/scenario-versions', '/v2/career-skills'].map(read))
+      .then(async ([user, member, list, vocabulary]) => {
+        if (controller.signal.aborted) return
+        setMe(user); setMembership(member); setVersions(list)
+        setSkills(vocabulary.filter(skill => skill.status === 'ACTIVE'))
+        setDraft(readDraft(draftKey(user.id, 'enterprise-scenario', 'new')) || { metadata: blankMetadata, tasks: [] })
+        setSlug(readDraft(draftKey(user.id, 'enterprise-slug', 'new')) || '')
+        try {
+          const summary = await read(`/v2/enterprises/${member.enterpriseId}/participation-summary`)
+          if (!controller.signal.aborted) setStats(summary)
+        } catch {
+          if (!controller.signal.aborted) setSummaryError(true)
+        }
+      }).catch(failure => { if (!controller.signal.aborted) setError(failure.message) })
+    return () => controller.abort()
+  }, [])
   const key = me && draftKey(me.id, 'enterprise-scenario', version?.id ?? 'new')
   function edit(next) { setDraft(next); setDirty(true); setPreview(false); if (key) writeDraft(key, next) }
   function select(v) {
@@ -52,30 +72,43 @@ export default function EnterpriseWorkspace() {
   }
   const field = (name, label, multiline = false) => <label key={name}>{t(label)}{multiline ? <textarea required value={draft.metadata[name]} onChange={e => edit({ ...draft, metadata: { ...draft.metadata, [name]: e.target.value } })} /> : <input required value={draft.metadata[name]} onChange={e => edit({ ...draft, metadata: { ...draft.metadata, [name]: e.target.value } })} />}</label>
   function taskField(index, values) { edit({ ...draft, tasks: draft.tasks.map((task, i) => i === index ? { ...task, ...values } : task) }) }
-  return <section className="cs-ui feature-page section-shell profile-page enterprise-workspace">
-    <header className="profile-panel profile-panel-heading workspace-heading">
-      <div className="profile-detail-row"><span className="profile-symbol"><Building2 aria-hidden="true" /></span><div>
+  return <section className="cs-ui feature-page section-shell profile-page enterprise-workspace browse-page">
+    <header className="workspace-heading browse-heading">
+      <div>
         <h1>{t('Enterprise workspace')}</h1>
-        {membership && <p>{membership.name}</p>}
-      </div></div>
-      {membership?.membershipStatus === 'ACTIVE' && <Link className="cs-button cs-button--secondary" to="/enterprise/profile">{t('Company profile')} <ArrowUpRight aria-hidden="true" /></Link>}
+        <p>{t('Publish job experiences and follow candidates from enrollment to shared work.')}</p>
+      </div>
+      {membership && <Button variant="primary" icon={<Plus size={18} />} disabled={busy} onClick={() => openEditor('')}>{t('New scenario draft')}</Button>}
     </header>
     {error && <p role="alert" className="profile-panel profile-error">{t(error)}</p>}
     {!membership && !error && <p role="status" className="profile-panel">{t('Loading enterprise workspace…')}</p>}
     {membership && <>
-      <section className="profile-panel workspace-status">
+      {membership.membershipStatus === 'ACTIVE' && <section className="workspace-shortcuts" aria-label={t('Enterprise tools')}>
+        <Link className="profile-panel workspace-shortcut" to="/enterprise/analytics" aria-label={t('View analytics')}>
+          <span className="profile-symbol"><BarChart3 aria-hidden="true" /></span>
+          <span><strong>{t('View analytics')}</strong><small>{t('Review participation and shared candidate evidence for each position.')}</small></span>
+          <ArrowRight size={18} aria-hidden="true" />
+        </Link>
+        <Link className="profile-panel workspace-shortcut" to="/enterprise/profile" aria-label={t('Company profile')}>
+          <span className="profile-symbol"><Building2 aria-hidden="true" /></span>
+          <span><strong>{t('Company profile')}</strong><small>{membership.name}</small></span>
+          <ArrowUpRight size={18} aria-hidden="true" />
+        </Link>
+      </section>}
+      <section className="profile-panel workspace-status" aria-label={t('Company status')}>
         <div><strong>{t('Company verification')}</strong><ProfileStatus value={membership.verificationStatus} /></div>
         <div><strong>{t('Publishing permission')}</strong><ProfileStatus value={membership.publishingStatus} /></div>
-        <p className="profile-muted">{t('Publishing permission is separate from enterprise registration.')}</p>
       </section>
       <section className="profile-panel workspace-scenarios">
-        <div className="profile-panel-heading"><h2>{t('Scenarios')}</h2>
-          <Button variant="primary" icon={<Plus />} disabled={busy} onClick={() => openEditor('')}>{t('New scenario draft')}</Button>
-        </div>
+        <div className="profile-panel-heading"><h2>{t('Job experiences and drafts')}</h2></div>
         {versions.length > 0 ? <ul className="activity-list">
           {versions.map(v => <li key={v.id} className="activity-item-heading">
-            <div><strong>{v.metadata.title}</strong> <span className="profile-muted">V{v.versionNumber}</span> <ProfileStatus value={v.status} /></div>
-            <Button disabled={busy} onClick={() => openEditor(v.id)}>{t('Open version')}</Button>
+            <div><strong>{v.metadata.title}</strong> <span className="profile-muted">V{v.versionNumber}</span> <ProfileStatus value={v.status} />
+              <p className="profile-muted">{[v.metadata.targetRole, v.metadata.careerTrack].filter(Boolean).join(' · ')}</p></div>
+            <div className="profile-actions">
+              {membership.membershipStatus === 'ACTIVE' && v.status === 'PUBLISHED' && <Link className="cs-button cs-button--secondary" to={'/enterprise/analytics/' + v.scenarioId}>{t('View participants')}</Link>}
+              <Button disabled={busy} onClick={() => openEditor(v.id)}>{t('Open version')}</Button>
+            </div>
           </li>)}</ul> : <p className="profile-empty">{t('No scenario versions yet.')}</p>}
       </section>
       {editorOpen && <section className="profile-panel enterprise-editor">
@@ -109,7 +142,7 @@ export default function EnterpriseWorkspace() {
       {preview && <article><h2>{draft.metadata.title}</h2><p>{draft.metadata.introduction}</p>{draft.tasks.map(task => <section key={task.id}><h3>{task.position}. {task.title}</h3><p>{task.workplaceContext}</p><p>{task.instructions}</p><ul>{task.definitions.map(d => <li key={d.id}>{d.name} · {d.format}</li>)}</ul><p>{task.modelAnswer?.content}</p></section>)}</article>}
       </section>}
       <section className="profile-panel"><h2>{t('Aggregate participation')}</h2><p className="profile-muted">{t('Only aggregate counts are shown; private student evidence requires separate consent.')}</p>
-        {stats.length ? <ul className="activity-list">{stats.map(s => <li key={s.scenarioVersionId}>
+        {summaryError ? <p role="status" className="profile-empty">{t('Analytics could not be loaded. Please refresh the page or try again later.')}</p> : stats.length ? <ul className="activity-list">{stats.map(s => <li key={s.scenarioVersionId}>
           <strong>{s.title} · V{s.versionNumber}</strong><p>{s.enrollments} {t('Enrollments')} · {s.participants} {t('Participants')} · {s.completions} {t('Completions')}</p>
         </li>)}</ul> : <p className="profile-empty">{t('No participation data yet.')}</p>}</section>
     </>}

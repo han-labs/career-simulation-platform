@@ -42,7 +42,7 @@ describe('Assessment selection', () => {
   it('explains how original Interests and Abilities questions are inspired by Job Bank themes', () => {
     const html = renderIntro()
 
-    expect(html).toContain('questions are original to CareerSim')
+    expect(html).toContain('questions are original to JobVibe')
     expect(html).toContain('not an aptitude test')
     expect(html).not.toContain('Planned')
     expect(html).not.toContain('disabled=""')

@@ -24,7 +24,8 @@ public class CandidateProfileDao {
         return jdbc
                 .query(
                         """
-                SELECT headline,about,skills,projects,avatar_id,cover_id,public_key,show_activity,show_quizzes,revision
+                SELECT headline,about,skills,projects,avatar_id,cover_id,public_key,show_activity,show_quizzes,revision,
+                       location,contact_email,show_contact_email,extra_sections
                 FROM public.candidate_profile WHERE student_id=?
                 """,
                         (r, n) -> details(r),
@@ -35,7 +36,7 @@ public class CandidateProfileDao {
                         () ->
                                 new Details(
                                         "", "", List.of(), List.of(), null, null, null, false,
-                                        false, 0));
+                                        false, 0, "", "", false, List.of()));
     }
 
     private Details details(ResultSet r) throws SQLException {
@@ -50,7 +51,11 @@ public class CandidateProfileDao {
                     r.getObject(7, UUID.class),
                     r.getBoolean(8),
                     r.getBoolean(9),
-                    r.getLong(10));
+                    r.getLong(10),
+                    r.getString(11),
+                    r.getString(12),
+                    r.getBoolean(13),
+                    json.readValue(r.getString(14), new TypeReference<List<Section>>() {}));
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
             throw new IllegalStateException("Stored profile is invalid", e);
         }
@@ -71,7 +76,7 @@ public class CandidateProfileDao {
                 .orElseThrow(() -> new NotFoundException("Profile unavailable."));
     }
 
-    public void save(long student, Edit edit, Long avatar, Long cover, UUID key) {
+    public void save(long student, Edit edit, Long avatar, Long cover, UUID key, Details current) {
         jdbc.update(
                 """
                 UPDATE public.app_users SET display_name=?,row_version=row_version+1,updated_at=CURRENT_TIMESTAMP
@@ -83,12 +88,14 @@ public class CandidateProfileDao {
         jdbc.update(
                 """
                 INSERT INTO public.candidate_profile
-                (student_id,headline,about,skills,projects,avatar_id,cover_id,public_key,show_activity,show_quizzes,revision)
-                VALUES (?,?,?,CAST(? AS jsonb),CAST(? AS jsonb),?,?,?,?,?,1)
+                (student_id,headline,about,skills,projects,avatar_id,cover_id,public_key,show_activity,show_quizzes,
+                 location,contact_email,show_contact_email,extra_sections,revision)
+                VALUES (?,?,?,CAST(? AS jsonb),CAST(? AS jsonb),?,?,?,?,?,?,?,?,CAST(? AS jsonb),1)
                 ON CONFLICT(student_id) DO UPDATE SET headline=excluded.headline,about=excluded.about,
                 skills=excluded.skills,projects=excluded.projects,avatar_id=excluded.avatar_id,cover_id=excluded.cover_id,
                 public_key=excluded.public_key,show_activity=excluded.show_activity,show_quizzes=excluded.show_quizzes,
-                revision=candidate_profile.revision+1
+                location=excluded.location,contact_email=excluded.contact_email,show_contact_email=excluded.show_contact_email,
+                extra_sections=excluded.extra_sections,revision=candidate_profile.revision+1
                 """,
                 student,
                 edit.headline(),
@@ -99,7 +106,16 @@ public class CandidateProfileDao {
                 cover,
                 key,
                 edit.showActivity(),
-                edit.showQuizzes());
+                edit.showQuizzes(),
+                edit.location() == null ? current.location() : edit.location().strip(),
+                edit.contactEmail() == null ? current.contactEmail() : edit.contactEmail().strip(),
+                edit.showContactEmail() == null
+                        ? current.showContactEmail()
+                        : edit.showContactEmail(),
+                CoreValues.write(
+                        edit.extraSections() == null
+                                ? current.extraSections()
+                                : edit.extraSections()));
     }
 
     private static StoredCv cv(ResultSet r, int n) throws SQLException {

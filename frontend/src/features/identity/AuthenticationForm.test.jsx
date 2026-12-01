@@ -23,12 +23,16 @@ function fill() {
   fireEvent.change(screen.getByLabelText('Password *'), { target: { value: 'synthetic-password-2026' } })
 }
 function submit() { fireEvent.submit(screen.getByRole('button', { name: 'Create account', exact: true }).closest('form')) }
-it('uses the approved HCM-UTE account copy and retains the simulations destination', () => {
+it('uses a single JobVibe sign-in card and retains the catalogue destination', () => {
   page()
-  expect(screen.getByRole('heading', { name: 'Welcome to HCM-UTE Career Simulation Platform!' })).toBeTruthy()
-  expect(screen.getByText('Experience real-world tasks, discover your strengths, and get personalized career guidance with the support of AI.')).toBeTruthy()
-  expect(screen.getByText('Join us now.')).toBeTruthy()
-  expect(screen.getByRole('link', { name: 'Explore simulations' }).getAttribute('href')).toBe('/simulations')
+  expect(screen.getByRole('img', { name: 'JobVibe' }).getAttribute('src')).toBe('/images/jobvibe-wordmark.png')
+  expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Explore published jobs' }).getAttribute('href')).toBe('/simulations')
+  const input = screen.getByLabelText('Password *')
+  fireEvent.click(screen.getByRole('button', { name: 'Show password' }))
+  expect(input.type).toBe('text')
+  fireEvent.click(screen.getByRole('button', { name: 'Hide password' }))
+  expect(input.type).toBe('password')
 })
 
 it('associates errors with required and invalid fields, focuses the first, and sends no request', () => {

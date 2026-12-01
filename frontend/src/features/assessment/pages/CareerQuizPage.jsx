@@ -71,12 +71,12 @@ function CareerQuizPage({ quizType }) {
         <div style={{ maxWidth: '800px', margin: '16px auto 0' }}>
           {demoProfile && <p className="assessment-demo-notice" role="status">Quick demo answers are prefilled. Review or change them before submitting for backend-scored results.</p>}
           <h1>{title}</h1>
-          <p>{description} These self-reflection questions are original to CareerSim.</p>
+          <p>{description} These self-reflection questions are original to JobVibe.</p>
           <AssessmentForm questions={quiz.questions} answers={quiz.answers} setAnswer={quiz.setAnswer} setAllAnswers={quiz.setAllAnswers} onSubmit={quiz.submit} isLoading={quiz.isLoading} scaleOptions={isInterests ? interestOptions : isAbilities ? abilityOptions : workActivityOptions} demoProfiles={demoProfiles} />
         </div>
       ) : (
         <div className="assessment-discovery">
-          <span className="eyebrow">CareerSim · Self-exploration</span>
+          <span className="eyebrow">JobVibe · Self-exploration</span>
           <h1>{title}</h1>
           <p>{intro}</p>
           <p className="assessment-discovery__note">{questionCount} questions · About {isWorkActivities ? '3' : '5'} minutes · Results are exploratory and are not a validated measurement.</p>

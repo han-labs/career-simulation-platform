@@ -28,7 +28,7 @@ export const assessmentCatalog = [
     statusLabel: 'Available',
     actionLabel: 'Start quiz',
     demoProfile: 'creative',
-    inspiration: 'Inspired by the career-interest themes on Job Bank Canada; questions are original to CareerSim.',
+    inspiration: 'Inspired by the career-interest themes on Job Bank Canada; questions are original to JobVibe.',
   },
   {
     id: 'abilities',
@@ -60,6 +60,6 @@ export const assessmentCatalog = [
     statusLabel: 'Available',
     actionLabel: 'Start Test',
     demoProfile: 'information',
-    inspiration: 'Uses original CareerSim questions informed by Job Bank’s work-activities concept.',
+    inspiration: 'Uses original JobVibe questions informed by Job Bank’s work-activities concept.',
   },
 ]
