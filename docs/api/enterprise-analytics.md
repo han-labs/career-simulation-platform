@@ -5,7 +5,7 @@ calls it [UC-13 View analytics](../requirements/use-cases/UC-13-view-analytics.m
 
 Open `/enterprise/analytics` directly or choose **View analytics** from the
 enterprise workspace. The dashboard resolves the signed-in account's enterprise.
-Both reads require an active representative of the target enterprise. Publishing
+All three endpoints require an active representative of the target enterprise. Publishing
 permission is independent.
 
 | Core V2 endpoint | Response |
@@ -14,8 +14,9 @@ permission is independent.
 | `GET /api/v2/enterprises/{id}/analytics/participants` | Consent-scoped candidate rows for an owned published program, task progress, and allowed CV/invitation actions |
 | `GET /api/v2/enterprises/{id}/analytics/evidence` | Consented completion reference, program title, version and completion timestamp, optional invitation delivery/response state, plus a cursor when more data is available |
 
-Both endpoints accept optional `scenarioId`, `from`, `to`, and `status`. Dates
-are inclusive registration dates in `Asia/Ho_Chi_Minh`. Valid statuses are
+All endpoints accept `from`, `to`, and `status`. The summary and evidence endpoints
+accept an optional `scenarioId`. Dates are inclusive registration dates in
+`Asia/Ho_Chi_Minh`. Valid statuses are
 `ENROLLED`, `IN_PROGRESS`, and `COMPLETED`. Evidence additionally accepts
 `before` and `limit` (default 20, maximum 50).
 
@@ -54,7 +55,7 @@ pages of 10 and participants in pages of 20.
 For the quick invitation action, see the [UC-14 contract](enterprise-recruitment.md). A shared completion lets the representative open the review flow. Confirm and delivery also check recruitment-contact consent for that same enterprise.
 
 The legacy participation-summary response and scenario authoring contracts remain
-available. This change uses the existing schema.
+available. Invitation status uses the tables introduced by Flyway V34.
 
 For UAT, use an authorized Enterprise account and a synthetic programme. A six
 learner selection with two not started, two in progress and two complete should

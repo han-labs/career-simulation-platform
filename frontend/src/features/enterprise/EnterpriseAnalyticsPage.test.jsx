@@ -245,6 +245,7 @@ it('opens the authoring form independently of analytics', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'New scenario draft' }))
   expect(screen.getByLabelText('Title', { exact: true })).toBeTruthy()
   expect(screen.getByRole('link', { name: 'View analytics' }).getAttribute('href')).toBe('/enterprise/analytics')
+  expect(screen.getByRole('link', { name: 'Company profile' }).getAttribute('href')).toBe('/enterprise/profile')
   await waitFor(() => expect(apiRequest).toHaveBeenCalledTimes(5))
   expect(apiRequest.mock.calls.some(([url]) => url === path)).toBe(false)
 })
