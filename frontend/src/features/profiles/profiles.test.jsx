@@ -104,12 +104,47 @@ it('renders a read-only public profile and offers only the returned shared CV', 
   apiRequest.mockResolvedValue({ displayName: 'Synthetic Candidate', headline: 'Learner', about: '', skills: [],
     projects: [], avatar: false, cover: false, completedExperiences: [], practicedSkills: [],
     completedQuizzes: [], cvs: [{ id: '72', title: 'Shared CV' }] })
-  view('/profiles/key')
+  view('/profiles/key?tab=applications')
   const page = screen.getByRole('main')
   expect(await within(page).findByRole('heading', { name: 'Synthetic Candidate' })).toBeTruthy()
   expect(within(page).queryByRole('button', { name: 'Edit profile' })).toBeNull()
   expect(within(page).queryByRole('link', { name: 'Saved' })).toBeNull()
+  expect(within(page).queryByRole('link', { name: 'Applications' })).toBeNull()
+  expect(apiRequest.mock.calls.map(([path]) => path)).toEqual(['/v2/public/candidate-profiles/key'])
   expect(within(page).getByRole('link', { name: 'Shared CV' }).getAttribute('href')).toBe('/api/v2/public/candidate-profiles/key/cvs/72')
+})
+
+it('opens independent timelines for multiple owned applications and refreshes recorded milestones', async () => {
+  const sharedAt = '2026-11-27T08:00:00Z'
+  const first = { reference: '41', title: 'API review', company: 'Fixture Employer',
+    sharedAt, sharingActive: true, versionNumber: 1 }
+  const second = { ...first, reference: '42', title: 'QA validation', sharingActive: false }
+  let reviewedAt
+  apiRequest.mockImplementation(async path => {
+    if (path === '/v2/me/candidate-profile') return profile
+    if (path === '/v2/me/applications') return { items: [{ ...first, reviewedAt }, second], nextBefore: '42' }
+    if (path === '/v2/me/applications?before=42') return { items: [], nextBefore: null }
+    throw new Error('Unexpected request')
+  })
+  view('/dashboard')
+  expect(apiRequest).not.toHaveBeenCalledWith('/v2/me/applications')
+  fireEvent.click(await screen.findByRole('link', { name: 'Applications' }))
+  const firstSummary = (await screen.findByText('API review')).closest('summary')
+  const secondSummary = screen.getByText('QA validation').closest('summary')
+  expect(within(firstSummary).getByText('Fixture Employer')).toBeTruthy()
+  expect(within(firstSummary).queryByText(/Version/)).toBeNull()
+  expect(firstSummary.parentElement.open).toBe(false)
+  fireEvent.click(firstSummary)
+  expect(firstSummary.parentElement.open).toBe(true)
+  expect(secondSummary.parentElement.open).toBe(false)
+  expect(within(secondSummary).getByText('Sharing inactive')).toBeTruthy()
+  reviewedAt = '2026-11-28T09:00:00Z'
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+  expect(await within(firstSummary).findByText('Review completed')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
+  expect(await screen.findByText('No applications to track yet')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Previous page' }))
+  expect(await screen.findByText('API review')).toBeTruthy()
 })
 
 it('shows the public company map and links to its published experiences', async () => {

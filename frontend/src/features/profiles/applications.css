@@ -1,0 +1,87 @@
+.applications-panel .profile-panel-heading { align-items: flex-start; flex-wrap: wrap; gap: 12px; }
+.applications-panel .profile-panel-heading p { margin: 4px 0 0; color: var(--cs-text-secondary); }
+.applications-private { font-size: .85rem; }
+.applications-empty { padding: 20px 12px; text-align: center; }
+.applications-empty h3 { margin: 8px 0 3px; font-size: 1rem; }
+.applications-empty p { margin: 0 0 12px; }
+.application-list { list-style: none; padding: 0; display: grid; gap: 12px; margin: 12px 0 0; }
+.application-card { min-width: 0; border: 1px solid var(--cs-border); border-radius: 12px; }
+.application-card summary {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 18px;
+  align-items: start;
+  column-gap: 10px;
+  row-gap: 8px;
+  border-radius: 12px;
+  padding: 12px;
+  cursor: pointer;
+}
+.application-card summary:hover { background: var(--cs-surface-muted); }
+.application-card summary::-webkit-details-marker { display: none; }
+.application-card-icon {
+  display: grid;
+  place-items: center;
+  height: 40px;
+  border-radius: 9px;
+  color: var(--cs-primary);
+  background: var(--cs-selected-bg);
+}
+.application-card-info, .application-card-status { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.application-card-info > span, .application-card-status > span:not(.application-status-label), .application-history time {
+  color: var(--cs-text-secondary);
+  font-size: .84rem;
+}
+.application-chevron { grid-area: 1 / 3; align-self: center; }
+.application-card details[open] .application-chevron { transform: rotate(180deg); }
+.application-card-status { grid-column: 2; justify-items: start; }
+.application-status-label {
+  padding: 3px 9px;
+  border-radius: 999px;
+  color: var(--cs-primary);
+  background: var(--cs-selected-bg);
+  font-size: .83rem;
+  font-weight: 650;
+}
+.application-detail { padding: 14px; border-top: 1px solid var(--cs-border); background: var(--cs-surface-muted); border-radius: 0 0 12px 12px; }
+.application-detail h3 { font-size: .94rem; margin: 0 0 9px; }
+.application-progress, .application-history { list-style: none; margin: 0; padding: 0; }
+.application-progress { --application-marker-size: 1.25rem; display: grid; gap: 8px; margin-bottom: 18px; }
+.application-progress li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: .875rem;
+  line-height: var(--application-marker-size);
+  color: var(--cs-text-secondary);
+}
+.application-progress li[aria-current] { color: var(--cs-text); font-weight: 650; }
+.application-dot {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: var(--application-marker-size);
+  block-size: var(--application-marker-size);
+  border: 2px solid var(--cs-control-border);
+  border-radius: 50%;
+}
+.application-progress li[data-recorded='true'] .application-dot { color: #fff; background: var(--cs-primary); border-color: var(--cs-primary); }
+.application-history li { display: grid; min-width: 0; padding: 5px 10px 10px; border-inline-start: 2px solid var(--cs-border); }
+.application-history li:last-child { padding-bottom: 4px; }
+.application-history strong { font-size: .875rem; }
+.application-pagination { margin-block-start: 14px; justify-content: flex-end; }
+
+@media (min-width: 650px) {
+  .application-card summary { grid-template-columns: 40px minmax(0, 1fr) minmax(140px, 25%) 18px; align-items: center; }
+  .application-chevron { grid-area: 1 / 4; }
+  .application-card-status { grid-area: 1 / 3; }
+  .application-progress { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .application-progress li { position: relative; display: grid; justify-items: start; gap: 5px; }
+  .application-progress li:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    inset-block-start: calc(var(--application-marker-size) / 2 - 1px);
+    inset-inline: calc(var(--application-marker-size) + 6px) -2px;
+    border-block-start: 2px solid var(--cs-border);
+  }
+  .application-progress li[data-recorded='true']:has(+ li[data-recorded='true'])::after { border-color: var(--cs-primary); }
+}

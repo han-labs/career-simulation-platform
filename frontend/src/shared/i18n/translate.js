@@ -13,9 +13,11 @@ import { enterpriseAnalyticsMessages } from './enterpriseAnalyticsMessages.js'
 import { recruitmentMessages } from './recruitmentMessages.js'
 import { profileMessages } from './profileMessages.js'
 import { workspacePolishMessages } from './workspacePolishMessages.js'
+import { applicationMessages } from './applicationMessages.js'
 
 // Existing shared labels retain their translations in other owners' features.
 const dictionary = {
+  ...applicationMessages,
   ...profileMessages,
   ...enterpriseAnalyticsMessages,
   ...recruitmentMessages,
