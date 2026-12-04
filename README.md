@@ -38,6 +38,8 @@ Sign in at [/account](http://localhost:8080/account). Use these credentials for 
 
 Other demo pages: [Enterprise Analytics](http://localhost:8080/enterprise/analytics) · [Student Profile](http://localhost:8080/dashboard) · [Career Quizzes](http://localhost:8080/assessment) · [Jobs](http://localhost:8080/simulations). Test invitations are delivered in-app.
 
+**Install JobVibe:** Open the production build at localhost or on HTTPS. In Android Chrome, use the menu to install the app. In iPhone Safari, choose Share → Add to Home Screen. After the first online visit, reopen a page without a connection to see the retry screen. Close all JobVibe tabs and app windows to activate a waiting update.
+
 Google sign-in and live AI require separate provider configuration. See [.env.example](.env.example) for settings and keep your local `.env` private.
 
 ## Developer checks

@@ -1,5 +1,6 @@
 export const enterpriseAnalyticsMessages = {
   'View analytics': 'Xem thống kê',
+  'Scroll sideways to see more columns and actions.': 'Cuộn ngang để xem thêm cột và thao tác.',
   'Participation analytics': 'Thống kê tham gia',
   'Back to enterprise workspace': 'Về không gian doanh nghiệp',
   'Program': 'Chương trình',

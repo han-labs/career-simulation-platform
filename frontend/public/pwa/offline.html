@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#103458" />
+  <title>Connection unavailable | JobVibe</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      min-block-size: 100vh;
+      min-block-size: 100dvh;
+      display: grid;
+      place-items: center;
+      margin: 0;
+      padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
+        max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+      background: #f5f8fa;
+      color: #103458;
+      font: 1rem/1.55 system-ui, sans-serif;
+    }
+    main {
+      inline-size: min(100%, 27rem);
+      padding: clamp(1.25rem, 5vw, 2rem);
+      border: 1px solid #d5e2ee;
+      border-radius: 1rem;
+      background: #fff;
+      overflow-wrap: anywhere;
+    }
+    img { display: block; border-radius: .65rem; border: 1px solid #d5e2ee; }
+    h1 { margin: .875rem 0 .45rem; font-size: clamp(1.35rem, 5vw, 1.75rem); line-height: 1.25; }
+    p { margin: 0 0 1.15rem; color: #40536a; }
+    button {
+      min-block-size: 44px;
+      padding: .5rem 1rem;
+      border: 0;
+      border-radius: .65rem;
+      background: #305d97;
+      color: #fff;
+      font: inherit;
+      font-weight: 650;
+      cursor: pointer;
+    }
+    button:focus-visible { outline: 3px solid #305d97; outline-offset: 3px; }
+  </style>
+  <script src="/pwa/offline.js" defer></script>
+</head>
+<body>
+  <main>
+    <img src="/pwa/icon-192.png" alt="JobVibe" width="48" height="48" />
+    <h1 id="offline-heading">Connection unavailable</h1>
+    <p id="offline-message">Reconnect to open this page in JobVibe, then try again.</p>
+    <button id="offline-retry" type="button">Try again</button>
+  </main>
+</body>
+</html>
