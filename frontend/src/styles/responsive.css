@@ -1,0 +1,102 @@
+.app-shell {
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  padding-block-end: env(safe-area-inset-bottom);
+}
+
+.site-header { padding-block-start: env(safe-area-inset-top); }
+.header-auth-short { display: none; }
+
+.skip-to-content {
+  position: absolute;
+  z-index: 110;
+  inset: max(8px, env(safe-area-inset-top)) auto auto max(8px, env(safe-area-inset-left));
+  padding: 10px 14px;
+  transform: translateY(calc(-100% - 40px));
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--brand-primary);
+}
+.skip-to-content:focus { transform: none; }
+
+.connection-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 8px max(16px, calc((100% - 1160px) / 2));
+  background: var(--brand-soft);
+  border-bottom: 1px solid var(--line);
+  color: var(--brand-ink);
+  font-size: .9375rem;
+}
+.connection-notice svg { flex: none; margin-block-start: 2px; }
+.site-footer .site-install { min-height: 44px; margin-block-start: 6px; }
+
+.dialog-backdrop {
+  --dialog-top: max(12px, env(safe-area-inset-top));
+  --dialog-bottom: max(12px, env(safe-area-inset-bottom));
+  padding: var(--dialog-top) max(12px, env(safe-area-inset-right)) var(--dialog-bottom) max(12px, env(safe-area-inset-left));
+}
+.dialog-backdrop .confirmation-dialog {
+  max-height: calc(100dvh - var(--dialog-top) - var(--dialog-bottom));
+  overflow: auto;
+}
+
+@media (max-width: 1100px) {
+  .site-header.hcmute-header .site-header__inner .site-nav--open { justify-content: flex-start; overscroll-behavior-y: contain; }
+  .site-header.hcmute-header :is(.menu-button, .language-switcher, .header-auth, .session-signout) { min-height: 44px; }
+  .site-header.hcmute-header :is(.menu-button, .language-switcher) { min-width: 44px; }
+}
+
+@media (max-width: 620px) {
+  .site-header.hcmute-header .site-header__inner { width: calc(100% - 24px); }
+  .hcmute-header .header-actions { gap: 8px; }
+  .header-auth-full { display: none; }
+  .header-auth-short { display: inline; }
+  .site-header.hcmute-header .header-auth { min-width: 44px; padding-inline: 10px; }
+  .site-footer .site-footer__nav a { display: flex; align-items: center; min-height: 44px; }
+
+  /* A 16px input size keeps iOS from zooming when editing a field. */
+  :is(.home-discovery, .home-featured, .core-flow, .profile-page, .assessment-workflow, .enterprise-analytics, .cs-ui)
+    :is(input:not([type="checkbox"], [type="radio"]), textarea, select) { font-size: 1rem; }
+
+  .home-discovery .home-role-preview-controls button,
+  .home-discovery .home-role-motion { width: 44px; height: 44px; }
+  .home-discovery .home-discovery-shortcuts li a { min-height: 44px; }
+  .home-discovery .home-discovery-shortcuts { grid-auto-rows: auto; }
+  .home-featured-filter { flex-wrap: wrap; }
+  .home-featured-filter select { max-width: 100%; min-width: 0; }
+
+  .core-flow .core-task-main { padding: 12px; }
+  .core-task-header h1 { font-size: clamp(1.45rem, 6vw, 2rem); overflow-wrap: anywhere; }
+  .core-task-main :is(.core-task-section, .core-deliverable, .core-background-grid article) { padding: 12px; }
+  .core-task-main .core-task-section h2 { margin-block-end: 12px; }
+  .core-task-main :is(.core-file-control input, .core-resource-list span) { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .core-simulation-public .core-simulation-public__tabs { flex-wrap: wrap; margin-block-start: 24px; }
+  .core-simulation-public .core-simulation-public__tabs a { flex: 1 1 auto; min-width: 0; padding-inline: 8px; }
+  .core-simulation-layout .core-task-sidebar nav { overscroll-behavior-x: contain; }
+
+  .profile-page .cs-button.profile-round { min-width: 44px; min-height: 44px; }
+  .profile-page .profile-experience-link { min-height: 44px; }
+  .profile-page .profile-actions { gap: 8px; }
+
+  .assessment-workflow .quiz-card-actions .cs-button { min-height: 44px; }
+}
+
+@media (max-width: 380px) {
+  .home-discovery .home-discovery-search { grid-template-columns: minmax(0, 1fr); }
+  .home-discovery .home-discovery-search label + label { grid-column: 1; }
+}
+
+@media (max-width: 560px) {
+  .cs-ui.cs-dialog:not(.analytics-candidate-drawer) { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .cs-ui.cs-dialog.analytics-candidate-drawer {
+    width: 100%;
+    border-radius: 0;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+}
+
+@media (max-height: 480px) and (orientation: landscape) {
+  .site-header.hcmute-header { position: relative; }
+}

@@ -7,6 +7,7 @@ import { agentPlatformEnabled } from '../../features/admin/agentPlatform/platfor
 import Breadcrumbs from './Breadcrumbs.jsx'
 import BrandMark from '../ui/BrandMark.jsx'
 import LanguageSwitcher from '../i18n/LanguageSwitcher.jsx'
+import { ConnectionNotice, InstallJobVibe } from './PwaControls.jsx'
 import { apiRequest } from '../api/httpClient.js'
 import { command, coreEnabled } from '../api/coreApi.js'
 
@@ -31,9 +32,13 @@ function AppShell() {
   const [loggingOut, setLoggingOut] = useState(false)
   const logoutPending = useRef(false)
   const menuTrigger = useRef(null)
+  const menuNavigation = useRef(null)
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const adminStudio = /^\/admin(?:\/|$)/.test(pathname) || pathname === '/account'
+  useEffect(() => {
+    if (menuOpen) menuNavigation.current?.querySelector('a')?.focus()
+  }, [menuOpen])
   useEffect(() => {
     let active = true
     apiRequest('/v2/auth/providers').then(value=>{if(active)setLocalWorkspace(value.localWorkspace===true)}).catch(()=>{if(active)setLocalWorkspace(null)})
@@ -57,13 +62,17 @@ function AppShell() {
 
   return (
     <div className="app-shell">
+      <a className="skip-to-content" href="#main-content" onClick={event => {
+        event.preventDefault()
+        document.getElementById('main-content')?.focus()
+      }}>{t('Skip to content')}</a>
       <header className="site-header hcmute-header" onKeyDown={event => { if (event.key === 'Escape' && menuOpen) { setMenuOpen(false); menuTrigger.current?.focus() } }}>
         <div className="site-header__inner">
           <Link className="brand-link" to="/" aria-label={t('JobVibe home')}>
             <BrandMark />
           </Link>
 
-          {!adminStudio && <nav id="site-navigation" aria-label={t('Main navigation')} className={`site-nav ${menuOpen ? 'site-nav--open' : ''}`}>
+          {!adminStudio && <nav ref={menuNavigation} id="site-navigation" aria-label={t('Main navigation')} className={`site-nav ${menuOpen ? 'site-nav--open' : ''}`}>
             {account?.role === 'ADMIN' && <NavLink to="/admin" onClick={() => setMenuOpen(false)}>{t('Admin studio')}</NavLink>}
             {!adminStudio && navigation.filter(item => (!item.coreOnly || coreEnabled) && (!item.studentOnly || account?.role === 'STUDENT') && (!item.enterpriseEntry || (accountReady && account?.role !== 'STUDENT'))).map((item) =>
               item.to ? (
@@ -87,7 +96,10 @@ function AppShell() {
           </nav>}
 
           <div className="header-actions">
-            {!adminStudio && !account && <Link className="button button--primary header-auth" to="/account" onClick={() => setMenuOpen(false)}>{t('Sign in / sign up')}</Link>}
+            {!adminStudio && !account && <Link className="button button--primary header-auth" to="/account" aria-label={t('Sign in / sign up')} onClick={() => setMenuOpen(false)}>
+              <span className="header-auth-full">{t('Sign in / sign up')}</span>
+              <span className="header-auth-short">{t('Sign in')}</span>
+            </Link>}
             <LanguageSwitcher />
             {account && localWorkspace === true && <span className="session-local-workspace" role="status" title={t('Developer auto-admin is explicitly enabled. Disable LOCAL_DEMO_MODE to use real authentication.')}>{t('Local demo')}</span>}
             {account && localWorkspace === false && <button type="button" className="button button--small session-signout" disabled={loggingOut} onClick={logout}>{t('Sign out')}</button>}
@@ -108,6 +120,7 @@ function AppShell() {
       </header>
 
       <main id="main-content" tabIndex={-1}>
+        <ConnectionNotice />
         <Breadcrumbs role={account?.role} />
         {logoutError && <p role="alert">{t(logoutError)}</p>}
         <Outlet context={{ role: account?.role, accountReady, openStudentAgent: account?.role === 'STUDENT' ? openStudentAgent : null }} />
@@ -119,6 +132,7 @@ function AppShell() {
           <div className="site-footer__brand">
             <BrandMark compact />
             <p className="site-footer__description">{t('Beyond the CV. Experience the role.')}</p>
+            {import.meta.env.PROD && <InstallJobVibe />}
           </div>
 
           <nav className="site-footer__nav" aria-label={t("Footer navigation links")}>
