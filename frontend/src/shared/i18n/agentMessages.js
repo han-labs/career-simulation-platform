@@ -1,5 +1,59 @@
 // Presentation only: original documents, quoted evidence and model replies remain unchanged.
 export const agentMessages = Object.fromEntries(`
+Knowledge base test types ⇢ Hình thức kiểm thử kho kiến thức
+Single test ⇢ Test từng câu
+Batch test ⇢ Test hàng loạt
+Compare retrieval across a set of questions against this knowledge base. ⇢ Đối chiếu kết quả truy xuất của nhiều câu hỏi trong kho kiến thức này.
+Test questions ⇢ Câu hỏi kiểm thử
+Paste one question per line. Blank lines are ignored. Maximum 20 questions. ⇢ Dán mỗi câu hỏi trên một dòng. Dòng trống được bỏ qua. Tối đa 20 câu hỏi.
+Enter at most 20 questions. ⇢ Chỉ nhập tối đa 20 câu hỏi.
+Each question must fit within 2,000 characters. ⇢ Mỗi câu hỏi được dài tối đa 2.000 ký tự.
+Expected sources (optional) ⇢ Nguồn kỳ vọng (không bắt buộc)
+Choose a published source version for any question you want to check automatically. ⇢ Chọn phiên bản nguồn đã công bố cho câu hỏi bạn muốn đối chiếu tự động.
+No expected source ⇢ Chưa chọn nguồn kỳ vọng
+Expected source ⇢ Nguồn kỳ vọng
+Run batch ⇢ Chạy hàng loạt
+Stop batch ⇢ Dừng batch
+Cases run one at a time. Retrieval may use the configured embedding provider. ⇢ Hệ thống chạy lần lượt từng câu. Truy xuất có thể sử dụng dịch vụ embedding đã cấu hình.
+Refresh results to check any accepted run before starting another batch. ⇢ Làm mới kết quả để kiểm tra lượt đã được tiếp nhận trước khi chạy batch khác.
+Batch stopped. An accepted execution may still finish. ⇢ Đã dừng gửi câu hỏi mới. Lượt đã được tiếp nhận có thể tiếp tục chạy.
+The server did not confirm this execution. ⇢ Máy chủ chưa xác nhận lượt chạy này.
+Saved execution is unavailable. ⇢ Không thể truy cập lượt chạy đã lưu.
+This run is taking longer than expected. Refresh results to check it. ⇢ Lượt chạy đang mất nhiều thời gian. Hãy làm mới kết quả để kiểm tra.
+Batch results ⇢ Kết quả batch
+Batch case details ⇢ Chi tiết lượt kiểm thử
+Filter batch results ⇢ Lọc kết quả batch
+All cases ⇢ Tất cả câu hỏi
+Refresh results ⇢ Làm mới kết quả
+Processed or skipped ⇢ Đã xử lý hoặc bỏ qua
+Source matches ⇢ Khớp nguồn
+To review ⇢ Cần xem lại
+A source match measures retrieval only. Review the passages and answer for relevance and accuracy. ⇢ Khớp nguồn là kết quả của bước truy xuất. Hãy kiểm tra đoạn trích và câu trả lời để đánh giá độ liên quan và độ chính xác.
+Scrollable batch results ⇢ Bảng kết quả batch có thể cuộn
+No cases match this filter. ⇢ Không có câu hỏi nào khớp bộ lọc.
+Expected source found ⇢ Tìm thấy nguồn kỳ vọng
+Expected source missing ⇢ Thiếu nguồn kỳ vọng
+No evidence ⇢ Không có bằng chứng
+Needs review ⇢ Cần xem lại
+Execution error ⇢ Lỗi thực thi
+Assessment unavailable ⇢ Chưa thể đối chiếu
+No expected source was selected. ⇢ Câu hỏi chưa có nguồn kỳ vọng.
+The selected source version is in the retrieved passages. ⇢ Phiên bản nguồn đã chọn có trong các đoạn truy xuất.
+The selected source version is outside the retrieved passages. ⇢ Phiên bản nguồn đã chọn không có trong các đoạn truy xuất.
+Request rejected ⇢ Yêu cầu bị từ chối
+Submission unconfirmed ⇢ Chưa xác nhận gửi
+Check execution ⇢ Kiểm tra lượt chạy
+Skipped ⇢ Đã bỏ qua
+Saved ⇢ Đã lưu
+Question ⇢ Câu hỏi
+Execution ⇢ Thực thi
+Retrieval assessment ⇢ Đối chiếu nguồn
+Retrieved passages ⇢ Đoạn truy xuất
+Top K ⇢ Số đoạn tối đa
+Latency ⇢ Độ trễ
+Diagnostic ⇢ Chẩn đoán
+View case ⇢ Xem lượt
+View details ⇢ Xem chi tiết
 This chat uses a different saved version. Start a new chat to test the selected configuration and limits. ⇢ Cuộc trò chuyện này dùng phiên bản đã lưu khác. Hãy tạo cuộc trò chuyện mới để thử cấu hình và giới hạn đang chọn.
 This run reached its execution limit. Check the saved configuration or ask a more focused question. Start a new preview after saving any changes. ⇢ Lượt chạy đã chạm giới hạn thực thi. Hãy kiểm tra cấu hình đã lưu hoặc hỏi cụ thể hơn. Bắt đầu lượt xem trước mới sau khi lưu thay đổi.
 This request reached the Agent execution limit. Try a more focused question; your conversation is still saved. ⇢ Yêu cầu đã chạm giới hạn thực thi của Agent. Bạn có thể hỏi cụ thể hơn; cuộc trò chuyện vẫn được lưu.
