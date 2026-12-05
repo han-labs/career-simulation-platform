@@ -40,6 +40,11 @@ commit, push, merge or human-acceptance claim.
 
 **How to finalize the prompt column:** Replace each summarized instruction with a short **faithful extract of the real prompt** or a precisely labeled paraphrase verified against the relevant chat; do not manufacture verbatim quotations.
 
+### 2026-12-04 — Admin Knowledge Base batch testing
+
+- Codex assisted with the frontend workflow and deterministic tests for UC-07 / US-08. The batch reuses authorized KB Test executions and compares published version IDs. Admins review answer correctness in the case details.
+- Evidence and remaining review are recorded in the [assistance log](.agent/reports/ai/2026-12-04-admin-kb-batch-testing.md).
+
 ## 3. Two actual issues detected and corrected during AI-assisted development
 
 These are **documented defects from the AI-assisted P3/P4 implementation**. Before final submission, the responsible contributor should confirm that the defective change was AI-generated, then sign off on the reproduction and correction evidence. The underlying raw logs remain local/private unless safely redacted.
@@ -552,7 +557,7 @@ pairs. No raw provider error/body, key or private Owner data was printed.
 - Rebuilt/recreated only careersimfresh frontend and reloaded the gateway; current bundle/HTTP200/backend health verified. Real public homepage, nine catalogue cards and Service Desk detail were checked, including mobile screenshot/no horizontal overflow. Backend/PostgreSQL containers were preserved; no .env/volume/provider operation. Pre-existing dirty work remains separate. Team Lead visual UAT and remote CI are pending; no stage/commit/push/merge.
 - Team Lead follow-up: removed repeated image-overlay experience labels, brightened institutional blue/actions and pale metadata labels, and emphasized the platform label with warm gold/navy. Focused regression 34/34, lint/build and diff check PASS; key new color pairs measure 5.07–9.76:1 contrast. Rebuilt only the canonical frontend; normal browser confirmed the new platform color and zero repeated labels across nine real cards. Manual approval remains pending; no Git staging/commit/push.
 
-### 2026-12-04 — Admin Knowledge Base batch testing
+### 2026-12-04 — JobVibe responsive web and PWA
 
-- Codex assisted with the frontend workflow and deterministic tests for UC-07 / US-08. The batch reuses authorized KB Test executions and compares published version IDs. Admins review answer correctness in the case details.
-- Evidence and remaining review are recorded in the [assistance log](.agent/reports/ai/2026-12-04-admin-kb-batch-testing.md).
+- Hân authorized the responsive and installable web app work and deferred public hosting. Codex Sol used UI/UX Pro Max and Playwright to refine the navigation, narrow forms and Analytics. Codex added the manifest, build-versioned service worker, offline screen and cache-boundary tests.
+- Codex verified lint, build, Maven, Compose, Chromium/WebKit mobile layouts and the offline flow on a synthetic stack. Hân approved the scope. Review on physical devices and human acceptance remain pending. [Verification report](.agent/reports/jobvibe-responsive-pwa-verification.md).

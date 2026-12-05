@@ -54,6 +54,7 @@
 .analytics-bulk-bar { gap: 6px; padding: 6px 0; }
 .analytics-bulk-bar .cs-caption { font-size: .76rem; }
 .analytics-table-scroll { max-width: 100%; overflow-x: auto; border: 1px solid var(--cs-border); border-radius: 8px; }
+.analytics-table-hint { display: none; }
 .analytics-table-scroll table { width: 100%; border-collapse: collapse; text-align: left; font-size: .83rem; }
 .analytics-table-scroll :is(th, td) { padding: 7px 8px; vertical-align: middle; border-bottom: 1px solid var(--cs-border); }
 .analytics-table-scroll tbody tr:last-child :is(th, td) { border-bottom: 0; }
@@ -84,6 +85,11 @@
   .analytics-filter-toggle { justify-self: end; }
   .analytics-list-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .analytics-list-toolbar > :first-child { grid-column: 1 / -1; }
+  .analytics-list-toolbar--participants { grid-template-columns: minmax(0, 1fr); }
+  .analytics-table-hint { display: block; margin: 4px 0 6px; }
+  .analytics-table-scroll { overscroll-behavior-x: contain; }
+  .analytics-table-scroll table { min-width: 620px; }
+  .analytics-table-scroll input[type="checkbox"] { width: 24px; height: 24px; margin: 3px; }
   .workspace-shortcuts { grid-template-columns: minmax(0, 1fr); }
   .enterprise-analytics :is(.cs-button, select, input:not([type="checkbox"])) { min-height: 44px; }
 }
@@ -94,5 +100,6 @@
   .analytics-job-state { grid-column: 2; grid-row: 2; }
   .analytics-program-link { grid-column: 3; grid-row: 1; }
   .analytics-program-link > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .analytics-table-scroll table { min-width: 620px; }
+  .enterprise-analytics-dates { grid-template-columns: minmax(0, 1fr); }
+  .analytics-inline-search .analytics-search { flex-basis: min(100%, 190px); }
 }
