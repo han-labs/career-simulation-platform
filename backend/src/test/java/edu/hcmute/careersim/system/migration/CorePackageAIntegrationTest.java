@@ -58,11 +58,98 @@ import org.testcontainers.utility.DockerImageName;
 @Testcontainers
 class CorePackageAIntegrationTest {
     @Autowired RecruitmentService recruitment;
+    @Autowired ApplicationTrackingService applicationTracking;
     @MockitoSpyBean RecruitmentDao recruitmentDao;
     @MockitoSpyBean InvitationInboxDelivery recruitmentDelivery;
     private static final RecruitmentContracts.Draft INVITATION =
             new RecruitmentContracts.Draft(
                     "Interview invitation", "Discuss your experience.", "Choose a meeting slot.");
+
+    @Test
+    void applicationHistoryIsPrivateAndTracksOnlyActualSharingAndEmployerMilestones() {
+        var first = scenario(1, false);
+        long ref = recruitmentCompletion(student, first);
+        long completed =
+                jdbc.queryForObject(
+                        "SELECT enrollment_id FROM public.simulation_completion WHERE id=?",
+                        Long.class,
+                        ref);
+        long secondRep = recruitmentEnterprise();
+        long secondTenant = Long.parseLong(memberships.mine(secondRep).enterpriseId());
+        var second = scenario(secondRep, 2, false);
+        var submitted = enrollments.enroll(student, Long.parseLong(second.id()));
+        submissions.finalizeTask(
+                student,
+                Long.parseLong(submitted.id()),
+                Long.parseLong(submitted.tasks().get(0).id()),
+                0,
+                new Finalize(UUID.randomUUID(), items(submitted.tasks().get(0))));
+        enrollments.enroll(student, Long.parseLong(scenario(1, false).id()));
+        assertThat(applicationTracking.applications(student, 0).items()).isEmpty();
+        allowRecruitment(student, ref);
+        var grant =
+                consent.grant(
+                        student,
+                        new IdentityContracts.Grant(
+                                "SUBMISSION_SHARE",
+                                Long.toString(secondTenant),
+                                "enterprise:" + secondTenant,
+                                "careersim-purpose-v1",
+                                true));
+
+        var initial = applicationTracking.applications(student, 0).items();
+        assertThat(initial)
+                .hasSize(2)
+                .allSatisfy(
+                        row -> {
+                            assertThat(row.sharedAt()).isNotNull();
+                            assertThat(row.sharingActive()).isTrue();
+                            assertThat(row.reviewStartedAt()).isNull();
+                            assertThat(row.invitedAt()).isNull();
+                        });
+        assertThat(applicationTracking.applications(other, 0).items()).isEmpty();
+        assertThatThrownBy(() -> applicationTracking.applications(representative, 0))
+                .isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> applicationTracking.review(secondRep, secondTenant, completed))
+                .hasMessage("Application is unavailable.");
+        assertThatThrownBy(
+                        () ->
+                                applicationTracking.update(
+                                        representative, tenant, completed, "REVIEWED"))
+                .hasMessage("Start the review before marking it reviewed.");
+        var reviewing = applicationTracking.update(representative, tenant, completed, "REVIEWING");
+        assertThat(reviewing.reviewStartedAt()).isNotNull();
+        assertThat(applicationTracking.update(representative, tenant, completed, "REVIEWING"))
+                .isEqualTo(reviewing);
+        var reviewed = applicationTracking.update(representative, tenant, completed, "REVIEWED");
+        assertThat(reviewed.reviewedAt()).isAfterOrEqualTo(reviewing.reviewStartedAt());
+        var filter = AnalyticsFilter.of(first.scenarioId(), null, null, "COMPLETED");
+        var preview = recruitment.preview(representative, filter, List.of(ref), 1);
+        recruitment.send(representative, preview.previewId(), INVITATION);
+        assertThat(applicationTracking.applications(student, 0).items())
+                .anySatisfy(
+                        row -> {
+                            assertThat(row.reference()).isEqualTo(Long.toString(completed));
+                            assertThat(row.reviewedAt()).isEqualTo(reviewed.reviewedAt());
+                            assertThat(row.invitedAt()).isNotNull();
+                        });
+
+        consent.revoke(student, Long.parseLong(grant));
+        assertThat(applicationTracking.applications(student, 0).items())
+                .anySatisfy(
+                        row -> {
+                            assertThat(row.reference()).isEqualTo(submitted.id());
+                            assertThat(row.sharingActive()).isFalse();
+                        });
+        assertThatThrownBy(
+                        () ->
+                                applicationTracking.update(
+                                        secondRep,
+                                        secondTenant,
+                                        Long.parseLong(submitted.id()),
+                                        "REVIEWING"))
+                .hasMessage("Application is unavailable.");
+    }
 
     @Test
     void recruitmentUsesCompletionOwnershipAndBothConsentsAndExposesNextStepOnlyAfterAccept() {

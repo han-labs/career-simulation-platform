@@ -191,6 +191,7 @@ it('opens an owned job and keeps CV, invitation and status actions scoped to eac
       items: url.includes('sort=NAME') ? [hidden] : [row, hidden], hasNext: false,
     })
     if (url.includes('?scenarioId=4')) return Promise.resolve(result)
+    if (url === path + '/participants/24/review') return Promise.resolve({ reviewStartedAt: null, reviewedAt: null })
     return defaultRead(url)
   })
   render(<MemoryRouter initialEntries={['/enterprise/analytics']}><I18nProvider initialLocale="en"><Routes>
@@ -211,6 +212,7 @@ it('opens an owned job and keeps CV, invitation and status actions scoped to eac
   fireEvent.click(within(shared).getByRole('button', { name: 'Details' }))
   const details = screen.getByRole('dialog', { name: 'Shared Candidate' })
   expect(within(details).getByText('2 / 2')).toBeTruthy()
+  expect(await within(details).findByRole('button', { name: 'Start review' })).toBeTruthy()
   fireEvent.keyDown(details, { key: 'Escape' })
   fireEvent.click(within(shared).getByRole('button', { name: 'Invite' }))
   expect(within(screen.getByRole('dialog', { name: 'Recruitment invitation' })).getByText(/Selected completion references/).textContent).toContain('88')

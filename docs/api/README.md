@@ -10,6 +10,7 @@ Base context is `/api`. Core/Auth/Agent contracts use `/api/v2`; legacy catalogu
 - [P5/P6 Student sessions / SSE / reports / plan confirmation / safe usage](student-agent-p5-p6.md).
 - [UC-13 Enterprise analytics](enterprise-analytics.md): published participation counts, participant pages, and consent-scoped completion evidence.
 - [UC-14 Recruitment invitations](enterprise-recruitment.md).
+- [Candidate application tracking](candidate-applications.md).
 - [UC-09 AI Usage dashboard](ai-usage-uc09.md): safe execution metadata, nullable cost/latency coverage, UTC trends, server filters and bounded pagination.
 - [EN/VI contract](site-localization.md).
 - [Current UC/US](../requirements/README.md), [report/code discrepancies](../requirements/REPORT_CODE_ALIGNMENT_2026-10-22.md).

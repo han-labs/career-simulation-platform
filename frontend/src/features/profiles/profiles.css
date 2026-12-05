@@ -68,7 +68,7 @@
 .profile-actions svg, .profile-tabs svg, .profile-experiences svg, .profile-cv-info svg, .profile-page .back-link svg {
   inline-size: 18px; block-size: 18px; flex-shrink: 0;
 }
-.profile-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 6px; gap: 4px; }
+.profile-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 6px; gap: 4px; }
 .profile-tabs a {
   display: flex;
   justify-content: center;
@@ -222,6 +222,7 @@
 }
 @media (max-width: 600px) {
   .profile-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .profile-tabs a:last-child { grid-column: 1 / -1; }
   .profile-summary-grid, .profile-form-grid { grid-template-columns: minmax(0, 1fr); }
 }
 

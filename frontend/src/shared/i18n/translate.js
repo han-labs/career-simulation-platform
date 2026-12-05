@@ -13,12 +13,14 @@ import { enterpriseAnalyticsMessages } from './enterpriseAnalyticsMessages.js'
 import { recruitmentMessages } from './recruitmentMessages.js'
 import { profileMessages } from './profileMessages.js'
 import { workspacePolishMessages } from './workspacePolishMessages.js'
+import { applicationMessages } from './applicationMessages.js'
 
 // Existing shared labels retain their translations in other owners' features.
 const dictionary = {
   'Skip to content': 'Đến nội dung chính',
   'Install JobVibe': 'Cài đặt JobVibe',
   'You’re offline. Reconnect to load data or submit changes.': 'Bạn đang mất kết nối. Hãy kết nối lại để tải dữ liệu hoặc gửi thay đổi.',
+  ...applicationMessages,
   ...profileMessages,
   ...enterpriseAnalyticsMessages,
   ...recruitmentMessages,

@@ -556,3 +556,8 @@ pairs. No raw provider error/body, key or private Owner data was printed.
 
 - Hân authorized the responsive and installable web app work and deferred public hosting. Codex Sol used UI/UX Pro Max and Playwright to refine the navigation, narrow forms and Analytics. Codex added the manifest, build-versioned service worker, offline screen and cache-boundary tests.
 - Codex verified lint, build, Maven, Compose, Chromium/WebKit mobile layouts and the offline flow on a synthetic stack. Hân approved the scope. Review on physical devices and human acceptance remain pending. [Verification report](.agent/reports/jobvibe-responsive-pwa-verification.md).
+
+### 2026-12-04 — Private candidate application tracking
+
+- Hân requested expandable application history in the private Student profile. Codex Sol used UI/UX Pro Max and the existing consent and Analytics code to add the timeline, HR review controls, scoped APIs and V38.
+- Codex verified privacy and progression with Vitest, Maven/Testcontainers and Playwright Chromium and WebKit on an isolated synthetic stack. [Verification evidence](.agent/reports/candidate-application-tracking-verification.md). Human acceptance is pending.

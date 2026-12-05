@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { Bookmark, Camera, FileText, LayoutDashboard, Link2, Pencil, Plus, UserRound } from 'lucide-react'
+import { Bookmark, Briefcase, Camera, FileText, LayoutDashboard, Link2, Pencil, Plus, UserRound } from 'lucide-react'
 import Button from '../../shared/ui/Button.jsx'
 import { apiRequest } from '../../shared/api/httpClient.js'
 import { useI18n } from '../../shared/i18n/useI18n.js'
@@ -8,6 +8,7 @@ import CoreDashboardPage from '../guidance/pages/CoreDashboardPage.jsx'
 import CandidateProfileDialog from './CandidateProfileDialog.jsx'
 import CandidateEditor from './CandidateEditor.jsx'
 import CandidateSummary from './CandidateSummary.jsx'
+import Applications from './Applications.jsx'
 import CvLibrary from './CvLibrary.jsx'
 import ProfileExperienceList from './ProfileExperienceList.jsx'
 import ProfileHero from './ProfileHero.jsx'
@@ -15,7 +16,7 @@ import { ownCandidate, profileAsset, savedExperiences, sharedCandidate } from '.
 import useProfileRead from './useProfileRead.js'
 
 const tabs = [['overview', 'Overview', UserRound], ['cv', 'My CVs', FileText],
-  ['activity', 'Activity', LayoutDashboard], ['saved', 'Saved', Bookmark]]
+  ['activity', 'Activity', LayoutDashboard], ['saved', 'Saved', Bookmark], ['applications', 'Applications', Briefcase]]
 
 function SavedExperiences() {
   const { t } = useI18n()
@@ -116,6 +117,7 @@ export default function CandidateProfilePage() {
       </>}
       {tab === 'cv' && <CvLibrary cvs={cvs} shared={Boolean(sharedPath)} onUpdated={data.update} />}
       {tab === 'activity' && <CoreDashboardPage embedded />}
+      {tab === 'applications' && <Applications />}
       {tab === 'saved' && <SavedExperiences />}</>}
   </div>
 }

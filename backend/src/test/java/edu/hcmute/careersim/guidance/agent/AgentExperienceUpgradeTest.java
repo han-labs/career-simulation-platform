@@ -103,8 +103,8 @@ class AgentExperienceUpgradeTest {
                 Flyway.configure()
                         .dataSource(pg.getJdbcUrl(), pg.getUsername(), pg.getPassword())
                         .load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(9);
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("37");
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(10);
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("38");
         flyway.validate();
         assertThat(
                         db.queryForObject(

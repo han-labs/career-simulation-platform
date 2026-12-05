@@ -7,6 +7,7 @@ import { useI18n } from '../../shared/i18n/useI18n.js'
 import Button from '../../shared/ui/Button.jsx'
 import Dialog from '../../shared/ui/Dialog.jsx'
 import RecruitmentDialog from './RecruitmentDialog.jsx'
+import ApplicationReview from './ApplicationReview.jsx'
 import { deliveryLabels, responseLabels, deliveryFailed, recruitmentPath } from './recruitmentApi.js'
 
 const ORDERS = { RECENT: 'Newest enrollments', OLDEST: 'Oldest enrollments', NAME: 'Candidate name', PROGRESS: 'Most required tasks submitted' }
@@ -164,6 +165,7 @@ export default function CandidateParticipants({ path, query, ReadError }) {
         <div><dt>CV</dt><dd>{t(active.cvSubmissionId ? 'Shared CV available' : 'No CV shared for this experience')}</dd></div>
         {active.invitation && <div><dt>{t('Recruitment invitation')}</dt><dd>{inviteStatus(active)}</dd></div>}
       </dl>
+      <ApplicationReview key={active.reference} path={path + '/participants/' + encodeURIComponent(active.reference) + '/review'} />
       {active.invitation && active.invitation.deliveryStatus !== 'DELIVERED' && active.canInvite &&
         <Button busy={retryId === active.invitation.id} onClick={() => retry(active)}>{t('Retry invitation delivery')}</Button>}
     </Dialog>}
