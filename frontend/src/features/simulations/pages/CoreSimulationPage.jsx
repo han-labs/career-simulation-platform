@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertCircle, Bookmark, Check, CheckCircle2, Circle, Clock3, ExternalLink, FileText, Info, LockKeyhole, Upload } from 'lucide-react'
 import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
 import { apiRequest, API_BASE_URL } from '../../../shared/api/httpClient.js'
@@ -9,6 +9,9 @@ import TaskRichText from '../components/TaskRichText.jsx'
 import { taskReferenceMaterials } from '../data/referenceMaterials.js'
 import { cvLibrary, savedExperiences } from '../../profiles/profileApi.js'
 import useProfileRead from '../../profiles/useProfileRead.js'
+import Dialog from '../../../shared/ui/Dialog.jsx'
+import Button from '../../../shared/ui/Button.jsx'
+import useAttemptIntegrity from './useAttemptIntegrity.js'
 
 function choiceDefinition(task, d) { const properties = d.validationConfig?.jsonSchema?.properties; return task.taskType === 'QUIZ' && properties && Object.keys(properties).length > 0 && Object.values(properties).every(p => p.type === 'string' && Array.isArray(p.enum)) }
 function resourceLink(resource) { return resource.fileAssetId ? `${API_BASE_URL}/v2/files/${resource.fileAssetId}/download?useType=TASK_RESOURCE&useId=${resource.id}` : resource.externalUrl }
@@ -107,6 +110,15 @@ export default function CoreSimulationPage() {
   const progression = enrollment?.progression ?? []
   const orderedTasks = [...(enrollment?.tasks ?? [])].sort((a, b) => a.position - b.position)
   const task = orderedTasks.find(task => task.id === taskId), locked = submission?.status === 'FINAL'
+  const metadata = enrollment?.metadata ?? catalog?.metadata
+  const restricted = metadata?.researchAllowed === false
+  const dismissFinal = useCallback(() => setConfirmFinal(false), [])
+  const resumeAttempt = useRef(null)
+  const integrity = useAttemptIntegrity({
+    owner, enrollmentId: enrollment?.id, taskId: task?.id, restricted,
+    editing: Boolean(task && !locked && (submission || !progression.find(progress => progress.taskId === task.id)?.finalized)),
+    onPause: dismissFinal,
+  })
   const key = owner && taskId && draftKey(owner, 'task', `${enrollmentId}_${taskId}`)
   const canFinalize = Boolean(submission && !locked && task?.definitions.every(definition => definitionHasValue(definition, values[definition.id])))
   function selectTask(id) {
@@ -167,7 +179,7 @@ export default function CoreSimulationPage() {
     finally { setBusy(false) }
   }
   async function upload(id, file, maxBytes) {
-    if (!file) return
+    if (!file || !integrity.canEdit()) return
     if (file.size > maxBytes) { setError('The selected file exceeds the 10 MiB limit.'); return }
     setBusy(true); setError('')
     try { const body = new FormData(); body.set('file', file); const asset = await apiRequest('/v2/files', { method: 'POST', body }); update(id, { fileAssetId: asset.id }) }
@@ -175,6 +187,7 @@ export default function CoreSimulationPage() {
     finally { setBusy(false) }
   }
   async function save(finalizing) {
+    if (!integrity.canEdit()) return
     setBusy(true); setError(''); setRequiresSignIn(false)
     try {
       const items = Object.values(values).map(({ jsonText, ...item }) => jsonText === undefined ? item : { definitionId: item.definitionId, contentJson: JSON.parse(jsonText) })
@@ -196,8 +209,7 @@ export default function CoreSimulationPage() {
       } else setNotice('Your work is preserved locally. Review the error and try again.')
     } finally { setBusy(false) }
   }
-  const metadata = enrollment?.metadata ?? catalog?.metadata
-  const resources = taskReferenceMaterials(metadata, task, locked)
+  const resources = taskReferenceMaterials(metadata, task, locked).filter(resource => !restricted || resource.fileAssetId)
   const learningObjectives = readableObjectives(metadata ? localized(metadata, locale, 'learningObjectives') : '')
   const overviewVideo = wistiaEmbed(catalog?.media?.overviewVideoUrl)
   return <main className={`feature-page core-flow${enrollment ? ' core-simulation-page' : ' section-shell core-simulation-public'}`}>
@@ -231,6 +243,7 @@ export default function CoreSimulationPage() {
             {savedList.data && <button className="button button--secondary" type="button" disabled={busy} aria-pressed={isSaved} onClick={bookmark}>
               <Bookmark aria-hidden="true" /> {t(isSaved ? 'Remove saved experience' : 'Save experience')}</button>}
             <small>{t('Sign in is required to save your progress.')}</small>
+            {restricted && <small>{t('External research is restricted. Browser interruptions are recorded for employer review when you share your work.')}</small>}
           </div>
         </div>
       </header>
@@ -278,10 +291,10 @@ export default function CoreSimulationPage() {
       <section className="core-task-main" aria-label={t('Task workspace')}>
       {task && <>
         <header className="core-task-header"><div><p>{t('Task')} {orderedTasks.findIndex(item => item.id === task.id) + 1} / {orderedTasks.length}</p><h1>{localized(task, locale, 'title')}</h1></div></header>
-        <section className="core-task-section" aria-labelledby="task-background-heading"><p className="core-eyebrow">{t('Task overview')}</p><h2 id="task-background-heading">{t('Here is the background information on your task')}</h2><div className="core-background-grid"><article><span className="core-section-icon" aria-hidden="true"><FileText /></span><div><h3>{t("What you'll learn")}</h3>{learningObjectives.items.length ? <ul className="core-compact-list">{learningObjectives.items.map((objective, index) => <li key={`${index}_${objective}`}>{objective}</li>)}</ul> : <p>{learningObjectives.text}</p>}</div></article><article><span className="core-section-icon" aria-hidden="true"><CheckCircle2 /></span><div><h3>{t("What you'll do")}</h3><TaskRichText value={localized(task, locale, 'workplaceContext')} /></div></article></div></section>
-        <section className="core-task-section" aria-labelledby="task-instructions-heading"><p className="core-eyebrow">{t('Instructions')}</p><h2 id="task-instructions-heading">{t('Here is your task')}</h2><TaskRichText className="core-task-instructions" value={localized(task, locale, 'instructions')} /></section>
-        <section className="core-task-section" aria-labelledby="task-resources-heading"><p className="core-eyebrow">{t('Reference material')}</p><h2 id="task-resources-heading">{t('Resources')}</h2><div className="core-resource-list">{resources.map(r => <a key={r.id} href={resourceLink(r)} target="_blank" rel="noreferrer"><FileText aria-hidden="true" /><span><strong>{t(r.title)}</strong><small>{t('Opens in a new tab')}</small></span><ExternalLink aria-hidden="true" /></a>)}</div>{!resources.length && <p>{t('No resources are available for this task.')}</p>}</section>
-        {submission && <section className="core-task-section core-submission" aria-labelledby="task-submission-heading"><p className="core-eyebrow">{t('Required work')}</p><h2 id="task-submission-heading">{t('Your submission')}</h2><p>{t('Save draft keeps your work editable. Final submission locks this task.')}</p><form onSubmit={e => { e.preventDefault(); if (!busy && !locked) setConfirmFinal(true) }}><fieldset disabled={busy || locked}>
+        <section className="core-task-section" aria-labelledby="task-background-heading"><p className="core-eyebrow">{t('Task overview')}</p><h2 id="task-background-heading">{t('Here is the background information on your task')}</h2><div className="core-background-grid"><article><span className="core-section-icon" aria-hidden="true"><FileText /></span><div><h3>{t("What you'll learn")}</h3>{learningObjectives.items.length ? <ul className="core-compact-list">{learningObjectives.items.map((objective, index) => <li key={`${index}_${objective}`}>{objective}</li>)}</ul> : <p>{learningObjectives.text}</p>}</div></article><article><span className="core-section-icon" aria-hidden="true"><CheckCircle2 /></span><div><h3>{t("What you'll do")}</h3><TaskRichText allowLinks={!restricted} value={localized(task, locale, 'workplaceContext')} /></div></article></div></section>
+        <section className="core-task-section" aria-labelledby="task-instructions-heading"><p className="core-eyebrow">{t('Instructions')}</p><h2 id="task-instructions-heading">{t('Here is your task')}</h2><TaskRichText allowLinks={!restricted} className="core-task-instructions" value={localized(task, locale, 'instructions')} /></section>
+        <section className="core-task-section" aria-labelledby="task-resources-heading"><p className="core-eyebrow">{t('Reference material')}</p><h2 id="task-resources-heading">{t('Resources')}</h2><div className="core-resource-list">{resources.map(r => <a key={r.id} href={resourceLink(r)} download={restricted || undefined} target={restricted ? undefined : '_blank'} rel="noreferrer"><FileText aria-hidden="true" /><span><strong>{t(r.title)}</strong><small>{t(restricted ? 'Download attachment' : 'Opens in a new tab')}</small></span>{!restricted && <ExternalLink aria-hidden="true" />}</a>)}</div>{!resources.length && <p>{t('No resources are available for this task.')}</p>}</section>
+        {submission && <section className="core-task-section core-submission" aria-labelledby="task-submission-heading"><p className="core-eyebrow">{t('Required work')}</p><h2 id="task-submission-heading">{t('Your submission')}</h2><p>{t('Save draft keeps your work editable. Final submission locks this task.')}</p><form onSubmit={e => { e.preventDefault(); if (!busy && !locked && integrity.canEdit()) setConfirmFinal(true) }}><fieldset disabled={busy || locked || integrity.blocked}>
           {task.definitions.map(d => { const allowedMimeTypes = Array.isArray(d.validationConfig?.allowedMimeTypes) && d.validationConfig.allowedMimeTypes.length ? d.validationConfig.allowedMimeTypes : null; return <div className="core-deliverable" key={d.id} role="group" aria-label={t(d.name)}><span><strong>{t(d.name)}</strong><small>{requiredFormat(d, t)}</small></span>
             {d.format === 'TEXT' && <textarea aria-label={`${t(d.name)} ${d.required ? '*' : t('(optional)')}`} value={values[d.id]?.contentText ?? ''} maxLength={d.validationConfig.maxLength} onChange={e => update(d.id, { contentText: e.target.value })} />}
             {d.format === 'URL' && <input type="url" aria-label={`${t(d.name)} ${d.required ? '*' : t('(optional)')}`} value={values[d.id]?.contentUrl ?? ''} onChange={e => update(d.id, { contentUrl: e.target.value })} />}
@@ -294,12 +307,25 @@ export default function CoreSimulationPage() {
           {!locked && !canFinalize && <p className="core-submission__hint">{t('Complete all required deliverables to submit this task as final.')}</p>}
         </fieldset></form>{locked && <div className="core-submission-complete"><CheckCircle2 aria-hidden="true" /><span><strong>{t('Submission complete')}</strong><small>{t('Final work is read only.')}</small></span></div>}</section>}
         {submission?.quizResult && <p>{t('Quiz score')}: {submission.quizResult.correct}/{submission.quizResult.total} · {t('Completion does not depend on this score.')}</p>}
-        <section className="core-task-section core-example-answer" aria-labelledby="model-answer-heading"><p className="core-eyebrow">{t('Self-review')}</p><h2 id="model-answer-heading">{t('Example answer')}</h2>{!locked && <p><LockKeyhole aria-hidden="true" /> {t('Finalize this task before viewing its model answer.')}</p>}{locked && !released && <><p>{t('Your final work is locked. Open the reviewed answer when you are ready to compare approaches.')}</p><button className="button button--secondary" disabled={busy} onClick={async () => { setBusy(true); setError(''); try { setReleased(await apiRequest(`/v2/enrollments/${enrollmentId}/tasks/${taskId}/model-answer`)) } catch (e) { setError(e.message) } finally { setBusy(false) } }}>{t('View model answer')}</button></>}{released && <article><TaskRichText value={released.answer ? localized(released.answer, locale, 'content') : t('No model answer was provided.')} /><div className="core-resource-list">{released.resources.map(r => <a key={r.id} href={resourceLink(r)} target="_blank" rel="noreferrer"><FileText aria-hidden="true" /><span><strong>{t(r.title)}</strong><small>{t('Opens in a new tab')}</small></span><ExternalLink aria-hidden="true" /></a>)}</div></article>}{locked && enrollment.progressionMode === 'ORDERED_SELF_REVIEW' && <div className="core-self-review-actions"><p>{t(submission.reviewedAt ? 'Self-review recorded. The next task is available.' : 'Compare your work with the example, then confirm self-review to unlock the next task.')}</p><button className="button" disabled={busy || Boolean(submission.reviewedAt)} onClick={async () => { setBusy(true); setError(''); setNotice(''); try { const reviewed = await command(`/v2/enrollments/${enrollmentId}/tasks/${taskId}/self-review`, {}); setSubmission(reviewed); setEnrollment(await apiRequest(`/v2/enrollments/${enrollmentId}`)); setResultsRetry(value => value + 1); setNotice('Self-review recorded. The next task is now available.') } catch (e) { setError(e.message) } finally { setBusy(false) } }}>{t(submission.reviewedAt ? 'Self-review recorded' : 'Confirm self-review')}</button></div>}</section>
+        <section className="core-task-section core-example-answer" aria-labelledby="model-answer-heading"><p className="core-eyebrow">{t('Self-review')}</p><h2 id="model-answer-heading">{t('Example answer')}</h2>{!locked && <p><LockKeyhole aria-hidden="true" /> {t('Finalize this task before viewing its model answer.')}</p>}{locked && !released && <><p>{t('Your final work is locked. Open the reviewed answer when you are ready to compare approaches.')}</p><button className="button button--secondary" disabled={busy} onClick={async () => { setBusy(true); setError(''); try { setReleased(await apiRequest(`/v2/enrollments/${enrollmentId}/tasks/${taskId}/model-answer`)) } catch (e) { setError(e.message) } finally { setBusy(false) } }}>{t('View model answer')}</button></>}{released && <article><TaskRichText allowLinks={!restricted} value={released.answer ? localized(released.answer, locale, 'content') : t('No model answer was provided.')} /><div className="core-resource-list">{released.resources.filter(r => !restricted || r.fileAssetId).map(r => <a key={r.id} href={resourceLink(r)} download={restricted || undefined} target={restricted ? undefined : "_blank"} rel="noreferrer"><FileText aria-hidden="true" /><span><strong>{t(r.title)}</strong><small>{t(restricted ? 'Download attachment' : 'Opens in a new tab')}</small></span>{!restricted && <ExternalLink aria-hidden="true" />}</a>)}</div></article>}{locked && enrollment.progressionMode === 'ORDERED_SELF_REVIEW' && <div className="core-self-review-actions"><p>{t(submission.reviewedAt ? 'Self-review recorded. The next task is available.' : 'Compare your work with the example, then confirm self-review to unlock the next task.')}</p><button className="button" disabled={busy || Boolean(submission.reviewedAt)} onClick={async () => { setBusy(true); setError(''); setNotice(''); try { const reviewed = await command(`/v2/enrollments/${enrollmentId}/tasks/${taskId}/self-review`, {}); setSubmission(reviewed); setEnrollment(await apiRequest(`/v2/enrollments/${enrollmentId}`)); setResultsRetry(value => value + 1); setNotice('Self-review recorded. The next task is now available.') } catch (e) { setError(e.message) } finally { setBusy(false) } }}>{t(submission.reviewedAt ? 'Self-review recorded' : 'Confirm self-review')}</button></div>}</section>
         <nav className="core-task-footer" aria-label={t('Task navigation')}><button className="button button--secondary" type="button" disabled={busy || orderedTasks[0]?.id === taskId} onClick={() => selectTask(orderedTasks[orderedTasks.findIndex(item => item.id === taskId) - 1].id)}>{t('Previous')}</button><button className="button" type="button" disabled={busy || orderedTasks.at(-1)?.id === taskId} onClick={() => selectTask(orderedTasks[orderedTasks.findIndex(item => item.id === taskId) + 1].id)}>{t('Next task')}</button></nav>
       </>}
       {completion && <section className="core-completion-action" aria-labelledby="complete-simulation-heading"><CheckCircle2 aria-hidden="true" /><div><h2 id="complete-simulation-heading">{t('All required tasks are complete')}</h2><p>{t('Finish the simulation to view your completion record.')}</p></div><button className="button" type="button" onClick={() => navigate(`/simulations/${encodeURIComponent(slug)}/results?enrollment=${encodeURIComponent(enrollmentId)}`)}>{t('Complete simulation')}</button></section>}
       </section></div>}
-    <SubmissionConfirmationDialog open={confirmFinal} title="Submit this task?" message="A final submission becomes read only and cannot be changed." onCancel={() => setConfirmFinal(false)} onConfirm={() => { setConfirmFinal(false); save(true) }} />
+    {integrity.blocked && <Dialog title={t(integrity.interrupted ? 'Attempt paused' : 'Restricted attempt')}
+      initialFocusRef={resumeAttempt} busy={integrity.pending} closeLabel={t('Leave attempt')} onRequestClose={() => navigate('/dashboard')}
+      footer={<Button ref={resumeAttempt} variant="primary" busy={integrity.pending} onClick={integrity.resume}>
+        {t(integrity.interrupted ? 'Resume attempt' : 'Enter attempt')}
+      </Button>}>
+      <p>{t(integrity.interrupted
+        ? 'Your draft is preserved. Resume when you are ready to work in this tab.'
+        : 'Use this tab and the provided attachments. Browser interruptions are recorded for employer review when you share your work.')}</p>
+      <p className="cs-caption">{t(integrity.fullscreenAvailable
+        ? 'This attempt uses fullscreen.'
+        : 'This device uses tab visibility to pause the attempt.')}</p>
+      {integrity.error && <p role="alert">{t(integrity.error)}</p>}
+    </Dialog>}
+    <SubmissionConfirmationDialog open={confirmFinal && !integrity.blocked} title="Submit this task?" message="A final submission becomes read only and cannot be changed." onCancel={() => setConfirmFinal(false)} onConfirm={() => { setConfirmFinal(false); save(true) }} />
     <SubmissionConfirmationDialog open={!enrollment && cvChoice?.version === catalog?.scenarioVersionId && Boolean(cvChoice)}
       title="Choose the CV for this experience" message="This CV will be attached to your work for this experience." confirmLabel="Start free simulation"
       onCancel={closeCv} onConfirm={() => { if (!busy) enroll(cvChoice) }}>

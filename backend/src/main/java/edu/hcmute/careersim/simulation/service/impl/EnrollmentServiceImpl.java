@@ -95,6 +95,13 @@ public class EnrollmentServiceImpl implements EnrollmentService, ParticipationEv
                                                         .filter(
                                                                 r ->
                                                                         accessible.contains(t.id())
+                                                                                && (!Boolean.FALSE
+                                                                                                .equals(
+                                                                                                        v.metadata()
+                                                                                                                .researchAllowed())
+                                                                                        || r
+                                                                                                        .externalUrl()
+                                                                                                == null)
                                                                                 && ("TASK_ACCESS"
                                                                                                 .equals(
                                                                                                         r
@@ -124,6 +131,22 @@ public class EnrollmentServiceImpl implements EnrollmentService, ParticipationEv
                 dao.finalRequired(id, e.version()),
                 learning.ordered(e.version()) ? "ORDERED_SELF_REVIEW" : "LEGACY",
                 progress);
+    }
+
+    @Transactional
+    public void recordIntegrityEvent(long actor, long id, IntegrityEventInput event) {
+        ActorAccess.requireRole(actors.requireId(actor), "STUDENT");
+        var enrollment = dao.owned(actor, id, true);
+        long task = CoreValues.id(event.taskId());
+        if (!dao.restrictedVersion(enrollment.version())
+                || learning.progress(id, enrollment.version()).stream()
+                        .noneMatch(
+                                progress ->
+                                        progress.taskId().equals(event.taskId())
+                                                && progress.accessible())) {
+            throw new NotFoundException("Restricted attempt task is unavailable.");
+        }
+        dao.recordIntegrityEvent(id, enrollment.version(), task, event);
     }
 
     @Transactional(readOnly = true)

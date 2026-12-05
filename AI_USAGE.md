@@ -15,6 +15,10 @@
 
 ## 2. Main AI-assisted work — team review required
 
+### 2026-12-05 — Simulation attempt integrity
+
+- Codex assisted with the versioned research policy, browser pause/resume and consent-scoped event history. See the [assistance log](.agent/reports/ai/2026-12-05-simulation-integrity.md) for verification and review limits.
+
 ### 2026-11-22 — Enterprise participation analytics
 
 - Codex Astra provided the handoff for UC-10, mapped to repository UC-13. Codex Sol implemented and tested the enterprise dashboard, published-version aggregates, and consent-scoped completion evidence. UI UX Pro Max informed the narrow-screen task rows and filter layout.

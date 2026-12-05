@@ -182,11 +182,14 @@ it('opens an owned job and keeps CV, invitation and status actions scoped to eac
   const row = {
     reference: '24', displayName: 'Shared Candidate', versionNumber: 2, status: 'COMPLETED',
     enrolledAt: '2026-10-11T12:00:00Z', completedAt: '2026-10-12T12:00:00Z',
-    finalizedTasks: 2, requiredTasks: 2, cvSubmissionId: '16', completionReference: '88', canInvite: true,
+    finalizedTasks: 2, requiredTasks: 2, cvSubmissionId: '16', completionReference: '88', canInvite: true, researchAllowed: false,
   }
   const hidden = { ...row, reference: '25', displayName: null, cvSubmissionId: null, canInvite: false }
   const defaultRead = apiRequest.getMockImplementation()
   apiRequest.mockImplementation(url => {
+    if (url === path + '/participants/24/integrity-events?scenarioId=4') return Promise.resolve([
+      { kind: 'TAB_HIDDEN', taskPosition: 1, recordedAt: '2026-10-11T12:15:00Z' },
+    ])
     if (url.includes('/participants?')) return Promise.resolve({
       items: url.includes('sort=NAME') ? [hidden] : [row, hidden], hasNext: false,
     })
@@ -213,6 +216,8 @@ it('opens an owned job and keeps CV, invitation and status actions scoped to eac
   const details = screen.getByRole('dialog', { name: 'Shared Candidate' })
   expect(within(details).getByText('2 / 2')).toBeTruthy()
   expect(await within(details).findByRole('button', { name: 'Start review' })).toBeTruthy()
+  expect(await within(details).findByText(/Left the attempt tab/)).toBeTruthy()
+  expect(apiRequest).toHaveBeenCalledWith(path + '/participants/24/integrity-events?scenarioId=4', expect.anything())
   fireEvent.keyDown(details, { key: 'Escape' })
   fireEvent.click(within(shared).getByRole('button', { name: 'Invite' }))
   expect(within(screen.getByRole('dialog', { name: 'Recruitment invitation' })).getByText(/Selected completion references/).textContent).toContain('88')
@@ -250,4 +255,41 @@ it('opens the authoring form independently of analytics', async () => {
   expect(screen.getByRole('link', { name: 'Company profile' }).getAttribute('href')).toBe('/enterprise/profile')
   await waitFor(() => expect(apiRequest).toHaveBeenCalledTimes(5))
   expect(apiRequest.mock.calls.some(([url]) => url === path)).toBe(false)
+})
+
+it('saves the HR research policy as part of the scenario draft', async () => {
+  let saved
+  let updated
+  apiRequest.mockImplementation(async (url, options) => {
+    if (url === '/v2/enterprise/scenarios' && options?.method === 'POST') {
+      saved = JSON.parse(options.body)
+      return { id: '42', scenarioId: '18', status: 'DRAFT', revision: 0, ...saved.draft }
+    }
+    if (url === '/v2/enterprise/scenario-versions/42' && options?.method === 'PUT') {
+      updated = JSON.parse(options.body)
+      return { id: '42', scenarioId: '18', status: 'DRAFT', revision: 1, ...updated }
+    }
+    return {
+      '/v2/me': { id: '7' },
+      '/v2/enterprises/me': member,
+      '/v2/enterprise/scenario-versions': [],
+      '/v2/career-skills': [],
+      '/v2/enterprises/11/participation-summary': [],
+    }[url]
+  })
+  open(EnterpriseWorkspace)
+  fireEvent.click(await screen.findByRole('button', { name: 'New scenario draft' }))
+  const policy = screen.getByRole('combobox', { name: 'Assessment mode' })
+  expect(within(policy).getByRole('option', { name: 'Open-book' }).value).toBe('allowed')
+  expect(within(policy).getByRole('option', { name: 'Closed-book' }).value).toBe('restricted')
+  expect(policy.value).toBe('allowed')
+  fireEvent.change(policy, { target: { value: 'restricted' } })
+  fireEvent.submit(policy.closest('form'))
+  await waitFor(() => expect(saved?.draft.metadata.researchAllowed).toBe(false))
+  const savedPolicy = screen.getByRole('combobox', { name: 'Assessment mode' })
+  expect(savedPolicy.value).toBe('restricted')
+  fireEvent.change(savedPolicy, { target: { value: 'allowed' } })
+  fireEvent.submit(savedPolicy.closest('form'))
+  await waitFor(() => expect(updated?.metadata.researchAllowed).toBe(true))
+  expect(screen.getByRole('combobox', { name: 'Assessment mode' }).value).toBe('allowed')
 })

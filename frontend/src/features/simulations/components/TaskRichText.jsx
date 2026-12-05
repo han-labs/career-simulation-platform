@@ -5,7 +5,7 @@ const discard = new Set(['script', 'style', 'iframe', 'object', 'embed', 'img', 
 
 // Parse in an inert template; render only newly constructed React nodes and safe links.
 // Never mount source DOM/attributes or recursively decode encoded code examples.
-export default function TaskRichText({ value, className = '' }) {
+export default function TaskRichText({ value, className = '', allowLinks = true }) {
   const text = typeof value === 'string' ? value : ''
   if (!/<\/?(?:p|div|br|ul|ol|li|h[1-6]|pre|code|strong|em|b|i|a|blockquote|script|style|iframe|img|svg)\b/i.test(text)) {
     return <div className={`task-rich-text task-rich-text--plain ${className}`}>{text}</div>
@@ -21,7 +21,7 @@ export default function TaskRichText({ value, className = '' }) {
       const children = nodes(node)
       if (tag === 'a') {
         const href = node.getAttribute('href')?.trim() ?? ''
-        if (/^https?:\/\//i.test(href)) {
+        if (allowLinks && /^https?:\/\//i.test(href)) {
           try {
             const url = new URL(href)
             if (['https:', 'http:'].includes(url.protocol)) return <a key={key} href={url.href} rel="noreferrer" target="_blank">{children}</a>

@@ -561,6 +561,80 @@ class CorePackageAIntegrationTest {
     }
 
     @Test
+    void recordsRestrictedAttemptIncidentsOnlyForOwnedAccessibleTasksAndSharesWithConsent() {
+        var version = scenario(representative, 2, false, false);
+        assertThat(version.metadata().researchAllowed()).isFalse();
+        var enrollment = enrollments.enroll(student, Long.parseLong(version.id()));
+        assertThat(enrollment.metadata().researchAllowed()).isFalse();
+        long id = Long.parseLong(enrollment.id());
+        var task = enrollment.tasks().get(0);
+        var event =
+                new IntegrityEventInput(
+                        task.id(), UUID.randomUUID(), IntegrityEventKind.TAB_HIDDEN);
+        var fullscreen =
+                new IntegrityEventInput(
+                        task.id(), UUID.randomUUID(), IntegrityEventKind.FULLSCREEN_EXIT);
+        var scoped = AnalyticsFilter.of(version.scenarioId(), null, null, null);
+
+        assertThatThrownBy(() -> enrollments.recordIntegrityEvent(other, id, event))
+                .isInstanceOf(ApiException.class);
+        assertThatThrownBy(
+                        () ->
+                                enrollments.recordIntegrityEvent(
+                                        student,
+                                        id,
+                                        new IntegrityEventInput(
+                                                enrollment.tasks().get(1).id(),
+                                                UUID.randomUUID(),
+                                                IntegrityEventKind.TAB_HIDDEN)))
+                .isInstanceOf(ApiException.class);
+        var open = enrollments.enroll(student, Long.parseLong(scenario(1, false).id()));
+        assertThat(open.metadata().researchAllowed()).isTrue();
+        assertThatThrownBy(
+                        () ->
+                                enrollments.recordIntegrityEvent(
+                                        student,
+                                        Long.parseLong(open.id()),
+                                        new IntegrityEventInput(
+                                                open.tasks().get(0).id(),
+                                                UUID.randomUUID(),
+                                                IntegrityEventKind.TAB_HIDDEN)))
+                .isInstanceOf(ApiException.class);
+        enrollments.recordIntegrityEvent(student, id, event);
+        enrollments.recordIntegrityEvent(student, id, event);
+        enrollments.recordIntegrityEvent(student, id, fullscreen);
+        assertThat(analytics.integrityEvents(representative, tenant, scoped, id)).isEmpty();
+
+        var grant =
+                consent.grant(
+                        student,
+                        new IdentityContracts.Grant(
+                                "SUBMISSION_SHARE",
+                                Long.toString(tenant),
+                                "enterprise:" + tenant,
+                                "careersim-purpose-v1",
+                                true));
+        assertThat(analytics.integrityEvents(representative, tenant, scoped, id)).isEmpty();
+        submissions.finalizeTask(
+                student,
+                id,
+                Long.parseLong(task.id()),
+                0,
+                new Finalize(UUID.randomUUID(), items(task)));
+        assertThat(analytics.participants(representative, tenant, scoped, "RECENT", 0).items())
+                .singleElement()
+                .satisfies(row -> assertThat(row.researchAllowed()).isFalse());
+        assertThat(analytics.integrityEvents(representative, tenant, scoped, id))
+                .extracting(IntegrityEvent::kind)
+                .containsExactly(IntegrityEventKind.FULLSCREEN_EXIT, IntegrityEventKind.TAB_HIDDEN);
+        long otherRepresentative = recruitmentEnterprise();
+        assertThatThrownBy(() -> analytics.integrityEvents(otherRepresentative, tenant, scoped, id))
+                .isInstanceOf(ApiException.class);
+        consent.revoke(student, Long.parseLong(grant));
+        assertThat(analytics.integrityEvents(representative, tenant, scoped, id)).isEmpty();
+    }
+
+    @Test
     void participantTableRequiresProgramOwnershipAndKeepsSharingPurposesSeparate() {
         var version = scenario(2, false);
         var scoped = AnalyticsFilter.of(version.scenarioId(), null, null, null);
@@ -2910,6 +2984,10 @@ class CorePackageAIntegrationTest {
     }
 
     Version scenario(long owner, int required, boolean optional) {
+        return scenario(owner, required, optional, true);
+    }
+
+    Version scenario(long owner, int required, boolean optional, boolean researchAllowed) {
         var metadata =
                 new Metadata(
                         "Synthetic work",
@@ -2932,7 +3010,8 @@ class CorePackageAIntegrationTest {
                                         "reviewedByUserId",
                                         Long.toString(owner),
                                         "reviewedAt",
-                                        Instant.now().toString())));
+                                        Instant.now().toString())),
+                        researchAllowed);
         List<Task> tasks = new ArrayList<>();
         for (int i = 1; i <= required + (optional ? 1 : 0); i++)
             tasks.add(

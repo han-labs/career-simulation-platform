@@ -1,7 +1,7 @@
 import { useI18n } from '../i18n/useI18n.js'
 import { Menu, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Link, NavLink, Outlet, matchPath, useLocation, useNavigate } from 'react-router-dom'
 import StudentAgentLauncher from '../../features/agents/StudentAgentLauncher.jsx'
 import { agentPlatformEnabled } from '../../features/admin/agentPlatform/platformApi.js'
 import Breadcrumbs from './Breadcrumbs.jsx'
@@ -22,9 +22,21 @@ const navigation = [
 
 function AppShell() {
   const { t } = useI18n()
+  const { pathname, search } = useLocation()
+  const inSimulationAttempt = Boolean(matchPath('/simulations/:slug/attempt', pathname) || (
+    coreEnabled && matchPath('/simulations/:slug', pathname) && new URLSearchParams(search).get('enrollment')
+  ))
   const [menuOpen, setMenuOpen] = useState(false)
   const [studentAgentRequest, setStudentAgentRequest] = useState({ open: false })
-  const openStudentAgent = useCallback(target => setStudentAgentRequest(current => ({ ...current, ...(target?.agentId && target.agentId !== current.agentId ? { sessionId: null } : {}), ...target, open: true, activated: true })), [])
+  const [previousAttempt, setPreviousAttempt] = useState(inSimulationAttempt)
+  if (previousAttempt !== inSimulationAttempt) {
+    setPreviousAttempt(inSimulationAttempt)
+    if (inSimulationAttempt && studentAgentRequest.open) setStudentAgentRequest({ ...studentAgentRequest, open: false })
+  }
+  const openStudentAgent = useCallback(target => {
+    if (inSimulationAttempt) return
+    setStudentAgentRequest(current => ({ ...current, ...(target?.agentId && target.agentId !== current.agentId ? { sessionId: null } : {}), ...target, open: true, activated: true }))
+  }, [inSimulationAttempt])
   const [account, setAccount] = useState(null)
   const [accountReady, setAccountReady] = useState(false)
   const [localWorkspace,setLocalWorkspace]=useState(null)
@@ -34,7 +46,6 @@ function AppShell() {
   const menuTrigger = useRef(null)
   const menuNavigation = useRef(null)
   const navigate = useNavigate()
-  const { pathname } = useLocation()
   const adminStudio = /^\/admin(?:\/|$)/.test(pathname) || pathname === '/account'
   useEffect(() => {
     if (menuOpen) menuNavigation.current?.querySelector('a')?.focus()
@@ -123,10 +134,10 @@ function AppShell() {
         <ConnectionNotice />
         <Breadcrumbs role={account?.role} />
         {logoutError && <p role="alert">{t(logoutError)}</p>}
-        <Outlet context={{ role: account?.role, accountReady, openStudentAgent: account?.role === 'STUDENT' ? openStudentAgent : null }} />
+        <Outlet context={{ role: account?.role, accountReady, openStudentAgent: account?.role === 'STUDENT' && !inSimulationAttempt ? openStudentAgent : null }} />
       </main>
 
-      {agentPlatformEnabled && account?.role === 'STUDENT' && <StudentAgentLauncher key={account.id} account={account} request={studentAgentRequest} onOpen={openStudentAgent} onClose={() => setStudentAgentRequest(current => ({ ...current, open: false }))} onSessionChange={(sessionId, agentId) => setStudentAgentRequest(current => ({ ...current, sessionId, agentId }))} />}
+      {agentPlatformEnabled && account?.role === 'STUDENT' && <StudentAgentLauncher key={account.id} account={account} request={studentAgentRequest} hidden={inSimulationAttempt} onOpen={openStudentAgent} onClose={() => setStudentAgentRequest(current => ({ ...current, open: false }))} onSessionChange={(sessionId, agentId) => setStudentAgentRequest(current => ({ ...current, sessionId, agentId }))} />}
       {!adminStudio && <footer className="site-footer">
         <div className="site-footer__inner">
           <div className="site-footer__brand">

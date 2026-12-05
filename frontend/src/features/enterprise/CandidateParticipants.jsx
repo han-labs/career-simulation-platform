@@ -13,6 +13,22 @@ import { deliveryLabels, responseLabels, deliveryFailed, recruitmentPath } from 
 const ORDERS = { RECENT: 'Newest enrollments', OLDEST: 'Oldest enrollments', NAME: 'Candidate name', PROGRESS: 'Most required tasks submitted' }
 const PAGE_SIZE = 20
 const PHASES = { ENROLLED: 'Enrolled', IN_PROGRESS: 'Work in progress', COMPLETED: 'Completed' }
+const INTEGRITY_LABELS = { TAB_HIDDEN: 'Left the attempt tab', FULLSCREEN_EXIT: 'Exited fullscreen' }
+
+function IntegrityHistory({ path, candidate, scenarioId }) {
+  const { t, locale } = useI18n()
+  const result = useAnalyticsRead(`${path}/participants/${encodeURIComponent(candidate)}/integrity-events?scenarioId=${encodeURIComponent(scenarioId)}`)
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' })
+  return <section className="cs-stack">
+    <h3>{t('Attempt interruptions')}</h3>
+    <p className="cs-caption">{t('Recent browser signals. Review them alongside the submitted work.')}</p>
+    {result.loading && <p role="status">{t('Loading…')}</p>}
+    {result.error && <p role="alert">{t('Could not load attempt interruptions.')} <Button variant="quiet" onClick={result.refresh}>{t('Retry')}</Button></p>}
+    {result.data && (result.data.length ? <ul>{result.data.map((event, index) => <li key={`${event.recordedAt}:${index}`}>
+      {t(INTEGRITY_LABELS[event.kind])} · {t('Task')} {event.taskPosition} · <time dateTime={event.recordedAt}>{date.format(new Date(event.recordedAt))}</time>
+    </li>)}</ul> : <p>{t('No interruptions recorded.')}</p>)}
+  </section>
+}
 
 function CvLink({ id, label }) {
   return <a className="cs-button cs-button--secondary" target="_blank" rel="noreferrer"
@@ -166,6 +182,7 @@ export default function CandidateParticipants({ path, query, ReadError }) {
         {active.invitation && <div><dt>{t('Recruitment invitation')}</dt><dd>{inviteStatus(active)}</dd></div>}
       </dl>
       <ApplicationReview key={active.reference} path={path + '/participants/' + encodeURIComponent(active.reference) + '/review'} />
+      {active.researchAllowed === false && <IntegrityHistory path={path} candidate={active.reference} scenarioId={params.get('scenarioId')} />}
       {active.invitation && active.invitation.deliveryStatus !== 'DELIVERED' && active.canInvite &&
         <Button busy={retryId === active.invitation.id} onClick={() => retry(active)}>{t('Retry invitation delivery')}</Button>}
     </Dialog>}
