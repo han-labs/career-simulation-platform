@@ -7,18 +7,20 @@ import FeedbackPanel from '../../shared/ui/FeedbackPanel.jsx'
 import StudentAgentChat from './StudentAgentChat.jsx'
 import './studentAgent.css'
 
-export default function StudentAgentLauncher({ account, request, onOpen, onClose, onSessionChange }) {
+export default function StudentAgentLauncher({ account, request, hidden = false, onOpen, onClose, onSessionChange }) {
   const { t } = useI18n(), [agents, setAgents] = useState(null), [error, setError] = useState(''), [expanded, setExpanded] = useState(false), [started, setStarted] = useState(false)
   const trigger = useRef(null), popup = useRef(null)
-  useEffect(() => { if (request.open) popup.current?.querySelector('button')?.focus() }, [request.open])
+  const open = request.open && !hidden
+  useEffect(() => { if (open) popup.current?.querySelector('button')?.focus() }, [open])
   useEffect(() => {
+    if (hidden || agents !== null) return
     let active = true
     apiRequest('/v2/agents').then(rows => { if (active) setAgents(Array.isArray(rows) ? rows.filter(agent => agent.runtimeAvailable !== false) : []) }).catch(failure => { if (active) setError(failure.message) })
     return () => { active = false }
-  }, [])
-  // The route and launcher share this single mounted chat; closing only hides it.
+  }, [agents, hidden])
+  // Closing the popup keeps its chat mounted. Entering a task unmounts it and ends its local stream.
+  if (hidden) return null
   const agent = request.agentId ? agents?.find(row => row.id === request.agentId) : agents?.[0]
-  const open = request.open
   function close() { onClose(); trigger.current?.focus() }
   return <div className="cs-ui student-agent-widget">
     {Boolean(agents?.length) && <Button ref={trigger} className="student-agent-launcher" variant="primary" aria-label={t('Career Agent')} title={t('Career Agent')} aria-expanded={open} aria-controls="student-agent-popup" onClick={() => { if (open) close(); else { setStarted(true); onOpen() } }}><Bot size={25} aria-hidden="true" /><Sparkles className="student-agent-sparkle" size={13} aria-hidden="true" /></Button>}

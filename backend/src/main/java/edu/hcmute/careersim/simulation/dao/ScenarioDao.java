@@ -64,7 +64,7 @@ public class ScenarioDao {
     public long version(long scenario, Metadata m) {
         long id =
                 jdbc.queryForObject(
-                        "INSERT INTO public.scenario_version(scenario_id,version_number,title,target_role,career_track,summary,introduction,learning_objectives,difficulty,estimated_minutes,translations,provenance) SELECT ?,COALESCE(MAX(version_number),0)+1,?,?,?,?,?,?,?,?,CAST(? AS jsonb),CAST(? AS jsonb) FROM public.scenario_version WHERE scenario_id=? RETURNING id",
+                        "INSERT INTO public.scenario_version(scenario_id,version_number,title,target_role,career_track,summary,introduction,learning_objectives,difficulty,estimated_minutes,translations,provenance,research_allowed) SELECT ?,COALESCE(MAX(version_number),0)+1,?,?,?,?,?,?,?,?,CAST(? AS jsonb),CAST(? AS jsonb),? FROM public.scenario_version WHERE scenario_id=? RETURNING id",
                         Long.class,
                         scenario,
                         m.title(),
@@ -77,16 +77,23 @@ public class ScenarioDao {
                         m.estimatedMinutes(),
                         CoreValues.write(m.translations()),
                         CoreValues.write(m.provenance()),
+                        !Boolean.FALSE.equals(m.researchAllowed()),
                         scenario);
         learning.create(id);
         return id;
     }
 
     public Version version(long id, boolean lock) {
+        // Historical schema readers predate the policy column. Their versions allow references.
         var v =
                 jdbc
                         .query(
-                                "SELECT v.*,s.enterprise_id,s.availability_status,s.row_version AS scenario_revision FROM public.scenario_version v JOIN public.scenario s ON s.id=v.scenario_id WHERE v.id=?"
+                                """
+                                SELECT v.*,s.enterprise_id,s.availability_status,s.row_version AS scenario_revision,
+                                       COALESCE((to_jsonb(v)->>'research_allowed')::boolean,true) AS version_research_allowed
+                                FROM public.scenario_version v JOIN public.scenario s ON s.id=v.scenario_id
+                                WHERE v.id=?
+                                """
                                         + (lock ? " FOR UPDATE OF v" : ""),
                                 (r, n) ->
                                         new Version(
@@ -110,7 +117,8 @@ public class ScenarioDao {
                                                         r.getInt("estimated_minutes"),
                                                         CoreValues.json(
                                                                 r.getString("translations")),
-                                                        CoreValues.json(r.getString("provenance"))),
+                                                        CoreValues.json(r.getString("provenance")),
+                                                        r.getBoolean("version_research_allowed")),
                                                 List.of()),
                                 id)
                         .stream()
@@ -245,7 +253,7 @@ public class ScenarioDao {
 
     public void metadata(long id, Metadata m) {
         jdbc.update(
-                "UPDATE public.scenario_version SET title=?,target_role=?,career_track=?,summary=?,introduction=?,learning_objectives=?,difficulty=?,estimated_minutes=?,translations=CAST(? AS jsonb),provenance=CAST(? AS jsonb),row_version=row_version+1 WHERE id=?",
+                "UPDATE public.scenario_version SET title=?,target_role=?,career_track=?,summary=?,introduction=?,learning_objectives=?,difficulty=?,estimated_minutes=?,translations=CAST(? AS jsonb),provenance=CAST(? AS jsonb),research_allowed=COALESCE(?,research_allowed),row_version=row_version+1 WHERE id=?",
                 m.title(),
                 m.targetRole(),
                 m.careerTrack(),
@@ -256,6 +264,7 @@ public class ScenarioDao {
                 m.estimatedMinutes(),
                 CoreValues.write(m.translations()),
                 CoreValues.write(m.provenance()),
+                m.researchAllowed(),
                 id);
     }
 
@@ -503,6 +512,7 @@ public class ScenarioDao {
                 m.difficulty(),
                 m.estimatedMinutes(),
                 m.translations(),
-                CoreValues.tree(Map.of()));
+                CoreValues.tree(Map.of()),
+                m.researchAllowed());
     }
 }

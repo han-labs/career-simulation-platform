@@ -22,7 +22,7 @@ public class ScenarioAnalyticsDao {
             """
             WITH selected AS (
                 SELECT e.id, e.student_id, e.scenario_version_id, e.status, e.started_at,
-                       v.title, v.version_number, e.enrolled_at, e.cv_file_id, s.availability_status
+                       v.title, v.version_number, e.enrolled_at, e.cv_file_id, s.availability_status, v.research_allowed
                 FROM public.simulation_enrollment e
                 JOIN public.scenario_version v ON v.id = e.scenario_version_id
                 JOIN public.scenario s ON s.id = v.scenario_id
@@ -32,6 +32,51 @@ public class ScenarioAnalyticsDao {
                   AND (CAST(:until AS timestamptz) IS NULL OR e.enrolled_at < :until)
                   AND (CAST(:status AS text) IS NULL OR e.status = :status)
             )
+            """;
+
+    private static final String VISIBLE_PARTICIPANTS =
+            """
+                , authorized AS (
+                    SELECT e.*, u.display_name,
+                           grants.share_profile, grants.share_completion, grants.share_submission,
+                           grants.allow_contact
+                    FROM selected e
+                    JOIN public.app_users u ON u.id = e.student_id AND u.status = 'ACTIVE' AND u.role = 'STUDENT'
+                    JOIN LATERAL (
+                        SELECT bool_or(g.purpose = 'PROFILE_SHARE') AS share_profile,
+                               bool_or(g.purpose = 'COMPLETION_SHARE') AS share_completion,
+                               bool_or(g.purpose = 'SUBMISSION_SHARE') AS share_submission,
+                               bool_or(g.purpose = 'RECRUITMENT_CONTACT') AS allow_contact
+                        FROM public.consent_grant g
+                        WHERE g.user_id = u.id AND g.recipient_key = :recipient
+                          AND g.confirmed_at <= CURRENT_TIMESTAMP AND g.revoked_at IS NULL
+                          AND (g.expires_at IS NULL OR g.expires_at > CURRENT_TIMESTAMP)
+                    ) grants ON grants.share_completion OR grants.share_submission
+                ), visible AS (
+                    SELECT e.id, CASE WHEN e.share_profile THEN e.display_name END AS display_name,
+                           e.version_number, e.status, e.enrolled_at, c.completed_at, e.research_allowed,
+                           finals.finalized_tasks, finals.required_tasks,
+                           CASE WHEN a.id IS NOT NULL THEN finals.latest_id::text END AS cv_submission,
+                           c.id::text AS completion_ref, c.id IS NOT NULL AND COALESCE(e.allow_contact, false) AS can_invite,
+                           i.id::text AS invite_id, i.delivery_status, i.response_status
+                    FROM authorized e
+                    LEFT JOIN public.simulation_completion c ON c.enrollment_id = e.id
+                        AND e.status = 'COMPLETED' AND e.share_completion
+                    LEFT JOIN LATERAL (
+                        SELECT count(sub.id) FILTER (WHERE t.required) AS finalized_tasks,
+                               count(*) FILTER (WHERE t.required) AS required_tasks, max(sub.id) AS latest_id
+                        FROM public.simulation_task t
+                        LEFT JOIN public.task_submission sub ON sub.enrollment_id = e.id AND sub.task_id = t.id
+                            AND sub.scenario_version_id = e.scenario_version_id AND sub.status = 'FINAL'
+                        WHERE t.scenario_version_id = e.scenario_version_id
+                          AND e.share_submission AND e.availability_status <> 'SUSPENDED'
+                        HAVING count(sub.id) > 0
+                    ) finals ON true
+                    LEFT JOIN public.file_asset a ON a.id = e.cv_file_id AND a.state = 'READY'
+                    LEFT JOIN public.recruitment_invitation i ON i.enterprise_id = :enterprise
+                        AND i.completion_id = c.id AND i.student_id = e.student_id
+                    WHERE c.id IS NOT NULL OR finals.latest_id IS NOT NULL
+                )
             """;
 
     private MapSqlParameterSource parameters(long enterprise, AnalyticsFilter filter) {
@@ -170,48 +215,8 @@ public class ScenarioAnalyticsDao {
                 };
         return jdbc.query(
                 FILTERED
+                        + VISIBLE_PARTICIPANTS
                         + """
-                , authorized AS (
-                    SELECT e.*, u.display_name,
-                           grants.share_profile, grants.share_completion, grants.share_submission,
-                           grants.allow_contact
-                    FROM selected e
-                    JOIN public.app_users u ON u.id = e.student_id AND u.status = 'ACTIVE' AND u.role = 'STUDENT'
-                    JOIN LATERAL (
-                        SELECT bool_or(g.purpose = 'PROFILE_SHARE') AS share_profile,
-                               bool_or(g.purpose = 'COMPLETION_SHARE') AS share_completion,
-                               bool_or(g.purpose = 'SUBMISSION_SHARE') AS share_submission,
-                               bool_or(g.purpose = 'RECRUITMENT_CONTACT') AS allow_contact
-                        FROM public.consent_grant g
-                        WHERE g.user_id = u.id AND g.recipient_key = :recipient
-                          AND g.confirmed_at <= CURRENT_TIMESTAMP AND g.revoked_at IS NULL
-                          AND (g.expires_at IS NULL OR g.expires_at > CURRENT_TIMESTAMP)
-                    ) grants ON grants.share_completion OR grants.share_submission
-                ), visible AS (
-                    SELECT e.id, CASE WHEN e.share_profile THEN e.display_name END AS display_name,
-                           e.version_number, e.status, e.enrolled_at, c.completed_at,
-                           finals.finalized_tasks, finals.required_tasks,
-                           CASE WHEN a.id IS NOT NULL THEN finals.latest_id::text END AS cv_submission,
-                           c.id::text AS completion_ref, c.id IS NOT NULL AND COALESCE(e.allow_contact, false) AS can_invite,
-                           i.id::text AS invite_id, i.delivery_status, i.response_status
-                    FROM authorized e
-                    LEFT JOIN public.simulation_completion c ON c.enrollment_id = e.id
-                        AND e.status = 'COMPLETED' AND e.share_completion
-                    LEFT JOIN LATERAL (
-                        SELECT count(sub.id) FILTER (WHERE t.required) AS finalized_tasks,
-                               count(*) FILTER (WHERE t.required) AS required_tasks, max(sub.id) AS latest_id
-                        FROM public.simulation_task t
-                        LEFT JOIN public.task_submission sub ON sub.enrollment_id = e.id AND sub.task_id = t.id
-                            AND sub.scenario_version_id = e.scenario_version_id AND sub.status = 'FINAL'
-                        WHERE t.scenario_version_id = e.scenario_version_id
-                          AND e.share_submission AND e.availability_status <> 'SUSPENDED'
-                        HAVING count(sub.id) > 0
-                    ) finals ON true
-                    LEFT JOIN public.file_asset a ON a.id = e.cv_file_id AND a.state = 'READY'
-                    LEFT JOIN public.recruitment_invitation i ON i.enterprise_id = :enterprise
-                        AND i.completion_id = c.id AND i.student_id = e.student_id
-                    WHERE c.id IS NOT NULL OR finals.latest_id IS NOT NULL
-                )
                 SELECT * FROM visible
                 WHERE :search = '' OR strpos(lower(display_name), lower(:search)) > 0
                   OR id::text = ltrim(:search, '#')
@@ -224,6 +229,29 @@ public class ScenarioAnalyticsDao {
                         .addValue("offset", offset)
                         .addValue("search", search),
                 (r, n) -> participant(r));
+    }
+
+    public List<IntegrityEvent> integrityEvents(
+            long enterprise, AnalyticsFilter filter, long enrollment) {
+        return jdbc.query(
+                FILTERED
+                        + VISIBLE_PARTICIPANTS
+                        + """
+                SELECT audit.kind, task.position, audit.recorded_at
+                FROM visible v
+                JOIN public.simulation_integrity_event audit ON audit.enrollment_id=v.id
+                JOIN public.simulation_task task ON task.id=audit.task_id
+                WHERE v.id=:enrollment AND NOT v.research_allowed
+                ORDER BY audit.id DESC LIMIT 25
+                """,
+                parameters(enterprise, filter)
+                        .addValue("recipient", "enterprise:" + enterprise)
+                        .addValue("enrollment", enrollment),
+                (row, index) ->
+                        new IntegrityEvent(
+                                IntegrityEventKind.valueOf(row.getString("kind")),
+                                row.getInt("position"),
+                                row.getTimestamp("recorded_at").toInstant()));
     }
 
     private static AnalyticsParticipant participant(ResultSet row) throws SQLException {
@@ -248,7 +276,8 @@ public class ScenarioAnalyticsDao {
                                 invitation,
                                 completion,
                                 row.getString("delivery_status"),
-                                row.getString("response_status")));
+                                row.getString("response_status")),
+                row.getBoolean("research_allowed"));
     }
 
     public record InvitationCandidate(

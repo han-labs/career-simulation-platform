@@ -7,9 +7,11 @@ import edu.hcmute.careersim.simulation.domain.AnalyticsFilter;
 import edu.hcmute.careersim.simulation.dto.ScenarioContracts.Analytics;
 import edu.hcmute.careersim.simulation.dto.ScenarioContracts.AnalyticsEvidencePage;
 import edu.hcmute.careersim.simulation.dto.ScenarioContracts.AnalyticsParticipantsPage;
+import edu.hcmute.careersim.simulation.dto.ScenarioContracts.IntegrityEvent;
 import edu.hcmute.careersim.simulation.service.ScenarioAnalyticsService;
 import java.security.Principal;
 import java.time.LocalDate;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -61,6 +63,19 @@ public class ScenarioAnalyticsController {
                         sort,
                         page,
                         q));
+    }
+
+    @GetMapping("/participants/{enrollment}/integrity-events")
+    public ApiResponse<List<IntegrityEvent>> integrityEvents(
+            Principal principal,
+            @PathVariable String id,
+            @PathVariable String enrollment,
+            @RequestParam String scenarioId) {
+        return ApiResponse.success(
+                service.integrityEvents(
+                        actors.require(principal).id(), CoreValues.id(id),
+                        AnalyticsFilter.of(scenarioId, null, null, null),
+                                CoreValues.id(enrollment)));
     }
 
     @GetMapping("/evidence")

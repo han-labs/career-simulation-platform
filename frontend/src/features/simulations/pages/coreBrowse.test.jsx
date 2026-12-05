@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import I18nProvider from '../../../shared/i18n/I18nProvider.jsx'
 import { apiRequest } from '../../../shared/api/httpClient.js'
@@ -15,7 +15,7 @@ import { LegacySimulationRedirect } from '../../../app/App.jsx'
 vi.mock('../../../shared/api/httpClient.js', () => ({ apiRequest: vi.fn(), API_BASE_URL: '/api', getAccountGeneration: () => 0, subscribeAccount: () => () => {} }))
 
 beforeEach(() => { vi.resetAllMocks(); sessionStorage.clear() })
-afterEach(cleanup)
+afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
 function LocationProbe() {
   const location = useLocation()
@@ -322,4 +322,105 @@ it.each(['en', 'vi'])('shows only the current task references in Resources witho
   await waitFor(() => expect(within(region).getByRole('link', { name: locale === 'vi' ? /Cài đặt Gradle/ : /Gradle Install/ })).toBeTruthy())
   expect(within(region).queryByRole('link', { name: locale === 'vi' ? /Video giới thiệu HPE GreenLake/ : /HPE Greenlake Video/ })).toBeNull()
   expect(apiRequest.mock.calls.every(([, options]) => !options?.method || options.method === 'GET')).toBe(true)
+})
+
+function integrityFixture(researchAllowed, record = () => ({ recorded: true })) {
+  const task = { id: '36', position: 1, title: 'Review a work sample',
+    instructions: '<p><a href="https://example.test/manual">External guideline</a></p>',
+    definitions: [{ id: 'text', name: 'Response', required: true, format: 'TEXT', validationConfig: { maxLength: 300 } }],
+    resources: [{ id: 'manual', title: 'Reference document', fileAssetId: '13', releasePolicy: 'TASK_ACCESS' },
+      { id: 'external', title: 'External resource', externalUrl: 'https://example.test/guide', releasePolicy: 'TASK_ACCESS' }],
+    translations: {},
+  }
+  const enrollment = { id: '77', metadata: { ...published.metadata, researchAllowed }, tasks: [task],
+    requiredTasks: 1, finalRequiredTasks: 0, progression: [{ taskId: task.id, accessible: true }] }
+  apiRequest.mockImplementation(async (path, options) => {
+    if (path === '/v2/me') return { id: '1', role: 'STUDENT' }
+    if (path === '/v2/enrollments/77') return enrollment
+    if (path.endsWith('/results')) return { tasks: [], practicedSkills: [] }
+    if (path.endsWith('/submission')) return { status: 'DRAFT', revision: 0, items: [] }
+    if (path.endsWith('/integrity-events')) return record(JSON.parse(options.body), options)
+    throw new Error('Unexpected request ' + path)
+  })
+}
+
+it('preserves the draft on tab/fullscreen interruption and reuses the event ID after a network failure', async () => {
+  localStorage.clear()
+  let fullscreen = null
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+  const root = document.documentElement
+  const request = vi.fn(async () => { fullscreen = root })
+  Object.defineProperty(root, 'requestFullscreen', { value: request, configurable: true })
+  Object.defineProperty(document, 'fullscreenElement', { get: () => fullscreen, configurable: true })
+  const record = vi.fn()
+    .mockRejectedValueOnce(new Error('Offline')).mockResolvedValue({ recorded: true })
+  integrityFixture(false, record)
+  const view = renderRoute(<CoreSimulationPage />, '/simulations/api-triage?enrollment=77')
+  try {
+    const start = await screen.findByRole('dialog', { name: 'Restricted attempt' })
+    expect((await screen.findByLabelText('Response *')).matches(':disabled')).toBe(true)
+    fireEvent.click(within(start).getByRole('button', { name: 'Enter attempt' }))
+    await waitFor(() => expect(screen.getByLabelText('Response *').disabled).toBe(false))
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('link', { name: /External guideline|External resource/ })).toBeNull()
+    expect(screen.getByRole('link', { name: /Reference document/ }).hasAttribute('download')).toBe(true)
+    fireEvent.change(screen.getByLabelText('Response *'), { target: { value: 'Draft retained through pause' } })
+    hidden.mockReturnValue(true)
+    fireEvent(document, new Event('visibilitychange'))
+    fullscreen = null
+    fireEvent(document, new Event('fullscreenchange'))
+    const paused = await screen.findByRole('dialog', { name: 'Attempt paused' })
+    expect(screen.getByLabelText('Response *').matches(':disabled')).toBe(true)
+    expect(screen.getByLabelText('Response *').value).toBe('Draft retained through pause')
+    await waitFor(() => expect(record).toHaveBeenCalledTimes(1))
+    expect(record.mock.calls[0][0]).toMatchObject({ taskId: '36', kind: 'TAB_HIDDEN' })
+    expect(record.mock.calls[0][1].keepalive).toBe(true)
+    hidden.mockReturnValue(false)
+    fireEvent(document, new Event('visibilitychange'))
+    fireEvent.click(within(paused).getByRole('button', { name: 'Resume attempt' }))
+    await waitFor(() => expect(screen.getByLabelText('Response *').disabled).toBe(false))
+    await waitFor(() => expect(record).toHaveBeenCalledTimes(2))
+    expect(record.mock.calls[1][0]).toEqual(record.mock.calls[0][0])
+    expect(screen.getByLabelText('Response *').value).toBe('Draft retained through pause')
+    await act(async () => {
+      fullscreen = null
+      fireEvent(document, new Event('fullscreenchange'))
+    })
+    expect(screen.getByRole('dialog', { name: 'Attempt paused' })).toBeTruthy()
+    await waitFor(() => expect(record).toHaveBeenCalledTimes(3))
+    expect(record.mock.calls[2][0]).toMatchObject({ taskId: '36', kind: 'FULLSCREEN_EXIT' })
+    expect(apiRequest.mock.calls.some(([path, request]) => path.includes('/finalize') || request?.method === 'PUT')).toBe(false)
+  } finally {
+    view.unmount()
+    delete root.requestFullscreen
+    delete document.fullscreenElement
+    localStorage.clear()
+  }
+})
+
+it('keeps open research unmonitored and external references clickable', async () => {
+  const record = vi.fn()
+  integrityFixture(true, record)
+  renderRoute(<CoreSimulationPage />, '/simulations/api-triage?enrollment=77')
+  expect((await screen.findByLabelText('Response *')).disabled).toBe(false)
+  expect(screen.getByRole('link', { name: 'External guideline' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: /External resource/ })).toBeTruthy()
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+  fireEvent(document, new Event('visibilitychange'))
+  expect(screen.queryByRole('dialog', { name: 'Attempt paused' })).toBeNull()
+  expect(record).not.toHaveBeenCalled()
+})
+
+it('uses tab visibility when fullscreen is unavailable', async () => {
+  const record = vi.fn(() => ({ recorded: true }))
+  integrityFixture(false, record)
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+  renderRoute(<CoreSimulationPage />, '/simulations/api-triage?enrollment=77')
+  expect(await screen.findByText('This device uses tab visibility to pause the attempt.')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Enter attempt' }))
+  expect(screen.getByLabelText('Response *').disabled).toBe(false)
+  hidden.mockReturnValue(true)
+  fireEvent(document, new Event('visibilitychange'))
+  expect(screen.getByRole('dialog', { name: 'Attempt paused' })).toBeTruthy()
+  await waitFor(() => expect(record).toHaveBeenCalledTimes(1))
 })

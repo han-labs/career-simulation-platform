@@ -34,7 +34,18 @@ public final class ScenarioContracts {
             String cvSubmissionId,
             String completionReference,
             boolean canInvite,
-            RecruitmentContracts.Status invitation) {}
+            RecruitmentContracts.Status invitation,
+            boolean researchAllowed) {}
+
+    public enum IntegrityEventKind {
+        TAB_HIDDEN,
+        FULLSCREEN_EXIT
+    }
+
+    public record IntegrityEventInput(
+            @NotBlank String taskId, @NotNull UUID requestId, @NotNull IntegrityEventKind kind) {}
+
+    public record IntegrityEvent(IntegrityEventKind kind, int taskPosition, Instant recordedAt) {}
 
     public record AnalyticsParticipantsPage(List<AnalyticsParticipant> items, boolean hasNext) {}
 
@@ -95,7 +106,33 @@ public final class ScenarioContracts {
             @Pattern(regexp = "INTRODUCTORY|INTERMEDIATE|ADVANCED") String difficulty,
             @Positive int estimatedMinutes,
             JsonNode translations,
-            JsonNode provenance) {}
+            JsonNode provenance,
+            Boolean researchAllowed) {
+        public Metadata(
+                String title,
+                String targetRole,
+                String careerTrack,
+                String summary,
+                String introduction,
+                String learningObjectives,
+                String difficulty,
+                int estimatedMinutes,
+                JsonNode translations,
+                JsonNode provenance) {
+            this(
+                    title,
+                    targetRole,
+                    careerTrack,
+                    summary,
+                    introduction,
+                    learningObjectives,
+                    difficulty,
+                    estimatedMinutes,
+                    translations,
+                    provenance,
+                    true);
+        }
+    }
 
     public record Definition(
             String id,

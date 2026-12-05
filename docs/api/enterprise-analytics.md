@@ -54,6 +54,16 @@ pages of 10 and participants in pages of 20.
 
 For the quick invitation action, see the [UC-14 contract](enterprise-recruitment.md). A shared completion lets the representative open the review flow. Confirm and delivery also check recruitment-contact consent for that same enterprise.
 
+## Restricted attempts
+
+The scenario editor exposes Open-book and Closed-book. Draft metadata stores the selection in `researchAllowed`. Published versions keep their original policy. Existing versions and new drafts default to Open-book. Closed-book removes external resource links, keeps provided attachments, and uses fullscreen where supported. Tab or fullscreen exits pause editing and preserve the draft.
+
+On either attempt route, JobVibe removes the Career Agent from the page and disconnects its local chat stream. Candidates can reopen their conversation after leaving the attempt.
+
+- `POST /api/v2/enrollments/{id}/integrity-events` accepts the candidate's `taskId`, UUID `requestId` and `kind` (`TAB_HIDDEN` or `FULLSCREEN_EXIT`). An identical request ID is idempotent within the enrollment. The server retains up to 200 events per enrollment.
+- `GET /api/v2/enterprises/{id}/analytics/participants/{enrollment}/integrity-events?scenarioId=…` returns up to 25 recent events with kind, task position and server receipt time. The same enrollment visibility and current sharing grants apply as in the participant table.
+- An interruption is a browser signal for HR review. It does not change the submission status or score.
+
 The legacy participation-summary response and scenario authoring contracts remain
 available. Invitation status uses the tables introduced by Flyway V34.
 

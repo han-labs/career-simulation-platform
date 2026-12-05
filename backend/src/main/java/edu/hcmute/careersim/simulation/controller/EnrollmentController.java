@@ -56,6 +56,13 @@ public class EnrollmentController {
         return ApiResponse.success(enrollments.results(actors.student(p).id(), CoreValues.id(id)));
     }
 
+    @PostMapping("/enrollments/{id}/integrity-events")
+    public ApiResponse<?> recordIntegrityEvent(
+            Principal p, @PathVariable String id, @Valid @RequestBody IntegrityEventInput event) {
+        enrollments.recordIntegrityEvent(actors.student(p).id(), CoreValues.id(id), event);
+        return ApiResponse.success(Map.of("recorded", true));
+    }
+
     @GetMapping("/enrollments/{eid}/tasks/{tid}/submission")
     public ApiResponse<?> submission(
             Principal p, @PathVariable String eid, @PathVariable String tid) {

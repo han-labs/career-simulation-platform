@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useSyncExternalStore } from 'react'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { Link, MemoryRouter, Route, Routes, useLocation, useOutletContext } from 'react-router-dom'
 import I18nProvider from '../i18n/I18nProvider.jsx'
 import AppShell from './AppShell.jsx'
 import AssignedAgentsPage from '../../features/agents/AssignedAgentsPage.jsx'
@@ -21,9 +21,19 @@ function Shell() {
   return <AppShell key={generation} />
 }
 function Destination() { return <h1>{useLocation().pathname}</h1> }
+function SimulationDestination() {
+  const { openStudentAgent } = useOutletContext()
+  return <>
+    <Destination />
+    {openStudentAgent && <button onClick={() => openStudentAgent()}>Open task guidance</button>}
+    <Link to="/simulations/demo?enrollment=42">Enter enrolled task</Link>
+    <Link to="/simulations/demo/results?enrollment=42">View completion results</Link>
+  </>
+}
 function page(path = '/assessment') {
   return render(<I18nProvider><MemoryRouter initialEntries={[path]}><Routes><Route element={<Shell />}>
-    <Route path="/agents" element={<AssignedAgentsPage/>}/><Route path="/agents/:agentId" element={<StudentAgentPage/>}/>{['/', '/assessment', '/simulations', '/simulations/demo', '/simulations/demo/results', '/guidance', '/dashboard', '/enterprise', '/admin', '/account'].map(route => <Route key={route} path={route} element={<Destination />} />)}
+    <Route path="/agents" element={<AssignedAgentsPage/>}/><Route path="/agents/:agentId" element={<StudentAgentPage/>}/>{['/', '/assessment', '/simulations', '/guidance', '/dashboard', '/enterprise', '/admin', '/account'].map(route => <Route key={route} path={route} element={<Destination />} />)}
+    {['/simulations/demo', '/simulations/demo/attempt', '/simulations/demo/results'].map(route => <Route key={route} path={route} element={<SimulationDestination />} />)}
   </Route></Routes></MemoryRouter></I18nProvider>)
 }
 it.each(['/admin','/account','/simulations'])('always returns Home through the JobVibe logo from %s', async path => {
@@ -139,6 +149,36 @@ it.each(['STUDENT','ADMIN','ENTERPRISE',null])('renders the global Agent launche
 it('safely hides the launcher when no published Agent is active',async()=>{
  apiRequest.mockImplementation(async path=>path==='/v2/agents'?[]:path==='/v2/auth/providers'?{localWorkspace:false}:{id:'7',role:'STUDENT'})
  page('/');await waitFor(()=>expect(apiRequest.mock.calls.some(([p])=>p==='/v2/agents')).toBe(true));expect(screen.queryByRole('button',{name:'Career Agent'})).toBeNull()
+})
+it.each(['/simulations/demo/attempt', '/simulations/demo?enrollment=42'])('hides Agent entry points on attempt routes at %s', async path => {
+  if (!coreEnabled && path.includes('?')) return
+  apiRequest.mockImplementation(async path => path === '/v2/agents' ? [{ id: 'a1', name: 'Career Explorer', runtimeAvailable: true }] : { id: '7', role: 'STUDENT' })
+  page(path)
+  await screen.findByRole('button', { name: 'Sign out' })
+  expect(screen.queryByRole('button', { name: 'Career Agent' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Open task guidance' })).toBeNull()
+  expect(apiRequest.mock.calls.some(([p]) => p === '/v2/agents')).toBe(false)
+})
+
+it('closes existing Agent guidance in an enrolled task and restores only the launcher on results', async () => {
+  if (!coreEnabled) return
+  apiRequest.mockImplementation(async path => {
+    if (path === '/v2/agents') return [{ id: 'a1', name: 'Career Explorer', runtimeAvailable: true }]
+    if (path.startsWith('/v2/agent-sessions?')) return [{ id: 's1', configurationVersion: 1 }]
+    if (path === '/v2/agent-sessions/s1') return { id: 's1', agentName: 'Career Explorer', configurationVersion: 1 }
+    if (path.endsWith('/interactions')) return []
+    return { id: '7', role: 'STUDENT' }
+  })
+  page('/simulations/demo')
+  fireEvent.click(await screen.findByRole('button', { name: 'Career Agent' }))
+  await screen.findByRole('heading', { name: 'Career Explorer' })
+  fireEvent.click(screen.getByRole('link', { name: 'Enter enrolled task' }))
+  expect(screen.queryByRole('dialog', { name: 'Career Agent' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Career Agent' })).toBeNull()
+  expect(document.getElementById('student-agent-popup')).toBeNull()
+  fireEvent.click(screen.getByRole('link', { name: 'View completion results' }))
+  expect(await screen.findByRole('button', { name: 'Career Agent' })).toBeTruthy()
+  expect(screen.queryByRole('dialog', { name: 'Career Agent' })).toBeNull()
 })
 it('shares one live popup with the Agent route; closing, locale change and reopening never repost or reconnect twice',async()=>{
  let release;const run={id:'active-run',status:'RUNNING'}

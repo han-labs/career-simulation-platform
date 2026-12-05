@@ -25,6 +25,48 @@ public class EnrollmentDao {
 
     private final JdbcTemplate jdbc;
 
+    public boolean restrictedVersion(long version) {
+        return Boolean.TRUE.equals(
+                jdbc.queryForObject(
+                        """
+                SELECT EXISTS (
+                    SELECT 1 FROM public.scenario_version v
+                    JOIN public.scenario s ON s.id=v.scenario_id
+                    WHERE v.id=? AND v.status='PUBLISHED' AND NOT v.research_allowed
+                      AND s.availability_status<>'SUSPENDED'
+                )
+                """,
+                        Boolean.class,
+                        version));
+    }
+
+    public void recordIntegrityEvent(
+            long enrollment, long version, long task, IntegrityEventInput event) {
+        int added =
+                jdbc.update(
+                        """
+                INSERT INTO public.simulation_integrity_event
+                    (enrollment_id, scenario_version_id, task_id, request_id, kind)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT (enrollment_id, request_id) DO NOTHING
+                """,
+                        enrollment,
+                        version,
+                        task,
+                        event.requestId(),
+                        event.kind().name());
+        if (added != 0)
+            jdbc.update(
+                    """
+                DELETE FROM public.simulation_integrity_event
+                WHERE id IN (
+                    SELECT id FROM public.simulation_integrity_event
+                    WHERE enrollment_id=? ORDER BY id DESC OFFSET 200
+                )
+                """,
+                    enrollment);
+    }
+
     public record Row(
             long id,
             long owner,

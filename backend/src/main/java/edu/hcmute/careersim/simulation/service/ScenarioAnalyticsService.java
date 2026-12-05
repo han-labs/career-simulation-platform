@@ -84,6 +84,13 @@ public class ScenarioAnalyticsService {
                 List.copyOf(rows.subList(0, Math.min(pageSize, rows.size()))), hasNext);
     }
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public List<IntegrityEvent> integrityEvents(
+            long actor, long enterprise, AnalyticsFilter filter, long enrollment) {
+        authorize(actor, enterprise, filter);
+        return dao.integrityEvents(enterprise, filter, enrollment);
+    }
+
     private List<AnalyticsProgram> authorize(long actor, long enterprise, AnalyticsFilter filter) {
         enterprises.requireMember(actor, enterprise);
         var programs = dao.programs(enterprise);

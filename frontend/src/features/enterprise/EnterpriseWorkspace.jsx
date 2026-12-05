@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, ArrowUpRight, BarChart3, Building2, Plus } from 'lucide-react'
 import { apiRequest } from '../../shared/api/httpClient.js'
@@ -16,6 +16,7 @@ const textDefinition = () => ({ id: null, position: 1, name: 'Response', format:
 const blankTask = position => ({ id: null, position, title: '', workplaceContext: '', instructions: '', required: true, taskType: 'PRACTICAL', rubric: null, translations: {}, definitions: [textDefinition()], resources: [], skillIds: [], modelAnswer: null })
 
 export default function EnterpriseWorkspace() {
+  const researchLabel = useId()
   const { t } = useI18n()
   const [me, setMe] = useState(null), [membership, setMembership] = useState(null), [versions, setVersions] = useState([]), [stats, setStats] = useState([])
   const [skills, setSkills] = useState([])
@@ -126,6 +127,12 @@ export default function EnterpriseWorkspace() {
         {field('title', 'Title')}{field('targetRole', 'Target role')}{field('careerTrack', 'Career track')}
         <label>{t('Difficulty')}<select value={draft.metadata.difficulty} onChange={e => edit({ ...draft, metadata: { ...draft.metadata, difficulty: e.target.value } })}>{['INTRODUCTORY', 'INTERMEDIATE', 'ADVANCED'].map(v => <option key={v}>{v}</option>)}</select></label>
         <label>{t('Estimated minutes')}<input required type="number" min="1" max="4800" value={draft.metadata.estimatedMinutes} onChange={e => edit({ ...draft, metadata: { ...draft.metadata, estimatedMinutes: Number(e.target.value) } })} /></label>
+        <label><span id={researchLabel}>{t('Assessment mode')}</span><select aria-labelledby={researchLabel}
+          aria-describedby={researchLabel + '-hint'} value={draft.metadata.researchAllowed === false ? 'restricted' : 'allowed'}
+          onChange={event => edit({ ...draft, metadata: { ...draft.metadata, researchAllowed: event.target.value === 'allowed' } })}>
+          <option value="allowed">{t('Open-book')}</option>
+          <option value="restricted">{t('Closed-book')}</option>
+        </select><small id={researchLabel + '-hint'}>{t('Open-book allows external references. Closed-book pauses on tab changes or fullscreen exit and keeps provided attachments available. The Career Agent is hidden in both modes.')}</small></label>
         </div>
         {field('summary', 'Summary', true)}{field('introduction', 'Introduction', true)}{field('learningObjectives', 'Learning objectives', true)}
         <details className="profile-details"><summary>{t('Translations and publication rights')}</summary><div className="profile-form">
