@@ -5,11 +5,22 @@ import { useI18n } from '../../../shared/i18n/useI18n.js'
 import Button from '../../../shared/ui/Button.jsx'
 import FeedbackPanel from '../../../shared/ui/FeedbackPanel.jsx'
 import FormField from '../../../shared/ui/FormField.jsx'
+import Tabs from '../../../shared/ui/Tabs.jsx'
 import ExecutionResult from '../agentPlatform/ExecutionResult.jsx'
 import useExecution from '../agentPlatform/useExecution.js'
 import { kbPath, platformCommand } from '../agentPlatform/platformApi.js'
+import KnowledgeBaseBatchTest from './KnowledgeBaseBatchTest.jsx'
 
-export default function KnowledgeBaseTestPanel({ owner, id, options, active }) {
+export default function KnowledgeBaseTestPanel({ owner, id, options, active, sourceEpoch, publishedSources }) {
+  const { t } = useI18n()
+  const [mode, setMode] = useState('single')
+  return <Tabs label={t('Knowledge base test types')} value={mode} onChange={setMode} items={[
+    { value: 'single', label: t('Single test'), content: mode === 'single' ? <SingleKnowledgeBaseTest key={sourceEpoch} owner={owner} id={id} options={options} active={active} /> : null },
+    { value: 'batch', label: t('Batch test'), content: mode === 'batch' ? <KnowledgeBaseBatchTest key={String(active)} owner={owner} id={id} options={options} active={active} publishedSources={publishedSources} /> : null },
+  ]} />
+}
+
+function SingleKnowledgeBaseTest({ owner, id, options, active }) {
   const { t } = useI18n(), alive = useRef(true), modeId = useId()
   const key = draftKey(owner, 'kb-test-draft', id), savedKey = draftKey(owner, 'kb-test-execution', id)
   const [draft, setDraft] = useState(() => readDraft(key) ?? { query: '', retrievalOnly: true, topK: 5, modelKey: options.models.find(model => model.available)?.key ?? options.models[0]?.key ?? '', requestId: crypto.randomUUID() })

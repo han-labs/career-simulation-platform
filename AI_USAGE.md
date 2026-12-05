@@ -40,6 +40,11 @@ commit, push, merge or human-acceptance claim.
 
 **How to finalize the prompt column:** Replace each summarized instruction with a short **faithful extract of the real prompt** or a precisely labeled paraphrase verified against the relevant chat; do not manufacture verbatim quotations.
 
+### 2026-12-04 — Admin Knowledge Base batch testing
+
+- Codex assisted with the frontend workflow and deterministic tests for UC-07 / US-08. The batch reuses authorized KB Test executions and compares published version IDs. Admins review answer correctness in the case details.
+- Evidence and remaining review are recorded in the [assistance log](.agent/reports/ai/2026-12-04-admin-kb-batch-testing.md).
+
 ## 3. Two actual issues detected and corrected during AI-assisted development
 
 These are **documented defects from the AI-assisted P3/P4 implementation**. Before final submission, the responsible contributor should confirm that the defective change was AI-generated, then sign off on the reproduction and correction evidence. The underlying raw logs remain local/private unless safely redacted.

@@ -40,6 +40,27 @@
 .cs-ui .kb-test-modes .cs-choice:has(input:checked) { border-color: var(--cs-primary); background: var(--cs-selected-bg); }
 .cs-ui .kb-test-result { min-width: 0; display: grid; gap: var(--cs-space-5); }
 .cs-ui .kb-submitted { border-left: 3px solid var(--cs-primary); padding-left: var(--cs-space-4); display: grid; gap: var(--cs-space-2); }
+.cs-ui .kb-batch { min-width: 0; }
+.cs-ui .kb-batch-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); align-items: end; gap: var(--cs-space-4); }
+.cs-ui .kb-batch-expectations { max-height: 19rem; overflow: auto; }
+.cs-ui .kb-batch-expectations .cs-field { margin-top: var(--cs-space-3); overflow-wrap: anywhere; }
+.cs-ui .kb-batch-results-header { margin-bottom: 0; }
+.cs-ui .kb-batch-results-header .cs-actions { align-items: end; }
+.cs-ui .kb-batch-counts { display: flex; flex-wrap: wrap; gap: var(--cs-space-2) var(--cs-space-5); font-size: .875rem; padding: 10px 12px; border-radius: var(--cs-radius-control); background: var(--cs-selected-bg); color: var(--cs-text-secondary); }
+.cs-ui .kb-batch-counts strong { color: var(--cs-text); font-variant-numeric: tabular-nums; }
+.cs-ui .kb-batch-table { max-height: 33rem; max-width: 100%; overflow: auto; border: 1px solid var(--cs-border); border-radius: var(--cs-radius-control); }
+.cs-ui .kb-batch-table table { width: 100%; min-width: 51rem; border-spacing: 0; font-size: .875rem; }
+.cs-ui .kb-batch-table thead th { position: sticky; top: 0; z-index: 1; background: var(--cs-surface-muted); }
+.cs-ui .kb-batch-table :is(th, td) { text-align: start; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--cs-border); }
+.cs-ui .kb-batch-table tbody tr:last-child > * { border-bottom: 0; }
+.cs-ui .kb-batch-table tbody th { width: 29%; min-width: 12rem; overflow-wrap: anywhere; }
+.cs-ui .kb-batch-table tbody td { overflow-wrap: anywhere; }
+.cs-ui .kb-batch-table :is(th, td):nth-child(3) { min-width: 7.25rem; }
+.cs-ui .kb-batch-table :is(th, td):nth-child(4) { min-width: 9rem; }
+.cs-ui .kb-batch-table .cs-badge { white-space: normal; overflow-wrap: normal; }
+.cs-ui .kb-batch-table .cs-button--quiet { min-height: 36px; padding: 4px 0; font-size: .875rem; }
+.cs-ui .kb-batch-table .cs-caption { font-size: .8125rem; }
+.cs-ui .kb-batch-table th .cs-caption { font-weight: 400; }
 .cs-ui .kb-inspector-identity { display: flex; align-items: center; gap: var(--cs-space-3); margin-bottom: var(--cs-space-5); flex-wrap: wrap; }
 .cs-ui .kb-extraction { background: var(--cs-surface); border: 1px solid var(--cs-border); padding: var(--cs-space-5); border-radius: var(--cs-radius-control); }
 .cs-ui .kb-extraction section + section { margin-top: var(--cs-space-5); }
