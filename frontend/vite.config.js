@@ -1,8 +1,9 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import { jobVibeWorker } from './build/jobVibeWorker.js'
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), jobVibeWorker()],
   server: {
     port: 5173,
     proxy: {

@@ -6,6 +6,7 @@ import I18nProvider from './shared/i18n/I18nProvider.jsx'
 import './styles/index.css'
 import './styles/hcmute.css'
 import './styles/jobvibe.css'
+import './styles/responsive.css'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
@@ -16,3 +17,9 @@ createRoot(document.getElementById('root')).render(
     </I18nProvider>
   </StrictMode>,
 )
+
+if (import.meta.env.PROD && window.isSecureContext && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/service-worker.js', { updateViaCache: 'none' }).catch(() => {
+    // Installation is optional. The same web app remains available without the worker.
+  })
+}

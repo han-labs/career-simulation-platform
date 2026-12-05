@@ -552,6 +552,11 @@ pairs. No raw provider error/body, key or private Owner data was printed.
 - Rebuilt/recreated only careersimfresh frontend and reloaded the gateway; current bundle/HTTP200/backend health verified. Real public homepage, nine catalogue cards and Service Desk detail were checked, including mobile screenshot/no horizontal overflow. Backend/PostgreSQL containers were preserved; no .env/volume/provider operation. Pre-existing dirty work remains separate. Team Lead visual UAT and remote CI are pending; no stage/commit/push/merge.
 - Team Lead follow-up: removed repeated image-overlay experience labels, brightened institutional blue/actions and pale metadata labels, and emphasized the platform label with warm gold/navy. Focused regression 34/34, lint/build and diff check PASS; key new color pairs measure 5.07–9.76:1 contrast. Rebuilt only the canonical frontend; normal browser confirmed the new platform color and zero repeated labels across nine real cards. Manual approval remains pending; no Git staging/commit/push.
 
+### 2026-12-04 — JobVibe responsive web and PWA
+
+- Hân authorized the responsive and installable web app work and deferred public hosting. Codex Sol used UI/UX Pro Max and Playwright to refine the navigation, narrow forms and Analytics. Codex added the manifest, build-versioned service worker, offline screen and cache-boundary tests.
+- Codex verified lint, build, Maven, Compose, Chromium/WebKit mobile layouts and the offline flow on a synthetic stack. Hân approved the scope. Review on physical devices and human acceptance remain pending. [Verification report](.agent/reports/jobvibe-responsive-pwa-verification.md).
+
 ### 2026-12-04 — Private candidate application tracking
 
 - Hân requested expandable application history in the private Student profile. Codex Sol used UI/UX Pro Max and the existing consent and Analytics code to add the timeline, HR review controls, scoped APIs and V38.

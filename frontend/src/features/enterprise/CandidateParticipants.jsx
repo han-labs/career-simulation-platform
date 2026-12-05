@@ -114,7 +114,9 @@ export default function CandidateParticipants({ path, query, ReadError }) {
     {retryError && <p role="alert">{t(retryError)}</p>}
     {result.loading && <p role="status">{t('Loading participants…')}</p>}
     {result.error && <ReadError error={result.error} refresh={result.refresh} />}
-    {result.data && (result.data.items.length ? <div className="analytics-table-scroll" tabIndex={0} role="region" aria-labelledby="candidate-table-heading">
+    {result.data && (result.data.items.length ? <>
+      <p className="cs-caption analytics-table-hint" id="candidate-table-hint">{t('Scroll sideways to see more columns and actions.')}</p>
+      <div className="analytics-table-scroll" tabIndex={0} role="region" aria-labelledby="candidate-table-heading" aria-describedby="candidate-table-hint">
       <table>
         <thead><tr>
           <th scope="col"><input type="checkbox" aria-label={t('Select eligible candidates on this page')} disabled={!eligible.length}
@@ -141,7 +143,8 @@ export default function CandidateParticipants({ path, query, ReadError }) {
           {row.invitation && <p className="cs-caption">{inviteStatus(row)}</p>}</td>
         </tr>)}</tbody>
       </table>
-    </div> : <p className="cs-feedback" role="status">{t('No participants have shared evidence for these filters.')}</p>)}
+      </div>
+    </> : <p className="cs-feedback" role="status">{t('No participants have shared evidence for these filters.')}</p>)}
     {result.data && (page > 0 || result.data.hasNext) && <nav className="cs-actions analytics-pagination" aria-label={t('Participant pages')}>
       <Button disabled={page === 0} onClick={() => navigate(page - 1, sort)}>{t('Previous page')}</Button>
       <span className="cs-caption">{t('Page')} {number.format(page + 1)}</span>
