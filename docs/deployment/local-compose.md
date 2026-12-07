@@ -17,6 +17,9 @@ If Docker was closed directly, Start still reuses the same data volumes. It buil
 Compose file, with project `careersimfresh` by default. It waits for the gateway
 and provisions the local demo and four reviewed Career Quizzes when required.
 The one-off seed service uses the local database and stops after setup.
+In Docker Desktop, the `careersimfresh` project groups the four JobVibe services
+`gateway`, `frontend`, `backend` and `postgres`. The gateway owns port 8080.
+Use the script's Status command to check this project.
 User accounts, Quiz attempts and private files remain in their existing volumes
 when the stack is stopped. A new clone on a different machine starts with its
 own volumes and synthetic fixtures.
@@ -53,6 +56,11 @@ participation data are reproducible through Start.
   signing key. A fresh file also gets its own PostgreSQL password. Keep the file
   private. Do not paste resolved Compose config, passwords, tokens, or backup
   contents into Git or chat.
+- Admin Studio model API keys use a separate backend `AGENT_MODEL_CREDENTIAL_KEY`.
+  Local Start generates it when missing. For deployment, inject 32 random bytes as
+  Base64 from secret storage. Retain the same key when restoring the database so
+  saved model credentials remain readable. Environment-configured models work
+  without this additional secret.
 - Local startup uses ordinary sign-in, `LOCAL_DEMO_MODE=false`, paired Core and
   Agent Platform flags, and loopback-only ports. Demo accounts are synthetic.
   The default local HTTP cookie setting applies to this local workflow.
@@ -69,3 +77,20 @@ participation data are reproducible through Start.
 - Enable Google or AI privately only if needed. See [Google identity setup](../testing/google-identity.md).
 - Avoid `down -v`, volume prune, Flyway clean and Flyway repair for routine
   startup. They can remove data or change migration history.
+
+## Configure Jobi for local review
+
+1. In **Admin Studio → AI Agents**, create an Agent with **Use Jobi setup**.
+   In **Brain → Model priority**, configure a model or add a private
+   connection. Test each row independently and reorder optional fallbacks from
+   the same provider.
+2. To attach platform help, use a Knowledge Base with embeddings configured.
+   Upload the [bilingual starter](../ai/jobi-platform-guide.md), review the
+   document and publish it. In Jobi's **Integrations**, select that KB and
+   explicitly enable `kb.search`. Job and quiz tools read current app data.
+3. Save the configuration and use **Preview** on the saved version. Try
+   "Explain the job and career experience at /simulations/jobvibe-local-demo".
+   Admin Preview supports the public lookup. Publish, activate for **Applicants**,
+   and start a new applicant chat to try the application workflow and personal results.
+4. For optional speech input, use **Voice** to configure, test and activate a
+   separate Groq or OpenAI connection. See the [voice setup](../api/jobi-voice.md#enable-and-check).

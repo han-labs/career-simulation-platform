@@ -56,6 +56,7 @@ app:
   core-v2-enabled: ${CORE_V2_ENABLED:false}
   local-demo-mode: ${LOCAL_DEMO_MODE:false}
   agent-platform-enabled: ${AGENT_PLATFORM_ENABLED:false}
+  agent-model-credential-key: ${AGENT_MODEL_CREDENTIAL_KEY:}
   legacy-write-enabled: ${LEGACY_WRITE_ENABLED:false}
   storage:
     root: ${PRIVATE_STORAGE_ROOT:./private-assets}

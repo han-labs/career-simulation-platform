@@ -15,6 +15,14 @@
 
 ## 2. Main AI-assisted work — team review required
 
+### 2026-12-07 — Jobi recruiting guidance
+
+- Codex assisted with the Jobi draft starter, exact published job context, and candidate-owned quiz interpretation. The [assistance log](.agent/reports/ai/2026-12-07-jobi-recruiting.md) records the tool and browser checks and pending live review.
+
+### 2026-12-07 — Admin Studio refinement and model connections
+
+- Codex assisted with the UC-07 and UC-08 layouts, top-level test tabs, KB archive controls, encrypted model key storage, and the bounded model connection probe. See the [assistance log](.agent/reports/ai/2026-12-07-admin-studio-polish.md) for test evidence and review status.
+
 ### 2026-12-05 — Simulation attempt integrity
 
 - Codex assisted with the versioned research policy, browser pause/resume and consent-scoped event history. See the [assistance log](.agent/reports/ai/2026-12-05-simulation-integrity.md) for verification and review limits.
