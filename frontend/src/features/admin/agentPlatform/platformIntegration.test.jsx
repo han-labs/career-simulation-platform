@@ -99,7 +99,7 @@ async function saveAndPreview() {
   fireEvent.click(screen.getByRole('button', { name: 'Send' }))
   await screen.findByText('Synthetic validated preview.')
 }
-it('saves and previews exact versions, blocks dirty publication, then publishes and activates roles explicitly', async () => {
+it('keeps dirty and newly saved configurations from reusing an earlier Preview', async () => {
   builderFixture(); page(<AgentBuilderPage />, '/admin/agents?agent=agent-1'); await saveAndPreview()
   publication()
   await waitFor(() => expect(screen.getByRole('button', { name: /Publish version/ }).disabled).toBe(false))
@@ -110,16 +110,21 @@ it('saves and previews exact versions, blocks dirty publication, then publishes 
   await screen.findAllByText('hash-2')
   publication()
   expect(screen.getByRole('button', { name: /Publish version/ }).disabled).toBe(true)
-  pane('Preview'); fireEvent.click(screen.getByRole('button',{name:'New chat'})); await screen.findByText(/Chat pinned to v2/); await waitFor(()=>expect(screen.getByLabelText('Message').disabled).toBe(false)); fireEvent.change(screen.getByLabelText('Message'), { target:{ value:'Test the newly saved configuration' } }); fireEvent.click(screen.getByRole('button', { name: 'Send' })); publication()
+  expect(apiRequest.mock.calls.filter(([path, request]) => path.endsWith('/messages') && request?.method === 'POST')).toHaveLength(1)
+})
+
+it('publishes the exact previewed version and activates roles separately', async () => {
+  builderFixture(); page(<AgentBuilderPage />, '/admin/agents?agent=agent-1'); await saveAndPreview()
+  publication()
   await waitFor(() => expect(screen.getByRole('button', { name: /Publish version/ }).disabled).toBe(false))
   fireEvent.click(screen.getByRole('button', { name: /Publish version/ }))
   fireEvent.click(screen.getByRole('button', { name: 'Confirm publish' }))
   await screen.findByText('Version published. Role activation is a separate action.')
-  await waitFor(()=>expect(screen.getByLabelText('Students').disabled).toBe(false));fireEvent.click(screen.getByLabelText('Students'))
+  await waitFor(()=>expect(screen.getByLabelText('Applicants').disabled).toBe(false));fireEvent.click(screen.getByLabelText('Applicants'))
   fireEvent.click(screen.getByRole('button',{name:'Activate',exact:true}));fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Activate',exact:true}))
   await screen.findByText('Role availability updated atomically.')
   expect(apiRequest.mock.calls.some(([path])=>path.includes('/assignments')||path.includes('/eligible-students'))).toBe(false)
-  expect(apiRequest.mock.calls.filter(([path, request]) => path.endsWith('/messages') && request?.method === 'POST')).toHaveLength(2)
+  expect(apiRequest.mock.calls.filter(([path, request]) => path.endsWith('/messages') && request?.method === 'POST')).toHaveLength(1)
 })
 it('preserves invalid policy form edits without authorizing an old successful preview', async () => {
   builderFixture(); page(<AgentBuilderPage />, '/admin/agents?agent=agent-1'); await saveAndPreview()

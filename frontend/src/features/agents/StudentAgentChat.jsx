@@ -5,6 +5,7 @@ import { command, draftKey, readDraft, writeDraft } from '../../shared/api/coreA
 import { useI18n } from '../../shared/i18n/useI18n.js'
 import { runPath, sessionPath, streamExecution } from './studentAgentApi.js'
 import AgentQuickActions from './AgentQuickActions.jsx'
+import StudentVoiceInput from './StudentVoiceInput.jsx'
 import useChatViewport from './useChatViewport.js'
 import InsightReportView, { SavedInsightReports } from './InsightReportView.jsx'
 import { downloadInsightReport } from './insightReportHtml.js'
@@ -15,7 +16,7 @@ import FeedbackPanel from '../../shared/ui/FeedbackPanel.jsx'
 import AgentActivity from '../../shared/ui/AgentActivity.jsx'
 import './studentAgent.css'
 
-export default function StudentAgentChat({ owner, agent, id, onSessionChange, onClose, visible = true, expanded = false, onExpand }) {
+export default function StudentAgentChat({ owner, agent, jobSlug, id, onSessionChange, onClose, visible = true, expanded = false, onExpand }) {
   const { t } = useI18n()
   const [sessions, setSessions] = useState(null), [session, setSession] = useState(null), [historyOpen, setHistoryOpen] = useState(false)
   const [error, setError] = useState(''), [busy, setBusy] = useState(false), [deleting, setDeleting] = useState(null)
@@ -23,10 +24,11 @@ export default function StudentAgentChat({ owner, agent, id, onSessionChange, on
   const refresh = useCallback(async () => { const rows = await apiRequest(`/v2/agent-sessions?agentId=${encodeURIComponent(agent.id)}&limit=100`); if (alive.current) setSessions(rows) }, [agent.id])
   useEffect(() => { alive.current = true; refresh().catch(failure => { if (alive.current) setError(failure.message) }); return () => { alive.current = false } }, [refresh])
   useEffect(() => { if (historyOpen) { const previous = document.activeElement, trigger = historyTrigger.current; drawer.current?.querySelector('button')?.focus(); return () => { if (trigger?.isConnected) trigger.focus(); else if (previous?.isConnected) previous.focus() } } }, [historyOpen])
-  const create = useCallback(async () => {
+  const create = useCallback(async (source = null) => {
     if (pending.current) return
     pending.current = true; setBusy(true); setError('')
-    if (!createRequest.current) createRequest.current = { requestId: crypto.randomUUID(), title: t('New conversation'), contextSessionIds: [] }
+    if (!createRequest.current || (createRequest.current.contextSessionIds[0] ?? null) !== source)
+      createRequest.current = { requestId: crypto.randomUUID(), title: t('New conversation'), contextSessionIds: source ? [source] : [] }
     try {
       const created = await command(`/v2/agents/${encodeURIComponent(agent.id)}/sessions`, createRequest.current)
       if (!alive.current) return
@@ -62,21 +64,22 @@ export default function StudentAgentChat({ owner, agent, id, onSessionChange, on
   return <section className="student-agent-chat cs-ui" aria-label={t('Career Agent conversation')} onKeyDown={event => { if (event.key === 'Escape' && !event.defaultPrevented && !deleting) { if (historyOpen) setHistoryOpen(false); else onClose?.() } }}>
     <header className="student-chat-header"><h2 title={name}>{name}</h2><div className="student-header-actions">
       <Button ref={historyTrigger} className="student-icon-button" aria-label={t('History')} title={t('History')} icon={<History size={18} />} aria-expanded={historyOpen} disabled={busy} onClick={() => { setHistoryOpen(true); refresh().catch(failure => { if (alive.current) setError(failure.message) }) }} />
-      <Button className="student-icon-button" aria-label={t('New Chat')} title={t('New Chat')} icon={<Plus size={19} />} disabled={busy} busy={busy} onClick={create} />
+      <Button className="student-icon-button" aria-label={t('New Chat')} title={t('New Chat')} icon={<Plus size={19} />} disabled={busy} busy={busy} onClick={() => create()} />
       {onExpand && <Button className="student-icon-button" aria-label={t(expanded ? 'Restore' : 'Expand')} title={t(expanded ? 'Restore' : 'Expand')} icon={expanded ? <Minimize2 size={17} /> : <Maximize2 size={17} />} aria-pressed={expanded} onClick={onExpand} />}
       {onClose && <Button className="student-icon-button" aria-label={t('Close')} title={t('Close')} icon={<X size={19} />} onClick={onClose} />}
     </div></header>
     {error && <FeedbackPanel kind="error">{t(error)}</FeedbackPanel>}
-    {id ? <Conversation key={`${owner}:${id}`} owner={owner} id={id} agentName={name} visible={visible} expanded={expanded} onSessionLoaded={setSession} /> : <div className="student-chat-empty"><p>{t('Start a conversation with the published Agent.')}</p><Button variant="primary" disabled={busy} onClick={create}>{t('Start conversation')}</Button></div>}
+    {id ? <Conversation key={`${owner}:${id}`} owner={owner} id={id} agentName={name} jobSlug={jobSlug} visible={visible} expanded={expanded} onSessionLoaded={setSession} /> : <div className="student-chat-empty"><p>{t('Start a conversation with the published Agent.')}</p><Button variant="primary" disabled={busy} onClick={() => create()}>{t('Start conversation')}</Button></div>}
     {historyOpen && <div className="student-history-overlay"><section ref={drawer} className="student-history-drawer" role="dialog" aria-modal="true" aria-label={t('Conversation history')} onKeyDown={drawerKeys}>
       <header><h3>{t('Conversation history')}</h3><Button className="student-icon-button" aria-label={t('Close history')} title={t('Close history')} icon={<X size={18} />} onClick={() => setHistoryOpen(false)} /></header>
+      {id && <Button disabled={busy} onClick={() => create(id)}>{t('Continue in a new chat')}</Button>}
       {!sessions && <p role="status">{t('Loading conversations...')}</p>}{sessions?.length === 0 && <p>{t('No conversations yet.')}</p>}
       <ul>{sessions?.map(row => <li key={row.id} className={row.id === id ? 'student-history-row student-history-row--active' : 'student-history-row'}><Button className="student-history-resume" title={row.title} aria-label={`${t('Resume')} · ${row.title}`} aria-pressed={row.id === id} onClick={() => { onSessionChange(row.id); setHistoryOpen(false) }}>{row.title}</Button><Button className="student-icon-button student-history-delete" aria-label={`${t('Delete')} · ${row.title}`} title={t('Delete')} icon={<Trash2 size={16} />} disabled={busy} onClick={() => setDeleting(row)} /></li>)}</ul>
     </section></div>}
     {deleting && <Dialog title={t('Confirm conversation deletion')} closeLabel={t('Close dialog')} busy={busy} onRequestClose={() => { if (!pending.current) setDeleting(null) }} footer={<><Button disabled={busy} onClick={() => setDeleting(null)}>{t('Keep conversation')}</Button><Button variant="danger" busy={busy} onClick={remove}>{t('Confirm deletion')}</Button></>}><p>{deleting.title}</p><p>{t('Deletion also invalidates dependent summaries and stops pending responses. Preserved local drafts remain private to this account.')}</p></Dialog>}
   </section>
 }
-function Conversation({ owner, id, agentName, visible, expanded, onSessionLoaded }) {
+function Conversation({ owner, id, agentName, jobSlug, visible, expanded, onSessionLoaded }) {
   const { t } = useI18n(), key = draftKey(owner, 'agent-message', id)
   const [saved] = useState(() => readDraft(key) ?? {}), [text, setText] = useState(saved.text ?? ''), [requestId, setRequestId] = useState(saved.requestId ?? crypto.randomUUID())
   const [session, setSession] = useState(null), [history, setHistory] = useState([]), [run, setRun] = useState(null), [streamId, setStreamId] = useState(saved.executionId ?? null), [segments, setSegments] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false), [retry, setRetry] = useState(0), [requestTask, setRequestTask] = useState(saved.requestTask ?? null), [requestText, setRequestText] = useState(saved.requestText ?? null)
@@ -100,6 +103,14 @@ function Conversation({ owner, id, agentName, visible, expanded, onSessionLoaded
     listen(); return () => { active = false; controller.abort() }
   }, [streamId, retry, reload])
   function edit(value) { draftRevision.current++; const next = crypto.randomUUID(); setText(value); setRequestId(next); setRequestText(null); writeDraft(key, { text: value, requestId: next, requestTask, requestText: null, executionId: streamId }) }
+  function appendVoiceTranscript(transcript) {
+    const current = composer.current?.value ?? ''
+    const next = current.trimEnd() ? current.trimEnd() + ' ' + transcript : transcript
+    if (next.length > 2000) return false
+    edit(next)
+    composer.current?.focus()
+    return true
+  }
   async function submit(task) {
     if (pending.current || !session || (streamId && (!run || ['ACCEPTED', 'RUNNING'].includes(run.status))) || (task === 'messages' && !text.trim())) return
     pending.current = true; const submittedRevision = draftRevision.current
@@ -140,14 +151,14 @@ function Conversation({ owner, id, agentName, visible, expanded, onSessionLoaded
     <div className="student-transcript-wrap"><div ref={transcript} className="student-chat-transcript" role="region" aria-label={t('Messages')} tabIndex={0} onScroll={observeScroll}>
       {session && <p className="student-conversation-meta">{session.title} · <span title={t('Pinned configuration version')}>v{session.configurationVersion}</span></p>}
       {error && <FeedbackPanel kind="error">{t(error)}</FeedbackPanel>}
-      {history.length === 0 && <p className="cs-caption">{t('Ask about your assessments, published simulations or your progress.')}</p>}
+      {history.length === 0 && <p className="cs-caption">{t('Ask how to apply, understand a job description or check your application.')}</p>}
       <ol className="student-chat-history">{history.map(item => <li data-chat-anchor={item.actorType === 'USER' && sent?.executionId && item.executionId === sent.executionId ? sent?.key : undefined} className={`student-chat-turn student-chat-turn--${item.actorType === 'USER' ? 'user' : 'agent'}`} key={item.id}>
         {item.actorType === 'USER' ? <article className="student-chat-bubble"><strong className="student-chat-speaker">{t('You')}</strong><p>{item.content.text}</p></article> : <AssistantMessage name={name} item={item} reportId={item.executionId === run?.id ? run?.reportId : null} />}
       </li>)}</ol>
       {sent && !history.some(item => item.actorType === 'USER' && item.executionId && item.executionId === sent.executionId) && <div data-chat-anchor={sent.key} className="student-chat-turn student-chat-turn--user"><article className="student-chat-bubble"><strong className="student-chat-speaker">{t('You')}</strong><p>{sent.text}</p>{!sent.executionId && <small role="status">{t('Sending...')}</small>}</article></div>}
       {working && <div className="student-chat-turn student-chat-turn--agent"><div className="student-chat-bubble"><strong className="student-chat-speaker">{name}</strong>{segments && <p>{segments}</p>}<AgentActivity /><Button className="student-icon-button student-stop" aria-label={t('Cancel execution')} title={t('Cancel execution')} icon={<Square size={12} fill="currentColor" />} onClick={async () => { try { setRun(await command(`${runPath(run.id)}/cancel`, {})) } catch (failure) { setError(failure.message) } }} /></div></div>}
       {!running && run && !hasAssistant && <div className="student-chat-turn student-chat-turn--agent"><AssistantMessage name={name} item={{ id: run.id, executionId: run.id, content: run.output ?? { text: '' } }} reportId={run.reportId} /></div>}
-      {run?.status === 'FAILED' && <FeedbackPanel kind="error" title={t('Request failed')}>{t(run.errorCode === 'ITERATION_LIMIT' ? 'This request reached the Agent execution limit. Try a more focused question; your conversation is still saved.' : run.errorCode === 'MALFORMED_OUTPUT' ? 'The model response did not pass validation. No answer was accepted.' : 'AI assistance is temporarily unavailable. Please try again later.')}</FeedbackPanel>}
+      {run?.status === 'FAILED' && <FeedbackPanel kind="error" title={t('Request failed')}>{t(run.errorCode === 'CONTEXT_LIMIT' ? 'This request has too much context. Try a shorter question or split the job description into parts.' : run.errorCode === 'ITERATION_LIMIT' ? 'This request reached the Agent execution limit. Try a more focused question; your conversation is still saved.' : run.errorCode === 'MALFORMED_OUTPUT' ? 'The model response did not pass validation. No answer was accepted.' : 'AI assistance is temporarily unavailable. Please try again later.')}</FeedbackPanel>}
       {streamId && error && !busy && <Button onClick={() => setRetry(value => value + 1)}>{t('Reconnect saved execution')}</Button>}
       {hasMore && <Button className="student-text-button" busy={loadingMore} onClick={more}>{t('Show next messages')}</Button>}
       {(run?.taskType === 'INSIGHT_REPORT' || run?.output?.requestedAction === 'INSIGHT_REPORT') && ['FAILED', 'REFUSED', 'CANCELLED'].includes(run.status) && <p className="student-report-unavailable">{t('No report was saved for this request. Open saved reports or edit your request to try again.')}</p>}
@@ -155,8 +166,9 @@ function Conversation({ owner, id, agentName, visible, expanded, onSessionLoaded
       <div ref={tail} className="chat-viewport-tail" aria-hidden="true" />
     </div>
     {!following && <Button className="student-icon-button student-jump-latest" aria-label={t('Jump to latest')} title={t('Jump to latest')} icon={<ArrowDown size={17} />} onClick={jump} />}</div>
-    <div className="student-chat-composer"><AgentQuickActions kind="student" disabled={running || !session} onChoose={edit} onReport={() => submit('insight-reports')} onPlan={() => submit('plan-suggestions')} onSavedReports={() => setReportsOpen(true)} />
+    <div className="student-chat-composer"><AgentQuickActions kind="student" jobSlug={jobSlug} disabled={running || !session} onChoose={edit} onReport={() => submit('insight-reports')} onPlan={() => submit('plan-suggestions')} onSavedReports={() => setReportsOpen(true)} />
       <form onSubmit={event => { event.preventDefault(); submit('messages') }}><FormField className="student-composer-field" label={t('Message to Agent')}><textarea ref={composer} placeholder={t('Message to Agent')} rows={1} maxLength={2000} value={text} onChange={event => edit(event.target.value)} onCompositionStart={() => { composing.current = true }} onCompositionEnd={() => { composing.current = false }} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && !composing.current && event.keyCode !== 229) { event.preventDefault(); submit('messages') } }} /></FormField>
+        <StudentVoiceInput id={id} visible={visible} disabled={running || !session} onTranscript={appendVoiceTranscript} />
         <div className="cs-actions"><Button className="student-icon-button student-send" type="submit" variant="primary" aria-label={t('Send message')} title={t('Send message')} icon={<ArrowUp size={19} />} busy={running} disabled={!session || !text.trim()} /></div>
       </form>
     </div>

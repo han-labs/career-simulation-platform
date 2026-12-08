@@ -7,7 +7,11 @@ import java.util.*;
  * Protected native protocol stays request-scoped, never in public traces or the execution ledger.
  */
 public interface AgentModelProvider {
-    record Model(String key, String provider, String model, boolean available) {}
+    record Model(String key, String provider, String model, boolean available, boolean managed) {
+        public Model(String key, String provider, String model, boolean available) {
+            this(key, provider, model, available, false);
+        }
+    }
 
     record Call(String id, String name, JsonNode arguments) {}
 
@@ -69,6 +73,12 @@ public interface AgentModelProvider {
             throw new edu.hcmute.careersim.guidance.service.SynGuidanceProvider.ProviderException(
                     edu.hcmute.careersim.guidance.service.SynGuidanceProvider.FailureKind
                             .PROVIDER_NOT_CONFIGURED);
+    }
+
+    default void testModel(String modelKey, String provider, String model, String apiKey) {
+        throw new edu.hcmute.careersim.guidance.service.SynGuidanceProvider.ProviderException(
+                edu.hcmute.careersim.guidance.service.SynGuidanceProvider.FailureKind
+                        .PROVIDER_MODEL_UNAVAILABLE);
     }
 
     List<Model> models();

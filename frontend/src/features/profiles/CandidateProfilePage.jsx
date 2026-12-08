@@ -14,6 +14,8 @@ import ProfileExperienceList from './ProfileExperienceList.jsx'
 import ProfileHero from './ProfileHero.jsx'
 import { ownCandidate, profileAsset, savedExperiences, sharedCandidate } from './profileApi.js'
 import useProfileRead from './useProfileRead.js'
+import { agentPlatformEnabled } from '../admin/agentPlatform/platformApi.js'
+import ApplicantMemoryDialog from '../agents/ApplicantMemoryDialog.jsx'
 
 const tabs = [['overview', 'Overview', UserRound], ['cv', 'My CVs', FileText],
   ['activity', 'Activity', LayoutDashboard], ['saved', 'Saved', Bookmark], ['applications', 'Applications', Briefcase]]
@@ -67,6 +69,7 @@ export default function CandidateProfilePage() {
   const [editing, setEditing] = useState(false)
   const [dialog, setDialog] = useState(null)
   const [copyNotice, setCopyNotice] = useState('')
+  const [memoryOpen, setMemoryOpen] = useState(false)
   if (data.error) return <section className="feature-page section-shell cs-ui"><h1>{t('My profile')}</h1>
     <p role="alert">{t('Your profile could not be loaded.')}</p>
     {data.error.status === 401 ? <Link to="/account">{t('Sign in')}</Link> : <Button onClick={data.reload}>{t('Try again')}</Button>}</section>
@@ -92,9 +95,11 @@ export default function CandidateProfilePage() {
         aria-label={t('Edit cover photo')} title={t('Edit cover photo')} onClick={() => setDialog({ mode: 'cover' })} />}
       metadata={editing ? details.location && <p className="profile-contact-line">{details.location}</p> :
         <ContactLine location={details.location} onOpen={() => setDialog({ mode: 'contact' })} />}
-      secondaryActions={!editing && <Button className="profile-pill profile-add-section" icon={<Plus />}
+      secondaryActions={!editing && <><Button className="profile-pill profile-add-section" icon={<Plus />}
         disabled={(details.extraSections?.length ?? 0) >= 6}
-        onClick={() => setDialog({ mode: 'section' })}>{t('Add section')}</Button>}
+        onClick={() => setDialog({ mode: 'section' })}>{t('Add section')}</Button>
+        {agentPlatformEnabled && <Button className="profile-pill" variant="quiet" onClick={() => setMemoryOpen(true)}>{t('Agent memory')}</Button>}
+      </>}
       actions={!editing && <>
         {sharedPath && <Button className="profile-round" icon={<Link2 />} onClick={copy}
           title={t('Copy profile link')} aria-label={t('Copy profile link')} />}
@@ -103,6 +108,7 @@ export default function CandidateProfilePage() {
       </>} />
     {dialog && <CandidateProfileDialog {...dialog} profile={profile} sharedPath={sharedPath}
       onClose={() => setDialog(null)} onSaved={saved => { data.update(saved); setDialog(null) }} />}
+    {memoryOpen && <ApplicantMemoryDialog onClose={() => setMemoryOpen(false)} />}
     {copyNotice && <p role="status">{t(copyNotice)}</p>}
     {editing ? <CandidateEditor profile={profile} onCancel={() => setEditing(false)}
       onSaved={saved => { data.update(saved); setEditing(false); setCopyNotice('') }} /> :

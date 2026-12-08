@@ -45,7 +45,7 @@ function pause(ms, signal) {
   })
 }
 
-export default function useKnowledgeBaseBatch({ owner, id, active }) {
+export default function useKnowledgeBaseBatch({ owner, id, active, viewActive }) {
   const key = draftKey(owner, 'kb-batch', id)
   const [batch, setBatch] = useState(() => readBatch(key))
   const [operation, setOperation] = useState('')
@@ -142,11 +142,12 @@ export default function useKnowledgeBaseBatch({ owner, id, active }) {
   }, [active, key])
 
   useEffect(() => {
+    if (!viewActive) return
     let mounted = true
     queueMicrotask(() => { if (mounted) refresh() })
     window.addEventListener('focus', refresh)
     return () => { mounted = false; window.removeEventListener('focus', refresh) }
-  }, [refresh])
+  }, [refresh, viewActive])
 
   function stop() {
     if (!currentOperation.current) return

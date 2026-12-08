@@ -22,9 +22,16 @@ class StudentEvidenceToolsTest {
     final ParticipationEvidenceAccess evidence = mock(ParticipationEvidenceAccess.class);
     final EnrollmentService enrollments = mock(EnrollmentService.class);
     final TaskSubmissionService submissions = mock(TaskSubmissionService.class);
+    final ApplicationTrackingService applications = mock(ApplicationTrackingService.class);
     final StudentEvidenceTools tools =
             new StudentEvidenceTools(
-                    assessments, catalogue, scenarios, evidence, enrollments, submissions);
+                    assessments,
+                    catalogue,
+                    scenarios,
+                    evidence,
+                    enrollments,
+                    submissions,
+                    applications);
 
     @BeforeEach
     void ownerActivity() {
@@ -34,6 +41,25 @@ class StudentEvidenceToolsTest {
                                 new edu.hcmute.careersim.assessment.dto.VersionedAssessmentContracts
                                         .OwnActivity(call.getArgument(1), 0, 0, 0, 0, 0));
         when(enrollments.activity(7)).thenReturn(new OwnActivity(0, 0, 0, 0, 0));
+    }
+
+    @Test
+    void workflowAndApplicationHistoryHaveSeparateScopes() {
+        var workflow = CoreValues.tree(Map.of("topic", "APPLICATION_WORKFLOW"));
+        assertThat(tools.preview("simulation.explore", workflow).get(0).text())
+                .contains("Career quizzes are optional", "/dashboard?tab=applications");
+        verifyNoInteractions(applications);
+        var own = CoreValues.tree(Map.of("scope", "APPLICATIONS"));
+        assertThatThrownBy(() -> tools.preview("simulation.myEvidence", own))
+                .isInstanceOf(edu.hcmute.careersim.common.exception.ApiException.class);
+        when(applications.applications(7, Long.MAX_VALUE))
+                .thenReturn(
+                        new edu.hcmute.careersim.simulation.dto.ApplicationTrackingContracts.Page(
+                                List.of(), null));
+        assertThat(tools.invoke(7, "simulation.myEvidence", own).get(0).referenceId())
+                .isEqualTo("AP:recent");
+        verify(applications).applications(7, Long.MAX_VALUE);
+        verifyNoInteractions(assessments, enrollments, submissions);
     }
 
     @Test
@@ -270,6 +296,88 @@ class StudentEvidenceToolsTest {
                 .doesNotContain("modelAnswer", "rubric", "quizScoringConfig", "password");
         verify(scenarios).search(argThat(q -> q.q().isEmpty() && q.limit() == 8));
         verifyNoInteractions(assessments, catalogue, evidence, enrollments, submissions);
+    }
+
+    @Test
+    void exactJobLookupReturnsOnlyItsPublicCareerExperienceAndRechecksAvailability() {
+        var metadata =
+                new Metadata(
+                        "Platform Developer",
+                        "Developer",
+                        "BACKEND",
+                        "Work on developer tooling.",
+                        "Cải thiện pipeline dùng chung. Contact hidden@example.test. "
+                                + "x".repeat(8600),
+                        "Practice diagnosing a build",
+                        "INTRODUCTORY",
+                        20,
+                        CoreValues.tree(Map.of("internal", "raw translation object")),
+                        CoreValues.tree(Map.of("internal", "private author record")));
+        var job =
+                new Summary(
+                        "20",
+                        "platform-developer",
+                        "22",
+                        "2",
+                        "Public Employer",
+                        "IT",
+                        metadata,
+                        null,
+                        List.of(
+                                new TaskOutline(
+                                        "99",
+                                        1,
+                                        "Review a build",
+                                        "private task instruction",
+                                        true,
+                                        "PRACTICAL")),
+                        List.of("CI/CD"));
+        when(scenarios.find("platform-developer"))
+                .thenReturn(job, job)
+                .thenThrow(new edu.hcmute.careersim.common.exception.NotFoundException("Archived"));
+        var args = CoreValues.tree(Map.of("slug", "platform-developer"));
+        var out = tools.preview("simulation.explore", args);
+        assertThat(out).hasSize(1);
+        var source = out.get(0);
+        assertThat(source.referenceId()).isEqualTo("JE:22");
+        assertThat(source.access()).isEqualTo("PUBLIC");
+        assertThat(source.data().path("taskCount").intValue()).isEqualTo(1);
+        assertThat(CoreValues.write(source))
+                .contains(
+                        "Platform Developer",
+                        "Public Employer",
+                        "Review a build",
+                        "CI/CD",
+                        "[redacted]")
+                .doesNotContain(
+                        "hidden@example.test",
+                        "raw translation object",
+                        "private task instruction",
+                        "private author record");
+        assertThat(tools.available(7, out)).isTrue();
+        assertThat(tools.available(7, out)).isFalse();
+        assertThat(tools.invoke(7, "simulation.explore", args)).isEmpty();
+        verify(scenarios, never()).search(any());
+        verifyNoInteractions(assessments, catalogue, evidence, enrollments, submissions);
+    }
+
+    @Test
+    void exactJobLookupRejectsUrlsMixedFiltersAndOwnerSelectors() {
+        var properties =
+                StudentEvidenceTools.definitions(List.of("simulation.explore"))
+                        .get(0)
+                        .parameters()
+                        .path("properties");
+        assertThat(properties.path("slug").path("maxLength").asInt()).isEqualTo(120);
+        for (var args :
+                List.of(
+                        Map.of("slug", "https://example.test/simulations/job"),
+                        Map.of("slug", "job", "query", "Other job"),
+                        Map.of("slug", "job", "owner", "7"))) {
+            assertThatThrownBy(() -> tools.invoke(7, "simulation.explore", CoreValues.tree(args)))
+                    .isInstanceOf(edu.hcmute.careersim.common.exception.ApiException.class);
+        }
+        verifyNoInteractions(scenarios);
     }
 
     @Test
