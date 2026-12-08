@@ -1,12 +1,13 @@
 import { useI18n } from '../../../shared/i18n/useI18n.js'
 import FeedbackPanel from '../../../shared/ui/FeedbackPanel.jsx'
 import SourcePassages from '../agentPlatform/SourcePassages.jsx'
+import { agentTools } from './agentConfiguration.js'
 
 // Presentation only: no request, conversation, memory, impersonation or Student tool access.
 export default function StudentExperiencePreview({ agent, selected, published, execution }) {
   const { t } = useI18n()
   const successful = selected && execution?.status === 'SUCCEEDED' && execution.executionMode === 'ADMIN_PREVIEW' && execution.configurationId === selected.id && execution.configurationHash === selected.contentHash && execution.outputSnapshot?.outcome === 'ANSWER'
-  const capabilities = (selected?.toolPolicy.enabled ?? []).map(code => t(({ 'kb.search': 'Knowledge search', 'assessment.lookup': 'Assessment evidence', 'simulation.explore': 'Simulation catalogue', 'simulation.myEvidence': 'My simulation evidence' })[code] ?? code))
+  const capabilities = (selected?.toolPolicy.enabled ?? []).map(code => t(agentTools.find(([key]) => key === code)?.[1] ?? code))
   const passages = [...new Map((successful ? execution.toolStepsAndSources ?? [] : []).flatMap(step => step.sources ?? []).map(passage => [passage.chunkId, passage])).values()]
   return <section className="cs-surface cs-stack student-experience-preview" aria-label={t('Student Experience Preview')}>
     <header><p className="agent-eyebrow">{t('PRESENTATION ONLY')}</p><h3>{t('Student Experience Preview')}</h3></header>

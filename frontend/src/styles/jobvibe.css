@@ -17,6 +17,29 @@
 .site-breadcrumb a { color: var(--brand-primary); text-decoration: none; padding-block: 3px; }
 .site-breadcrumb a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .site-breadcrumb [aria-current="page"] { font-weight: 600; }
+.app-shell--admin { --admin-header-height: 57px; }
+.app-shell--admin .site-header.hcmute-header { border-bottom-color: #d5e2ee; background: #fff; }
+.app-shell--admin .site-header.hcmute-header .site-header__inner {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "brand studio actions";
+  width: calc(100% - 32px);
+  min-height: calc(var(--admin-header-height) - 1px);
+  column-gap: clamp(8px, 2vw, 18px);
+  padding-block: 2px;
+}
+.app-shell--admin .admin-header-label {
+  grid-area: studio;
+  color: var(--brand-ink);
+  font-size: .875rem;
+  font-weight: 650;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 480px) {
+  .app-shell--admin .site-header.hcmute-header .site-header__inner { width: calc(100% - 24px); }
+  .app-shell--admin .header-actions { gap: 6px; }
+  .app-shell--admin .admin-header-label { font-size: .75rem; }
+}
 .site-footer { border-top: 1px solid var(--line); background: #f0f6fb; }
 .site-footer .site-footer__description { font-size: .875rem; color: var(--brand-ink); }
 .site-footer .site-footer__bottom { background: transparent; border-top: 1px solid var(--line); }

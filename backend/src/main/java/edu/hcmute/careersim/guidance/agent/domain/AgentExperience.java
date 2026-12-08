@@ -31,7 +31,7 @@ public final class AgentExperience {
         text(n, "description", 2000, true);
         text(n, "greeting", 1000, false);
         choice(n, "audience", Set.of("personal", "business"));
-        choice(n, "language", Set.of("en", "vi", "bilingual"));
+        choice(n, "language", Set.of("en", "vi", "bilingual", "auto"));
         if (!n.path("timezone").isTextual()
                 || !ZoneId.getAvailableZoneIds().contains(n.path("timezone").asText()))
             CoreValues.invalid("Choose a valid IANA timezone.");
@@ -136,6 +136,8 @@ public final class AgentExperience {
                 + switch (n.path("language").asText()) {
                     case "vi" -> "Reply in Vietnamese. ";
                     case "bilingual" -> "Reply with concise English and Vietnamese sections. ";
+                    case "auto" ->
+                            "Reply in the language of the latest user message unless the user requests another. ";
                     default -> "Reply in English. ";
                 }
                 + "This language policy takes precedence over conflicting custom language instructions. Response style: "
