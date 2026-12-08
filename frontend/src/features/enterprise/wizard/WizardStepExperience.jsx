@@ -4,7 +4,8 @@ import { useI18n } from '../../../shared/i18n/useI18n.js'
 import { command } from '../../../shared/api/coreApi.js'
 import Button from '../../../shared/ui/Button.jsx'
 import Dialog from '../../../shared/ui/Dialog.jsx'
-import { defaultRubric, defaultScreeningQuestions, rubricTotalWeight, sanitizeResourceUrl } from './wizardUtils.js'
+import WizardSkillEditor from './WizardSkillEditor.jsx'
+import { defaultRubric, defaultScreeningQuestions, normalizeSkills, rubricTotalWeight, sanitizeResourceUrl } from './wizardUtils.js'
 
 export default function WizardStepExperience({
   state,
@@ -61,6 +62,7 @@ export default function WizardStepExperience({
       }))
     onChange({
       ...state,
+      skills: normalizeSkills([...(state.skills || []), ...(m.skills || [])]),
       experienceTitle: m.title || '',
       summary: m.summary || '',
       introduction: m.introduction || '',
@@ -89,6 +91,9 @@ export default function WizardStepExperience({
       })
       onChange({
         ...state,
+        skills: result.suggestedSkills?.length
+          ? normalizeSkills([...(state.skills || []), ...result.suggestedSkills])
+          : state.skills,
         experienceTitle: result.title || state.experienceTitle,
         summary: result.summary || state.summary,
         introduction: result.introduction || state.introduction,
@@ -476,6 +481,16 @@ export default function WizardStepExperience({
                 />
               </div>
 
+              <WizardSkillEditor
+                title={t('Confirm tech stack & skills')}
+                skills={state.skills}
+                jobDescription={state.jobDescription}
+                targetRole={state.targetRole}
+                careerTrack={state.careerTrack}
+                inputId="wizard-step2-skills"
+                onChange={nextSkills => onChange({ ...state, skills: nextSkills })}
+              />
+
               {state.tasks.map((task, idx) => (
                 <section key={idx} className="wizard-task-card" aria-label={`${t('Task')} ${idx + 1}`}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -549,6 +564,20 @@ export default function WizardStepExperience({
                     <small className="profile-muted">
                       {t('Focused official documentation or trusted guides directly relevant to this task. Candidates can open these links as reference sources.')}
                     </small>
+                    {!state.researchAllowed && (task.resources || []).length > 0 && (
+                      <div className="wizard-warning-box" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                          <AlertTriangle size={15} aria-hidden="true" />
+                          <span>{t('Closed-book mode hides external reference links during candidate attempts.')}</span>
+                        </span>
+                        <Button
+                          type="button"
+                          onClick={() => onChange({ ...state, researchAllowed: true })}
+                        >
+                          {t('Switch to Open-book')}
+                        </Button>
+                      </div>
+                    )}
                     {(task.resources || []).length === 0 ? (
                       <small className="profile-muted">{t('No reference sources attached yet.')}</small>
                     ) : (

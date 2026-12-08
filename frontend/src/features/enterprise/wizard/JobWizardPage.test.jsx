@@ -440,6 +440,7 @@ it('maps Gemini generated task reference sources into Step 2 editor and strips #
           },
         ],
         screeningQuestions: [],
+        suggestedSkills: ['Java', 'Spring Boot', 'PostgreSQL'],
         experienceRubric: {
           criteria: [{ name: 'Correctness', description: 'Safe handling', weightPercent: 100 }],
           jdMapping: [],
@@ -462,6 +463,22 @@ it('maps Gemini generated task reference sources into Step 2 editor and strips #
 
   expect(await screen.findByDisplayValue('Spring Official Guides (spring.io)')).toBeTruthy()
   expect(screen.getByDisplayValue('https://spring.io/guides')).toBeTruthy()
+  expect(screen.getByText('Java')).toBeTruthy()
+  expect(screen.getByText('Spring Boot')).toBeTruthy()
+
+  // HR can remove an AI-suggested skill and add another skill
+  fireEvent.click(screen.getByRole('button', { name: 'Remove skill PostgreSQL' }))
+  expect(screen.queryByText('PostgreSQL')).toBeNull()
+  fireEvent.change(screen.getByLabelText('Add tech stack or skill'), { target: { value: 'Docker, Kafka' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Add skill' }))
+  expect(screen.getByText('Docker')).toBeTruthy()
+  expect(screen.getByText('Kafka')).toBeTruthy()
+
+  // Closed-book warning when external resources are present
+  fireEvent.change(screen.getByLabelText('Experience mode'), { target: { value: 'restricted' } })
+  expect(screen.getByText('Closed-book mode hides external reference links during candidate attempts.')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Switch to Open-book' }))
+  expect(screen.queryByText('Closed-book mode hides external reference links during candidate attempts.')).toBeNull()
 
   fireEvent.click(screen.getByRole('button', { name: 'Add reference' }))
   const titleInput = screen.getByLabelText('Reference title 1-2')

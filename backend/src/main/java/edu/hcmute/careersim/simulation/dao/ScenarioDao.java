@@ -78,10 +78,11 @@ public class ScenarioDao {
                             introduction,learning_objectives,difficulty,estimated_minutes,
                             translations,provenance,research_allowed,
                             experience_level,work_mode,location,salary_min,salary_max,
-                            salary_currency,salary_negotiable,application_deadline,job_description,experience_mode
+                            salary_currency,salary_negotiable,application_deadline,job_description,
+                            experience_mode,skills_json
                         )
                         SELECT ?,COALESCE(MAX(version_number),0)+1,?,?,?,?,?,?,?,?,CAST(? AS jsonb),CAST(? AS jsonb),?,
-                               ?,?,?,?,?,?,?,?,?,?
+                               ?,?,?,?,?,?,?,?,?,?,CAST(? AS jsonb)
                         FROM public.scenario_version WHERE scenario_id=? RETURNING id
                         """,
                         Long.class,
@@ -113,6 +114,7 @@ public class ScenarioDao {
                         m.experienceMode() == null || m.experienceMode().isBlank()
                                 ? "EXPLORATION"
                                 : m.experienceMode(),
+                        CoreValues.write(m.skills() == null ? List.of() : m.skills()),
                         scenario);
         learning.create(id);
         return id;
@@ -125,7 +127,8 @@ public class ScenarioDao {
                         .query(
                                 """
                                 SELECT v.*,s.enterprise_id,s.availability_status,s.row_version AS scenario_revision,s.slug,
-                                       COALESCE((to_jsonb(v)->>'research_allowed')::boolean,true) AS version_research_allowed
+                                       COALESCE((to_jsonb(v)->>'research_allowed')::boolean,true) AS version_research_allowed,
+                                       COALESCE(to_jsonb(v)->'skills_json','[]'::jsonb)::text AS version_skills_json
                                 FROM public.scenario_version v JOIN public.scenario s ON s.id=v.scenario_id
                                 WHERE v.id=?
                                 """
@@ -165,7 +168,10 @@ public class ScenarioDao {
                                                             ? null
                                                             : deadlineTs.toInstant(),
                                                     r.getString("job_description"),
-                                                    r.getString("experience_mode")),
+                                                    r.getString("experience_mode"),
+                                                    readList(
+                                                            r.getString("version_skills_json"),
+                                                            String.class)),
                                             List.of(),
                                             null,
                                             r.getString("slug"));
@@ -382,6 +388,7 @@ public class ScenarioDao {
                     salary_negotiable=COALESCE(?,salary_negotiable),
                     application_deadline=?,job_description=?,
                     experience_mode=COALESCE(?,experience_mode),
+                    skills_json=CAST(? AS jsonb),
                     row_version=row_version+1
                 WHERE id=?
                 """,
@@ -408,6 +415,7 @@ public class ScenarioDao {
                         : java.sql.Timestamp.from(m.applicationDeadline()),
                 m.jobDescription(),
                 m.experienceMode(),
+                CoreValues.write(m.skills() == null ? List.of() : m.skills()),
                 id);
     }
 
@@ -595,20 +603,23 @@ public class ScenarioDao {
                         args.toArray())
                 .stream()
                 .map(
-                        s ->
-                                new Summary(
-                                        s.id(),
-                                        s.slug(),
-                                        s.scenarioVersionId(),
-                                        s.enterpriseId(),
-                                        s.enterpriseName(),
-                                        s.industryCode(),
-                                        publicMetadata(
-                                                version(CoreValues.id(s.scenarioVersionId()), false)
-                                                        .metadata()),
-                                        s.media(),
-                                        List.of(),
-                                        List.of()))
+                        s -> {
+                            var meta =
+                                    publicMetadata(
+                                            version(CoreValues.id(s.scenarioVersionId()), false)
+                                                    .metadata());
+                            return new Summary(
+                                    s.id(),
+                                    s.slug(),
+                                    s.scenarioVersionId(),
+                                    s.enterpriseId(),
+                                    s.enterpriseName(),
+                                    s.industryCode(),
+                                    meta,
+                                    s.media(),
+                                    List.of(),
+                                    meta.skills());
+                        })
                 .toList();
     }
 
@@ -684,6 +695,7 @@ public class ScenarioDao {
                 m.salaryNegotiable(),
                 m.applicationDeadline(),
                 m.jobDescription(),
-                m.experienceMode());
+                m.experienceMode(),
+                m.skills());
     }
 }

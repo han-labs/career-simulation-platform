@@ -133,7 +133,12 @@ public final class ScenarioContracts {
             Boolean salaryNegotiable,
             Instant applicationDeadline,
             String jobDescription,
-            @Pattern(regexp = "EXPLORATION|RECRUITMENT|CV_ONLY") String experienceMode) {
+            @Pattern(regexp = "EXPLORATION|RECRUITMENT|CV_ONLY") String experienceMode,
+            @Size(max = 30) List<@NotBlank @Size(max = 60) String> skills) {
+        public Metadata {
+            skills = skills == null ? List.of() : List.copyOf(skills);
+        }
+
         public Metadata(
                 String title,
                 String targetRole,
@@ -166,7 +171,8 @@ public final class ScenarioContracts {
                     null,
                     null,
                     null,
-                    null);
+                    null,
+                    List.of());
         }
 
         public Metadata(
@@ -202,7 +208,55 @@ public final class ScenarioContracts {
                     null,
                     null,
                     null,
-                    null);
+                    null,
+                    List.of());
+        }
+
+        public Metadata(
+                String title,
+                String targetRole,
+                String careerTrack,
+                String summary,
+                String introduction,
+                String learningObjectives,
+                String difficulty,
+                int estimatedMinutes,
+                JsonNode translations,
+                JsonNode provenance,
+                Boolean researchAllowed,
+                String experienceLevel,
+                String workMode,
+                String location,
+                Long salaryMin,
+                Long salaryMax,
+                String salaryCurrency,
+                Boolean salaryNegotiable,
+                Instant applicationDeadline,
+                String jobDescription,
+                String experienceMode) {
+            this(
+                    title,
+                    targetRole,
+                    careerTrack,
+                    summary,
+                    introduction,
+                    learningObjectives,
+                    difficulty,
+                    estimatedMinutes,
+                    translations,
+                    provenance,
+                    researchAllowed,
+                    experienceLevel,
+                    workMode,
+                    location,
+                    salaryMin,
+                    salaryMax,
+                    salaryCurrency,
+                    salaryNegotiable,
+                    applicationDeadline,
+                    jobDescription,
+                    experienceMode,
+                    List.of());
         }
     }
 

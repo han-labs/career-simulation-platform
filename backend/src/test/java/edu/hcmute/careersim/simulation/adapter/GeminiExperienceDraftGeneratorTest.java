@@ -382,5 +382,36 @@ class GeminiExperienceDraftGeneratorTest {
         assertThat(draft.tasks().get(0).resources()).isNotEmpty();
         assertThat(draft.tasks().get(0).resources().get(0).externalUrl())
                 .startsWith("https://spring.io/");
+        assertThat(draft.suggestedSkills()).contains("Java", "Spring Boot", "PostgreSQL");
+    }
+
+    @Test
+    void acquisitionKeywordDoesNotTriggerFrontendReactResourcesAndSuggestsMarketingDocs() {
+        var generator =
+                new GeminiExperienceDraftGenerator(
+                        objectMapper,
+                        RestClient.builder().baseUrl("https://example.invalid/v1beta").build(),
+                        "disabled",
+                        "",
+                        "gemini-2.5-flash");
+        var marketingRequest =
+                new GenerateExperienceDraftRequest(
+                        "Manage mobile User Acquisition campaigns on Google Ads, Meta Ads, ASO, and AppsFlyer MMP attribution. Requirements: analyze cohort ROAS.",
+                        "User Acquisition (UA) Marketing",
+                        "Marketing",
+                        "Fresher",
+                        "INTRODUCTORY",
+                        30,
+                        2,
+                        null);
+
+        var draft = generator.generate(marketingRequest);
+
+        assertThat(draft.suggestedSkills())
+                .contains("User Acquisition", "Google Ads", "Meta Ads", "AppsFlyer", "ASO");
+        assertThat(draft.tasks().get(0).resources())
+                .extracting("externalUrl")
+                .noneMatch(u -> String.valueOf(u).contains("react.dev"))
+                .anyMatch(u -> String.valueOf(u).contains("support.google.com"));
     }
 }

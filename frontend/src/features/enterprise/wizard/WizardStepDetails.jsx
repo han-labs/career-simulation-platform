@@ -3,7 +3,8 @@ import { ArrowRight, FileUp, ShieldAlert } from 'lucide-react'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
 import { apiRequest } from '../../../shared/api/httpClient.js'
 import Button from '../../../shared/ui/Button.jsx'
-import { slugify } from './wizardUtils.js'
+import WizardSkillEditor from './WizardSkillEditor.jsx'
+import { extractSuggestedSkillsFromText, normalizeSkills, slugify } from './wizardUtils.js'
 
 const EXPERIENCE_LEVELS = ['Intern', 'Fresher', 'Junior', 'Mid-level', 'Senior', 'Lead']
 const CAREER_TRACKS = ['Backend', 'Frontend', 'Fullstack', 'Data', 'QA / Testing', 'Cybersecurity', 'DevOps', 'Product']
@@ -31,13 +32,21 @@ export default function WizardStepDetails({ state, validation, onChange, onSaveD
     try {
       if (file.name.toLowerCase().endsWith('.txt') || file.name.toLowerCase().endsWith('.md')) {
         const text = await file.text()
-        onChange({ ...state, jobDescription: text.slice(0, 50000) })
+        const sliced = text.slice(0, 50000)
+        const nextSkills = state.skills?.length
+          ? state.skills
+          : extractSuggestedSkillsFromText(sliced, state.targetRole, state.careerTrack)
+        onChange({ ...state, jobDescription: sliced, skills: normalizeSkills(nextSkills) })
         setExtractedFile(file.name)
       } else {
         const body = new FormData()
         body.set('file', file)
         const result = await apiRequest('/v2/enterprise/experiences/extract-jd', { method: 'POST', body })
-        onChange({ ...state, jobDescription: result.text || '' })
+        const extracted = result.text || ''
+        const nextSkills = state.skills?.length
+          ? state.skills
+          : extractSuggestedSkillsFromText(extracted, state.targetRole, state.careerTrack)
+        onChange({ ...state, jobDescription: extracted, skills: normalizeSkills(nextSkills) })
         setExtractedFile(result.fileName || file.name)
       }
     } catch (failure) {
@@ -241,6 +250,15 @@ export default function WizardStepDetails({ state, validation, onChange, onSaveD
           placeholder={t('Paste or upload the job description responsibilities, required skills, and context...')}
         />
       </div>
+
+      <WizardSkillEditor
+        skills={state.skills}
+        jobDescription={state.jobDescription}
+        targetRole={state.targetRole}
+        careerTrack={state.careerTrack}
+        inputId="wizard-step1-skills"
+        onChange={nextSkills => onChange({ ...state, skills: nextSkills })}
+      />
 
       <div className="wizard-field">
         <label htmlFor="wizard-context">{t('Optional sample context or data')}</label>

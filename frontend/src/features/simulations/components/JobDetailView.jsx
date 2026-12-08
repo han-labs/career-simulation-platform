@@ -2,13 +2,16 @@ import { Fragment, useEffect, useState } from 'react'
 import {
   ArrowLeft,
   Award,
+  BadgeCheck,
   Bookmark,
   BookOpen,
   BriefcaseBusiness,
   Building2,
   CalendarClock,
+  Check,
   CheckCircle2,
   Clock3,
+  Code2,
   DollarSign,
   ExternalLink,
   FileText,
@@ -17,6 +20,7 @@ import {
   LockKeyhole,
   MapPin,
   Sparkles,
+  UserCheck,
   Users,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -87,6 +91,8 @@ function readableObjectives(value) {
 const KNOWN_JD_HEADINGS = new Set([
   'about the role',
   'about this role',
+  'why you will love this role',
+  "why you'll love this role",
   'role overview',
   'job description',
   'job summary',
@@ -103,8 +109,10 @@ const KNOWN_JD_HEADINGS = new Set([
   'nice to have',
   'skills & experience',
   'tech stack',
+  'tech stack & skills',
   'benefits',
   'perks & benefits',
+  'compensation & perks',
   'compensation & benefits',
   'working hours',
   'interview process',
@@ -164,22 +172,17 @@ function renderBoldInline(text) {
   )
 }
 
-function FormattedJobDescription({ value }) {
-  const raw = typeof value === 'string' ? value.trim() : ''
-  if (!raw) return null
-  if (/<\/?(?:p|div|br|ul|ol|li|h[1-6]|pre|code|strong|em|b|i|a|blockquote)\b/i.test(raw)) {
-    return <TaskRichText value={raw} className="job-jd-richtext" allowLinks />
-  }
-
+function parseJdSections(raw) {
   const lines = raw.replace(/\r\n/g, '\n').split('\n')
-  const blocks = []
+  const sections = []
+  let currentSection = { heading: '', blocks: [] }
   let listBuffer = null
   let listType = null
   let paragraphBuffer = []
 
   const flushList = () => {
     if (listBuffer && listBuffer.length) {
-      blocks.push({ type: listType, items: listBuffer })
+      currentSection.blocks.push({ type: listType, items: listBuffer })
     }
     listBuffer = null
     listType = null
@@ -187,8 +190,16 @@ function FormattedJobDescription({ value }) {
 
   const flushParagraph = () => {
     if (paragraphBuffer.length) {
-      blocks.push({ type: 'p', lines: paragraphBuffer })
+      currentSection.blocks.push({ type: 'p', lines: paragraphBuffer })
       paragraphBuffer = []
+    }
+  }
+
+  const pushCurrentSection = () => {
+    flushList()
+    flushParagraph()
+    if (currentSection.heading || currentSection.blocks.length) {
+      sections.push(currentSection)
     }
   }
 
@@ -225,10 +236,9 @@ function FormattedJobDescription({ value }) {
     }
 
     if (isLikelyHeading(trimmed)) {
-      flushList()
-      flushParagraph()
+      pushCurrentSection()
       const cleanHeading = trimmed.replace(/^#{1,4}\s+/, '').replace(/:$/, '').trim()
-      blocks.push({ type: 'h3', text: cleanHeading })
+      currentSection = { heading: cleanHeading, blocks: [] }
       continue
     }
 
@@ -236,40 +246,60 @@ function FormattedJobDescription({ value }) {
     paragraphBuffer.push(trimmed)
   }
 
-  flushList()
-  flushParagraph()
+  pushCurrentSection()
+  return sections
+}
+
+function FormattedJobDescription({ value }) {
+  const raw = typeof value === 'string' ? value.trim() : ''
+  if (!raw) return null
+  if (/<\/?(?:p|div|br|ul|ol|li|h[1-6]|pre|code|strong|em|b|i|a|blockquote)\b/i.test(raw)) {
+    return <TaskRichText value={raw} className="job-jd-richtext" allowLinks />
+  }
+
+  const sections = parseJdSections(raw)
+  const useTwoColumns = sections.filter(s => s.heading).length >= 2
 
   return (
-    <div className="job-jd-formatted">
-      {blocks.map((block, idx) => {
-        if (block.type === 'h3') {
-          return <h3 key={idx} className="job-jd-heading">{block.text}</h3>
-        }
-        if (block.type === 'ul') {
-          return (
-            <ul key={idx} className="job-jd-list">
-              {block.items.map((item, i) => <li key={i}>{renderBoldInline(item)}</li>)}
-            </ul>
-          )
-        }
-        if (block.type === 'ol') {
-          return (
-            <ol key={idx} className="job-jd-ordered-list">
-              {block.items.map((item, i) => <li key={i}>{renderBoldInline(item)}</li>)}
-            </ol>
-          )
-        }
-        return (
-          <p key={idx} className="job-jd-paragraph">
-            {block.lines.map((lineText, lIdx) => (
-              <Fragment key={lIdx}>
-                {lIdx > 0 && <br />}
-                {renderBoldInline(lineText)}
-              </Fragment>
-            ))}
-          </p>
-        )
-      })}
+    <div className={useTwoColumns ? 'job-jd-sections-grid' : 'job-jd-formatted'}>
+      {sections.map((section, sIdx) => (
+        <div key={sIdx} className="job-jd-section">
+          {section.heading && <h3 className="job-jd-heading">{section.heading}</h3>}
+          <div className="job-jd-blocks">
+            {section.blocks.map((block, bIdx) => {
+              if (block.type === 'ul') {
+                return (
+                  <ul key={bIdx} className="job-jd-check-list">
+                    {block.items.map((item, i) => (
+                      <li key={i}>
+                        <Check size={15} className="job-jd-check-icon" aria-hidden="true" />
+                        <span>{renderBoldInline(item)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )
+              }
+              if (block.type === 'ol') {
+                return (
+                  <ol key={bIdx} className="job-jd-ordered-list">
+                    {block.items.map((item, i) => <li key={i}>{renderBoldInline(item)}</li>)}
+                  </ol>
+                )
+              }
+              return (
+                <p key={bIdx} className="job-jd-paragraph">
+                  {block.lines.map((lineText, lIdx) => (
+                    <Fragment key={lIdx}>
+                      {lIdx > 0 && <br />}
+                      {renderBoldInline(lineText)}
+                    </Fragment>
+                  ))}
+                </p>
+              )
+            })}
+          </div>
+        </div>
+      ))}
     </div>
   )
 }
@@ -325,6 +355,7 @@ export default function JobDetailView({
   const leadSummary = localized(metadata, locale, 'summary')
   const companyNameDisplay = company?.name || catalog.enterpriseName || t('JobVibe catalogue')
   const companyWebsite = safeWebsiteUrl(company?.website)
+  const displaySkills = catalog.skills?.length ? catalog.skills : (metadata.skills || [])
 
   const primaryCtaLabel = existingEnrollment?.status === 'COMPLETED'
     ? t('View submitted application')
@@ -351,20 +382,27 @@ export default function JobDetailView({
                 <BriefcaseBusiness size={22} aria-hidden="true" />
               )}
             </span>
-            <div className="job-detail-company-meta">
+            <div className="job-detail-company-top">
               {catalog.enterpriseId && catalog.enterpriseName ? (
                 <Link className="job-detail-company-name" to={`/companies/${catalog.enterpriseId}`}>{catalog.enterpriseName}</Link>
               ) : (
                 <span className="job-detail-company-name">{companyNameDisplay}</span>
               )}
-              <span className="job-detail-eyebrow-line">
-                <span className="job-detail-track-badge">{t(catalog.industryCode || 'IT')}</span>
-                <span>{localized(metadata, locale, 'careerTrack')}</span>
+              {company && (
+                <span className="job-verified-pill">
+                  <BadgeCheck size={14} aria-hidden="true" />
+                  <span>{t('Verified employer')}</span>
+                </span>
+              )}
+              <span className="job-detail-track-badge">
+                {t(catalog.industryCode || 'IT')} · {localized(metadata, locale, 'careerTrack')}
               </span>
             </div>
           </div>
 
-          <h1>{localized(metadata, locale, 'targetRole') || localized(metadata, locale, 'title')}</h1>
+          <div className="job-detail-title-row">
+            <h1>{localized(metadata, locale, 'targetRole') || localized(metadata, locale, 'title')}</h1>
+          </div>
 
           {leadSummary && leadSummary !== jdRawText && (
             <p className="job-detail-lead">{leadSummary}</p>
@@ -373,20 +411,20 @@ export default function JobDetailView({
           <div className="job-detail-pills">
             {salaryText && (
               <span className="job-detail-pill job-detail-pill--highlight">
-                <DollarSign size={14} aria-hidden="true" />
+                <DollarSign size={15} aria-hidden="true" />
                 <strong>{salaryText}</strong>
-              </span>
-            )}
-            {(metadata.experienceLevel || metadata.difficulty) && (
-              <span className="job-detail-pill">
-                <Award size={14} aria-hidden="true" />
-                <span>{metadata.experienceLevel || t(metadata.difficulty)}</span>
               </span>
             )}
             {workLocation && (
               <span className="job-detail-pill">
                 <MapPin size={14} aria-hidden="true" />
                 <span>{workLocation}</span>
+              </span>
+            )}
+            {(metadata.experienceLevel || metadata.difficulty) && (
+              <span className="job-detail-pill">
+                <Award size={14} aria-hidden="true" />
+                <span>{metadata.experienceLevel || t(metadata.difficulty)}</span>
               </span>
             )}
             {deadlineText && (
@@ -410,7 +448,7 @@ export default function JobDetailView({
         </div>
 
         <div className="job-detail-hero-actions">
-          <Button variant="primary" busy={busy} onClick={onApply}>
+          <Button variant="primary" className="job-detail-apply-btn" busy={busy} onClick={onApply}>
             {primaryCtaLabel}
           </Button>
           {savedList.data && (
@@ -450,25 +488,27 @@ export default function JobDetailView({
                 className="job-detail-tab"
                 onClick={() => setActiveTab('experience')}
               >
-                {t('Job experience info')} ({metadata.estimatedMinutes} {t('minutes')})
+                <span>{t('Job experience info')} ({metadata.estimatedMinutes} {t('minutes')})</span>
+                <span className="job-tab-badge">{t('Try preview')}</span>
               </button>
             )}
           </div>
 
           {activeTab === 'jd' ? (
             <section className="job-detail-panel" role="tabpanel" aria-label={t('Job description (JD)')}>
-              <div className="job-detail-section-head">
-                <h2>{t('Job description (JD)')}</h2>
-              </div>
+              <h2 className="job-detail-sr-heading">{t('Job description (JD)')}</h2>
 
               <FormattedJobDescription value={jdRawText} />
 
-              {catalog.skills?.length > 0 && (
-                <div className="job-detail-subcard">
-                  <h3>{t('Required & practiced skills')}</h3>
+              {displaySkills.length > 0 && (
+                <div className="job-jd-section">
+                  <h3 className="job-jd-heading">{t('Tech stack & skills')}</h3>
                   <div className="job-detail-pills" style={{ marginTop: 0 }}>
-                    {catalog.skills.map(skill => (
-                      <span key={skill} className="job-skill-bubble">{t(skill)}</span>
+                    {displaySkills.map(skill => (
+                      <span key={skill} className="job-skill-bubble">
+                        <Code2 size={13} aria-hidden="true" />
+                        <span>{t(skill)}</span>
+                      </span>
                     ))}
                   </div>
                 </div>
@@ -500,25 +540,39 @@ export default function JobDetailView({
                 </div>
               )}
 
-              <div className="job-process-banner">
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#0072bd', fontWeight: 700 }}>
-                  <Sparkles size={18} aria-hidden="true" />
-                  <span>{t('How applying with JobVibe works')}</span>
+              <div className="job-process-bar">
+                <div className="job-process-bar-info">
+                  <span className="job-process-bar-title">
+                    <Sparkles size={16} aria-hidden="true" />
+                    <span>{t('How applying with JobVibe works')}</span>
+                  </span>
+                  <div className="job-process-inline-steps">
+                    <span>1. {t('Choose CV & basic info')}</span>
+                    {!isCvOnly && (
+                      <>
+                        <span aria-hidden="true">→</span>
+                        <span>2. {t('Complete a short job experience')}</span>
+                      </>
+                    )}
+                    <span aria-hidden="true">→</span>
+                    <span>{isCvOnly ? 2 : 3}. {t('Send full package to HR')}</span>
+                  </div>
                 </div>
-                <div className="job-process-steps">
-                  <div className="job-process-step">1. {t('Choose CV & basic info')}</div>
-                  {!isCvOnly && <div className="job-process-step">2. {t('Complete a short job experience')}</div>}
-                  <div className="job-process-step">{isCvOnly ? 2 : 3}. {t('Send full package to HR')}</div>
-                </div>
-                <div>
-                  <Button variant="primary" busy={busy} onClick={onApply}>
-                    {primaryCtaLabel}
-                  </Button>
-                </div>
+                <Button variant="primary" busy={busy} onClick={onApply}>
+                  {primaryCtaLabel}
+                </Button>
               </div>
             </section>
           ) : (
             <section className="job-detail-panel" role="tabpanel" aria-label={t('Job experience info')}>
+              <div className="job-exp-requirement-banner" role="note">
+                <UserCheck size={18} aria-hidden="true" />
+                <div>
+                  <strong>{t('Sign in and submit your CV required')}</strong>
+                  <p>{t('You must sign in and select or upload your CV in the Apply flow before starting this job experience.')}</p>
+                </div>
+              </div>
+
               <div>
                 <h2 className="job-detail-exp-title">{localized(metadata, locale, 'title')}</h2>
                 <p className="job-detail-exp-intro">
@@ -554,7 +608,7 @@ export default function JobDetailView({
                     {practicalTasks.map((tk, idx) => (
                       <div key={tk.id || idx} className="job-task-preview-item">
                         <span className="job-task-num">{idx + 1}</span>
-                        <div>
+                        <div style={{ minWidth: 0, flex: 1 }}>
                           <strong>{localized(tk, locale, 'title')}</strong>
                           {tk.description && <p>{localized(tk, locale, 'description')}</p>}
                         </div>
@@ -568,8 +622,13 @@ export default function JobDetailView({
                 <div className="job-detail-subcard">
                   <h3>{t('What you will explore')}</h3>
                   {learningObjectives.items.length > 0 ? (
-                    <ul className="job-jd-list">
-                      {learningObjectives.items.map((obj, idx) => <li key={idx}>{obj}</li>)}
+                    <ul className="job-jd-check-list">
+                      {learningObjectives.items.map((obj, idx) => (
+                        <li key={idx}>
+                          <Check size={15} className="job-jd-check-icon" aria-hidden="true" />
+                          <span>{obj}</span>
+                        </li>
+                      ))}
                     </ul>
                   ) : (
                     <p className="job-jd-paragraph">{learningObjectives.text}</p>
@@ -579,10 +638,13 @@ export default function JobDetailView({
 
               <div>
                 <h3 style={{ margin: '0 0 10px', color: '#103458' }}>{t('Skills you will practice')}</h3>
-                {catalog.skills?.length ? (
+                {displaySkills.length ? (
                   <div className="job-detail-pills" style={{ marginTop: 0 }}>
-                    {catalog.skills.map(skill => (
-                      <span key={skill} className="job-skill-bubble">{t(skill)}</span>
+                    {displaySkills.map(skill => (
+                      <span key={skill} className="job-skill-bubble">
+                        <Code2 size={13} aria-hidden="true" />
+                        <span>{t(skill)}</span>
+                      </span>
                     ))}
                   </div>
                 ) : (
@@ -595,73 +657,66 @@ export default function JobDetailView({
 
         <aside className="job-detail-sidebar" aria-label={t('Position and company information')}>
           <section className="job-sidebar-card">
-            <h2>{t('Recruitment information')}</h2>
-            <dl className="job-spec-list">
-              <div className="job-spec-row">
-                <span className="job-spec-icon"><BriefcaseBusiness size={16} aria-hidden="true" /></span>
-                <div>
-                  <dt>{t('Position')}</dt>
-                  <dd><strong>{localized(metadata, locale, 'targetRole') || localized(metadata, locale, 'title')}</strong></dd>
-                </div>
-              </div>
-              {localized(metadata, locale, 'careerTrack') && (
-                <div className="job-spec-row">
-                  <span className="job-spec-icon"><Layers size={16} aria-hidden="true" /></span>
-                  <div>
-                    <dt>{t('Career track')}</dt>
-                    <dd><strong>{localized(metadata, locale, 'careerTrack')}</strong></dd>
-                  </div>
-                </div>
-              )}
-              {(metadata.experienceLevel || metadata.difficulty) && (
-                <div className="job-spec-row">
-                  <span className="job-spec-icon"><Award size={16} aria-hidden="true" /></span>
-                  <div>
-                    <dt>{t('Experience level')}</dt>
-                    <dd><strong>{metadata.experienceLevel || t(metadata.difficulty)}</strong></dd>
-                  </div>
-                </div>
-              )}
+            <h2>{t('Position highlights')}</h2>
+            <dl className="job-spec-table">
               {salaryText && (
-                <div className="job-spec-row">
-                  <span className="job-spec-icon"><DollarSign size={16} aria-hidden="true" /></span>
-                  <div>
-                    <dt>{t('Compensation')}</dt>
-                    <dd><strong className="job-spec-highlight">{salaryText}</strong></dd>
-                  </div>
+                <div className="job-spec-line">
+                  <dt>
+                    <DollarSign size={15} aria-hidden="true" />
+                    <span>{t('Compensation')}</span>
+                  </dt>
+                  <dd><strong className="job-spec-highlight">{salaryText}</strong></dd>
                 </div>
               )}
               {workLocation && (
-                <div className="job-spec-row">
-                  <span className="job-spec-icon"><MapPin size={16} aria-hidden="true" /></span>
-                  <div>
-                    <dt>{t('Work location')}</dt>
-                    <dd><strong>{workLocation}</strong></dd>
-                  </div>
+                <div className="job-spec-line">
+                  <dt>
+                    <MapPin size={15} aria-hidden="true" />
+                    <span>{t('Work location')}</span>
+                  </dt>
+                  <dd><strong>{workLocation}</strong></dd>
+                </div>
+              )}
+              {(metadata.experienceLevel || metadata.difficulty) && (
+                <div className="job-spec-line">
+                  <dt>
+                    <Award size={15} aria-hidden="true" />
+                    <span>{t('Experience')}</span>
+                  </dt>
+                  <dd><strong>{metadata.experienceLevel || t(metadata.difficulty)}</strong></dd>
                 </div>
               )}
               {deadlineText && (
-                <div className="job-spec-row">
-                  <span className="job-spec-icon"><CalendarClock size={16} aria-hidden="true" /></span>
-                  <div>
-                    <dt>{t('Application deadline')}</dt>
-                    <dd><strong>{deadlineText}</strong></dd>
-                  </div>
+                <div className="job-spec-line">
+                  <dt>
+                    <CalendarClock size={15} aria-hidden="true" />
+                    <span>{t('Deadline')}</span>
+                  </dt>
+                  <dd><strong>{deadlineText}</strong></dd>
                 </div>
               )}
-              <div className="job-spec-row">
-                <span className="job-spec-icon"><CheckCircle2 size={16} aria-hidden="true" /></span>
-                <div>
-                  <dt>{t('Application flow')}</dt>
-                  <dd>
-                    <strong>
-                      {isCvOnly
-                        ? t('CV application only')
-                        : `${t('CV + Job Experience')} (${practicalCount} ${t('Task')})`}
-                    </strong>
-                  </dd>
-                </div>
+              <div className="job-spec-line">
+                <dt>
+                  <CheckCircle2 size={15} aria-hidden="true" />
+                  <span>{t('Hiring format')}</span>
+                </dt>
+                <dd>
+                  <strong>
+                    {isCvOnly
+                      ? t('CV application only')
+                      : `${t('CV + Job Experience')} (${practicalCount} ${t('Task')})`}
+                  </strong>
+                </dd>
               </div>
+              {localized(metadata, locale, 'careerTrack') && (
+                <div className="job-spec-line">
+                  <dt>
+                    <Layers size={15} aria-hidden="true" />
+                    <span>{t('Career track')}</span>
+                  </dt>
+                  <dd><strong>{localized(metadata, locale, 'careerTrack')}</strong></dd>
+                </div>
+              )}
             </dl>
           </section>
 
@@ -676,9 +731,10 @@ export default function JobDetailView({
               </span>
               <div>
                 <h2>{`${t('About')} ${companyNameDisplay}`}</h2>
-                {company?.experiences?.length > 0 && (
-                  <span className="job-company-count-pill">
-                    {company.experiences.length} {t('Published experiences')}
+                {company && (
+                  <span className="job-verified-pill" style={{ marginTop: 4 }}>
+                    <BadgeCheck size={13} aria-hidden="true" />
+                    <span>{t('Verified employer')}</span>
                   </span>
                 )}
               </div>
@@ -692,49 +748,49 @@ export default function JobDetailView({
               </p>
             )}
 
-            <dl className="job-spec-list">
-              <div className="job-spec-row">
-                <span className="job-spec-icon"><Building2 size={16} aria-hidden="true" /></span>
-                <div>
-                  <dt>{t('Industry')}</dt>
-                  <dd><strong>{company?.industry ? t(company.industry) : t(catalog.industryCode || 'IT')}</strong></dd>
-                </div>
+            <dl className="job-spec-table">
+              <div className="job-spec-line">
+                <dt>
+                  <Building2 size={15} aria-hidden="true" />
+                  <span>{t('Industry')}</span>
+                </dt>
+                <dd><strong>{company?.industry ? t(company.industry) : t(catalog.industryCode || 'IT')}</strong></dd>
               </div>
               {company?.companySize && (
-                <div className="job-spec-row">
-                  <span className="job-spec-icon"><Users size={16} aria-hidden="true" /></span>
-                  <div>
-                    <dt>{t('Company size')}</dt>
-                    <dd><strong>{company.companySize}</strong></dd>
-                  </div>
+                <div className="job-spec-line">
+                  <dt>
+                    <Users size={15} aria-hidden="true" />
+                    <span>{t('Company size')}</span>
+                  </dt>
+                  <dd><strong>{company.companySize}</strong></dd>
                 </div>
               )}
               {company?.location && (
-                <div className="job-spec-row">
-                  <span className="job-spec-icon"><MapPin size={16} aria-hidden="true" /></span>
-                  <div>
-                    <dt>{t('Headquarters')}</dt>
-                    <dd><strong>{company.location}</strong></dd>
-                  </div>
+                <div className="job-spec-line">
+                  <dt>
+                    <MapPin size={15} aria-hidden="true" />
+                    <span>{t('Headquarters')}</span>
+                  </dt>
+                  <dd><strong>{company.location}</strong></dd>
                 </div>
               )}
               {companyWebsite && (
-                <div className="job-spec-row">
-                  <span className="job-spec-icon"><Globe2 size={16} aria-hidden="true" /></span>
-                  <div>
-                    <dt>{t('Website')}</dt>
-                    <dd>
-                      <a
-                        className="job-company-link"
-                        href={companyWebsite.href}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        <span>{companyWebsite.hostname}</span>
-                        <ExternalLink size={13} aria-hidden="true" />
-                      </a>
-                    </dd>
-                  </div>
+                <div className="job-spec-line">
+                  <dt>
+                    <Globe2 size={15} aria-hidden="true" />
+                    <span>{t('Website')}</span>
+                  </dt>
+                  <dd>
+                    <a
+                      className="job-company-link"
+                      href={companyWebsite.href}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <span>{companyWebsite.hostname}</span>
+                      <ExternalLink size={13} aria-hidden="true" />
+                    </a>
+                  </dd>
                 </div>
               )}
             </dl>

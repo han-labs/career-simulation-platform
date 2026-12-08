@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { ArrowLeft, CheckCircle2, Copy, ExternalLink } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, CheckCircle2, Copy, ExternalLink } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
 import Button from '../../../shared/ui/Button.jsx'
-import { rubricTotalWeight } from './wizardUtils.js'
+import { normalizeSkills, rubricTotalWeight, sanitizeResourceUrl } from './wizardUtils.js'
 
 export default function WizardStepPreview({
   state,
@@ -82,6 +82,56 @@ export default function WizardStepPreview({
           <strong>{t('Job description (JD)')}</strong>
           <p style={{ whiteSpace: 'pre-wrap', margin: '6px 0 0', color: '#334155' }}>{state.jobDescription}</p>
         </div>
+        {normalizeSkills(state.skills).length > 0 && (
+          <div>
+            <strong>{t('Tech stack & skills')}</strong>
+            <div className="wizard-pill-row" style={{ marginTop: 6 }}>
+              {normalizeSkills(state.skills).map(skill => (
+                <span key={skill} className="wizard-pill">{skill}</span>
+              ))}
+            </div>
+          </div>
+        )}
+        {state.includeExperience !== false && state.tasks?.length > 0 && (
+          <div>
+            <strong>{t('Tasks & reference sources')}</strong>
+            {state.researchAllowed === false && (
+              <div className="wizard-warning-box" style={{ marginTop: 8 }}>
+                <AlertTriangle size={16} aria-hidden="true" />
+                <span>{t('Closed-book mode is active: external HTTPS links will stay hidden when candidates start the attempt.')}</span>
+              </div>
+            )}
+            <div style={{ display: 'grid', gap: 10, marginTop: 8 }}>
+              {state.tasks.map((tk, idx) => (
+                <div key={tk.id || idx} className="wizard-task-card">
+                  <strong>{idx + 1}. {tk.title}</strong>
+                  {tk.workplaceContext && (
+                    <p style={{ margin: 0, color: '#334155', fontSize: '0.875rem', whiteSpace: 'pre-wrap' }}>
+                      {tk.workplaceContext}
+                    </p>
+                  )}
+                  {tk.resources?.some(r => r.externalUrl || r.title) && (
+                    <ul style={{ margin: '4px 0 0', paddingLeft: 18, fontSize: '0.85rem' }}>
+                      {tk.resources
+                        .filter(r => r.externalUrl || r.title)
+                        .map((r, rIdx) => (
+                          <li key={r.id || rIdx}>
+                            {r.externalUrl ? (
+                              <a href={sanitizeResourceUrl(r.externalUrl) || r.externalUrl} target="_blank" rel="noreferrer">
+                                {r.title || r.externalUrl}
+                              </a>
+                            ) : (
+                              <span>{r.title}</span>
+                            )}
+                          </li>
+                        ))}
+                    </ul>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         {state.includeExperience !== false && (
           <div>
             <strong>{t('Evaluation rubric')} ({totalWeight}%)</strong>

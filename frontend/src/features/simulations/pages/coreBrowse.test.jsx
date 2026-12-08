@@ -472,6 +472,16 @@ it('renders structured JD formatting, position sidebar, and full public company 
     slug: 'backend-api-dev',
     enterpriseId: '5',
     enterpriseName: 'TechNova Corp',
+    skills: ['Java 21', 'Spring Boot', 'PostgreSQL'],
+    taskOutline: [
+      {
+        id: '31',
+        position: 1,
+        title: 'Inspect the incident',
+        description: '<p>Review the incident context &amp; identify the affected API.</p>',
+        taskType: 'PRACTICAL',
+      },
+    ],
     metadata: {
       ...published.metadata,
       targetRole: 'Senior Backend Engineer',
@@ -509,11 +519,20 @@ it('renders structured JD formatting, position sidebar, and full public company 
   expect(await screen.findByRole('heading', { level: 1, name: 'Senior Backend Engineer' })).toBeTruthy()
   expect(screen.getByRole('heading', { level: 3, name: 'Responsibilities' })).toBeTruthy()
   expect(screen.getByRole('heading', { level: 3, name: 'Requirements' })).toBeTruthy()
+  expect(screen.getByRole('heading', { level: 3, name: 'Tech stack & skills' })).toBeTruthy()
+  expect(screen.getByText('Java 21')).toBeTruthy()
+  expect(screen.getByText('Spring Boot')).toBeTruthy()
   expect(screen.getByText('Design scalable Java Spring Boot microservices')).toBeTruthy()
   expect(await screen.findByText('Leading fintech engineering firm.')).toBeTruthy()
+  expect(screen.getAllByText('Verified employer').length).toBeGreaterThanOrEqual(1)
   expect(screen.getByText('FinTech & SaaS')).toBeTruthy()
   expect(screen.getByText('250-500 employees')).toBeTruthy()
   expect(screen.getByText('123 Le Loi, District 1, HCMC')).toBeTruthy()
   expect(screen.getByRole('link', { name: 'technova.example' }).getAttribute('href')).toBe('https://technova.example/careers')
   expect(screen.getByRole('link', { name: 'View company page' })).toBeTruthy()
+
+  // Switch to Job experience info tab -> shows login & CV requirement reminder
+  fireEvent.click(screen.getByRole('tab', { name: /Job experience info/ }))
+  expect(screen.getByText('Sign in and submit your CV required')).toBeTruthy()
+  expect(screen.getByText(/You must sign in and select or upload your CV/)).toBeTruthy()
 })

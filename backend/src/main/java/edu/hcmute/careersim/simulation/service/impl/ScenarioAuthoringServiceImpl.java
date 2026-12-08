@@ -491,6 +491,9 @@ public class ScenarioAuthoringServiceImpl
         if (m.experienceMode() != null
                 && !Set.of("EXPLORATION", "RECRUITMENT", "CV_ONLY").contains(m.experienceMode()))
             CoreValues.invalid("Invalid experience mode.");
+        for (String skill : m.skills()) {
+            CoreValues.text(skill, 60);
+        }
     }
 
     private void validateExperienceRubric(ExperienceRubric rubric) {
@@ -564,6 +567,17 @@ public class ScenarioAuthoringServiceImpl
                         .filter(x -> x.slug().equals(slug))
                         .findFirst()
                         .orElseThrow(() -> new NotFoundException("Published scenario not found."));
+        var mergedSkills = new LinkedHashMap<String, String>();
+        for (String sk : s.metadata().skills()) {
+            if (sk != null && !sk.isBlank()) {
+                mergedSkills.putIfAbsent(sk.strip().toLowerCase(Locale.ROOT), sk.strip());
+            }
+        }
+        for (String sk : dao.publicSkillNames(v)) {
+            if (sk != null && !sk.isBlank()) {
+                mergedSkills.putIfAbsent(sk.strip().toLowerCase(Locale.ROOT), sk.strip());
+            }
+        }
         return new Summary(
                 s.id(),
                 s.slug(),
@@ -584,6 +598,6 @@ public class ScenarioAuthoringServiceImpl
                                                 t.required(),
                                                 t.taskType()))
                         .toList(),
-                dao.publicSkillNames(v));
+                List.copyOf(mergedSkills.values()));
     }
 }

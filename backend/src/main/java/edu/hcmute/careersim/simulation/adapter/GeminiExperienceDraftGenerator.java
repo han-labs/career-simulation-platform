@@ -308,6 +308,7 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
                       "taskOrDeliverable": "Task 1: ..."
                     }
                   ],
+                  "suggestedSkills": ["Java 21", "Spring Boot", "PostgreSQL", "Docker", "REST API"],
                   "assumptions": ["short technical assumption or scope note"]
                 }
 
@@ -318,6 +319,7 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
                 - Every "workplaceContext" MUST give concrete, immersive team & business/system background (3-5 sentences, never a one-line stub).
                 - Every "instructions" MUST contain clear labeled sections (Objective, Context & Sample Data, Step-by-step Guide, Deliverable Checklist) and realistic sample data tailored to the JD.
                 - Vary "deliverableFormat" across tasks where appropriate (e.g., Task 1: "TEXT" for analysis/design, Task 2: "URL" for repository/prototype, Task 3: "FILE" for report/test suite).
+                - "suggestedSkills": extract 5 to 10 concise tech stack tools, frameworks, platforms, and role skills mentioned in the JD (each <= 40 chars).
                 - "criteria" weights MUST be positive integers summing to exactly 100.
                 - Generate 3 non-graded HR screening questions (availability, interview schedule, questions about the JD).
                 - Do NOT include pass/fail grades or scores.
@@ -433,6 +435,7 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
 
         List<ScreeningQuestion> screening =
                 parseScreeningQuestions(root.path("screeningQuestions"));
+        List<String> suggestedSkills = parseSuggestedSkills(root.path("suggestedSkills"), request);
 
         return new GeneratedExperienceDraft(
                 "AI",
@@ -444,7 +447,8 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
                 objectives,
                 tasks,
                 screening,
-                new ExperienceRubric(criteria, jdMapping, assumptions, "AI", model, Instant.now()));
+                new ExperienceRubric(criteria, jdMapping, assumptions, "AI", model, Instant.now()),
+                suggestedSkills);
     }
 
     private List<GeneratedTask> attachTaskResources(
@@ -725,18 +729,107 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
         return title.length() > 175 ? title.substring(0, 172) + "..." : title;
     }
 
+    private static boolean containsWord(String text, String keyword) {
+        if (text == null || keyword == null || keyword.isBlank()) return false;
+        String escaped = java.util.regex.Pattern.quote(keyword.toLowerCase(Locale.ROOT));
+        return java.util.regex.Pattern.compile("(?i)(?<![a-z0-9])" + escaped + "(?![a-z0-9])")
+                .matcher(text)
+                .find();
+    }
+
+    private List<String> parseSuggestedSkills(
+            JsonNode node, GenerateExperienceDraftRequest request) {
+        LinkedHashMap<String, String> unique = new LinkedHashMap<>();
+        if (node != null && node.isArray()) {
+            for (JsonNode item : node) {
+                if (item != null && item.isTextual()) {
+                    String s = item.asText("").strip();
+                    if (!s.isBlank() && s.length() <= 60) {
+                        unique.putIfAbsent(s.toLowerCase(Locale.ROOT), s);
+                    }
+                    if (unique.size() >= 15) break;
+                }
+            }
+        }
+        if (unique.isEmpty()) {
+            return extractSkillsFromJd(request);
+        }
+        return List.copyOf(unique.values());
+    }
+
+    static List<String> extractSkillsFromJd(GenerateExperienceDraftRequest request) {
+        String source =
+                (String.valueOf(request.targetRole())
+                        + "\n"
+                        + String.valueOf(request.careerTrack())
+                        + "\n"
+                        + String.valueOf(request.jobDescription())
+                        + "\n"
+                        + String.valueOf(request.sampleContext()));
+        List<String> catalog =
+                List.of(
+                        "Java",
+                        "Spring Boot",
+                        "PostgreSQL",
+                        "MySQL",
+                        "MongoDB",
+                        "Redis",
+                        "Kafka",
+                        "React",
+                        "TypeScript",
+                        "JavaScript",
+                        "Next.js",
+                        "Node.js",
+                        "Python",
+                        "FastAPI",
+                        "Docker",
+                        "Kubernetes",
+                        "AWS",
+                        "REST API",
+                        "GraphQL",
+                        "Microservices",
+                        "SQL",
+                        "Git",
+                        "CI/CD",
+                        "OWASP",
+                        "Cybersecurity",
+                        "QA Testing",
+                        "Playwright",
+                        "Data Analysis",
+                        "Power BI",
+                        "User Acquisition",
+                        "Google Ads",
+                        "Meta Ads",
+                        "TikTok Ads",
+                        "AppsFlyer",
+                        "Adjust",
+                        "ASO",
+                        "Google Analytics",
+                        "SEO/SEM");
+        LinkedHashMap<String, String> found = new LinkedHashMap<>();
+        for (String skill : catalog) {
+            if (containsWord(source, skill)) {
+                found.putIfAbsent(skill.toLowerCase(Locale.ROOT), skill);
+            }
+            if (found.size() >= 12) break;
+        }
+        if (found.isEmpty() && request.careerTrack() != null && !request.careerTrack().isBlank()) {
+            found.put("track", request.careerTrack().strip());
+        }
+        return List.copyOf(found.values());
+    }
+
     private List<GeneratedResource> fallbackResources(
             String topic, String careerTrack, String targetRole) {
         String combined =
                 (String.valueOf(topic)
-                                + " "
-                                + String.valueOf(careerTrack)
-                                + " "
-                                + String.valueOf(targetRole))
-                        .toLowerCase(Locale.ROOT);
+                        + " "
+                        + String.valueOf(careerTrack)
+                        + " "
+                        + String.valueOf(targetRole));
         List<GeneratedResource> links = new ArrayList<>();
         int pos = 1;
-        if (combined.contains("spring") || combined.contains("java")) {
+        if (containsWord(combined, "spring") || containsWord(combined, "java")) {
             links.add(
                     new GeneratedResource(
                             pos++,
@@ -744,11 +837,11 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
                             "https://spring.io/guides",
                             "TASK_ACCESS"));
         }
-        if (combined.contains("sql")
-                || combined.contains("postgres")
-                || combined.contains("database")
-                || combined.contains("data")
-                || combined.contains("backend")) {
+        if (containsWord(combined, "sql")
+                || containsWord(combined, "postgres")
+                || containsWord(combined, "postgresql")
+                || containsWord(combined, "database")
+                || containsWord(combined, "backend")) {
             links.add(
                     new GeneratedResource(
                             pos++,
@@ -756,11 +849,11 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
                             "https://www.postgresql.org/docs/current/",
                             "TASK_ACCESS"));
         }
-        if (combined.contains("react")
-                || combined.contains("frontend")
-                || combined.contains("web")
-                || combined.contains("javascript")
-                || combined.contains("ui")) {
+        if (containsWord(combined, "react")
+                || containsWord(combined, "frontend")
+                || containsWord(combined, "javascript")
+                || containsWord(combined, "typescript")
+                || containsWord(combined, "ui/ux")) {
             links.add(
                     new GeneratedResource(
                             pos++,
@@ -776,9 +869,9 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
                                 "TASK_ACCESS"));
             }
         }
-        if (combined.contains("security")
-                || combined.contains("auth")
-                || combined.contains("owasp")) {
+        if (containsWord(combined, "security")
+                || containsWord(combined, "cybersecurity")
+                || containsWord(combined, "owasp")) {
             links.add(
                     new GeneratedResource(
                             pos++,
@@ -786,12 +879,38 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
                             "https://owasp.org/www-project-top-ten/",
                             "TASK_ACCESS"));
         }
-        if (combined.contains("python") || combined.contains("analyst")) {
+        if (containsWord(combined, "docker") || containsWord(combined, "kubernetes")) {
+            links.add(
+                    new GeneratedResource(
+                            pos++,
+                            "Docker Official Documentation (docs.docker.com)",
+                            "https://docs.docker.com/get-started/",
+                            "TASK_ACCESS"));
+        }
+        if (containsWord(combined, "python") || containsWord(combined, "data")) {
             links.add(
                     new GeneratedResource(
                             pos++,
                             "Python Official Documentation (docs.python.org)",
                             "https://docs.python.org/3/",
+                            "TASK_ACCESS"));
+        }
+        if (containsWord(combined, "marketing")
+                || containsWord(combined, "user acquisition")
+                || containsWord(combined, "ua")
+                || containsWord(combined, "ads")
+                || containsWord(combined, "aso")) {
+            links.add(
+                    new GeneratedResource(
+                            pos++,
+                            "Google Ads App Campaigns Guide (support.google.com)",
+                            "https://support.google.com/google-ads/answer/6247380",
+                            "TASK_ACCESS"));
+            links.add(
+                    new GeneratedResource(
+                            pos++,
+                            "Google Analytics Help & Attribution (support.google.com)",
+                            "https://support.google.com/analytics/",
                             "TASK_ACCESS"));
         }
         return links.size() > 2 ? links.subList(0, 2) : links;
@@ -931,8 +1050,8 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
                 "Demonstrate practical problem solving, clarity of thought, and role readiness.",
                 tasks,
                 defaultScreeningQuestions(),
-                new ExperienceRubric(
-                        criteria, mapping, assumptions, "MANUAL", null, Instant.now()));
+                new ExperienceRubric(criteria, mapping, assumptions, "MANUAL", null, Instant.now()),
+                extractSkillsFromJd(request));
     }
 
     private List<ScreeningQuestion> defaultScreeningQuestions() {

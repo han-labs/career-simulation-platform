@@ -531,4 +531,24 @@ Describe the team role, business situation, system issue, and constraints candid
 Include objective, realistic sample data (payload/log/SQL), numbered steps, and deliverable expectations... ⇢ Ghi rõ mục tiêu, dữ liệu mẫu thực tế (payload/log/SQL), từng bước thực hiện và kết quả cần nộp...
 Each reference source requires a title and a valid HTTPS URL. ⇢ Mỗi nguồn tham khảo cần có tiêu đề và đường dẫn HTTPS hợp lệ.
 Quick screening quiz for HR ⇢ Câu hỏi sàng lọc nhanh cho HR
+Tech stack & skills ⇢ Công nghệ & kỹ năng
+Confirm, add, or remove tech stack tools and role skills shown as bubbles on the public job post. ⇢ Xác nhận, thêm hoặc xóa bớt công nghệ và kỹ năng để hiển thị nổi bật trên tin tuyển dụng.
+Suggest from JD ⇢ Gợi ý từ JD
+Remove skill ⇢ Xóa kỹ năng
+No skills confirmed yet. Add skills manually or extract suggestions from your JD. ⇢ Chưa xác nhận kỹ năng nào. Hãy nhập thủ công hoặc bấm gợi ý từ JD.
+Add tech stack or skill ⇢ Thêm công nghệ hoặc kỹ năng
+Type skills (e.g. Java 21, Spring Boot, Docker) and press Add ⇢ Nhập kỹ năng (VD: Java 21, Spring Boot, Docker) rồi bấm Thêm
+Add skill ⇢ Thêm kỹ năng
+Confirm tech stack & skills ⇢ Xác nhận công nghệ & kỹ năng
+Closed-book mode hides external reference links during candidate attempts. ⇢ Chế độ Closed-book sẽ ẩn các liên kết tham khảo bên ngoài khi ứng viên làm bài.
+Switch to Open-book ⇢ Chuyển sang Open-book
+Tasks & reference sources ⇢ Nhiệm vụ & nguồn tham khảo
+Closed-book mode is active: external HTTPS links will stay hidden when candidates start the attempt. ⇢ Đang bật chế độ Closed-book: các liên kết HTTPS tham khảo sẽ bị ẩn khi ứng viên bắt đầu làm bài.
+Verified employer ⇢ Doanh nghiệp đã xác thực
+Try preview ⇢ Xem trước bài
+Sign in and submit your CV required ⇢ Yêu cầu đăng nhập & nộp CV
+You must sign in and select or upload your CV in the Apply flow before starting this job experience. ⇢ Bạn cần đăng nhập và chọn hoặc tải lên CV ở bước ứng tuyển trước khi bắt đầu làm bài trải nghiệm thực tế này.
+Position highlights ⇢ Điểm nhấn vị trí
+Experience ⇢ Kinh nghiệm
+Hiring format ⇢ Hình thức ứng tuyển
 `.trim().split('\n').map(line => line.split(' ⇢ ')))

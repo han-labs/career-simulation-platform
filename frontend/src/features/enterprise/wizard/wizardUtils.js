@@ -62,6 +62,74 @@ export function defaultRubric() {
   }
 }
 
+const SKILL_CATALOG = [
+  'Java',
+  'Spring Boot',
+  'PostgreSQL',
+  'MySQL',
+  'MongoDB',
+  'Redis',
+  'Kafka',
+  'React',
+  'TypeScript',
+  'JavaScript',
+  'Next.js',
+  'Node.js',
+  'Python',
+  'FastAPI',
+  'Docker',
+  'Kubernetes',
+  'AWS',
+  'REST API',
+  'GraphQL',
+  'Microservices',
+  'SQL',
+  'Git',
+  'CI/CD',
+  'OWASP',
+  'Cybersecurity',
+  'QA Testing',
+  'Playwright',
+  'Data Analysis',
+  'Power BI',
+  'User Acquisition',
+  'Google Ads',
+  'Meta Ads',
+  'TikTok Ads',
+  'AppsFlyer',
+  'Adjust',
+  'ASO',
+  'Google Analytics',
+  'SEO/SEM',
+]
+
+export function normalizeSkills(list) {
+  const seen = new Set()
+  const out = []
+  for (const item of Array.isArray(list) ? list : []) {
+    const clean = String(item || '').replace(/\s+/g, ' ').trim().slice(0, 60)
+    if (!clean) continue
+    const key = clean.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(clean)
+    if (out.length >= 30) break
+  }
+  return out
+}
+
+export function extractSuggestedSkillsFromText(jobDescription, targetRole, careerTrack) {
+  const haystack = `${targetRole || ''}\n${careerTrack || ''}\n${jobDescription || ''}`
+  const found = []
+  for (const skill of SKILL_CATALOG) {
+    const escaped = skill.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const re = new RegExp(`(?<![A-Za-z0-9])${escaped}(?![A-Za-z0-9])`, 'i')
+    if (re.test(haystack)) found.push(skill)
+    if (found.length >= 12) break
+  }
+  return found
+}
+
 export function createBlankWizardState() {
   return {
     includeExperience: true,
@@ -79,6 +147,7 @@ export function createBlankWizardState() {
     applicationDeadline: '',
     researchAllowed: true,
     jobDescription: '',
+    skills: [],
     sampleContext: '',
     experienceTitle: '',
     summary: '',
@@ -387,6 +456,7 @@ export function buildScenarioDraftPayload(state, userId, { resetTaskIds = false 
       applicationDeadline: deadlineIso,
       jobDescription: state.jobDescription?.trim() || null,
       experienceMode: state.includeExperience ? 'RECRUITMENT' : 'CV_ONLY',
+      skills: normalizeSkills(state.skills),
     },
     tasks,
     experienceRubric: state.includeExperience ? state.experienceRubric : null,
@@ -440,6 +510,7 @@ export function versionToWizardState(version) {
     applicationDeadline: m.applicationDeadline ? String(m.applicationDeadline).slice(0, 10) : '',
     researchAllowed: m.researchAllowed !== false,
     jobDescription: m.jobDescription || '',
+    skills: normalizeSkills(m.skills || []),
     experienceTitle: m.title || '',
     summary: m.summary || '',
     introduction: m.introduction || '',

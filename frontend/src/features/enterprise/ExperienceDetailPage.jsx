@@ -150,6 +150,29 @@ export default function ExperienceDetailPage() {
               </div>
               <p style={{ margin: 0 }}>{m.summary}</p>
               <p style={{ margin: 0, color: '#475569' }}>{m.introduction}</p>
+              {Array.isArray(m.skills) && m.skills.length > 0 && (
+                <div>
+                  <strong style={{ fontSize: '0.875rem' }}>{t('Tech stack & skills')}</strong>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+                    {m.skills.map(skill => (
+                      <span
+                        key={skill}
+                        style={{
+                          padding: '4px 12px',
+                          borderRadius: 999,
+                          background: '#eaf5fd',
+                          border: '1px solid #bfe0f8',
+                          color: '#005e9f',
+                          fontSize: '0.84rem',
+                          fontWeight: 600,
+                        }}
+                      >
+                        {skill}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </>
           )}
 

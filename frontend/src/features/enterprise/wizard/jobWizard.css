@@ -484,3 +484,77 @@
   border-color: #0072bd;
 }
 
+.wizard-skills-box {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid #d8e6f3;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.wizard-skills-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.wizard-skill-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.wizard-skill-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px 5px 12px;
+  border-radius: 999px;
+  background: #eaf5fd;
+  border: 1px solid #bfe0f8;
+  color: #005e9f;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.wizard-skill-chip button {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: #005e9f;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.wizard-skill-chip button:hover {
+  background: #cde6fa;
+}
+
+.wizard-skill-input-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.wizard-skill-input-row input {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  font-size: 0.9rem;
+  color: #0f172a;
+  background: #ffffff;
+}
+
+

@@ -63,7 +63,37 @@ public final class ExperienceGeneratorContracts {
             String learningObjectives,
             List<GeneratedTask> tasks,
             List<ScreeningQuestion> screeningQuestions,
-            ExperienceRubric experienceRubric) {}
+            ExperienceRubric experienceRubric,
+            List<String> suggestedSkills) {
+        public GeneratedExperienceDraft {
+            suggestedSkills = suggestedSkills == null ? List.of() : List.copyOf(suggestedSkills);
+        }
+
+        public GeneratedExperienceDraft(
+                String status,
+                String modelName,
+                String fallbackReason,
+                String title,
+                String summary,
+                String introduction,
+                String learningObjectives,
+                List<GeneratedTask> tasks,
+                List<ScreeningQuestion> screeningQuestions,
+                ExperienceRubric experienceRubric) {
+            this(
+                    status,
+                    modelName,
+                    fallbackReason,
+                    title,
+                    summary,
+                    introduction,
+                    learningObjectives,
+                    tasks,
+                    screeningQuestions,
+                    experienceRubric,
+                    List.of());
+        }
+    }
 
     public record ExtractedJdResponse(String text, String fileName) {}
 }
