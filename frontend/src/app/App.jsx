@@ -1,4 +1,4 @@
-import { Link, Navigate, Route, Routes, useLocation, useOutletContext, useParams } from 'react-router-dom'
+import { Link, Navigate, Outlet, Route, Routes, useLocation, useOutletContext, useParams } from 'react-router-dom'
 import { useEffect, useSyncExternalStore } from 'react'
 import { getAccountGeneration, subscribeAccount } from '../shared/api/httpClient.js'
 import AppShell from '../shared/layout/AppShell.jsx'
@@ -18,6 +18,7 @@ import CoreCatalogPage from '../features/simulations/pages/CoreCatalogPage.jsx'
 import EnterpriseWorkspace from '../features/enterprise/EnterpriseWorkspace.jsx'
 import EnterpriseIntroPage from '../features/enterprise/EnterpriseIntroPage.jsx'
 import EnterpriseAnalyticsPage from '../features/enterprise/EnterpriseAnalyticsPage.jsx'
+import EnterpriseLayout from '../features/enterprise/EnterpriseLayout.jsx'
 import { agentPlatformEnabled } from '../features/admin/agentPlatform/platformApi.js'
 import KnowledgeStudioPage from '../features/admin/knowledge/KnowledgeStudioPage.jsx'
 import AgentBuilderPage from '../features/admin/agents/AgentBuilderPage.jsx'
@@ -69,7 +70,12 @@ function EnterpriseEntry() {
   const { role, accountReady } = useOutletContext()
   const { t } = useI18n()
   if (!accountReady) return <p className="section-shell" role="status">{t('Checking your session…')}</p>
-  return role === 'ENTERPRISE' ? <EnterpriseWorkspace /> : <EnterpriseIntroPage />
+  return role === 'ENTERPRISE' ? <EnterpriseLayout><EnterpriseWorkspace /></EnterpriseLayout> : <EnterpriseIntroPage />
+}
+
+function EnterpriseShellOutlet() {
+  const { role } = useOutletContext()
+  return role === 'ENTERPRISE' ? <EnterpriseLayout /> : <Outlet />
 }
 
 function NotFoundPage() {
@@ -98,9 +104,11 @@ function App() {
         <Route path="simulation" element={<LegacySimulationRedirect />} />
         <Route path="simulation/:slug" element={<LegacySimulationRedirect detail />} />
         {coreEnabled && <Route path="enterprise" element={<EnterpriseEntry />} />}
-        {coreEnabled && <Route path="enterprise/analytics" element={<EnterpriseAnalyticsPage />} />}
-        {coreEnabled && <Route path="enterprise/analytics/:scenarioId" element={<EnterpriseAnalyticsPage />} />}
-        {coreEnabled && <Route path="enterprise/profile" element={<CompanyProfilePage />} />}
+        {coreEnabled && <Route element={<EnterpriseShellOutlet />}>
+          <Route path="enterprise/analytics" element={<EnterpriseAnalyticsPage />} />
+          <Route path="enterprise/analytics/:scenarioId" element={<EnterpriseAnalyticsPage />} />
+          <Route path="enterprise/profile" element={<CompanyProfilePage />} />
+        </Route>}
         {coreEnabled && <Route path="profiles/:key" element={<SharedCandidateProfilePage />} />}
         {coreEnabled && <Route path="companies/:id" element={<PublicCompanyProfilePage />} />}
         <Route path="simulations/:slug" element={coreEnabled ? <CoreSimulationPage /> : <SimulationDetailPage />} />
