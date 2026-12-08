@@ -39,6 +39,7 @@ function AppShell() {
   }, [inSimulationAttempt])
   const [account, setAccount] = useState(null)
   const [accountReady, setAccountReady] = useState(false)
+  const showEnterprise = accountReady && (!account || account.role === 'ENTERPRISE')
   const [localWorkspace,setLocalWorkspace]=useState(null)
   const [logoutError, setLogoutError] = useState('')
   const [loggingOut, setLoggingOut] = useState(false)
@@ -46,7 +47,8 @@ function AppShell() {
   const menuTrigger = useRef(null)
   const menuNavigation = useRef(null)
   const navigate = useNavigate()
-  const adminStudio = /^\/admin(?:\/|$)/.test(pathname) || pathname === '/account'
+  const adminRoute = /^\/admin(?:\/|$)/.test(pathname)
+  const adminStudio = adminRoute || pathname === '/account'
   useEffect(() => {
     if (menuOpen) menuNavigation.current?.querySelector('a')?.focus()
   }, [menuOpen])
@@ -72,7 +74,7 @@ function AppShell() {
   }
 
   return (
-    <div className="app-shell">
+    <div className={adminRoute ? 'app-shell app-shell--admin' : 'app-shell'}>
       <a className="skip-to-content" href="#main-content" onClick={event => {
         event.preventDefault()
         document.getElementById('main-content')?.focus()
@@ -82,10 +84,11 @@ function AppShell() {
           <Link className="brand-link" to="/" aria-label={t('JobVibe home')}>
             <BrandMark />
           </Link>
+          {adminRoute && account?.role === 'ADMIN' && <Link className="admin-header-label" to="/admin">{t('Admin Studio')}</Link>}
 
           {!adminStudio && <nav ref={menuNavigation} id="site-navigation" aria-label={t('Main navigation')} className={`site-nav ${menuOpen ? 'site-nav--open' : ''}`}>
             {account?.role === 'ADMIN' && <NavLink to="/admin" onClick={() => setMenuOpen(false)}>{t('Admin studio')}</NavLink>}
-            {!adminStudio && navigation.filter(item => (!item.coreOnly || coreEnabled) && (!item.studentOnly || account?.role === 'STUDENT') && (!item.enterpriseEntry || (accountReady && account?.role !== 'STUDENT'))).map((item) =>
+            {!adminStudio && navigation.filter(item => (!item.coreOnly || coreEnabled) && (!item.studentOnly || account?.role === 'STUDENT') && (!item.enterpriseEntry || showEnterprise)).map((item) =>
               item.to ? (
                 <NavLink
                   key={item.label}
@@ -113,7 +116,7 @@ function AppShell() {
             </Link>}
             <LanguageSwitcher />
             {account && localWorkspace === true && <span className="session-local-workspace" role="status" title={t('Developer auto-admin is explicitly enabled. Disable LOCAL_DEMO_MODE to use real authentication.')}>{t('Local demo')}</span>}
-            {account && localWorkspace === false && <button type="button" className="button button--small session-signout" disabled={loggingOut} onClick={logout}>{t('Sign out')}</button>}
+            {account && localWorkspace === false && pathname !== '/account' && <button type="button" className="button button--small session-signout" disabled={loggingOut} onClick={logout}>{t('Sign out')}</button>}
 
             {!adminStudio && <button
               ref={menuTrigger}
@@ -132,7 +135,7 @@ function AppShell() {
 
       <main id="main-content" tabIndex={-1}>
         <ConnectionNotice />
-        <Breadcrumbs role={account?.role} />
+        {(!adminRoute || !agentPlatformEnabled) && <Breadcrumbs role={account?.role} />}
         {logoutError && <p role="alert">{t(logoutError)}</p>}
         <Outlet context={{ role: account?.role, accountReady, openStudentAgent: account?.role === 'STUDENT' && !inSimulationAttempt ? openStudentAgent : null }} />
       </main>
@@ -156,7 +159,7 @@ function AppShell() {
             <div>
               <strong>{t('About JobVibe')}</strong>
               <a href="/#how-it-works">{t('How it works')}</a>
-              {coreEnabled && accountReady && account?.role !== 'STUDENT' && <Link to="/enterprise">{t(account?.role === 'ENTERPRISE' ? 'Enterprise workspace' : 'For enterprise')}</Link>}
+              {coreEnabled && showEnterprise && <Link to="/enterprise">{t(account?.role === 'ENTERPRISE' ? 'Enterprise workspace' : 'For enterprise')}</Link>}
             </div>
           </nav>
         </div>

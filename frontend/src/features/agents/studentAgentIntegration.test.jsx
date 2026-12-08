@@ -66,7 +66,7 @@ it('renders unknown Admin metrics honestly and only requests the safe dashboard 
 })
 it('Student Quick Actions preserves an editable account-scoped draft without auto-send', async()=>{
  fixture();page();await screen.findByText(/My conversation ·/)
- const suggestion='Which simulation could I try next?';fireEvent.click(screen.getByRole('button',{name:suggestion}))
+ const suggestion='I am new to JobVibe. What are the steps to apply from the beginning?';fireEvent.click(screen.getByRole('button',{name:suggestion}))
  expect(screen.getByLabelText('Message to Agent').value).toBe(suggestion)
  expect(JSON.parse(localStorage.getItem('careersim_core_7_agent-message_s1')).text).toBe(suggestion)
  expect(apiRequest.mock.calls.filter(([,request])=>request?.method==='POST')).toHaveLength(0)

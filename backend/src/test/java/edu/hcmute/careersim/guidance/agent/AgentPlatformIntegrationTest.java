@@ -3,9 +3,17 @@ package edu.hcmute.careersim.guidance.agent;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import edu.hcmute.careersim.common.value.CoreValues;
+import edu.hcmute.careersim.guidance.agent.domain.VoiceProvider;
 import edu.hcmute.careersim.guidance.agent.dto.AgentContracts.*;
+import edu.hcmute.careersim.guidance.agent.dto.AgentModelContracts.ModelInput;
 import edu.hcmute.careersim.guidance.agent.service.*;
 import edu.hcmute.careersim.guidance.knowledge.dto.KnowledgeContracts.*;
 import edu.hcmute.careersim.guidance.knowledge.service.KnowledgeStudioService;
@@ -58,11 +66,15 @@ class AgentPlatformIntegrationTest {
         r.add("spring.flyway.user", PG::getUsername);
         r.add("spring.flyway.password", PG::getPassword);
         r.add("app.storage.root", () -> storage.toString());
+        r.add(
+                "app.agent-model-credential-key",
+                () -> Base64.getEncoder().encodeToString(new byte[32]));
     }
 
     @Autowired JdbcTemplate jdbc;
     @Autowired KnowledgeStudioService knowledge;
     @Autowired AgentRegistryService registry;
+    @Autowired ManagedAgentModels managedModels;
     @Autowired ExecutionService executions;
     @MockitoBean EmbeddingProvider embedding;
     @MockitoBean AgentModelProvider model;
@@ -105,6 +117,216 @@ class AgentPlatformIntegrationTest {
         registry.publish(
                 admin, aid, UUID.fromString(c.id()), registry.get(admin, aid).revision(), true);
         return aid;
+    }
+
+    @Test
+    void adminCanSwitchVoiceProvidersWithoutExposingTheirCredentialsOrAddingChatModels()
+            throws Exception {
+        String path = "/v2/admin/jobi-voice/connection";
+        String fixtureKey = "synthetic-groq-secret";
+        String data =
+                json.writeValueAsString(
+                        Map.of("model", "whisper-large-v3-turbo", "apiKey", fixtureKey));
+        mvc.perform(
+                        put(path)
+                                .cookie(cookie(student))
+                                .with(csrf())
+                                .contentType("application/json")
+                                .content(data))
+                .andExpect(status().isForbidden());
+        try {
+            var saved =
+                    mvc.perform(
+                                    put(path)
+                                            .cookie(cookie(admin))
+                                            .with(csrf())
+                                            .contentType("application/json")
+                                            .content(data))
+                            .andExpect(status().isOk())
+                            .andExpect(header().string("Cache-Control", "no-store"))
+                            .andExpect(jsonPath("$.data.stored").value(true))
+                            .andExpect(jsonPath("$.data.model").value("whisper-large-v3-turbo"))
+                            .andReturn()
+                            .getResponse();
+            assertThat(saved.getContentAsString()).doesNotContain(fixtureKey);
+            var openai =
+                    json.writeValueAsString(
+                            Map.of(
+                                    "provider",
+                                    "openai",
+                                    "model",
+                                    "gpt-transcribe",
+                                    "apiKey",
+                                    "synthetic-openai-key"));
+            mvc.perform(
+                            put(path)
+                                    .cookie(cookie(admin))
+                                    .with(csrf())
+                                    .contentType("application/json")
+                                    .content(openai))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.activeProvider").value("openai"));
+            assertThat(managedModels.savedVoiceKey(VoiceProvider.GROQ)).contains(fixtureKey);
+            assertThat(managedModels.activeVoiceConnection().orElseThrow().provider())
+                    .isEqualTo(VoiceProvider.OPENAI);
+            assertThat(managedModels.models())
+                    .noneMatch(
+                            entry ->
+                                    "gpt-transcribe".equals(entry.model())
+                                            || "groq".equals(entry.provider()));
+            mvc.perform(
+                            put(path)
+                                    .cookie(cookie(admin))
+                                    .with(csrf())
+                                    .contentType("application/json")
+                                    .content(
+                                            "{\"provider\":\"groq\",\"model\":\"whisper-large-v3\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.activeProvider").value("groq"));
+            assertThat(managedModels.activeVoiceConnection().orElseThrow().apiKey())
+                    .isEqualTo(fixtureKey);
+            assertThat(managedModels.savedVoiceKey(VoiceProvider.OPENAI))
+                    .contains("synthetic-openai-key");
+        } finally {
+            jdbc.update("DELETE FROM agent_model_credential WHERE purpose='VOICE'");
+        }
+    }
+
+    @Test
+    void modelKeysAreWriteOnlyAndProviderProbesRequireAdmin() throws Exception {
+        String path = "/v2/admin/agent-platform/models";
+        String key = "synthetic-credential-for-test";
+        String name = "synthetic-" + UUID.randomUUID();
+        String request =
+                json.writeValueAsString(Map.of("provider", "openai", "model", name, "apiKey", key));
+        mvc.perform(
+                        post(path + "/test")
+                                .with(csrf())
+                                .contentType("application/json")
+                                .content(request))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(
+                        post(path)
+                                .cookie(cookie(student))
+                                .with(csrf())
+                                .contentType("application/json")
+                                .content(request))
+                .andExpect(status().isForbidden());
+        mvc.perform(
+                        post(path + "/test")
+                                .cookie(cookie(student))
+                                .with(csrf())
+                                .contentType("application/json")
+                                .content(request))
+                .andExpect(status().isForbidden());
+
+        var response =
+                mvc.perform(
+                                post(path)
+                                        .cookie(cookie(admin))
+                                        .with(csrf())
+                                        .contentType("application/json")
+                                        .content(request))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.managed").value(true))
+                        .andExpect(jsonPath("$.data.apiKey").doesNotExist())
+                        .andReturn()
+                        .getResponse();
+        assertThat(response.getContentAsString()).doesNotContain(key);
+        verify(model, never()).testModel(any(), any(), any(), any());
+        var registered =
+                managedModels.models().stream()
+                        .filter(m -> m.model().equals(name))
+                        .findFirst()
+                        .orElseThrow();
+        byte[] encrypted =
+                jdbc.queryForObject(
+                        "SELECT encrypted_key FROM agent_model_credential WHERE model_name=?",
+                        byte[].class,
+                        name);
+        assertThat(new String(encrypted, java.nio.charset.StandardCharsets.UTF_8))
+                .doesNotContain(key);
+        assertThat(managedModels.apiKey(registered)).isEqualTo(key);
+        assertThat(json.writeValueAsString(new ModelInput(null, "openai", name, key)))
+                .doesNotContain(key);
+        assertThatThrownBy(
+                        () ->
+                                managedModels.apiKey(
+                                        new AgentModelProvider.Model(
+                                                registered.key(),
+                                                registered.provider(),
+                                                "tampered",
+                                                true,
+                                                true)))
+                .isInstanceOf(SynGuidanceProvider.ProviderException.class);
+        jdbc.update(
+                "UPDATE agent_model_credential SET encrypted_key = ? WHERE model_name=?",
+                new byte[48],
+                name);
+        assertThatThrownBy(() -> managedModels.apiKey(registered))
+                .isInstanceOf(SynGuidanceProvider.ProviderException.class);
+        var duplicate =
+                mvc.perform(
+                                post(path)
+                                        .cookie(cookie(admin))
+                                        .with(csrf())
+                                        .contentType("application/json")
+                                        .content(request))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse();
+        String independentKey =
+                json.readTree(duplicate.getContentAsString()).path("data").path("key").asText();
+        assertThat(independentKey).isNotEqualTo(registered.key());
+        var rotation =
+                json.createObjectNode()
+                        .put("modelKey", registered.key())
+                        .put("apiKey", "replacement-fixture-key");
+        mvc.perform(
+                        org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
+                                        path + "/credentials")
+                                .cookie(cookie(student))
+                                .with(csrf())
+                                .contentType("application/json")
+                                .content(rotation.toString()))
+                .andExpect(status().isForbidden());
+        mvc.perform(
+                        org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
+                                        path + "/credentials")
+                                .cookie(cookie(admin))
+                                .with(csrf())
+                                .contentType("application/json")
+                                .content(rotation.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.key").value(registered.key()))
+                .andExpect(jsonPath("$.data.apiKey").doesNotExist());
+        assertThat(managedModels.apiKey(registered)).isEqualTo("replacement-fixture-key");
+        assertThat(
+                        managedModels.apiKey(
+                                managedModels.models().stream()
+                                        .filter(item -> item.key().equals(independentKey))
+                                        .findFirst()
+                                        .orElseThrow()))
+                .isEqualTo(key);
+        doThrow(
+                        new SynGuidanceProvider.ProviderException(
+                                SynGuidanceProvider.FailureKind.PROVIDER_RATE_LIMITED,
+                                new IllegalStateException(key)))
+                .when(model)
+                .testModel(null, "openai", name, key);
+        var probe =
+                mvc.perform(
+                                post(path + "/test")
+                                        .cookie(cookie(admin))
+                                        .with(csrf())
+                                        .contentType("application/json")
+                                        .content(request))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.connected").value(false))
+                        .andExpect(jsonPath("$.data.status").value("PROVIDER_RATE_LIMITED"))
+                        .andReturn()
+                        .getResponse();
+        assertThat(probe.getContentAsString()).doesNotContain(key);
     }
 
     @Test

@@ -41,8 +41,8 @@ function renderRoute(element, initialEntry = '/simulations') {
   return render(<I18nProvider initialLocale="en"><MemoryRouter initialEntries={[initialEntry]}><Routes><Route path="/simulations" element={<>{element}<LocationProbe /></>} /><Route path="/simulations/:slug" element={element} /><Route path="/account" element={<><p>Account destination</p><LocationProbe /></>} /></Routes></MemoryRouter></I18nProvider>)
 }
 
-function renderAccount() {
-  return render(<I18nProvider initialLocale="en"><MemoryRouter initialEntries={['/account']}><Routes><Route path="/account" element={<AccountPage />} /><Route path="/simulations/:slug" element={<p>Returned simulation detail</p>} /><Route path="/" element={<p>Student workspace</p>} /><Route path="/assessment" element={<p>Assessment workspace</p>} /></Routes></MemoryRouter></I18nProvider>)
+function renderAccount(initialEntry = '/account') {
+  return render(<I18nProvider initialLocale="en"><MemoryRouter initialEntries={[initialEntry]}><Routes><Route path="/account" element={<AccountPage />} /><Route path="/simulations/:slug" element={<p>Returned simulation detail</p>} /><Route path="/" element={<p>Student workspace</p>} /><Route path="/assessment" element={<p>Assessment workspace</p>} /></Routes></MemoryRouter></I18nProvider>)
 }
 
 const published = {
@@ -280,7 +280,7 @@ it('returns to the selected detail after successful regular login without enroll
 it('returns after OAuth success is confirmed by the current-session request', async () => {
   sessionStorage.setItem('careersim_pending_simulation_path', '/simulations/api-triage')
   apiRequest.mockImplementation(path => path === '/v2/auth/providers' ? Promise.resolve({ google: true }) : Promise.resolve({ id: '7', displayName: 'Student', role: 'STUDENT' }))
-  renderAccount()
+  renderAccount('/account?oauth=success')
   expect(await screen.findByText('Returned simulation detail')).toBeTruthy()
   expect(sessionStorage.getItem('careersim_pending_simulation_path')).toBeNull()
 })
@@ -288,7 +288,7 @@ it('returns after OAuth success is confirmed by the current-session request', as
 it('clears and ignores an invalid stored destination after authentication', async () => {
   sessionStorage.setItem('careersim_pending_simulation_path', 'https://evil.example/simulations/api-triage')
   apiRequest.mockImplementation(path => path === '/v2/auth/providers' ? Promise.resolve({ google: true }) : Promise.resolve({ id: '7', displayName: 'Student', role: 'STUDENT' }))
-  renderAccount()
+  renderAccount('/account?oauth=success')
   expect(await screen.findByText('Student workspace')).toBeTruthy()
   expect(sessionStorage.getItem('careersim_pending_simulation_path')).toBeNull()
   expect(screen.queryByText('Returned simulation detail')).toBeNull()

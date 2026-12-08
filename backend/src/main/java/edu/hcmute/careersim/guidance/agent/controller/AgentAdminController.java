@@ -3,6 +3,7 @@ package edu.hcmute.careersim.guidance.agent.controller;
 import edu.hcmute.careersim.common.response.ApiResponse;
 import edu.hcmute.careersim.common.value.CoreValues;
 import edu.hcmute.careersim.guidance.agent.dto.AgentContracts.*;
+import edu.hcmute.careersim.guidance.agent.dto.AgentModelContracts.ModelInput;
 import edu.hcmute.careersim.guidance.agent.service.*;
 import edu.hcmute.careersim.guidance.knowledge.dto.KnowledgeContracts.Confirmation;
 import edu.hcmute.careersim.identity.access.ActorAccess;
@@ -125,6 +126,21 @@ public class AgentAdminController {
     @GetMapping("/agents")
     public ApiResponse<?> list(Principal p) {
         return ApiResponse.success(registry.list(actors.admin(p).id()));
+    }
+
+    @PostMapping("/agent-platform/models")
+    public ApiResponse<?> addModel(Principal p, @RequestBody ModelInput input) {
+        return ApiResponse.success(registry.addModel(actors.admin(p).id(), input));
+    }
+
+    @PutMapping("/agent-platform/models/credentials")
+    public ApiResponse<?> rotateModelKey(Principal p, @RequestBody ModelInput input) {
+        return ApiResponse.success(registry.rotateModelKey(actors.admin(p).id(), input));
+    }
+
+    @PostMapping("/agent-platform/models/test")
+    public ApiResponse<?> testModel(Principal p, @RequestBody ModelInput input) {
+        return ApiResponse.success(registry.testModel(actors.admin(p).id(), input));
     }
 
     @PostMapping("/agents")
