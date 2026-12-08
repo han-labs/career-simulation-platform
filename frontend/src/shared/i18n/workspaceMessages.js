@@ -218,7 +218,7 @@ Create your first job post from a JD and pair it with a practical job experience
 Try adjusting your search query or status filter. ⇢ Hãy thử thay đổi từ khóa tìm kiếm hoặc bộ lọc trạng thái.
 Position ⇢ Vị trí tuyển dụng
 Status ⇢ Trạng thái
-Applicants ⇢ Hồ sơ
+Applicants ⇢ Ứng viên
 Deadline ⇢ Hạn nộp
 Actions ⇢ Thao tác
 min ⇢ phút
