@@ -173,4 +173,12 @@ What are browser developer tools? ⇢ Công cụ dành cho nhà phát triển tr
 Learn React ⇢ Học React
 JavaScript Tutorial ⇢ Hướng dẫn JavaScript
 Where X=javascript ⇢ Tìm hiểu JavaScript qua ví dụ
+JobVibe for Enterprise ⇢ JobVibe cho Doanh nghiệp
+Practical recruitment platform ⇢ Nền tảng tuyển dụng thực tế
+Job Experience ⇢ Bài trải nghiệm
+Job experience ⇢ Bài trải nghiệm
+Job experiences ⇢ Bài trải nghiệm
+Work Sample ⇢ Bài làm thực tế
+Work sample ⇢ Bài làm thực tế
+Apply now ⇢ Ứng tuyển ngay
 `.trim().split('\n').map(line => line.split(' ⇢ ')))
