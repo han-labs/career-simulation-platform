@@ -106,6 +106,22 @@ export function createBlankWizardState() {
   }
 }
 
+export function sanitizeResourceUrl(value) {
+  const raw = String(value || '').trim()
+  if (!raw || raw.length > 2000) return ''
+  try {
+    const parsed = new URL(raw)
+    if (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password) {
+      return ''
+    }
+    parsed.hash = ''
+    const normalized = parsed.toString()
+    return normalized.length <= 2000 ? normalized : ''
+  } catch {
+    return ''
+  }
+}
+
 export function rubricTotalWeight(criteria) {
   return (criteria || []).reduce((sum, item) => sum + (Number(item?.weightPercent) || 0), 0)
 }
@@ -194,6 +210,18 @@ export function validateStep2(state) {
     if (incomplete) {
       errors.push('Each task requires a title, workplace context, instructions, and deliverable name.')
     }
+    const invalidResource = tasks.some(tk =>
+      (tk?.resources || []).some(r => {
+        if (r?.fileAssetId) return false
+        const hasTitle = Boolean(r?.title?.trim())
+        const hasUrl = Boolean(r?.externalUrl?.trim())
+        if (!hasTitle && !hasUrl) return false
+        return !hasTitle || r.title.trim().length > 180 || !sanitizeResourceUrl(r.externalUrl)
+      }),
+    )
+    if (invalidResource) {
+      errors.push('Each reference source requires a title and a valid HTTPS URL.')
+    }
   }
   return { valid: errors.length === 0, errors }
 }
@@ -254,14 +282,19 @@ export function buildScenarioDraftPayload(state, userId, { resetTaskIds = false 
           validationConfig: DELIVERABLE_VALIDATION_CONFIGS[format],
         },
       ],
-      resources: (task.resources || []).map((r, rIdx) => ({
-        id: resetTaskIds ? null : (r.id || null),
-        position: rIdx + 1,
-        title: r.title || 'Attachment',
-        fileAssetId: r.fileAssetId || null,
-        externalUrl: r.externalUrl || null,
-        releasePolicy: 'TASK_ACCESS',
-      })),
+      resources: (task.resources || [])
+        .filter(r => r?.fileAssetId || r?.title?.trim() || r?.externalUrl?.trim())
+        .map((r, rIdx) => {
+          const cleanUrl = r.fileAssetId ? null : sanitizeResourceUrl(r.externalUrl) || r.externalUrl?.trim() || null
+          return {
+            id: resetTaskIds ? null : (r.id || null),
+            position: rIdx + 1,
+            title: r.title?.trim().slice(0, 180) || 'Reference source',
+            fileAssetId: r.fileAssetId || null,
+            externalUrl: cleanUrl,
+            releasePolicy: r.releasePolicy || 'TASK_ACCESS',
+          }
+        }),
       skillIds: [],
       modelAnswer: null,
     }

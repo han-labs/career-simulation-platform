@@ -2,10 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   ArrowRight,
-  CheckCircle2,
-  CircleDot,
   Eye,
-  FileText,
   Info,
   MoreHorizontal,
   Plus,
@@ -146,36 +143,6 @@ export default function ExperienceLibraryPage() {
       {error && (
         <div role="alert" className="enterprise-hub-banner">{error}</div>
       )}
-
-      <div className="enterprise-kpi-grid">
-        <article className="enterprise-kpi-card">
-          <div>
-            <span className="enterprise-kpi-label">{t('Total experiences')}</span>
-            <strong className="enterprise-kpi-value">{loading ? '—' : counts.total}</strong>
-          </div>
-          <span className="enterprise-kpi-icon enterprise-kpi-icon--neutral" aria-hidden="true">
-            <FileText size={20} />
-          </span>
-        </article>
-        <article className="enterprise-kpi-card">
-          <div>
-            <span className="enterprise-kpi-label">{t('Approved')}</span>
-            <strong className="enterprise-kpi-value">{loading ? '—' : counts.approved}</strong>
-          </div>
-          <span className="enterprise-kpi-icon enterprise-kpi-icon--open" aria-hidden="true">
-            <CheckCircle2 size={20} />
-          </span>
-        </article>
-        <article className="enterprise-kpi-card">
-          <div>
-            <span className="enterprise-kpi-label">{t('Drafts')}</span>
-            <strong className="enterprise-kpi-value">{loading ? '—' : counts.drafts}</strong>
-          </div>
-          <span className="enterprise-kpi-icon enterprise-kpi-icon--draft" aria-hidden="true">
-            <CircleDot size={20} />
-          </span>
-        </article>
-      </div>
 
       <div className="enterprise-hub-panel">
         <div className="enterprise-hub-tabs" role="tablist" aria-label={t('Filter experiences')}>

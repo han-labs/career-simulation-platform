@@ -499,4 +499,35 @@ candidates ⇢ ứng viên
 Candidates ⇢ Ứng viên
 Edit / New version ⇢ Sửa / Phiên bản mới
 View applicants ⇢ Xem ứng viên
+minutes ⇢ phút
+Required & practiced skills ⇢ Kỹ năng yêu cầu & thực hành
+Job experience task outline ⇢ Tổng quan nhiệm vụ trải nghiệm
+View task details ⇢ Xem chi tiết nhiệm vụ
+Included tasks ⇢ Các nhiệm vụ trong trải nghiệm
+Position and company information ⇢ Thông tin vị trí và công ty
+Recruitment information ⇢ Thông tin vị trí tuyển dụng
+Position ⇢ Vị trí tuyển dụng
+Compensation ⇢ Mức lương / Đãi ngộ
+Work location ⇢ Địa điểm làm việc
+Application flow ⇢ Quy trình ứng tuyển
+CV application only ⇢ Chỉ nộp CV trực tiếp
+CV + Job Experience ⇢ Nộp CV + Làm bài trải nghiệm
+About ⇢ Giới thiệu
+Employer ⇢ Doanh nghiệp tuyển dụng
+Verified employer recruiting via JobVibe. ⇢ Doanh nghiệp đã xác thực đang tuyển dụng qua JobVibe.
+Headquarters ⇢ Trụ sở chính
+Draft generated with Gemini, including task context, step-by-step instructions, and focused reference links. Review below before publishing. ⇢ Đã tạo bản nháp bằng Gemini kèm ngữ cảnh, hướng dẫn từng bước và nguồn tham khảo trọng tâm. Hãy rà soát trước khi công bố.
+Reference sources ⇢ Nguồn tham khảo
+Reference source ⇢ Nguồn tham khảo
+Add reference ⇢ Thêm nguồn tham khảo
+Reference title ⇢ Tiêu đề nguồn tham khảo
+Reference URL ⇢ Liên kết nguồn tham khảo
+Remove reference ⇢ Xóa nguồn tham khảo
+Open reference link ⇢ Mở liên kết nguồn tham khảo
+Focused official documentation or trusted guides directly relevant to this task. Candidates can open these links as reference sources. ⇢ Tài liệu chính thống hoặc hướng dẫn trọng tâm liên quan trực tiếp đến nhiệm vụ này. Ứng viên có thể mở xem làm nguồn tham khảo.
+No reference sources attached yet. ⇢ Chưa đính kèm nguồn tham khảo nào.
+Reference title (e.g. Spring REST Guide) ⇢ Tiêu đề tài liệu (VD: Hướng dẫn Spring REST)
+Describe the team role, business situation, system issue, and constraints candidates need to know... ⇢ Mô tả vai trò trong nhóm, bối cảnh dự án/nghiệp vụ, vấn đề phát sinh và các ràng buộc ứng viên cần nắm...
+Include objective, realistic sample data (payload/log/SQL), numbered steps, and deliverable expectations... ⇢ Ghi rõ mục tiêu, dữ liệu mẫu thực tế (payload/log/SQL), từng bước thực hiện và kết quả cần nộp...
+Each reference source requires a title and a valid HTTPS URL. ⇢ Mỗi nguồn tham khảo cần có tiêu đề và đường dẫn HTTPS hợp lệ.
 `.trim().split('\n').map(line => line.split(' ⇢ ')))

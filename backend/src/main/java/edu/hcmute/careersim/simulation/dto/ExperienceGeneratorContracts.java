@@ -17,13 +17,38 @@ public final class ExperienceGeneratorContracts {
             @Min(1) @Max(5) Integer taskCount,
             @Size(max = 10000) String sampleContext) {}
 
+    public record GeneratedResource(
+            int position, String title, String externalUrl, String releasePolicy) {}
+
     public record GeneratedTask(
             int position,
             String title,
             String workplaceContext,
             String instructions,
             String deliverableName,
-            String deliverableFormat) {}
+            String deliverableFormat,
+            List<GeneratedResource> resources) {
+        public GeneratedTask {
+            resources = resources == null ? List.of() : List.copyOf(resources);
+        }
+
+        public GeneratedTask(
+                int position,
+                String title,
+                String workplaceContext,
+                String instructions,
+                String deliverableName,
+                String deliverableFormat) {
+            this(
+                    position,
+                    title,
+                    workplaceContext,
+                    instructions,
+                    deliverableName,
+                    deliverableFormat,
+                    List.of());
+        }
+    }
 
     public record ScreeningQuestion(
             String id, String question, String type, List<String> options, boolean required) {}

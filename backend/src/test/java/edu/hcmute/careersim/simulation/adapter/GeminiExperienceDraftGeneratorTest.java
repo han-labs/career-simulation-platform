@@ -206,4 +206,181 @@ class GeminiExperienceDraftGeneratorTest {
         assertThat(draft.status()).isEqualTo("FALLBACK");
         assertThat(draft.fallbackReason()).isEqualTo("PROVIDER_ERROR");
     }
+
+    @Test
+    void attachesTaskFocusedGroundedResourcesAndStripsFragmentsAndUnsafeLinks() throws Exception {
+        var builder =
+                RestClient.builder().baseUrl("https://generativelanguage.googleapis.com/v1beta");
+        var server = MockRestServiceServer.bindTo(builder).build();
+
+        String innerJson =
+                """
+                {
+                  "title": "Design Idempotent Payment API",
+                  "summary": "Build reliable webhook processing.",
+                  "introduction": "Your checkout team processes payment webhooks.",
+                  "learningObjectives": "Idempotency keys and SQL safety.",
+                  "tasks": [
+                    {
+                      "position": 1,
+                      "title": "Implement idempotent webhook handler",
+                      "workplaceContext": "Orders are being charged twice when payment providers retry webhooks during transient network drops.",
+                      "instructions": "Objective:\\nProtect order creation.\\n\\nStep-by-step Guide:\\nStep 1: Add unique idempotency constraint.",
+                      "deliverableName": "Design specification",
+                      "deliverableFormat": "TEXT",
+                      "searchQuery": "Spring Boot idempotency REST API PostgreSQL"
+                    }
+                  ],
+                  "criteria": [
+                    {"name": "Correctness", "description": "Safe retries", "weightPercent": 100}
+                  ]
+                }
+                """;
+        String generationEnvelope =
+                objectMapper.writeValueAsString(
+                        java.util.Map.of(
+                                "candidates",
+                                java.util.List.of(
+                                        java.util.Map.of(
+                                                "content",
+                                                java.util.Map.of(
+                                                        "parts",
+                                                        java.util.List.of(
+                                                                java.util.Map.of(
+                                                                        "text", innerJson)))))));
+
+        String groundingEnvelope =
+                """
+                {
+                  "candidates": [
+                    {
+                      "finishReason": "STOP",
+                      "groundingMetadata": {
+                        "webSearchQueries": ["Spring Boot idempotency REST API"],
+                        "groundingChunks": [
+                          {"web": {"uri": "https://spring.io/guides/gs/rest-service/#step-1", "title": "Building a RESTful Web Service"}},
+                          {"web": {"uri": "https://www.postgresql.org/docs/current/sql-insert.html", "title": "PostgreSQL INSERT ON CONFLICT"}},
+                          {"web": {"uri": "http://localhost:8080/internal", "title": "Unsafe Local"}},
+                          {"web": {"uri": "https://facebook.com/random-post", "title": "Social Noise"}}
+                        ],
+                        "groundingSupports": [
+                          {"segment": {"text": "Use Spring Boot REST controllers and PostgreSQL unique constraints for idempotency."}, "groundingChunkIndices": [0, 1]}
+                        ]
+                      }
+                    }
+                  ]
+                }
+                """;
+
+        server.expect(
+                        requestTo(
+                                "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess(generationEnvelope, MediaType.APPLICATION_JSON));
+        server.expect(
+                        requestTo(
+                                "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(
+                        org.springframework.test.web.client.match.MockRestRequestMatchers.content()
+                                .string(org.hamcrest.Matchers.containsString("google_search")))
+                .andRespond(withSuccess(groundingEnvelope, MediaType.APPLICATION_JSON));
+
+        var generator =
+                new GeminiExperienceDraftGenerator(
+                        objectMapper,
+                        builder.build(),
+                        "gemini",
+                        "test-key",
+                        "gemini-2.5-flash",
+                        true);
+
+        var draft = generator.generate(sampleRequest());
+        server.verify();
+
+        assertThat(draft.status()).isEqualTo("AI");
+        assertThat(draft.tasks()).hasSize(1);
+        var resources = draft.tasks().get(0).resources();
+        assertThat(resources).hasSize(2);
+        assertThat(resources)
+                .extracting("externalUrl")
+                .containsExactlyInAnyOrder(
+                        "https://spring.io/guides/gs/rest-service/",
+                        "https://www.postgresql.org/docs/current/sql-insert.html");
+        assertThat(resources)
+                .allSatisfy(
+                        res -> {
+                            assertThat(res.releasePolicy()).isEqualTo("TASK_ACCESS");
+                            assertThat(res.externalUrl()).doesNotContain("#");
+                            edu.hcmute.careersim.common.value.CoreValues.https(res.externalUrl());
+                        });
+    }
+
+    @Test
+    void webSearchFailurePreservesGeneratedDraftWithFallbackReferences() throws Exception {
+        var builder =
+                RestClient.builder().baseUrl("https://generativelanguage.googleapis.com/v1beta");
+        var server = MockRestServiceServer.bindTo(builder).build();
+
+        String innerJson =
+                """
+                {
+                  "title": "Spring Boot Triage",
+                  "summary": "Fix timeout.",
+                  "introduction": "Service latency spiked.",
+                  "learningObjectives": "Diagnostics",
+                  "tasks": [
+                    {
+                      "position": 1,
+                      "title": "Analyze Spring Boot timeout",
+                      "workplaceContext": "Checkout requests exceed SLA under load.",
+                      "instructions": "Step 1: Inspect DB locks.",
+                      "deliverableName": "Report",
+                      "deliverableFormat": "TEXT"
+                    }
+                  ],
+                  "criteria": [
+                    {"name": "Depth", "description": "Root cause", "weightPercent": 100}
+                  ]
+                }
+                """;
+        String generationEnvelope =
+                objectMapper.writeValueAsString(
+                        java.util.Map.of(
+                                "candidates",
+                                java.util.List.of(
+                                        java.util.Map.of(
+                                                "content",
+                                                java.util.Map.of(
+                                                        "parts",
+                                                        java.util.List.of(
+                                                                java.util.Map.of(
+                                                                        "text", innerJson)))))));
+
+        server.expect(
+                        requestTo(
+                                "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"))
+                .andRespond(withSuccess(generationEnvelope, MediaType.APPLICATION_JSON));
+        server.expect(
+                        requestTo(
+                                "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"))
+                .andRespond(withServerError());
+
+        var generator =
+                new GeminiExperienceDraftGenerator(
+                        objectMapper,
+                        builder.build(),
+                        "gemini",
+                        "test-key",
+                        "gemini-2.5-flash",
+                        true);
+
+        var draft = generator.generate(sampleRequest());
+        server.verify();
+
+        assertThat(draft.status()).isEqualTo("AI");
+        assertThat(draft.tasks().get(0).resources()).isNotEmpty();
+        assertThat(draft.tasks().get(0).resources().get(0).externalUrl())
+                .startsWith("https://spring.io/");
+    }
 }

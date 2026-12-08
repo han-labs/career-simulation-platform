@@ -49,6 +49,7 @@ it('renders Experience library list and Use for new job action in 3-dot menu', a
   )
 
   expect(await screen.findByText('Handle Duplicate Webhooks')).toBeTruthy()
+  expect(screen.queryByText('Total experiences')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'More actions for Handle Duplicate Webhooks' }))
   expect(screen.getByRole('menuitem', { name: 'Details' })).toBeTruthy()
   fireEvent.click(screen.getByRole('menuitem', { name: 'Use for new job' }))

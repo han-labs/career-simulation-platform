@@ -143,9 +143,31 @@ export default function ExperienceDetailPage() {
           {tab === 'tasks' && (
             <>
               {(current.tasks || []).map((tk, idx) => (
-                <div key={tk.id || idx} style={{ border: '1px solid #e2e8f0', borderRadius: 12, padding: 16 }}>
+                <div key={tk.id || idx} style={{ border: '1px solid #e2e8f0', borderRadius: 12, padding: 16, display: 'grid', gap: 8 }}>
                   <strong>{idx + 1}. {tk.title}</strong>
-                  <p style={{ margin: '6px 0 0', color: '#475569' }}>{tk.instructions}</p>
+                  {tk.workplaceContext && (
+                    <p style={{ margin: 0, color: '#334155', whiteSpace: 'pre-wrap' }}>
+                      <strong>{t('Workplace context')}: </strong>
+                      {tk.workplaceContext}
+                    </p>
+                  )}
+                  <p style={{ margin: 0, color: '#475569', whiteSpace: 'pre-wrap' }}>{tk.instructions}</p>
+                  {tk.resources?.length > 0 && (
+                    <div>
+                      <strong style={{ fontSize: '0.875rem' }}>{t('Reference sources')}:</strong>
+                      <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+                        {tk.resources.map((res, rIdx) => (
+                          <li key={res.id || rIdx}>
+                            {res.externalUrl ? (
+                              <a href={res.externalUrl} target="_blank" rel="noreferrer">{res.title}</a>
+                            ) : (
+                              <span>{res.title}</span>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                 </div>
               ))}
               {current.experienceRubric?.criteria?.length > 0 && (

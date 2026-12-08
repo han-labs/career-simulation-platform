@@ -405,3 +405,70 @@ it('supports CV_ONLY flow and resets task IDs when cloning a PUBLISHED version f
   fireEvent.click(screen.getByRole('button', { name: 'Approve & publish job' }))
   expect(await screen.findByText('Job post published!')).toBeTruthy()
 })
+
+it('maps Gemini generated task reference sources into Step 2 editor and strips # fragments in draft payload', async () => {
+  apiRequest.mockImplementation(async url => {
+    if (url === '/v2/me') return { id: '7', role: 'ENTERPRISE' }
+    if (url === '/v2/enterprise/scenario-versions') return []
+    return {}
+  })
+  command.mockImplementation(async url => {
+    if (url === '/v2/enterprise/experiences/generate-draft') {
+      return {
+        status: 'AI',
+        modelName: 'gemini-2.5-flash',
+        title: 'Build Idempotent API',
+        summary: 'Practice idempotency in Spring Boot.',
+        introduction: 'Your checkout team handles duplicate webhooks.',
+        learningObjectives: 'REST APIs & PostgreSQL',
+        tasks: [
+          {
+            position: 1,
+            title: 'Implement idempotency guard',
+            workplaceContext: 'Checkout retries cause duplicate orders.',
+            instructions: 'Step 1: Add unique constraint.',
+            deliverableName: 'Design note',
+            deliverableFormat: 'TEXT',
+            resources: [
+              {
+                position: 1,
+                title: 'Spring Official Guides (spring.io)',
+                externalUrl: 'https://spring.io/guides',
+                releasePolicy: 'TASK_ACCESS',
+              },
+            ],
+          },
+        ],
+        screeningQuestions: [],
+        experienceRubric: {
+          criteria: [{ name: 'Correctness', description: 'Safe handling', weightPercent: 100 }],
+          jdMapping: [],
+          assumptions: [],
+          source: 'AI',
+        },
+      }
+    }
+    return true
+  })
+
+  renderWizard()
+  fireEvent.change(await screen.findByLabelText(/Position title/i), { target: { value: 'Java Developer' } })
+  fireEvent.change(screen.getByLabelText(/Application deadline/i), { target: { value: '2026-12-31' } })
+  fireEvent.click(screen.getByLabelText('Negotiable'))
+  fireEvent.change(screen.getByLabelText(/Job description \(JD\)/i), { target: { value: 'Build resilient APIs.' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Continue to experience' }))
+  fireEvent.click(screen.getByRole('radio', { name: /Create new with Gemini/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Generate draft with Gemini' }))
+
+  expect(await screen.findByDisplayValue('Spring Official Guides (spring.io)')).toBeTruthy()
+  expect(screen.getByDisplayValue('https://spring.io/guides')).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Add reference' }))
+  const titleInput = screen.getByLabelText('Reference title 1-2')
+  const urlInput = screen.getByLabelText('Reference URL 1-2')
+  fireEvent.change(titleInput, { target: { value: 'PostgreSQL Docs' } })
+  fireEvent.change(urlInput, { target: { value: 'https://www.postgresql.org/docs/current/#top' } })
+  fireEvent.blur(urlInput)
+
+  expect(urlInput.value).toBe('https://www.postgresql.org/docs/current/')
+})

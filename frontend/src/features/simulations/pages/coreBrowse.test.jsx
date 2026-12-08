@@ -464,3 +464,56 @@ it('supports CV_ONLY jobs across C1 card, C2 detail, direct CV submission, and r
   expect(await screen.findByText(/Completed! Your CV has been sent to CareerSim Studio's recruitment team/)).toBeTruthy()
   expect(screen.queryByText('Skills you practiced & demonstrated')).toBeNull()
 })
+
+it('renders structured JD formatting, position sidebar, and full public company profile on JobDetailView', async () => {
+  const fullJob = {
+    ...published,
+    id: '55',
+    slug: 'backend-api-dev',
+    enterpriseId: '5',
+    enterpriseName: 'TechNova Corp',
+    metadata: {
+      ...published.metadata,
+      targetRole: 'Senior Backend Engineer',
+      careerTrack: 'Backend Development',
+      experienceLevel: 'Senior',
+      workMode: 'HYBRID',
+      location: 'Ho Chi Minh City',
+      salaryMin: 30000000,
+      salaryMax: 50000000,
+      salaryCurrency: 'VND',
+      applicationDeadline: '2026-12-31T23:59:59Z',
+      jobDescription: 'Responsibilities:\n- Design scalable Java Spring Boot microservices\n- Tune PostgreSQL queries\n\nRequirements:\n- 3+ years Java experience',
+    },
+  }
+  apiRequest.mockImplementation(async path => {
+    if (path === '/v2/scenarios/backend-api-dev') return fullJob
+    if (path === '/v2/public/company-profiles/5') {
+      return {
+        name: 'TechNova Corp',
+        about: 'Leading fintech engineering firm.',
+        industry: 'FinTech & SaaS',
+        location: '123 Le Loi, District 1, HCMC',
+        website: 'https://technova.example/careers',
+        logo: true,
+        cover: false,
+        experiences: [{ id: '55', slug: 'backend-api-dev', metadata: {}, media: {} }],
+        companySize: '250-500 employees',
+      }
+    }
+    throw new Error('Unexpected path ' + path)
+  })
+
+  renderRoute(<CoreSimulationPage />, '/simulations/backend-api-dev')
+
+  expect(await screen.findByRole('heading', { level: 1, name: 'Senior Backend Engineer' })).toBeTruthy()
+  expect(screen.getByRole('heading', { level: 3, name: 'Responsibilities' })).toBeTruthy()
+  expect(screen.getByRole('heading', { level: 3, name: 'Requirements' })).toBeTruthy()
+  expect(screen.getByText('Design scalable Java Spring Boot microservices')).toBeTruthy()
+  expect(await screen.findByText('Leading fintech engineering firm.')).toBeTruthy()
+  expect(screen.getByText('FinTech & SaaS')).toBeTruthy()
+  expect(screen.getByText('250-500 employees')).toBeTruthy()
+  expect(screen.getByText('123 Le Loi, District 1, HCMC')).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'technova.example' }).getAttribute('href')).toBe('https://technova.example/careers')
+  expect(screen.getByRole('link', { name: 'View company page' })).toBeTruthy()
+})

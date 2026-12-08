@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react'
-import { AlertTriangle, ArrowLeft, ArrowRight, Eye, Plus, Sparkles, Trash2 } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ArrowRight, ExternalLink, Eye, Link2, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
 import { command } from '../../../shared/api/coreApi.js'
 import Button from '../../../shared/ui/Button.jsx'
 import Dialog from '../../../shared/ui/Dialog.jsx'
-import { defaultRubric, defaultScreeningQuestions, rubricTotalWeight } from './wizardUtils.js'
+import { defaultRubric, defaultScreeningQuestions, rubricTotalWeight, sanitizeResourceUrl } from './wizardUtils.js'
 
 export default function WizardStepExperience({
   state,
@@ -101,7 +101,14 @@ export default function WizardStepExperience({
           instructions: tk.instructions || '',
           deliverableName: tk.deliverableName || 'Work sample response',
           deliverableFormat: tk.deliverableFormat || 'TEXT',
-          resources: [],
+          resources: (tk.resources || []).map((r, rIdx) => ({
+            id: null,
+            position: r.position || rIdx + 1,
+            title: r.title || 'Reference source',
+            fileAssetId: null,
+            externalUrl: r.externalUrl || '',
+            releasePolicy: r.releasePolicy || 'TASK_ACCESS',
+          })),
         })),
         screeningQuestions: result.screeningQuestions?.length
           ? result.screeningQuestions
@@ -111,7 +118,7 @@ export default function WizardStepExperience({
       if (result.status === 'FALLBACK') {
         setGenNotice(t('AI generator is currently unavailable; a structured template was loaded for you to customize.'))
       } else {
-        setGenNotice(t('Draft generated with Gemini. Review and customize tasks and rubric below before publishing.'))
+        setGenNotice(t('Draft generated with Gemini, including task context, step-by-step instructions, and focused reference links. Review below before publishing.'))
       }
       setSourceMode('editor')
     } catch (failure) {
@@ -125,6 +132,42 @@ export default function WizardStepExperience({
   function updateTask(index, patch) {
     const nextTasks = state.tasks.map((tk, idx) => (idx === index ? { ...tk, ...patch } : tk))
     onChange({ ...state, tasks: nextTasks })
+  }
+
+  function addTaskResource(taskIndex) {
+    const task = state.tasks[taskIndex]
+    const current = task?.resources || []
+    updateTask(taskIndex, {
+      resources: [
+        ...current,
+        {
+          id: null,
+          position: current.length + 1,
+          title: '',
+          fileAssetId: null,
+          externalUrl: '',
+          releasePolicy: 'TASK_ACCESS',
+        },
+      ],
+    })
+  }
+
+  function updateTaskResource(taskIndex, resIndex, patch) {
+    const task = state.tasks[taskIndex]
+    const current = task?.resources || []
+    updateTask(taskIndex, {
+      resources: current.map((r, i) => (i === resIndex ? { ...r, ...patch } : r)),
+    })
+  }
+
+  function removeTaskResource(taskIndex, resIndex) {
+    const task = state.tasks[taskIndex]
+    const current = task?.resources || []
+    updateTask(taskIndex, {
+      resources: current
+        .filter((_, i) => i !== resIndex)
+        .map((r, i) => ({ ...r, position: i + 1 })),
+    })
   }
 
   function addTask() {
@@ -455,7 +498,8 @@ export default function WizardStepExperience({
                     <label htmlFor={`task-ctx-${idx}`}>{t('Workplace context')} <span className="text-rose-500">*</span></label>
                     <textarea
                       id={`task-ctx-${idx}`}
-                      rows={2}
+                      rows={3}
+                      placeholder={t('Describe the team role, business situation, system issue, and constraints candidates need to know...')}
                       value={task.workplaceContext}
                       onChange={e => updateTask(idx, { workplaceContext: e.target.value })}
                     />
@@ -464,7 +508,8 @@ export default function WizardStepExperience({
                     <label htmlFor={`task-inst-${idx}`}>{t('Instructions & sample data')} <span className="text-rose-500">*</span></label>
                     <textarea
                       id={`task-inst-${idx}`}
-                      rows={3}
+                      rows={6}
+                      placeholder={t('Include objective, realistic sample data (payload/log/SQL), numbered steps, and deliverable expectations...')}
                       value={task.instructions}
                       onChange={e => updateTask(idx, { instructions: e.target.value })}
                     />
@@ -490,6 +535,72 @@ export default function WizardStepExperience({
                         <option value="FILE">{t('File upload')}</option>
                       </select>
                     </div>
+                  </div>
+                  <div className="wizard-resources-box">
+                    <div className="wizard-resources-head">
+                      <span className="wizard-resources-title">
+                        <Link2 size={15} aria-hidden="true" />
+                        <span>{t('Reference sources')}</span>
+                      </span>
+                      <Button type="button" icon={<Plus size={14} />} onClick={() => addTaskResource(idx)}>
+                        {t('Add reference')}
+                      </Button>
+                    </div>
+                    <small className="profile-muted">
+                      {t('Focused official documentation or trusted guides directly relevant to this task. Candidates can open these links as reference sources.')}
+                    </small>
+                    {(task.resources || []).length === 0 ? (
+                      <small className="profile-muted">{t('No reference sources attached yet.')}</small>
+                    ) : (
+                      (task.resources || []).map((res, rIdx) => {
+                        const validUrl = sanitizeResourceUrl(res.externalUrl)
+                        return (
+                          <div key={res.id || rIdx} className="wizard-resource-row">
+                            <input
+                              type="text"
+                              maxLength={180}
+                              aria-label={`${t('Reference title')} ${idx + 1}-${rIdx + 1}`}
+                              placeholder={t('Reference title (e.g. Spring REST Guide)')}
+                              value={res.title || ''}
+                              onChange={e => updateTaskResource(idx, rIdx, { title: e.target.value })}
+                            />
+                            <input
+                              type="url"
+                              aria-label={`${t('Reference URL')} ${idx + 1}-${rIdx + 1}`}
+                              placeholder="https://..."
+                              value={res.externalUrl || ''}
+                              onChange={e => updateTaskResource(idx, rIdx, { externalUrl: e.target.value })}
+                              onBlur={e => {
+                                const cleaned = sanitizeResourceUrl(e.target.value)
+                                if (cleaned && cleaned !== e.target.value) {
+                                  updateTaskResource(idx, rIdx, { externalUrl: cleaned })
+                                }
+                              }}
+                            />
+                            <div className="wizard-resource-actions">
+                              {validUrl && (
+                                <a
+                                  className="wizard-resource-link-btn"
+                                  href={validUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  title={t('Open reference link')}
+                                  aria-label={`${t('Open reference link')} ${idx + 1}-${rIdx + 1}`}
+                                >
+                                  <ExternalLink size={15} aria-hidden="true" />
+                                </a>
+                              )}
+                              <Button
+                                type="button"
+                                aria-label={`${t('Remove reference')} ${idx + 1}-${rIdx + 1}`}
+                                icon={<Trash2 size={14} />}
+                                onClick={() => removeTaskResource(idx, rIdx)}
+                              />
+                            </div>
+                          </div>
+                        )
+                      })
+                    )}
                   </div>
                 </section>
               ))}
@@ -623,8 +734,30 @@ export default function WizardStepExperience({
             {state.tasks.map((tk, idx) => (
               <div key={idx} className="wizard-task-card">
                 <strong>{idx + 1}. {tk.title}</strong>
-                <p style={{ margin: 0 }}>{tk.workplaceContext}</p>
-                <p style={{ margin: 0 }}>{tk.instructions}</p>
+                {tk.workplaceContext && (
+                  <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{tk.workplaceContext}</p>
+                )}
+                <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{tk.instructions}</p>
+                {tk.resources?.some(r => r.externalUrl || r.title) && (
+                  <div>
+                    <strong style={{ fontSize: '0.85rem' }}>{t('Reference sources')}:</strong>
+                    <ul style={{ margin: '4px 0 0', paddingLeft: 18, fontSize: '0.875rem' }}>
+                      {tk.resources
+                        .filter(r => r.externalUrl || r.title)
+                        .map((r, rIdx) => (
+                          <li key={r.id || rIdx}>
+                            {r.externalUrl ? (
+                              <a href={sanitizeResourceUrl(r.externalUrl) || r.externalUrl} target="_blank" rel="noreferrer">
+                                {r.title || r.externalUrl}
+                              </a>
+                            ) : (
+                              <span>{r.title}</span>
+                            )}
+                          </li>
+                        ))}
+                    </ul>
+                  </div>
+                )}
               </div>
             ))}
           </div>
