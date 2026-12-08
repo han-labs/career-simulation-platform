@@ -8,7 +8,7 @@ import { slugify } from './wizardUtils.js'
 const EXPERIENCE_LEVELS = ['Intern', 'Fresher', 'Junior', 'Mid-level', 'Senior', 'Lead']
 const CAREER_TRACKS = ['Backend', 'Frontend', 'Fullstack', 'Data', 'QA / Testing', 'Cybersecurity', 'DevOps', 'Product']
 
-export default function WizardStepDetails({ state, onChange, onSaveDraft, onContinue, busy }) {
+export default function WizardStepDetails({ state, validation, onChange, onSaveDraft, onContinue, busy }) {
   const { t } = useI18n()
   const fileInputRef = useRef(null)
   const [dragging, setDragging] = useState(false)
@@ -267,16 +267,24 @@ export default function WizardStepDetails({ state, onChange, onSaveDraft, onCont
         </div>
       </details>
 
+      {validation && !validation.valid && (state.targetRole || state.jobDescription || state.salaryMin || state.salaryMax) && (
+        <div role="status" className="wizard-warning-box" style={{ display: 'grid', gap: 4 }}>
+          {validation.errors.map((err, idx) => (
+            <span key={idx}>{t(err)}</span>
+          ))}
+        </div>
+      )}
+
       <div className="wizard-footer">
         <span />
         <div className="wizard-footer-actions">
-          <Button type="button" busy={busy} onClick={onSaveDraft}>
+          <Button type="button" busy={busy} disabled={validation ? !validation.valid : false} onClick={onSaveDraft}>
             {t('Save draft')}
           </Button>
           <Button
             type="button"
             variant="primary"
-            disabled={!state.targetRole.trim() || !state.jobDescription.trim()}
+            disabled={validation ? !validation.valid : (!state.targetRole.trim() || !state.jobDescription.trim())}
             icon={<ArrowRight size={16} />}
             onClick={onContinue}
           >

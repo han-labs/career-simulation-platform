@@ -109,41 +109,104 @@ export function rubricTotalWeight(criteria) {
   return (criteria || []).reduce((sum, item) => sum + (Number(item?.weightPercent) || 0), 0)
 }
 
+export function validateStep1(state) {
+  const errors = []
+  if (!state?.targetRole?.trim()) {
+    errors.push('Position title is required.')
+  }
+  if (!state?.jobDescription?.trim()) {
+    errors.push('Job description (JD) is required.')
+  }
+  const effectiveSlug = state?.slug?.trim() || (state?.targetRole?.trim() ? slugify(state.targetRole) : '')
+  if (!effectiveSlug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(effectiveSlug) || effectiveSlug.length > 120) {
+    errors.push('URL slug must contain only lowercase letters, numbers, and hyphens.')
+  }
+  if (!state?.salaryNegotiable) {
+    const hasMin = state?.salaryMin !== '' && state?.salaryMin != null
+    const hasMax = state?.salaryMax !== '' && state?.salaryMax != null
+    const minVal = hasMin ? Number(state.salaryMin) : null
+    const maxVal = hasMax ? Number(state.salaryMax) : null
+    if ((hasMin && (Number.isNaN(minVal) || minVal < 0)) || (hasMax && (Number.isNaN(maxVal) || maxVal < 0))) {
+      errors.push('Salary values must be zero or positive.')
+    } else if (hasMin && hasMax && minVal > maxVal) {
+      errors.push('Minimum salary cannot exceed maximum salary.')
+    }
+  }
+  return { valid: errors.length === 0, errors }
+}
+
+export function validateStep2(state) {
+  const step1 = validateStep1(state)
+  const errors = step1.valid ? [] : [...step1.errors]
+  if (!state?.experienceTitle?.trim()) {
+    errors.push('Experience title is required.')
+  }
+  const criteria = state?.experienceRubric?.criteria || []
+  if (!criteria.length || criteria.some(c => !c?.name?.trim())) {
+    errors.push('Every rubric criterion requires a name.')
+  }
+  if (rubricTotalWeight(criteria) !== 100) {
+    errors.push('Rubric criteria weights must total 100% before continuing.')
+  }
+  const tasks = state?.tasks || []
+  if (!tasks.length) {
+    errors.push('At least one practical task is required.')
+  } else {
+    const incomplete = tasks.some(
+      tk => !tk?.title?.trim() || !tk?.workplaceContext?.trim() || !tk?.instructions?.trim(),
+    )
+    if (incomplete) {
+      errors.push('Each task requires a title, workplace context, and instructions.')
+    }
+  }
+  return { valid: errors.length === 0, errors }
+}
+
+const DELIVERABLE_VALIDATION_CONFIGS = {
+  TEXT: { schemaVersion: 1, minLength: 1, maxLength: 10000 },
+  URL: { schemaVersion: 1, schemes: ['https'], maxLength: 2000 },
+  FILE: {
+    schemaVersion: 1,
+    maxBytes: 10485760,
+    allowedMimeTypes: ['text/plain', 'application/pdf', 'application/zip'],
+  },
+}
+
 export function buildScenarioDraftPayload(state, userId) {
-  const practicalTasks = (state.tasks || []).map((task, idx) => ({
-    id: task.id || null,
-    position: idx + 1,
-    title: task.title?.trim() || `Task ${idx + 1}`,
-    workplaceContext: task.workplaceContext?.trim() || state.summary?.trim() || 'Workplace scenario',
-    instructions: task.instructions?.trim() || 'Complete the practical task described.',
-    required: true,
-    taskType: 'PRACTICAL',
-    rubric: null,
-    translations: {},
-    definitions: [
-      {
-        id: null,
-        position: 1,
-        name: task.deliverableName?.trim() || 'Response',
-        format: ['TEXT', 'URL', 'FILE'].includes(task.deliverableFormat) ? task.deliverableFormat : 'TEXT',
-        required: true,
-        validationConfig:
-          task.deliverableFormat === 'FILE'
-            ? { schemaVersion: 1, maxSizeBytes: 10485760, allowedMimeTypes: ['application/pdf', 'application/zip'] }
-            : { schemaVersion: 1, minLength: 1, maxLength: 10000 },
-      },
-    ],
-    resources: (task.resources || []).map((r, rIdx) => ({
-      id: r.id || null,
-      position: rIdx + 1,
-      title: r.title || 'Attachment',
-      fileAssetId: r.fileAssetId || null,
-      externalUrl: r.externalUrl || null,
-      releasePolicy: 'TASK_ACCESS',
-    })),
-    skillIds: [],
-    modelAnswer: null,
-  }))
+  const practicalTasks = (state.tasks || []).map((task, idx) => {
+    const format = ['TEXT', 'URL', 'FILE'].includes(task.deliverableFormat) ? task.deliverableFormat : 'TEXT'
+    return {
+      id: task.id || null,
+      position: idx + 1,
+      title: task.title?.trim() || '',
+      workplaceContext: task.workplaceContext?.trim() || '',
+      instructions: task.instructions?.trim() || '',
+      required: true,
+      taskType: 'PRACTICAL',
+      rubric: null,
+      translations: {},
+      definitions: [
+        {
+          id: null,
+          position: 1,
+          name: task.deliverableName?.trim() || 'Response',
+          format,
+          required: true,
+          validationConfig: DELIVERABLE_VALIDATION_CONFIGS[format],
+        },
+      ],
+      resources: (task.resources || []).map((r, rIdx) => ({
+        id: r.id || null,
+        position: rIdx + 1,
+        title: r.title || 'Attachment',
+        fileAssetId: r.fileAssetId || null,
+        externalUrl: r.externalUrl || null,
+        releasePolicy: 'TASK_ACCESS',
+      })),
+      skillIds: [],
+      modelAnswer: null,
+    }
+  })
 
   const screeningProperties = {}
   const screeningRequired = []

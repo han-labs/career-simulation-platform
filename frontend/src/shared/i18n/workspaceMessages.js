@@ -336,4 +336,13 @@ practical task(s) ⇢ nhiệm vụ thực tế
 I have reviewed the JD, experience content, assumptions, and publication rights. ⇢ Tôi đã rà soát JD, nội dung bài trải nghiệm, các giả định và quyền công bố.
 Approve & publish job ⇢ Duyệt & Đăng tin tuyển dụng
 Back ⇢ Quay lại
+Position title is required. ⇢ Vui lòng nhập chức danh tuyển dụng.
+Job description (JD) is required. ⇢ Vui lòng nhập nội dung mô tả công việc (JD).
+URL slug must contain only lowercase letters, numbers, and hyphens. ⇢ Đường dẫn slug chỉ được chứa chữ thường, số và dấu gạch ngang.
+Salary values must be zero or positive. ⇢ Mức lương không được âm.
+Minimum salary cannot exceed maximum salary. ⇢ Lương tối thiểu không được lớn hơn lương tối đa.
+Experience title is required. ⇢ Vui lòng nhập tên bài trải nghiệm.
+Every rubric criterion requires a name. ⇢ Mỗi tiêu chí Rubric cần có tên.
+At least one practical task is required. ⇢ Cần có ít nhất một nhiệm vụ thực tế.
+Each task requires a title, workplace context, and instructions. ⇢ Mỗi nhiệm vụ cần có đủ tiêu đề, bối cảnh công việc và hướng dẫn.
 `.trim().split('\n').map(line => line.split(' ⇢ ')))

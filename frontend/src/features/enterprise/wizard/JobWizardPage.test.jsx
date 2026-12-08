@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import I18nProvider from '../../../shared/i18n/I18nProvider.jsx'
 import JobWizardPage from './JobWizardPage.jsx'
+import { buildScenarioDraftPayload, createBlankWizardState } from './wizardUtils.js'
 import { apiRequest } from '../../../shared/api/httpClient.js'
 import { command } from '../../../shared/api/coreApi.js'
 
@@ -201,4 +202,104 @@ it('reopens an existing job draft for editing without calling AI', async () => {
   expect(screen.getByDisplayValue('Backend Java Engineer')).toBeTruthy()
   expect(apiRequest.mock.calls.some(([url]) => url.includes('generate-draft'))).toBe(false)
   expect(command.mock.calls.some(([url]) => url.includes('generate-draft'))).toBe(false)
+})
+
+it('locks future steps on the stepper until current step validation passes', async () => {
+  apiRequest.mockImplementation(async url => {
+    if (url === '/v2/me') return { id: '7', role: 'ENTERPRISE' }
+    if (url === '/v2/enterprise/scenario-versions') return []
+    return {}
+  })
+
+  renderWizard()
+
+  const step2Btn = await screen.findByRole('button', { name: /2\. Choose or create experience/ })
+  const step3Btn = screen.getByRole('button', { name: /3\. Preview & publish/ })
+  expect(step2Btn.disabled).toBe(true)
+  expect(step3Btn.disabled).toBe(true)
+
+  // Fill role and JD, but enter invalid salaryMin > salaryMax
+  fireEvent.change(screen.getByLabelText('Position title'), { target: { value: 'QA Engineer' } })
+  fireEvent.change(screen.getByLabelText('Job description (JD)'), { target: { value: 'Test APIs' } })
+  fireEvent.change(screen.getByLabelText('Minimum salary'), { target: { value: '30000000' } })
+  fireEvent.change(screen.getByLabelText('Maximum salary'), { target: { value: '20000000' } })
+  expect(screen.getByText('Minimum salary cannot exceed maximum salary.')).toBeTruthy()
+  expect(step2Btn.disabled).toBe(true)
+
+  // Fix salary range -> Step 2 unlocks, Step 3 still locked
+  fireEvent.change(screen.getByLabelText('Maximum salary'), { target: { value: '40000000' } })
+  expect(step2Btn.disabled).toBe(false)
+  expect(step3Btn.disabled).toBe(true)
+
+  // Advance to Step 2 and open manual editor with incomplete task fields
+  fireEvent.click(step2Btn)
+  fireEvent.click(screen.getByRole('radio', { name: /Create new with Gemini/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Write manually instead' }))
+  fireEvent.change(screen.getByLabelText('Experience title'), { target: { value: 'API QA Sample' } })
+  expect(screen.getByText('Each task requires a title, workplace context, and instructions.')).toBeTruthy()
+  expect(step3Btn.disabled).toBe(true)
+  expect(screen.getByRole('button', { name: 'Continue to publish' }).disabled).toBe(true)
+
+  // Complete task fields -> Step 3 unlocks
+  fireEvent.change(screen.getByLabelText('Task title'), { target: { value: 'Task 1' } })
+  fireEvent.change(screen.getByLabelText('Workplace context'), { target: { value: 'Context' } })
+  fireEvent.change(screen.getByLabelText('Instructions & sample data'), { target: { value: 'Instructions' } })
+  expect(step3Btn.disabled).toBe(false)
+  expect(screen.getByRole('button', { name: 'Continue to publish' }).disabled).toBe(false)
+})
+
+it('builds DeliverableValidator-compliant validationConfig for TEXT, URL, and FILE formats', () => {
+  const base = createBlankWizardState()
+  base.targetRole = 'Backend Engineer'
+  base.jobDescription = 'Build APIs'
+  base.experienceTitle = 'API Exercise'
+  base.tasks = [
+    {
+      id: null,
+      position: 1,
+      title: 'Text Task',
+      workplaceContext: 'Context',
+      instructions: 'Write note',
+      deliverableName: 'Note',
+      deliverableFormat: 'TEXT',
+      resources: [],
+    },
+    {
+      id: null,
+      position: 2,
+      title: 'URL Task',
+      workplaceContext: 'Context',
+      instructions: 'Share repo',
+      deliverableName: 'Repo URL',
+      deliverableFormat: 'URL',
+      resources: [],
+    },
+    {
+      id: null,
+      position: 3,
+      title: 'File Task',
+      workplaceContext: 'Context',
+      instructions: 'Upload PDF',
+      deliverableName: 'Report PDF',
+      deliverableFormat: 'FILE',
+      resources: [],
+    },
+  ]
+
+  const payload = buildScenarioDraftPayload(base, '7')
+  expect(payload.tasks[0].definitions[0].validationConfig).toEqual({
+    schemaVersion: 1,
+    minLength: 1,
+    maxLength: 10000,
+  })
+  expect(payload.tasks[1].definitions[0].validationConfig).toEqual({
+    schemaVersion: 1,
+    schemes: ['https'],
+    maxLength: 2000,
+  })
+  expect(payload.tasks[2].definitions[0].validationConfig).toEqual({
+    schemaVersion: 1,
+    maxBytes: 10485760,
+    allowedMimeTypes: ['text/plain', 'application/pdf', 'application/zip'],
+  })
 })

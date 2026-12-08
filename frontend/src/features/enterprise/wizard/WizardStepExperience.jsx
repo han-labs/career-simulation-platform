@@ -8,6 +8,7 @@ import { defaultRubric, defaultScreeningQuestions, rubricTotalWeight } from './w
 
 export default function WizardStepExperience({
   state,
+  validation,
   libraryVersions,
   onChange,
   onEditJd,
@@ -616,6 +617,14 @@ export default function WizardStepExperience({
             </div>
           </div>
 
+          {validation && !validation.valid && (
+            <div role="alert" className="wizard-warning-box" style={{ display: 'grid', gap: 4 }}>
+              {validation.errors.map((err, idx) => (
+                <span key={idx}>{t(err)}</span>
+              ))}
+            </div>
+          )}
+
           <div className="wizard-footer">
             <Button type="button" icon={<ArrowLeft size={16} />} onClick={onBack}>
               {t('Back')}
@@ -630,7 +639,7 @@ export default function WizardStepExperience({
               <Button
                 type="button"
                 variant="primary"
-                disabled={totalWeight !== 100 || !state.experienceTitle.trim()}
+                disabled={validation ? !validation.valid : (totalWeight !== 100 || !state.experienceTitle.trim())}
                 icon={<ArrowRight size={16} />}
                 onClick={onContinue}
               >

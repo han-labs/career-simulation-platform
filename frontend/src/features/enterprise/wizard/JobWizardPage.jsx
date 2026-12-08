@@ -11,6 +11,8 @@ import {
   buildScenarioDraftPayload,
   createBlankWizardState,
   slugify,
+  validateStep1,
+  validateStep2,
   versionToWizardState,
 } from './wizardUtils.js'
 import './jobWizard.css'
@@ -135,6 +137,17 @@ export default function JobWizardPage() {
     }
   }
 
+  const step1Check = validateStep1(wizardState)
+  const step2Check = validateStep2(wizardState)
+
+  function canAccessStep(targetStep) {
+    if (publishedInfo) return false
+    if (targetStep === 1) return true
+    if (targetStep === 2) return step1Check.valid
+    if (targetStep === 3) return step1Check.valid && step2Check.valid
+    return false
+  }
+
   return (
     <section className="cs-ui wizard-page" aria-label={t('Create job from JD')}>
       <header className="wizard-header">
@@ -155,13 +168,14 @@ export default function JobWizardPage() {
         ].map(item => {
           const isActive = step === item.id
           const isDone = step > item.id || Boolean(publishedInfo)
+          const accessible = canAccessStep(item.id)
           return (
             <button
               key={item.id}
               type="button"
               className={`wizard-step-item ${isActive ? 'wizard-step-item--active' : ''} ${isDone ? 'wizard-step-item--done' : ''}`}
-              disabled={Boolean(publishedInfo)}
-              onClick={() => setStep(item.id)}
+              disabled={!accessible}
+              onClick={() => { if (accessible) setStep(item.id) }}
             >
               <span className="wizard-step-badge">{item.id}</span>
               <span>{item.label}</span>
@@ -188,22 +202,28 @@ export default function JobWizardPage() {
           {step === 1 && (
             <WizardStepDetails
               state={wizardState}
+              validation={step1Check}
               busy={busy}
               onChange={setWizardState}
               onSaveDraft={() => persistDraft(false)}
-              onContinue={() => setStep(2)}
+              onContinue={() => {
+                if (step1Check.valid) setStep(2)
+              }}
             />
           )}
           {step === 2 && (
             <WizardStepExperience
               state={wizardState}
+              validation={step2Check}
               libraryVersions={libraryVersions}
               busy={busy}
               onChange={setWizardState}
               onEditJd={() => setStep(1)}
               onBack={() => setStep(1)}
               onSaveDraft={() => persistDraft(false)}
-              onContinue={() => setStep(3)}
+              onContinue={() => {
+                if (step2Check.valid) setStep(3)
+              }}
             />
           )}
           {step === 3 && (
