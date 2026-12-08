@@ -129,7 +129,9 @@ public class EnrollmentServiceImpl implements EnrollmentService, ParticipationEv
                 tasks,
                 dao.required(e.version()),
                 dao.finalRequired(id, e.version()),
-                learning.ordered(e.version()) ? "ORDERED_SELF_REVIEW" : "LEGACY",
+                "RECRUITMENT".equals(v.metadata().experienceMode())
+                        ? "RECRUITMENT"
+                        : learning.ordered(e.version()) ? "ORDERED_SELF_REVIEW" : "LEGACY",
                 progress);
     }
 
@@ -171,6 +173,11 @@ public class EnrollmentServiceImpl implements EnrollmentService, ParticipationEv
                                                                                             .equals(
                                                                                                     t
                                                                                                             .taskType())
+                                                                                    && !"RECRUITMENT"
+                                                                                            .equals(
+                                                                                                    enrollment
+                                                                                                            .metadata()
+                                                                                                            .experienceMode())
                                                                             ? learning.score(s.id())
                                                                             : null,
                                                                     learning.reviewed(s.id())))

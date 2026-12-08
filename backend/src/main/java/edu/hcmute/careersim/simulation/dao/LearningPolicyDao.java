@@ -15,6 +15,14 @@ import org.springframework.stereotype.Repository;
 public class LearningPolicyDao {
     private final JdbcTemplate jdbc;
 
+    public boolean isRecruitment(long version) {
+        return Boolean.TRUE.equals(
+                jdbc.queryForObject(
+                        "SELECT COALESCE((SELECT experience_mode = 'RECRUITMENT' FROM public.scenario_version WHERE id=?), false)",
+                        Boolean.class,
+                        version));
+    }
+
     public boolean ordered(long version) {
         return Boolean.TRUE.equals(
                 jdbc.queryForObject(
@@ -70,7 +78,7 @@ public class LearningPolicyDao {
     }
 
     public List<TaskProgress> progress(long enrollment, long version) {
-        boolean ordered = ordered(version);
+        boolean ordered = ordered(version) && !isRecruitment(version);
         var rows =
                 jdbc.query(
                         "SELECT t.id::text,s.status='FINAL' AS finalized,r.submission_id IS NOT NULL AS reviewed FROM public.simulation_task t LEFT JOIN public.task_submission s ON s.task_id=t.id AND s.enrollment_id=? LEFT JOIN public.task_self_review r ON r.submission_id=s.id WHERE t.scenario_version_id=? ORDER BY t.position,t.id",

@@ -33,7 +33,7 @@ public class CompletionServiceImpl implements CompletionService {
         int required = enrollments.required(e.version());
         if (required == 0 || enrollments.finalRequired(enrollment, e.version()) != required) return;
         var v = scenarios.version(e.version(), false);
-        if (learning.ordered(e.version())) {
+        if (!"RECRUITMENT".equals(v.metadata().experienceMode()) && learning.ordered(e.version())) {
             var requiredIds =
                     v.tasks().stream().filter(t -> t.required()).map(t -> t.id()).toList();
             var progress = learning.progress(enrollment, e.version());
