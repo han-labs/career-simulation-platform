@@ -493,4 +493,9 @@ Continue to preview ⇢ Tiếp tục xem trước
 Submit application ⇢ Nộp hồ sơ ứng tuyển
 Completed! Your CV application has been submitted ⇢ Hoàn tất! CV ứng tuyển của bạn đã được gửi đi
 HR will review your CV and get back to you soon. ⇢ HR sẽ xem xét CV của bạn và phản hồi sớm.
+Job & Experience ⇢ Vị trí & Trải nghiệm
+CV-only ⇢ Chỉ nhận CV
+candidates ⇢ ứng viên
+Candidates ⇢ Ứng viên
+Edit / New version ⇢ Sửa / Phiên bản mới
 `.trim().split('\n').map(line => line.split(' ⇢ ')))

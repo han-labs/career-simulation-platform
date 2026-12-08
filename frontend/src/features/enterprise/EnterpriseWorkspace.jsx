@@ -4,13 +4,12 @@ import {
   AlertTriangle,
   CheckCircle2,
   CircleDot,
-  Copy,
   ExternalLink,
-  FileText,
-  MoreHorizontal,
+  Pencil,
   Plus,
   Power,
   Search,
+  Users,
   XCircle,
 } from 'lucide-react'
 import { apiRequest } from '../../shared/api/httpClient.js'
@@ -95,11 +94,9 @@ export default function EnterpriseWorkspace() {
   const [error, setError] = useState('')
   const [actionError, setActionError] = useState('')
   const [busyId, setBusyId] = useState('')
-  const [openMenuId, setOpenMenuId] = useState('')
 
   const [tab, setTab] = useState('ALL')
   const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState('ALL')
   const [page, setPage] = useState(1)
 
   const [reloadTick, setReloadTick] = useState(0)
@@ -150,22 +147,6 @@ export default function EnterpriseWorkspace() {
     return () => controller.abort()
   }, [fetchHubData, reloadTick, t])
 
-  useEffect(() => {
-    if (!openMenuId) return
-    const onKey = event => {
-      if (event.key === 'Escape') setOpenMenuId('')
-    }
-    const onClick = event => {
-      if (!event.target.closest?.('.enterprise-menu-wrap')) setOpenMenuId('')
-    }
-    document.addEventListener('keydown', onKey)
-    document.addEventListener('mousedown', onClick)
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      document.removeEventListener('mousedown', onClick)
-    }
-  }, [openMenuId])
-
   const jobs = useMemo(() => groupLatestByScenario(versions, stats), [versions, stats])
 
   const counts = useMemo(() => {
@@ -182,16 +163,15 @@ export default function EnterpriseWorkspace() {
 
   const filteredJobs = useMemo(() => {
     const query = search.trim().toLowerCase()
-    const effectiveStatus = statusFilter !== 'ALL' ? statusFilter : tab
     return jobs.filter(job => {
-      if (effectiveStatus !== 'ALL' && job.jobStatus !== effectiveStatus) return false
+      if (tab !== 'ALL' && job.jobStatus !== tab) return false
       if (!query) return true
       const m = job.metadata || {}
       return [m.targetRole, m.title, m.careerTrack, m.experienceLevel, m.location]
         .filter(Boolean)
         .some(value => value.toLowerCase().includes(query))
     })
-  }, [jobs, search, statusFilter, tab])
+  }, [jobs, search, tab])
 
   const totalPages = Math.max(1, Math.ceil(filteredJobs.length / PAGE_SIZE))
   const safePage = Math.min(page, totalPages)
@@ -199,13 +179,6 @@ export default function EnterpriseWorkspace() {
 
   function handleTabChange(nextTab) {
     setTab(nextTab)
-    setStatusFilter(nextTab)
-    setPage(1)
-  }
-
-  function handleStatusDropdown(nextStatus) {
-    setStatusFilter(nextStatus)
-    setTab(nextStatus)
     setPage(1)
   }
 
@@ -213,7 +186,6 @@ export default function EnterpriseWorkspace() {
     const nextAvailability = job.availabilityStatus === 'AVAILABLE' ? 'ARCHIVED' : 'AVAILABLE'
     setBusyId(job.id)
     setActionError('')
-    setOpenMenuId('')
     try {
       await command(
         `/v2/enterprise/scenarios/${job.scenarioId}/availability`,
@@ -231,7 +203,6 @@ export default function EnterpriseWorkspace() {
   async function createNewVersion(job) {
     setBusyId(job.id)
     setActionError('')
-    setOpenMenuId('')
     try {
       const created = await command(
         `/v2/enterprise/scenarios/${job.scenarioId}/versions`,
@@ -280,36 +251,6 @@ export default function EnterpriseWorkspace() {
         </div>
       ) : (
         <>
-          <div className="enterprise-kpi-grid" aria-label={t('Recruitment summary')}>
-            <article className="enterprise-kpi-card">
-              <div>
-                <span className="enterprise-kpi-label">{t('Total job posts')}</span>
-                <strong className="enterprise-kpi-value">{loading ? '—' : counts.total}</strong>
-              </div>
-              <span className="enterprise-kpi-icon enterprise-kpi-icon--neutral" aria-hidden="true">
-                <FileText size={20} />
-              </span>
-            </article>
-            <article className="enterprise-kpi-card">
-              <div>
-                <span className="enterprise-kpi-label">{t('Open')}</span>
-                <strong className="enterprise-kpi-value">{loading ? '—' : counts.open}</strong>
-              </div>
-              <span className="enterprise-kpi-icon enterprise-kpi-icon--open" aria-hidden="true">
-                <CheckCircle2 size={20} />
-              </span>
-            </article>
-            <article className="enterprise-kpi-card">
-              <div>
-                <span className="enterprise-kpi-label">{t('Drafts')}</span>
-                <strong className="enterprise-kpi-value">{loading ? '—' : counts.drafts}</strong>
-              </div>
-              <span className="enterprise-kpi-icon enterprise-kpi-icon--draft" aria-hidden="true">
-                <CircleDot size={20} />
-              </span>
-            </article>
-          </div>
-
           <div className="enterprise-hub-panel">
             <div className="enterprise-hub-tabs" role="tablist" aria-label={t('Filter job posts by status')}>
               {[
@@ -342,17 +283,6 @@ export default function EnterpriseWorkspace() {
                   aria-label={t('Search position, skill, or job experience...')}
                 />
               </label>
-              <select
-                className="enterprise-hub-select"
-                aria-label={t('Status filter')}
-                value={statusFilter}
-                onChange={e => handleStatusDropdown(e.target.value)}
-              >
-                <option value="ALL">{t('All statuses')}</option>
-                <option value="OPEN">{t('Open')}</option>
-                <option value="DRAFT">{t('Draft')}</option>
-                <option value="CLOSED">{t('Closed')}</option>
-              </select>
             </div>
 
             {loading ? (
@@ -382,12 +312,11 @@ export default function EnterpriseWorkspace() {
                   <table className="enterprise-table">
                     <thead>
                       <tr>
-                        <th scope="col">{t('Position')}</th>
-                        <th scope="col">{t('Job experience')}</th>
+                        <th scope="col">{t('Job & Experience')}</th>
                         <th scope="col">{t('Status')}</th>
                         <th scope="col">{t('Applicants')}</th>
                         <th scope="col">{t('Deadline')}</th>
-                        <th scope="col">{t('Actions')}</th>
+                        <th scope="col" className="enterprise-th-actions">{t('Actions')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -400,20 +329,23 @@ export default function EnterpriseWorkspace() {
                         ].filter(Boolean).join(' · ') || m.careerTrack || '—'
                         const isDraft = job.jobStatus === 'DRAFT'
                         const isOpen = job.jobStatus === 'OPEN'
-                        const primaryTarget = isDraft
-                          ? `/enterprise/jobs/${job.scenarioId}/edit?version=${encodeURIComponent(job.id)}`
-                          : `/enterprise/analytics/${job.scenarioId}`
+                        const isCvOnly = m.experienceMode === 'CV_ONLY'
+                        const editTarget = `/enterprise/jobs/${job.scenarioId}/edit?version=${encodeURIComponent(job.id)}`
+                        const analyticsTarget = `/enterprise/analytics/${job.scenarioId}`
                         return (
                           <tr key={job.id}>
                             <td>
                               <span className="enterprise-cell-title">{m.targetRole || m.title}</span>
                               <span className="enterprise-cell-sub">{subLine}</span>
-                            </td>
-                            <td>
-                              <span className="enterprise-cell-title">{m.title}</span>
-                              <span className="enterprise-cell-sub">
-                                V{job.versionNumber} · {m.estimatedMinutes || 30} {t('min')}
-                              </span>
+                              {isCvOnly ? (
+                                <span className="enterprise-exp-tag enterprise-exp-tag--cv">
+                                  {t('CV-only')} · V{job.versionNumber}
+                                </span>
+                              ) : (
+                                <span className="enterprise-exp-tag">
+                                  {m.title} · V{job.versionNumber} · {m.estimatedMinutes || 30}m
+                                </span>
+                              )}
                             </td>
                             <td>
                               {isOpen && (
@@ -436,73 +368,71 @@ export default function EnterpriseWorkspace() {
                               )}
                             </td>
                             <td>
-                              <Link
-                                className="enterprise-applicant-link"
-                                to={`/enterprise/analytics/${job.scenarioId}`}
-                                aria-label={`${job.applicantsCount} ${t('Applicants')}`}
-                              >
-                                {job.applicantsCount}
-                              </Link>
+                              {isDraft ? (
+                                <span className="enterprise-cell-muted">—</span>
+                              ) : (
+                                <Link
+                                  className="enterprise-applicant-link"
+                                  to={analyticsTarget}
+                                  aria-label={`${job.applicantsCount} ${t('candidates')}`}
+                                >
+                                  <Users size={14} aria-hidden="true" />
+                                  <span>{job.applicantsCount} {t('candidates')}</span>
+                                </Link>
+                              )}
                             </td>
-                            <td>{formatDeadline(m.applicationDeadline, locale)}</td>
+                            <td className="enterprise-cell-nowrap">{formatDeadline(m.applicationDeadline, locale)}</td>
                             <td>
                               <div className="enterprise-actions-cell">
-                                <Link
-                                  className="cs-button cs-button--secondary enterprise-action-btn"
-                                  to={primaryTarget}
-                                >
-                                  {isDraft ? t('Continue editing') : t('Manage')}
-                                </Link>
-                                <div className="enterprise-menu-wrap">
-                                  <button
-                                    type="button"
-                                    className="enterprise-menu-trigger"
-                                    aria-label={`${t('More actions for')} ${m.targetRole || m.title}`}
-                                    aria-expanded={openMenuId === job.id}
-                                    aria-haspopup="menu"
-                                    disabled={busyId === job.id}
-                                    onClick={() => setOpenMenuId(current => (current === job.id ? '' : job.id))}
+                                {isDraft ? (
+                                  <Link
+                                    className="cs-button cs-button--secondary enterprise-action-btn"
+                                    to={editTarget}
                                   >
-                                    <MoreHorizontal size={16} aria-hidden="true" />
-                                  </button>
-                                  {openMenuId === job.id && (
-                                    <div className="enterprise-menu-popover" role="menu">
-                                      <button
-                                        type="button"
-                                        role="menuitem"
-                                        className="enterprise-menu-item"
-                                        disabled={!job.slug || isDraft}
-                                        onClick={() => {
-                                          setOpenMenuId('')
-                                          if (job.slug) navigate(`/simulations/${encodeURIComponent(job.slug)}`)
-                                        }}
-                                      >
-                                        <ExternalLink size={15} aria-hidden="true" />
-                                        <span>{t('View public post')}</span>
-                                      </button>
-                                      {!isDraft && (
-                                        <button
-                                          type="button"
-                                          role="menuitem"
-                                          className="enterprise-menu-item"
-                                          onClick={() => toggleAvailability(job)}
-                                        >
-                                          <Power size={15} aria-hidden="true" />
-                                          <span>{isOpen ? t('Close job') : t('Reopen job')}</span>
-                                        </button>
-                                      )}
-                                      <button
-                                        type="button"
-                                        role="menuitem"
-                                        className="enterprise-menu-item"
-                                        onClick={() => createNewVersion(job)}
-                                      >
-                                        <Copy size={15} aria-hidden="true" />
-                                        <span>{t('Create new version')}</span>
-                                      </button>
-                                    </div>
-                                  )}
-                                </div>
+                                    {t('Continue editing')}
+                                  </Link>
+                                ) : (
+                                  <>
+                                    <Link
+                                      className="cs-button cs-button--secondary enterprise-action-btn"
+                                      to={analyticsTarget}
+                                    >
+                                      {t('Candidates')}
+                                    </Link>
+                                    <button
+                                      type="button"
+                                      className="enterprise-icon-btn"
+                                      title={t('View public post')}
+                                      aria-label={`${t('View public post')} (${m.targetRole || m.title})`}
+                                      disabled={!job.slug}
+                                      onClick={() => {
+                                        if (job.slug) navigate(`/simulations/${encodeURIComponent(job.slug)}`)
+                                      }}
+                                    >
+                                      <ExternalLink size={16} aria-hidden="true" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="enterprise-icon-btn"
+                                      title={t('Edit / New version')}
+                                      aria-label={`${t('Edit / New version')} (${m.targetRole || m.title})`}
+                                      disabled={busyId === job.id}
+                                      onClick={() => createNewVersion(job)}
+                                    >
+                                      <Pencil size={16} aria-hidden="true" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="enterprise-icon-btn"
+                                      title={isOpen ? t('Close job') : t('Reopen job')}
+                                      aria-label={`${isOpen ? t('Close job') : t('Reopen job')} (${m.targetRole || m.title})`}
+                                      disabled={busyId === job.id}
+                                      onClick={() => toggleAvailability(job)}
+                                    >
+                                      <Power size={16} aria-hidden="true" />
+                                    </button>
+                                  </>
+                                )}
                               </div>
                             </td>
                           </tr>

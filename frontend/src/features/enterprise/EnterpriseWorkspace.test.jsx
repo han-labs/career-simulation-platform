@@ -93,7 +93,7 @@ beforeEach(() => {
 
 afterEach(() => cleanup())
 
-it('renders JobVibe for Enterprise sidebar, KPI cards, and 6-column recruitment table', async () => {
+it('renders JobVibe for Enterprise sidebar, streamlined tabs, and 5-column recruitment table', async () => {
   apiRequest.mockImplementation(url => {
     if (url === '/v2/enterprises/me') return Promise.resolve(member)
     if (url === '/v2/enterprise/scenario-versions') return Promise.resolve(sampleVersions)
@@ -107,13 +107,16 @@ it('renders JobVibe for Enterprise sidebar, KPI cards, and 6-column recruitment 
 
   expect(await screen.findByText('JobVibe for Enterprise')).toBeTruthy()
   expect(screen.getByRole('heading', { name: 'Recruitment management' })).toBeTruthy()
+  expect(screen.queryByLabelText('Recruitment summary')).toBeNull()
+  expect(screen.queryByLabelText('Status filter')).toBeNull()
   expect(await screen.findByText('Backend Java Engineer')).toBeTruthy()
   expect(screen.getByText('Data Analyst')).toBeTruthy()
   expect(screen.getByText('Mid-level · Hybrid · 20M–30M VND')).toBeTruthy()
   expect(screen.getByText('Junior · Remote · Negotiable')).toBeTruthy()
-  expect(screen.getByRole('link', { name: '28 Applicants' }).getAttribute('href')).toBe('/enterprise/analytics/1')
+  expect(screen.getByText('Handle Duplicate Webhooks · V3 · 30m')).toBeTruthy()
+  expect(screen.getByRole('link', { name: '28 candidates' }).getAttribute('href')).toBe('/enterprise/analytics/1')
   expect(screen.getByRole('link', { name: 'Continue editing' }).getAttribute('href')).toBe('/enterprise/jobs/2/edit?version=102')
-  expect(screen.getByRole('link', { name: 'Manage' }).getAttribute('href')).toBe('/enterprise/analytics/1')
+  expect(screen.getByRole('link', { name: 'Candidates' }).getAttribute('href')).toBe('/enterprise/analytics/1')
 })
 
 it('filters by tab and search query, and shows permission warning when publishingPermission is false', async () => {
@@ -139,7 +142,7 @@ it('filters by tab and search query, and shows permission warning when publishin
   expect(screen.queryByText('Data Analyst')).toBeNull()
 })
 
-it('handles error with retry and closes an open job from the actions menu', async () => {
+it('handles error with retry and closes an open job directly from the actions column', async () => {
   let failOnce = true
   apiRequest.mockImplementation(url => {
     if (failOnce) {
@@ -157,8 +160,7 @@ it('handles error with retry and closes an open job from the actions menu', asyn
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
 
   expect(await screen.findByText('Backend Java Engineer')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'More actions for Backend Java Engineer' }))
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Close job' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Close job (Backend Java Engineer)' }))
 
   await waitFor(() =>
     expect(command).toHaveBeenCalledWith(
