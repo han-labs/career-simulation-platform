@@ -294,8 +294,8 @@ it('retries results independently and renders practical work without a numeric s
 it('denies a foreign enrollment without showing its workspace and offers own history', async () => {
   apiRequest.mockImplementation(path => path === '/v2/me' ? Promise.resolve({ id: '7' }) : Promise.reject(Object.assign(new Error('Hidden'), { status: 404 })))
   page(<CoreSimulationPage />, '/test?enrollment=99')
-  expect(await screen.findByText('You do not have permission to view these simulation results.')).toBeTruthy()
-  expect(screen.getByRole('link', { name: 'Return to my simulation history' }).getAttribute('href')).toBe('/dashboard')
+  expect(await screen.findByText('You do not have permission to view these job experience results.')).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Return to my job experience history' }).getAttribute('href')).toBe('/dashboard')
   expect(screen.queryByRole('textbox', { name: 'Response *' })).toBeNull()
 })
 
