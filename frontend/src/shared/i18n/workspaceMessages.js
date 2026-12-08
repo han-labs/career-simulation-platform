@@ -181,4 +181,53 @@ Job experiences ⇢ Bài trải nghiệm
 Work Sample ⇢ Bài làm thực tế
 Work sample ⇢ Bài làm thực tế
 Apply now ⇢ Ứng tuyển ngay
+Create job from JD ⇢ Tạo tin từ JD
+Enterprise navigation ⇢ Điều hướng doanh nghiệp
+Recruitment management ⇢ Quản lý tuyển dụng
+Experience library ⇢ Thư viện bài trải nghiệm
+Candidates & evaluation ⇢ Ứng viên & Đánh giá
+From your existing JD, create a short job experience to evaluate candidates on real tasks. ⇢ Từ JD sẵn có, tạo bài trải nghiệm ngắn giúp đánh giá thực chất năng lực ứng viên.
+View guide ⇢ Xem hướng dẫn
+Close enterprise navigation ⇢ Đóng điều hướng doanh nghiệp
+Negotiable ⇢ Thỏa thuận
+From ⇢ Từ
+Up to ⇢ Tối đa
+Onsite ⇢ Tại văn phòng
+Hybrid ⇢ Kết hợp (Hybrid)
+Remote ⇢ Từ xa (Remote)
+Could not load recruitment hub. ⇢ Không thể tải trang quản lý tuyển dụng.
+Could not update job availability. ⇢ Không thể cập nhật trạng thái tin tuyển dụng.
+Could not create a new version. ⇢ Không thể tạo phiên bản mới.
+Job posts paired with practical job experiences ⇢ Tin tuyển dụng kèm bài trải nghiệm công việc thực tế
+Your enterprise account is pending publishing approval. You can save drafts, but publishing requires administrator approval. ⇢ Tài khoản doanh nghiệp đang chờ phê duyệt đăng tin. Bạn có thể lưu bản nháp nhưng cần quản trị viên duyệt để công bố.
+Unable to load recruitment management ⇢ Không thể tải quản lý tuyển dụng
+Recruitment summary ⇢ Tổng quan tuyển dụng
+Total job posts ⇢ Tổng tin tuyển dụng
+Open ⇢ Đang mở
+Drafts ⇢ Bản nháp
+Filter job posts by status ⇢ Lọc tin tuyển dụng theo trạng thái
+All ⇢ Tất cả
+Closed ⇢ Đã đóng
+Search position, skill, or job experience... ⇢ Tìm vị trí, kỹ năng hoặc bài trải nghiệm...
+Status filter ⇢ Bộ lọc trạng thái
+All statuses ⇢ Tất cả trạng thái
+Loading job posts… ⇢ Đang tải danh sách tin tuyển dụng…
+No job posts yet ⇢ Chưa có tin tuyển dụng nào
+No matching job posts ⇢ Không có tin tuyển dụng phù hợp
+Create your first job post from a JD and pair it with a practical job experience. ⇢ Tạo tin tuyển dụng đầu tiên từ JD và gắn kèm bài trải nghiệm thực tế.
+Try adjusting your search query or status filter. ⇢ Hãy thử thay đổi từ khóa tìm kiếm hoặc bộ lọc trạng thái.
+Position ⇢ Vị trí tuyển dụng
+Status ⇢ Trạng thái
+Applicants ⇢ Hồ sơ
+Deadline ⇢ Hạn nộp
+Actions ⇢ Thao tác
+min ⇢ phút
+Continue editing ⇢ Tiếp tục sửa
+Manage ⇢ Quản lý
+More actions for ⇢ Thao tác khác cho
+View public post ⇢ Xem tin công khai
+Close job ⇢ Đóng tin
+Reopen job ⇢ Mở lại tin
+Create new version ⇢ Tạo phiên bản mới
+Pagination ⇢ Phân trang
 `.trim().split('\n').map(line => line.split(' ⇢ ')))
