@@ -448,4 +448,25 @@ Draft feedback with AI ⇢ AI soạn nháp phản hồi
 Feedback draft ⇢ Bản nháp phản hồi
 Write or generate a constructive feedback draft for HR review... ⇢ Nhập hoặc tạo bản nháp phản hồi để HR duyệt trước khi gửi...
 Save & send feedback ⇢ Lưu & gửi phản hồi
+Could not load experience library. ⇢ Không thể tải thư viện bài trải nghiệm.
+Manage reusable practical job experiences and rubrics across recruitment campaigns. ⇢ Quản lý và tái sử dụng bài trải nghiệm thực tế cùng Rubric qua nhiều đợt tuyển dụng.
+Create with Gemini ⇢ Tạo mới bằng Gemini
+Total experiences ⇢ Tổng số bài trải nghiệm
+Approved ⇢ Đã duyệt
+Filter experiences ⇢ Lọc bài trải nghiệm
+No experiences found ⇢ Không tìm thấy bài trải nghiệm nào
+Role & track ⇢ Vai trò & lĩnh vực
+Use for new job ⇢ Dùng cho tin mới
+Editing an approved experience creates a new draft version. Submissions from previous recruitment campaigns remain unchanged. ⇢ Chỉnh sửa bài trải nghiệm đã duyệt sẽ tạo một phiên bản nháp mới. Bài nộp của ứng viên ở các đợt tuyển trước được giữ nguyên.
+Could not load experience details. ⇢ Không thể tải chi tiết bài trải nghiệm.
+Experience not found ⇢ Không tìm thấy bài trải nghiệm
+Back to experience library ⇢ Về thư viện bài trải nghiệm
+Create edited version ⇢ Tạo phiên bản chỉnh sửa
+Use for new campaign ⇢ Dùng cho đợt tuyển mới
+Experience sections ⇢ Các mục bài trải nghiệm
+Tasks & Rubric ⇢ Nhiệm vụ & Rubric
+Version history ⇢ Lịch sử phiên bản
+Used campaigns ⇢ Đợt tuyển đã dùng
+Select version ⇢ Chọn phiên bản
+View candidates & evaluation ⇢ Xem ứng viên & đánh giá
 `.trim().split('\n').map(line => line.split(' ⇢ ')))

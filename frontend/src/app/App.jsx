@@ -20,6 +20,8 @@ import EnterpriseIntroPage from '../features/enterprise/EnterpriseIntroPage.jsx'
 import EnterpriseAnalyticsPage from '../features/enterprise/EnterpriseAnalyticsPage.jsx'
 import EnterpriseLayout from '../features/enterprise/EnterpriseLayout.jsx'
 import JobWizardPage from '../features/enterprise/wizard/JobWizardPage.jsx'
+import ExperienceLibraryPage from '../features/enterprise/ExperienceLibraryPage.jsx'
+import ExperienceDetailPage from '../features/enterprise/ExperienceDetailPage.jsx'
 import { agentPlatformEnabled } from '../features/admin/agentPlatform/platformApi.js'
 import KnowledgeStudioPage from '../features/admin/knowledge/KnowledgeStudioPage.jsx'
 import AgentBuilderPage from '../features/admin/agents/AgentBuilderPage.jsx'
@@ -109,6 +111,9 @@ function App() {
         {coreEnabled && <Route element={<EnterpriseShellOutlet />}>
           <Route path="enterprise/jobs/new" element={<JobWizardPage />} />
           <Route path="enterprise/jobs/:scenarioId/edit" element={<JobWizardPage />} />
+          <Route path="enterprise/experiences" element={<ExperienceLibraryPage />} />
+          <Route path="enterprise/experiences/new" element={<JobWizardPage />} />
+          <Route path="enterprise/experiences/:experienceId" element={<ExperienceDetailPage />} />
           <Route path="enterprise/analytics" element={<EnterpriseAnalyticsPage />} />
           <Route path="enterprise/analytics/:scenarioId" element={<EnterpriseAnalyticsPage />} />
           <Route path="enterprise/profile" element={<CompanyProfilePage />} />

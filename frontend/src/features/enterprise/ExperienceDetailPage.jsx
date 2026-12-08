@@ -1,0 +1,186 @@
+import { useEffect, useMemo, useState } from 'react'
+import { ArrowLeft, Copy, Plus } from 'lucide-react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { apiRequest } from '../../shared/api/httpClient.js'
+import { command } from '../../shared/api/coreApi.js'
+import { useI18n } from '../../shared/i18n/useI18n.js'
+import Button from '../../shared/ui/Button.jsx'
+import './enterpriseHub.css'
+
+export default function ExperienceDetailPage() {
+  const { t } = useI18n()
+  const { experienceId } = useParams()
+  const navigate = useNavigate()
+  const [loading, setLoading] = useState(true)
+  const [versions, setVersions] = useState([])
+  const [selectedId, setSelectedId] = useState('')
+  const [tab, setTab] = useState('overview')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    const controller = new AbortController()
+    apiRequest('/v2/enterprise/scenario-versions', { signal: controller.signal })
+      .then(data => {
+        if (controller.signal.aborted) return
+        const matching = (Array.isArray(data) ? data : [])
+          .filter(v => v.scenarioId === experienceId)
+          .sort((a, b) => b.versionNumber - a.versionNumber)
+        setVersions(matching)
+        if (matching.length > 0) setSelectedId(matching[0].id)
+      })
+      .catch(failure => {
+        if (!controller.signal.aborted) setError(failure.message || t('Could not load experience details.'))
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false)
+      })
+    return () => controller.abort()
+  }, [experienceId, t])
+
+  const current = useMemo(
+    () => versions.find(v => v.id === selectedId) || versions[0] || null,
+    [versions, selectedId],
+  )
+
+  async function handleCloneVersion() {
+    if (!current) return
+    setBusy(true)
+    setError('')
+    try {
+      const created = await command(`/v2/enterprise/scenarios/${current.scenarioId}/versions`, {
+        sourceVersionId: current.id,
+      })
+      navigate(`/enterprise/jobs/${current.scenarioId}/edit?version=${encodeURIComponent(created.id)}`)
+    } catch (failure) {
+      setError(failure.message || t('Could not create a new version.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (loading) return <div className="enterprise-hub-panel" role="status" style={{ padding: 24 }}>{t('Loading…')}</div>
+  if (!current) {
+    return (
+      <div className="enterprise-hub-panel enterprise-hub-empty">
+        <h2>{t('Experience not found')}</h2>
+        <Link className="cs-button cs-button--secondary" to="/enterprise/experiences">{t('Back to experience library')}</Link>
+      </div>
+    )
+  }
+
+  const m = current.metadata || {}
+
+  return (
+    <section className="cs-ui enterprise-hub" aria-label={m.title}>
+      <div>
+        <Link className="back-link" to="/enterprise/experiences">
+          <ArrowLeft size={16} aria-hidden="true" />
+          <span>{t('Experience library')}</span>
+        </Link>
+      </div>
+
+      <header className="enterprise-hub-header">
+        <div>
+          <h1>{m.title}</h1>
+          <p>{[m.targetRole, m.careerTrack, `${m.estimatedMinutes || 30} ${t('min')}`].filter(Boolean).join(' · ')}</p>
+        </div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+          <Button type="button" icon={<Copy size={16} />} busy={busy} onClick={handleCloneVersion}>
+            {t('Create edited version')}
+          </Button>
+          <Link className="cs-button cs-button--primary" to={`/enterprise/jobs/new?version=${encodeURIComponent(current.id)}`}>
+            <Plus size={16} aria-hidden="true" />
+            <span>{t('Use for new campaign')}</span>
+          </Link>
+        </div>
+      </header>
+
+      {error && <div role="alert" className="enterprise-hub-banner">{error}</div>}
+
+      <div className="enterprise-hub-panel">
+        <div className="enterprise-hub-tabs" role="tablist" aria-label={t('Experience sections')}>
+          {[
+            { id: 'overview', label: t('Overview') },
+            { id: 'tasks', label: t('Tasks & Rubric') },
+            { id: 'versions', label: t('Version history') },
+            { id: 'campaigns', label: t('Used campaigns') },
+          ].map(item => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === item.id}
+              className="enterprise-hub-tab"
+              onClick={() => setTab(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+
+        <div style={{ padding: 24, display: 'grid', gap: 16 }}>
+          {tab === 'overview' && (
+            <>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+                <strong>{t('Summary')}</strong>
+                <select
+                  aria-label={t('Select version')}
+                  value={current.id}
+                  onChange={e => setSelectedId(e.target.value)}
+                  className="enterprise-hub-select"
+                >
+                  {versions.map(v => (
+                    <option key={v.id} value={v.id}>V{v.versionNumber} ({v.status})</option>
+                  ))}
+                </select>
+              </div>
+              <p style={{ margin: 0 }}>{m.summary}</p>
+              <p style={{ margin: 0, color: '#475569' }}>{m.introduction}</p>
+            </>
+          )}
+
+          {tab === 'tasks' && (
+            <>
+              {(current.tasks || []).map((tk, idx) => (
+                <div key={tk.id || idx} style={{ border: '1px solid #e2e8f0', borderRadius: 12, padding: 16 }}>
+                  <strong>{idx + 1}. {tk.title}</strong>
+                  <p style={{ margin: '6px 0 0', color: '#475569' }}>{tk.instructions}</p>
+                </div>
+              ))}
+              {current.experienceRubric?.criteria?.length > 0 && (
+                <div>
+                  <strong>{t('Evaluation rubric')}</strong>
+                  <ul>
+                    {current.experienceRubric.criteria.map((c, idx) => (
+                      <li key={idx}>{c.name} — {c.weightPercent}%</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </>
+          )}
+
+          {tab === 'versions' && (
+            <ul className="activity-list" style={{ margin: 0 }}>
+              {versions.map(v => (
+                <li key={v.id}>
+                  <strong>V{v.versionNumber}</strong> · {v.status} · {v.metadata?.title}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {tab === 'campaigns' && (
+            <div>
+              <p style={{ margin: '0 0 12px' }}>{m.targetRole || m.title}</p>
+              <Link className="cs-button cs-button--secondary" to={`/enterprise/analytics/${current.scenarioId}`}>
+                {t('View candidates & evaluation')}
+              </Link>
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  )
+}
