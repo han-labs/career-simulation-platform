@@ -56,7 +56,7 @@ function BatchExecutionDialog({ row, onClose }) {
   </Dialog>
 }
 
-export default function KnowledgeBaseBatchTest({ owner, id, options, active, publishedSources }) {
+export default function KnowledgeBaseBatchTest({ owner, id, options, active, viewActive = true, publishedSources }) {
   const { t } = useI18n()
   const resultsHeading = useId()
   const expectationPicker = useRef(null)
@@ -66,10 +66,11 @@ export default function KnowledgeBaseBatchTest({ owner, id, options, active, pub
   const [topK, setTopK] = useState('5')
   const models = options.models.filter(model => model.available)
   const [selectedModel, setSelectedModel] = useState('')
-  const modelKey = models.some(model => model.key === selectedModel) ? selectedModel : models[0]?.key
+  const defaultModelKey = models.find(model => !model.managed)?.key ?? ''
+  const modelKey = models.some(model => model.key === selectedModel) ? selectedModel : defaultModelKey
   const [filter, setFilter] = useState('all')
   const [detail, setDetail] = useState(null)
-  const { batch, operation, notice, awaitingResult, start, stop, refresh } = useKnowledgeBaseBatch({ owner, id, active })
+  const { batch, operation, notice, awaitingResult, start, stop, refresh } = useKnowledgeBaseBatch({ owner, id, active, viewActive })
 
   const queries = questions.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
   const queryError = queries.length > MAX_BATCH_CASES ? 'Enter at most 20 questions.' : queries.some(query => query.length > MAX_QUESTION_LENGTH) ? 'Each question must fit within 2,000 characters.' : ''
@@ -77,6 +78,7 @@ export default function KnowledgeBaseBatchTest({ owner, id, options, active, pub
   const sources = new Map(publishedSources.map(source => [source.id, source]))
   const expectationKey = (query, index) => `${index}:${query}`
   const rows = batch?.rows.map(summarize) ?? []
+  const batchModelLabel = options.models.find(model => model.key === batch?.settings.modelKey)?.model ?? batch?.settings.modelKey
   const settled = rows.filter(row => !openStages.includes(row.stage)).length
   const found = rows.filter(row => row.quality === 'found').length
   const needsAttention = rows.filter(row => row.quality && row.quality !== 'found').length
@@ -111,7 +113,8 @@ export default function KnowledgeBaseBatchTest({ owner, id, options, active, pub
           </select></FormField>
           <FormField label={t('Maximum retrieved passages')}><input type="number" min={1} max={10} required value={topK} onChange={event => setTopK(event.target.value)} /></FormField>
           {!retrievalOnly && <FormField label={t('Answer model')}><select value={modelKey ?? ''} onChange={event => setSelectedModel(event.target.value)}>
-            {models.map(model => <option key={model.key} value={model.key}>{model.key}</option>)}
+            {!defaultModelKey && <option value="" disabled>{t('Choose an answer model')}</option>}
+            {models.map(model => <option key={model.key} value={model.key}>{model.model ?? model.key}{model.managed ? ' · ' + t('Stored key') : ''}</option>)}
           </select></FormField>}
         </div>
         {queries.length > 0 && !queryError && publishedSources.length > 0 && <details ref={expectationPicker} className="cs-disclosure">
@@ -137,7 +140,7 @@ export default function KnowledgeBaseBatchTest({ owner, id, options, active, pub
     </form>
     {batch && <section className="cs-surface cs-stack" aria-labelledby={resultsHeading}>
       <div className="cs-section-header kb-batch-results-header">
-        <div><h2 id={resultsHeading}>{t('Batch results')}</h2><p className="cs-caption">{t(batch.settings.retrievalOnly ? 'Retrieve passages' : 'Answer with sources')} · {t('Top K')} {batch.settings.topK}{batch.settings.modelKey ? ` · ${batch.settings.modelKey}` : ''}</p></div>
+        <div><h2 id={resultsHeading}>{t('Batch results')}</h2><p className="cs-caption">{t(batch.settings.retrievalOnly ? 'Retrieve passages' : 'Answer with sources')} · {t('Top K')} {batch.settings.topK}{batchModelLabel ? ` · ${batchModelLabel}` : ''}</p></div>
         <div className="cs-actions">
           <FormField label={t('Filter batch results')}><select value={filter} onChange={event => setFilter(event.target.value)}>
             <option value="all">{t('All cases')}</option>

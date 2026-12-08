@@ -48,11 +48,11 @@ function page(path, locale = 'en', previous = []) {
 }
 
 it.each([
-  ['en', 'Knowledge Base Studio', 'Create knowledge base'],
-  ['vi', 'Không gian quản lý cơ sở tri thức', 'Tạo cơ sở tri thức'],
+  ['en', 'Knowledge bases', 'Create knowledge base'],
+  ['vi', 'Các cơ sở tri thức', 'Tạo cơ sở tri thức'],
 ])('keeps UC-07 accessible to an authorized actor without authentication UI or mixed navigation (%s)', async (locale, title, create) => {
   const view = page('/admin/knowledge', locale)
-  await screen.findByText(title)
+  await screen.findByRole('heading', { name: title })
   await waitFor(() => expect(screen.getAllByRole('button', { name: create })[0].disabled).toBe(false))
   expect(within(view.container.querySelector('main')).queryByRole('button', { name: /^(Sign in|Sign out|Đăng nhập|Đăng xuất)$/ })).toBeNull()
   expect(screen.getByRole('button', { name: /^(Sign out|Đăng xuất)$/ })).toBeTruthy()

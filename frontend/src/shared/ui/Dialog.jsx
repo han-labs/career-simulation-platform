@@ -14,7 +14,7 @@ export default function Dialog({ title, description, children, footer, onRequest
     ;(first ?? dialog).focus()
     return () => {
       if (dialog.open && typeof dialog.close === 'function') dialog.close()
-      if (trigger?.isConnected && !trigger.disabled) trigger.focus()
+      if (trigger?.isConnected && trigger !== document.body && !trigger.disabled) trigger.focus()
       else if (fallback?.isConnected) fallback.focus()
     }
   }, [initialFocusRef, restoreFocusRef])

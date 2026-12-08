@@ -109,7 +109,9 @@ public final class AgentResponseSchema {
 
     private static String window(String text, int start) {
         int count = Math.min(120, text.codePointCount(start, text.length()));
-        return text.substring(start, text.offsetByCodePoints(start, count));
+        int end = text.offsetByCodePoints(start, count);
+        int lineBreak = text.indexOf('\n', start);
+        return text.substring(start, lineBreak > start && lineBreak < end ? lineBreak : end);
     }
 
     public static JsonNode forTask(String task, JsonNode policy) {

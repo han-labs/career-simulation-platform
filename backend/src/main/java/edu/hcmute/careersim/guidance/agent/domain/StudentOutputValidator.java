@@ -69,7 +69,7 @@ public final class StudentOutputValidator {
         passages.forEach(p -> inlineRefs.add(p.referenceId()));
         var inline =
                 java.util.regex.Pattern.compile(
-                                "\\[(K[0-9]+|(?:AR|AT|SC|EN|SE|CO|QR|OV):[a-zA-Z0-9:-]+)\\]")
+                                "\\[(K[0-9]+|(?:AR|AT|SC|EN|SE|CO|QR|OV|JE|WF|AP):[a-zA-Z0-9:-]+)\\]")
                         .matcher(validated.path("text").asText());
         while (inline.find()) if (!inlineRefs.contains(inline.group(1))) invalid();
         if (extra == null) {

@@ -12,6 +12,13 @@ public final class StudentAgentContracts {
 
     public record Message(UUID requestId, String text) {}
 
+    public record MemorySettings(
+            long revision,
+            boolean enabled,
+            String goal,
+            String preferredRole,
+            String preferredLocation) {}
+
     public record Session(
             String id,
             String agentId,

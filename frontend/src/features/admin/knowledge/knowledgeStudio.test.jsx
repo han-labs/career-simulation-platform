@@ -6,16 +6,16 @@ import I18nProvider from '../../../shared/i18n/I18nProvider.jsx'
 import { createTranslator } from '../../../shared/i18n/translate.js'
 import { apiRequest } from '../../../shared/api/httpClient.js'
 import KnowledgeStudioPage from './KnowledgeStudioPage.jsx'
-vi.mock('../../../shared/api/httpClient.js', () => ({ apiRequest: vi.fn() }))
-beforeEach(() => { vi.resetAllMocks(); localStorage.clear() })
+vi.mock('../../../shared/api/httpClient.js', async importOriginal => ({ ...await importOriginal(), apiRequest: vi.fn() }))
+beforeEach(() => { vi.resetAllMocks(); localStorage.clear(); sessionStorage.clear() })
 afterEach(cleanup)
 const initial = { id: 'kb-1', name: 'Reviewed KB', status: 'ACTIVE', revision: 0, publicationRevision: 0 }
-const options = { models: [{ key: 'gemini/synthetic', available: false }] }
+const options = { models: [{ key: 'gemini/synthetic', available: true }] }
 it('shows real aggregate counts and an explicit Open separate from Edit without N+1 requests', async () => {
   fixture(path=>path==='/v2/admin/knowledge-bases'?[{...initial,documentCount:3,publishedChunkCount:24}]:undefined)
   page('/admin/knowledge')
   const main=await screen.findByRole('link',{name:'Open knowledge base: Reviewed KB'})
-  expect(main.textContent).toContain('3 documents · 24 published chunks')
+  expect(main.textContent).toContain('3 documents · 24 chunks')
   expect(screen.getByRole('link',{name:'Open: Reviewed KB'}).getAttribute('href')).toContain('kb=kb-1')
   expect(screen.getByRole('button',{name:'Edit knowledge base: Reviewed KB'}).closest('a')).toBeNull()
   expect(apiRequest.mock.calls.some(([path])=>path.includes('/kb-1/'))).toBe(false)
@@ -23,7 +23,7 @@ it('shows real aggregate counts and an explicit Open separate from Edit without 
 })
 it('does not present unresolved counts as zero', async () => {
   fixture();page('/admin/knowledge');await screen.findByText('Counts unavailable')
-  expect(screen.queryByText('0 documents · 0 published chunks')).toBeNull()
+  expect(screen.queryByText('0 documents · 0 chunks')).toBeNull()
 })
 function fixture(extra = () => undefined) {
   apiRequest.mockImplementation(async (path, request = {}) => {
@@ -314,12 +314,13 @@ it.each(['en', 'vi'])('shows the real refused/no-evidence contract without a val
 
 
 it('exposes direct document actions and moves version, processing and technical access inside inspection', async () => {
-  const published = { id: '11', assetKey: 'guide', title: 'Published guide', versionNumber: 1, status: 'PUBLISHED', license: 'Permission granted', contentHash: 'safe-test-hash', provenance: { parserProfile: 'test-parser', extractionSnapshot: { blocks: [{ text: 'Original reviewed source' }] } }, chunks: [{ chunkId: '9', versionId: '11', text: 'Indexed original source' }] }
+  const published = { id: '11', assetKey: 'guide', title: 'Published guide', versionNumber: 1, status: 'PUBLISHED', license: 'Permission granted', language: 'EN', reviewer: 'QA reviewer', contentHash: 'safe-test-hash', provenance: { parserProfile: 'test-parser', extractionSnapshot: { blocks: [{ text: 'Original reviewed source' }] } }, chunks: [{ chunkId: '9', versionId: '11', text: 'Indexed original source' }] }
   const job = { id: 'job-history', assetKey: 'guide', state: 'PUBLISHED', metadata: { title: 'Published guide' }, attempts: [{ generation: 2, stage: 'COMPLETE', extractionSnapshot: { blocks: [{ text: 'Exact processing snapshot' }] } }] }
   fixture(path => path.endsWith('/assets') ? [published] : path.endsWith('/ingestions') ? [job] : path.endsWith('/versions/11') ? published : path.endsWith('/ingestions/job-history') ? job : undefined)
   page(); await screen.findByText('Published guide')
   const row = screen.getByLabelText('Document: Published guide')
-  expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(['Published guide', 'Detail', 'Reprocess', 'Delete document'])
+  expect(within(row).getAllByRole('button').map(button => button.getAttribute('aria-label') || button.textContent)).toEqual(['Published guide', 'Detail', 'Reprocess', 'Delete document'])
+  expect(within(row).getByRole('button', { name: 'Delete document' }).textContent).toBe('')
   expect(within(row).queryByLabelText('Inspect another version')).toBeNull()
   expect(within(row).queryByText('Technical details')).toBeNull()
   fireEvent.click(within(row).getByRole('button', { name: 'Detail' }))
@@ -328,6 +329,10 @@ it('exposes direct document actions and moves version, processing and technical 
   expect(within(inspector).getByText('Version history').closest('details').open).toBe(false)
   expect(within(inspector).getByText('Processing history').closest('details').open).toBe(false)
   expect(within(inspector).getByText('Provenance').closest('details').open).toBe(false)
+  const metadata = within(inspector).getByRole('complementary', { name: 'Document metadata and history' })
+  expect(within(metadata).getByText('EN')).toBeTruthy()
+  expect(within(metadata).getByText('Permission granted')).toBeTruthy()
+  expect(within(inspector).getByRole('button', { name: 'Replace file' }).closest('.kb-inspector-actions')).toBeTruthy()
   const technical = within(inspector).getAllByText('Technical details').at(-1).closest('details')
   expect(technical.open).toBe(false)
   fireEvent.click(within(technical).getByText('Technical details'))
@@ -383,10 +388,107 @@ it('exposes Reprocess with the stored job revision without reupload, blocks dupl
 it('uses native links for the whole main KB card and keeps Edit separate without invented counts', async () => {
   fixture(); page('/admin/knowledge')
   const link = await screen.findByRole('link',{name:'Open knowledge base: Reviewed KB'})
-  expect(link.classList.contains('studio-card-main')).toBe(true); expect(link.getAttribute('href')).toBe('/admin/knowledge?kb=kb-1')
+  expect(link.classList.contains('kb-collection-name')).toBe(true); expect(link.getAttribute('href')).toBe('/admin/knowledge?kb=kb-1')
   link.focus(); expect(document.activeElement).toBe(link)
   const edit = screen.getByRole('button',{name:'Edit knowledge base: Reviewed KB'})
   expect(link.contains(edit)).toBe(false); expect(link.textContent).not.toMatch(/\d+ documents/)
   fireEvent.click(edit); expect(screen.getByRole('dialog')).toBeTruthy()
   expect(screen.queryByLabelText('Document list')).toBeNull()
+})
+
+
+it('opens Batch test directly and preserves its draft across adjacent workspace tabs', async () => {
+  fixture()
+  page('/admin/knowledge?kb=kb-1&tab=batch')
+  const tabs = await screen.findByRole('tablist', { name: 'Knowledge workspace views' })
+  const [documents, single, batch] = within(tabs).getAllByRole('tab')
+  expect([documents.textContent, single.textContent, batch.textContent]).toEqual(['Documents', 'Test KB', 'Batch test'])
+  expect(batch.getAttribute('aria-selected')).toBe('true')
+  fireEvent.change(screen.getByLabelText('Test questions'), { target: { value: 'A question about deployments.' } })
+  fireEvent.click(documents)
+  expect(screen.queryByRole('button', { name: 'Run batch' })).toBeNull()
+  documents.focus()
+  fireEvent.keyDown(documents, { key: 'ArrowRight' })
+  expect(document.activeElement).toBe(single)
+  expect(documents.getAttribute('aria-selected')).toBe('true')
+  fireEvent.keyDown(single, { key: 'Enter' })
+  expect(screen.getByRole('region', { name: 'Independent KB Test' })).toBeTruthy()
+  fireEvent.click(batch)
+  expect(screen.getByLabelText('Test questions').value).toBe('A question about deployments.')
+  expect(apiRequest.mock.calls.filter(([, request]) => request?.method === 'POST')).toHaveLength(0)
+})
+
+it('keeps an in-progress batch running when switching to Documents', async () => {
+  let complete
+  fixture((path, request) => {
+    if (path.endsWith('/tests') && request.method === 'POST') return new Promise(resolve => { complete = () => resolve({ id: 'test-1' }) })
+    if (path.endsWith('/agent-executions/test-1')) return {
+      id: 'test-1', knowledgeBaseId: 'kb-1', initiatedByUserId: '5', executionMode: 'KB_TEST', status: 'SUCCEEDED', toolStepsAndSources: [],
+    }
+  })
+  page()
+  fireEvent.click(await screen.findByRole('tab', { name: 'Batch test' }))
+  fireEvent.change(screen.getByLabelText('Test questions'), { target: { value: 'A question about deployments.' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Run batch' }))
+  await waitFor(() => expect(complete).toBeTypeOf('function'))
+  fireEvent.click(screen.getByRole('tab', { name: 'Documents' }))
+  await act(async () => complete())
+  fireEvent.click(screen.getByRole('tab', { name: 'Batch test' }))
+  await screen.findByText('Succeeded', {}, { timeout: 3000 })
+  expect(apiRequest.mock.calls.filter(([, request]) => request?.method === 'POST')).toHaveLength(1)
+})
+
+it('confirms archive at the displayed revision and offers an archived view for restoration', async () => {
+  let current = { ...initial, revision: 3, documentCount: 2, publishedChunkCount: 9 }
+  fixture((path, request) => {
+    if (path === '/v2/admin/knowledge-bases') return [current]
+    if (path.endsWith('/kb-1') && request.method === 'DELETE') {
+      expect(request.headers['If-Match']).toBe('3')
+      current = { ...current, revision: 4, status: 'ARCHIVED' }
+      return current
+    }
+    if (path.endsWith('/kb-1')) return current
+  })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit knowledge base' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Delete knowledge base' }))
+  const prompt = screen.getByRole('dialog', { name: 'Delete this knowledge base?' })
+  expect(prompt.textContent).toContain('Linked Agents lose access')
+  const cancel = within(prompt).getByRole('button', { name: 'Cancel' })
+  expect(document.activeElement).toBe(cancel)
+  fireEvent.click(cancel)
+  expect(apiRequest.mock.calls.some(([, request]) => request?.method === 'DELETE')).toBe(false)
+  fireEvent.click(screen.getByRole('button', { name: 'Edit knowledge base' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Delete knowledge base' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Archive knowledge base' }))
+  await screen.findByText('Knowledge base archived.')
+  expect(screen.queryByRole('link', { name: 'Open knowledge base: Reviewed KB' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Show archived' }))
+  expect(screen.getByRole('link', { name: 'Open knowledge base: Reviewed KB' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Edit knowledge base: Reviewed KB' }))
+  expect(screen.getByLabelText('Knowledge visibility status').value).toBe('ARCHIVED')
+  expect(within(screen.getByRole('dialog')).getByRole('option', { name: 'Active' })).toBeTruthy()
+})
+
+
+it('requires an explicit stored model selection for a single answer test', async () => {
+  const managed = { key: 'managed-opaque', model: 'Synthetic managed model', available: true, managed: true }
+  fixture((path, request) => {
+    if (path.endsWith('/options')) return { models: [managed] }
+    if (path.endsWith('/tests') && request.method === 'POST') return { id: 'managed-run' }
+    if (path.endsWith('/agent-executions/managed-run')) return { id: 'managed-run', status: 'SUCCEEDED', toolStepsAndSources: [] }
+  })
+  page('/admin/knowledge?kb=kb-1&tab=test')
+  fireEvent.click(await screen.findByRole('radio', { name: 'Answer with sources' }))
+  fireEvent.change(screen.getByLabelText('Knowledge test question'), { target: { value: 'Synthetic question' } })
+  const picker = screen.getByLabelText('Answer model')
+  expect(picker.value).toBe('')
+  const submit = screen.getByRole('button', { name: 'Answer with sources' })
+  expect(submit.disabled).toBe(true)
+  expect(within(picker).getByRole('option', { name: 'Synthetic managed model · Stored key' }).value).toBe(managed.key)
+  fireEvent.change(picker, { target: { value: managed.key } })
+  fireEvent.click(submit)
+  const writes = () => apiRequest.mock.calls.filter(([path, request]) => path.endsWith('/tests') && request?.method === 'POST')
+  await waitFor(() => expect(writes()).toHaveLength(1))
+  expect(JSON.parse(writes()[0][1].body).modelKey).toBe(managed.key)
 })
