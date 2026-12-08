@@ -410,7 +410,22 @@ export default function WizardStepExperience({
               </div>
 
               <div className="wizard-field">
-                <label htmlFor="exp-title">{t('Experience title')}</label>
+                <label htmlFor="wizard-mode">{t('Experience mode')}</label>
+                <select
+                  id="wizard-mode"
+                  value={state.researchAllowed ? 'allowed' : 'restricted'}
+                  onChange={e => onChange({ ...state, researchAllowed: e.target.value === 'allowed' })}
+                >
+                  <option value="allowed">{t('Open-book')}</option>
+                  <option value="restricted">{t('Closed-book')}</option>
+                </select>
+                <small className="profile-muted">
+                  {t('Open-book allows external references. Closed-book records tab switches and fullscreen exits.')}
+                </small>
+              </div>
+
+              <div className="wizard-field">
+                <label htmlFor="exp-title">{t('Experience title')} <span className="text-rose-500">*</span></label>
                 <input
                   id="exp-title"
                   required
@@ -421,7 +436,7 @@ export default function WizardStepExperience({
               </div>
 
               <div className="wizard-field">
-                <label htmlFor="exp-summary">{t('Short summary')}</label>
+                <label htmlFor="exp-summary">{t('Short summary')} <span className="text-rose-500">*</span></label>
                 <textarea
                   id="exp-summary"
                   rows={2}
@@ -432,7 +447,7 @@ export default function WizardStepExperience({
               </div>
 
               <div className="wizard-field">
-                <label htmlFor="exp-intro">{t('Workplace introduction')}</label>
+                <label htmlFor="exp-intro">{t('Workplace introduction')} <span className="text-rose-500">*</span></label>
                 <textarea
                   id="exp-intro"
                   rows={3}
@@ -452,7 +467,7 @@ export default function WizardStepExperience({
                     )}
                   </div>
                   <div className="wizard-field">
-                    <label htmlFor={`task-title-${idx}`}>{t('Task title')}</label>
+                    <label htmlFor={`task-title-${idx}`}>{t('Task title')} <span className="text-rose-500">*</span></label>
                     <input
                       id={`task-title-${idx}`}
                       value={task.title}
@@ -460,7 +475,7 @@ export default function WizardStepExperience({
                     />
                   </div>
                   <div className="wizard-field">
-                    <label htmlFor={`task-ctx-${idx}`}>{t('Workplace context')}</label>
+                    <label htmlFor={`task-ctx-${idx}`}>{t('Workplace context')} <span className="text-rose-500">*</span></label>
                     <textarea
                       id={`task-ctx-${idx}`}
                       rows={2}
@@ -469,7 +484,7 @@ export default function WizardStepExperience({
                     />
                   </div>
                   <div className="wizard-field">
-                    <label htmlFor={`task-inst-${idx}`}>{t('Instructions & sample data')}</label>
+                    <label htmlFor={`task-inst-${idx}`}>{t('Instructions & sample data')} <span className="text-rose-500">*</span></label>
                     <textarea
                       id={`task-inst-${idx}`}
                       rows={3}
@@ -479,7 +494,7 @@ export default function WizardStepExperience({
                   </div>
                   <div className="wizard-grid-2">
                     <div className="wizard-field">
-                      <label htmlFor={`task-deliv-${idx}`}>{t('Deliverable name')}</label>
+                      <label htmlFor={`task-deliv-${idx}`}>{t('Deliverable name')} <span className="text-rose-500">*</span></label>
                       <input
                         id={`task-deliv-${idx}`}
                         value={task.deliverableName}
@@ -487,7 +502,7 @@ export default function WizardStepExperience({
                       />
                     </div>
                     <div className="wizard-field">
-                      <label htmlFor={`task-fmt-${idx}`}>{t('Submission format')}</label>
+                      <label htmlFor={`task-fmt-${idx}`}>{t('Submission format')} <span className="text-rose-500">*</span></label>
                       <select
                         id={`task-fmt-${idx}`}
                         value={task.deliverableFormat}
@@ -643,7 +658,7 @@ export default function WizardStepExperience({
                 icon={<ArrowRight size={16} />}
                 onClick={onContinue}
               >
-                {t('Continue to publish')}
+                {t('Continue to screening quiz')}
               </Button>
             </div>
           </div>

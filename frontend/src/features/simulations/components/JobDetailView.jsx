@@ -178,15 +178,17 @@ export default function JobDetailView({
         >
           {t('Job description (JD)')}
         </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'experience'}
-          className="job-detail-tab"
-          onClick={() => setActiveTab('experience')}
-        >
-          {t('Job experience info')} (~{metadata.estimatedMinutes} {t('min')})
-        </button>
+        {catalog.experienceMode !== 'CV_ONLY' && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'experience'}
+            className="job-detail-tab"
+            onClick={() => setActiveTab('experience')}
+          >
+            {t('Job experience info')} (~{metadata.estimatedMinutes} {t('min')})
+          </button>
+        )}
       </div>
 
       {activeTab === 'jd' ? (

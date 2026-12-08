@@ -52,7 +52,7 @@ export default function WizardStepPreview({
   return (
     <div className="wizard-card">
       <div>
-        <h2>{t('3. Preview & publish')}</h2>
+        <h2>{state.includeExperience === false ? t('Preview & publish') : t('4. Preview & publish')}</h2>
         <p className="profile-muted">{t('Review the public job post and confirm publication rights before making it visible to candidates.')}</p>
       </div>
 
@@ -61,27 +61,37 @@ export default function WizardStepPreview({
           <span className="wizard-pill">{state.careerTrack}</span>
           {state.experienceLevel && <span className="wizard-pill">{state.experienceLevel}</span>}
           {state.workMode && <span className="wizard-pill">{state.workMode}</span>}
-          <span className="wizard-pill">{state.estimatedMinutes} {t('min')}</span>
+          {state.includeExperience !== false && (
+            <span className="wizard-pill">{state.estimatedMinutes} {t('min')}</span>
+          )}
         </div>
         <h3 style={{ margin: 0, color: '#103458', fontSize: '1.35rem' }}>{state.targetRole}</h3>
         <p style={{ margin: 0, color: '#475569' }}>
-          {t('Paired job experience')}: <strong>{state.experienceTitle || state.targetRole}</strong>
-          {' · '}
-          {state.tasks.length} {t('practical task(s)')}
-          {state.screeningQuestions.length > 0 ? ` + ${t('Quick screening quiz')}` : ''}
+          {state.includeExperience === false ? (
+            <strong>{t('CV Application · Direct HR review')}</strong>
+          ) : (
+            <>
+              {t('Paired job experience')}: <strong>{state.experienceTitle || state.targetRole}</strong>
+              {' · '}
+              {state.tasks.length} {t('practical task(s)')}
+              {state.screeningQuestions.length > 0 ? ` + ${t('Quick screening quiz')}` : ''}
+            </>
+          )}
         </p>
         <div>
           <strong>{t('Job description (JD)')}</strong>
           <p style={{ whiteSpace: 'pre-wrap', margin: '6px 0 0', color: '#334155' }}>{state.jobDescription}</p>
         </div>
-        <div>
-          <strong>{t('Evaluation rubric')} ({totalWeight}%)</strong>
-          <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
-            {(state.experienceRubric?.criteria || []).map((c, idx) => (
-              <li key={idx}>{c.name} — {c.weightPercent}%</li>
-            ))}
-          </ul>
-        </div>
+        {state.includeExperience !== false && (
+          <div>
+            <strong>{t('Evaluation rubric')} ({totalWeight}%)</strong>
+            <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+              {(state.experienceRubric?.criteria || []).map((c, idx) => (
+                <li key={idx}>{c.name} — {c.weightPercent}%</li>
+              ))}
+            </ul>
+          </div>
+        )}
       </article>
 
       <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer', fontWeight: 500 }}>
@@ -90,7 +100,10 @@ export default function WizardStepPreview({
           checked={state.provenanceReviewed}
           onChange={e => onChange({ ...state, provenanceReviewed: e.target.checked })}
         />
-        <span>{t('I have reviewed the JD, experience content, assumptions, and publication rights.')}</span>
+        <span>
+          {t('I have reviewed the JD, experience content, assumptions, and publication rights.')}
+          <span className="text-rose-500"> *</span>
+        </span>
       </label>
 
       <div className="wizard-footer">
@@ -101,7 +114,7 @@ export default function WizardStepPreview({
           type="button"
           variant="primary"
           busy={busy}
-          disabled={!state.provenanceReviewed || totalWeight !== 100}
+          disabled={!state.provenanceReviewed || (state.includeExperience !== false && totalWeight !== 100)}
           onClick={onPublish}
         >
           {t('Approve & publish job')}

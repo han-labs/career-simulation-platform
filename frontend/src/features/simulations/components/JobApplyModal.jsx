@@ -143,10 +143,17 @@ export default function JobApplyModal({
             <Button
               type="button"
               variant="primary"
+              disabled={busy}
               icon={<ArrowRight size={16} />}
-              onClick={() => setStep(2)}
+              onClick={() => {
+                if (catalog?.experienceMode === 'CV_ONLY') {
+                  onSaveForLater(selectedCvId || null)
+                } else {
+                  setStep(2)
+                }
+              }}
             >
-              {t('Submit profile & continue')}
+              {catalog?.experienceMode === 'CV_ONLY' ? t('Submit application') : t('Submit profile & continue')}
             </Button>
           </div>
         </div>

@@ -6,6 +6,7 @@ import { command } from '../../../shared/api/coreApi.js'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
 import WizardStepDetails from './WizardStepDetails.jsx'
 import WizardStepExperience from './WizardStepExperience.jsx'
+import WizardStepQuiz from './WizardStepQuiz.jsx'
 import WizardStepPreview from './WizardStepPreview.jsx'
 import {
   buildScenarioDraftPayload,
@@ -13,6 +14,7 @@ import {
   slugify,
   validateStep1,
   validateStep2,
+  validateStep3,
   versionToWizardState,
 } from './wizardUtils.js'
 import './jobWizard.css'
@@ -139,12 +141,28 @@ export default function JobWizardPage() {
 
   const step1Check = validateStep1(wizardState)
   const step2Check = validateStep2(wizardState)
+  const step3Check = validateStep3(wizardState)
+  const includeExp = wizardState.includeExperience !== false
+
+  const visibleSteps = includeExp
+    ? [
+        { id: 1, badge: 1, label: t('1. Job details (JD)') },
+        { id: 2, badge: 2, label: t('2. Job experience & Rubric') },
+        { id: 3, badge: 3, label: t('3. Quick screening quiz') },
+        { id: 4, badge: 4, label: t('4. Preview & publish') },
+      ]
+    : [
+        { id: 1, badge: 1, label: t('1. Job details (JD)') },
+        { id: 4, badge: 2, label: t('Preview & publish') },
+      ]
 
   function canAccessStep(targetStep) {
     if (publishedInfo) return false
     if (targetStep === 1) return true
+    if (!includeExp) return targetStep === 4 && step1Check.valid
     if (targetStep === 2) return step1Check.valid
     if (targetStep === 3) return step1Check.valid && step2Check.valid
+    if (targetStep === 4) return step1Check.valid && step2Check.valid && step3Check.valid
     return false
   }
 
@@ -161,11 +179,7 @@ export default function JobWizardPage() {
       </header>
 
       <nav className="wizard-stepper" aria-label={t('Wizard steps')}>
-        {[
-          { id: 1, label: t('1. Job details (JD)') },
-          { id: 2, label: t('2. Choose or create experience') },
-          { id: 3, label: t('3. Preview & publish') },
-        ].map(item => {
+        {visibleSteps.map(item => {
           const isActive = step === item.id
           const isDone = step > item.id || Boolean(publishedInfo)
           const accessible = canAccessStep(item.id)
@@ -177,7 +191,7 @@ export default function JobWizardPage() {
               disabled={!accessible}
               onClick={() => { if (accessible) setStep(item.id) }}
             >
-              <span className="wizard-step-badge">{item.id}</span>
+              <span className="wizard-step-badge">{item.badge}</span>
               <span>{item.label}</span>
             </button>
           )
@@ -207,11 +221,11 @@ export default function JobWizardPage() {
               onChange={setWizardState}
               onSaveDraft={() => persistDraft(false)}
               onContinue={() => {
-                if (step1Check.valid) setStep(2)
+                if (step1Check.valid) setStep(includeExp ? 2 : 4)
               }}
             />
           )}
-          {step === 2 && (
+          {step === 2 && includeExp && (
             <WizardStepExperience
               state={wizardState}
               validation={step2Check}
@@ -226,13 +240,24 @@ export default function JobWizardPage() {
               }}
             />
           )}
-          {step === 3 && (
+          {step === 3 && includeExp && (
+            <WizardStepQuiz
+              state={wizardState}
+              onChange={patch => setWizardState(prev => ({ ...prev, ...patch }))}
+              stepError={!step3Check.valid ? step3Check.message : ''}
+              onBack={() => setStep(2)}
+              onNext={() => {
+                if (step3Check.valid) setStep(4)
+              }}
+            />
+          )}
+          {step === 4 && (
             <WizardStepPreview
               state={wizardState}
               publishedInfo={publishedInfo}
               busy={busy}
               onChange={setWizardState}
-              onBack={() => setStep(2)}
+              onBack={() => setStep(includeExp ? 3 : 1)}
               onPublish={handlePublish}
             />
           )}

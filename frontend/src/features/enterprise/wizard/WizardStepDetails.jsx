@@ -56,7 +56,7 @@ export default function WizardStepDetails({ state, validation, onChange, onSaveD
 
       <div className="wizard-grid-2">
         <div className="wizard-field">
-          <label htmlFor="wizard-role">{t('Position title')}</label>
+          <label htmlFor="wizard-role">{t('Position title')} <span className="text-rose-500">*</span></label>
           <input
             id="wizard-role"
             required
@@ -68,7 +68,7 @@ export default function WizardStepDetails({ state, validation, onChange, onSaveD
         </div>
 
         <div className="wizard-field">
-          <label htmlFor="wizard-track">{t('Career track')}</label>
+          <label htmlFor="wizard-track">{t('Career track')} <span className="text-rose-500">*</span></label>
           <select
             id="wizard-track"
             value={state.careerTrack}
@@ -81,7 +81,7 @@ export default function WizardStepDetails({ state, validation, onChange, onSaveD
         </div>
 
         <div className="wizard-field">
-          <label htmlFor="wizard-level">{t('Experience level')}</label>
+          <label htmlFor="wizard-level">{t('Experience level')} <span className="text-rose-500">*</span></label>
           <select
             id="wizard-level"
             value={state.experienceLevel}
@@ -94,7 +94,7 @@ export default function WizardStepDetails({ state, validation, onChange, onSaveD
         </div>
 
         <div className="wizard-field">
-          <label htmlFor="wizard-work-mode">{t('Work mode')}</label>
+          <label htmlFor="wizard-work-mode">{t('Work mode')} <span className="text-rose-500">*</span></label>
           <select
             id="wizard-work-mode"
             value={state.workMode}
@@ -107,7 +107,10 @@ export default function WizardStepDetails({ state, validation, onChange, onSaveD
         </div>
 
         <div className="wizard-field">
-          <label htmlFor="wizard-location">{t('Location')}</label>
+          <label htmlFor="wizard-location">
+            {t('Location')}
+            {state.workMode !== 'REMOTE' && <span className="text-rose-500"> *</span>}
+          </label>
           <input
             id="wizard-location"
             maxLength={160}
@@ -118,7 +121,7 @@ export default function WizardStepDetails({ state, validation, onChange, onSaveD
         </div>
 
         <div className="wizard-field">
-          <label htmlFor="wizard-deadline">{t('Application deadline')}</label>
+          <label htmlFor="wizard-deadline">{t('Application deadline')} <span className="text-rose-500">*</span></label>
           <input
             id="wizard-deadline"
             type="date"
@@ -130,7 +133,10 @@ export default function WizardStepDetails({ state, validation, onChange, onSaveD
 
       <div className="wizard-grid-2">
         <div className="wizard-field">
-          <span className="wizard-field-label">{t('Salary range')}</span>
+          <span className="wizard-field-label">
+            {t('Salary range')}
+            {!state.salaryNegotiable && <span className="text-rose-500"> *</span>}
+          </span>
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 500 }}>
             <input
               type="checkbox"
@@ -171,17 +177,17 @@ export default function WizardStepDetails({ state, validation, onChange, onSaveD
         </div>
 
         <div className="wizard-field">
-          <label htmlFor="wizard-mode">{t('Experience mode')}</label>
+          <label htmlFor="wizard-include-exp">{t('Include a Job Experience with this job?')} <span className="text-rose-500">*</span></label>
           <select
-            id="wizard-mode"
-            value={state.researchAllowed ? 'allowed' : 'restricted'}
-            onChange={e => updateField('researchAllowed', e.target.value === 'allowed')}
+            id="wizard-include-exp"
+            value={state.includeExperience !== false ? 'yes' : 'no'}
+            onChange={e => updateField('includeExperience', e.target.value === 'yes')}
           >
-            <option value="allowed">{t('Open-book')}</option>
-            <option value="restricted">{t('Closed-book')}</option>
+            <option value="yes">{t('Yes — attach a practical Job Experience')}</option>
+            <option value="no">{t('No — standard CV-only application')}</option>
           </select>
           <small className="profile-muted">
-            {t('Open-book allows external references. Closed-book records tab switches and fullscreen exits.')}
+            {t('Choose Yes to add practical tasks, rubric, and screening quiz, or No to publish a direct CV application.')}
           </small>
         </div>
       </div>
@@ -225,7 +231,7 @@ export default function WizardStepDetails({ state, validation, onChange, onSaveD
       {extractError && <p role="alert" className="wizard-warning-box">{t(extractError)}</p>}
 
       <div className="wizard-field">
-        <label htmlFor="wizard-jd">{t('Job description (JD)')}</label>
+        <label htmlFor="wizard-jd">{t('Job description (JD)')} <span className="text-rose-500">*</span></label>
         <textarea
           id="wizard-jd"
           required
@@ -256,7 +262,7 @@ export default function WizardStepDetails({ state, validation, onChange, onSaveD
           {t('Advanced URL slug')}
         </summary>
         <div className="wizard-field" style={{ marginTop: 10 }}>
-          <label htmlFor="wizard-slug">{t('Public job URL slug')}</label>
+          <label htmlFor="wizard-slug">{t('Public job URL slug')} <span className="text-rose-500">*</span></label>
           <input
             id="wizard-slug"
             pattern="[a-z0-9]+(-[a-z0-9]+)*"

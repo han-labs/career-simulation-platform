@@ -141,8 +141,14 @@ function SimulationCatalog({ status, simulations, onRetry, onClear, emptyState =
               <div className="job-card-experience-strip">
                 <Sparkles size={15} aria-hidden="true" />
                 <span>
-                  {t('Job experience')}: ~{job.estimatedMinutes || 30} {t('min')} · {practicalCount} {t('Task')}
-                  {hasQuiz ? ` + ${t('Quick Quiz')}` : ''}
+                  {job.experienceMode === 'CV_ONLY'
+                    ? t('CV Application · Direct HR review')
+                    : (
+                      <>
+                        {t('Job experience')}: ~{job.estimatedMinutes || 30} {t('min')} · {practicalCount} {t('Task')}
+                        {hasQuiz ? ` + ${t('Quick Quiz')}` : ''}
+                      </>
+                    )}
                 </span>
               </div>
             </Link>

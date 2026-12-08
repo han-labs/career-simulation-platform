@@ -137,8 +137,10 @@ it('completes 3-step wizard using Gemini draft generation, rubric 100% check, an
 
   renderWizard()
 
-  fireEvent.change(await screen.findByLabelText('Position title'), { target: { value: 'Senior Java Developer' } })
-  fireEvent.change(screen.getByLabelText('Job description (JD)'), { target: { value: 'Build high-throughput Spring Boot APIs.' } })
+  fireEvent.change(await screen.findByLabelText(/Position title/i), { target: { value: 'Senior Java Developer' } })
+  fireEvent.change(screen.getByLabelText(/Application deadline/i), { target: { value: '2026-12-31' } })
+  fireEvent.click(screen.getByLabelText('Negotiable'))
+  fireEvent.change(screen.getByLabelText(/Job description \(JD\)/i), { target: { value: 'Build high-throughput Spring Boot APIs.' } })
   fireEvent.click(screen.getByRole('button', { name: 'Continue to experience' }))
 
   fireEvent.click(screen.getByRole('radio', { name: /Create new with Gemini/ }))
@@ -150,12 +152,13 @@ it('completes 3-step wizard using Gemini draft generation, rubric 100% check, an
   // Break rubric 100% validation and verify Continue to publish is disabled
   fireEvent.change(screen.getByLabelText('Weight % 1'), { target: { value: '50' } })
   expect(screen.getByText('Total: 90%')).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Continue to publish' }).disabled).toBe(true)
+  expect(screen.getByRole('button', { name: 'Continue to screening quiz' }).disabled).toBe(true)
 
   // Restore to 100%
   fireEvent.change(screen.getByLabelText('Weight % 1'), { target: { value: '60' } })
-  expect(screen.getByRole('button', { name: 'Continue to publish' }).disabled).toBe(false)
-  fireEvent.click(screen.getByRole('button', { name: 'Continue to publish' }))
+  expect(screen.getByRole('button', { name: 'Continue to screening quiz' }).disabled).toBe(false)
+  fireEvent.click(screen.getByRole('button', { name: 'Continue to screening quiz' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Continue to preview' }))
 
   // Step 3: Require confirmation checkbox before publish
   const publishBtn = screen.getByRole('button', { name: 'Approve & publish job' })
@@ -177,8 +180,10 @@ it('allows reusing an existing experience without calling AI', async () => {
 
   renderWizard()
 
-  fireEvent.change(await screen.findByLabelText('Position title'), { target: { value: 'Java Engineer' } })
-  fireEvent.change(screen.getByLabelText('Job description (JD)'), { target: { value: 'Maintain Spring services.' } })
+  fireEvent.change(await screen.findByLabelText(/Position title/i), { target: { value: 'Java Engineer' } })
+  fireEvent.change(screen.getByLabelText(/Application deadline/i), { target: { value: '2026-12-31' } })
+  fireEvent.click(screen.getByLabelText('Negotiable'))
+  fireEvent.change(screen.getByLabelText(/Job description \(JD\)/i), { target: { value: 'Maintain Spring services.' } })
   fireEvent.click(screen.getByRole('button', { name: 'Continue to experience' }))
 
   expect(screen.getByText('JD match')).toBeTruthy()
@@ -213,14 +218,15 @@ it('locks future steps on the stepper until current step validation passes', asy
 
   renderWizard()
 
-  const step2Btn = await screen.findByRole('button', { name: /2\. Choose or create experience/ })
-  const step3Btn = screen.getByRole('button', { name: /3\. Preview & publish/ })
+  const step2Btn = await screen.findByRole('button', { name: /2\. Job experience & Rubric/ })
+  const step3Btn = screen.getByRole('button', { name: /3\. Quick screening quiz/ })
   expect(step2Btn.disabled).toBe(true)
   expect(step3Btn.disabled).toBe(true)
 
   // Fill role and JD, but enter invalid salaryMin > salaryMax
-  fireEvent.change(screen.getByLabelText('Position title'), { target: { value: 'QA Engineer' } })
-  fireEvent.change(screen.getByLabelText('Job description (JD)'), { target: { value: 'Test APIs' } })
+  fireEvent.change(screen.getByLabelText(/Position title/i), { target: { value: 'QA Engineer' } })
+  fireEvent.change(screen.getByLabelText(/Application deadline/i), { target: { value: '2026-12-31' } })
+  fireEvent.change(screen.getByLabelText(/Job description \(JD\)/i), { target: { value: 'Test APIs' } })
   fireEvent.change(screen.getByLabelText('Minimum salary'), { target: { value: '30000000' } })
   fireEvent.change(screen.getByLabelText('Maximum salary'), { target: { value: '20000000' } })
   expect(screen.getByText('Minimum salary cannot exceed maximum salary.')).toBeTruthy()
@@ -235,17 +241,19 @@ it('locks future steps on the stepper until current step validation passes', asy
   fireEvent.click(step2Btn)
   fireEvent.click(screen.getByRole('radio', { name: /Create new with Gemini/ }))
   fireEvent.click(screen.getByRole('button', { name: 'Write manually instead' }))
-  fireEvent.change(screen.getByLabelText('Experience title'), { target: { value: 'API QA Sample' } })
-  expect(screen.getByText('Each task requires a title, workplace context, and instructions.')).toBeTruthy()
+  fireEvent.change(screen.getByLabelText(/Experience title/i), { target: { value: 'API QA Sample' } })
+  fireEvent.change(screen.getByLabelText(/Short summary/i), { target: { value: 'Short summary' } })
+  fireEvent.change(screen.getByLabelText(/Workplace introduction/i), { target: { value: 'Workplace intro' } })
+  expect(screen.getByRole('alert')).toBeTruthy()
   expect(step3Btn.disabled).toBe(true)
-  expect(screen.getByRole('button', { name: 'Continue to publish' }).disabled).toBe(true)
+  expect(screen.getByRole('button', { name: 'Continue to screening quiz' }).disabled).toBe(true)
 
   // Complete task fields -> Step 3 unlocks
-  fireEvent.change(screen.getByLabelText('Task title'), { target: { value: 'Task 1' } })
-  fireEvent.change(screen.getByLabelText('Workplace context'), { target: { value: 'Context' } })
-  fireEvent.change(screen.getByLabelText('Instructions & sample data'), { target: { value: 'Instructions' } })
+  fireEvent.change(screen.getByLabelText(/Task title/i), { target: { value: 'Task 1' } })
+  fireEvent.change(screen.getByLabelText(/Workplace context/i), { target: { value: 'Context' } })
+  fireEvent.change(screen.getByLabelText(/Instructions & sample data/i), { target: { value: 'Instructions' } })
   expect(step3Btn.disabled).toBe(false)
-  expect(screen.getByRole('button', { name: 'Continue to publish' }).disabled).toBe(false)
+  expect(screen.getByRole('button', { name: 'Continue to screening quiz' }).disabled).toBe(false)
 })
 
 it('builds DeliverableValidator-compliant validationConfig for TEXT, URL, and FILE formats', () => {

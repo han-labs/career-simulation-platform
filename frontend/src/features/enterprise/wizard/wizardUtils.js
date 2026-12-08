@@ -64,6 +64,7 @@ export function defaultRubric() {
 
 export function createBlankWizardState() {
   return {
+    includeExperience: true,
     slug: '',
     slugTouched: false,
     targetRole: '',
@@ -114,6 +115,21 @@ export function validateStep1(state) {
   if (!state?.targetRole?.trim()) {
     errors.push('Position title is required.')
   }
+  if (!state?.careerTrack?.trim()) {
+    errors.push('Career track is required.')
+  }
+  if (!state?.experienceLevel?.trim()) {
+    errors.push('Experience level is required.')
+  }
+  if (!state?.workMode?.trim()) {
+    errors.push('Work mode is required.')
+  }
+  if (state?.workMode !== 'REMOTE' && !state?.location?.trim()) {
+    errors.push('Location is required for Onsite or Hybrid roles.')
+  }
+  if (!state?.applicationDeadline?.trim()) {
+    errors.push('Application deadline is required.')
+  }
   if (!state?.jobDescription?.trim()) {
     errors.push('Job description (JD) is required.')
   }
@@ -124,12 +140,16 @@ export function validateStep1(state) {
   if (!state?.salaryNegotiable) {
     const hasMin = state?.salaryMin !== '' && state?.salaryMin != null
     const hasMax = state?.salaryMax !== '' && state?.salaryMax != null
-    const minVal = hasMin ? Number(state.salaryMin) : null
-    const maxVal = hasMax ? Number(state.salaryMax) : null
-    if ((hasMin && (Number.isNaN(minVal) || minVal < 0)) || (hasMax && (Number.isNaN(maxVal) || maxVal < 0))) {
-      errors.push('Salary values must be zero or positive.')
-    } else if (hasMin && hasMax && minVal > maxVal) {
-      errors.push('Minimum salary cannot exceed maximum salary.')
+    if (!hasMin && !hasMax) {
+      errors.push('Enter a salary range or select Negotiable.')
+    } else {
+      const minVal = hasMin ? Number(state.salaryMin) : null
+      const maxVal = hasMax ? Number(state.salaryMax) : null
+      if ((hasMin && (Number.isNaN(minVal) || minVal < 0)) || (hasMax && (Number.isNaN(maxVal) || maxVal < 0))) {
+        errors.push('Salary values must be zero or positive.')
+      } else if (hasMin && hasMax && minVal > maxVal) {
+        errors.push('Minimum salary cannot exceed maximum salary.')
+      }
     }
   }
   return { valid: errors.length === 0, errors }
@@ -137,13 +157,25 @@ export function validateStep1(state) {
 
 export function validateStep2(state) {
   const step1 = validateStep1(state)
+  if (!state?.includeExperience) {
+    return step1
+  }
   const errors = step1.valid ? [] : [...step1.errors]
   if (!state?.experienceTitle?.trim()) {
     errors.push('Experience title is required.')
   }
+  if (!state?.summary?.trim()) {
+    errors.push('Short summary is required.')
+  }
+  if (!state?.introduction?.trim()) {
+    errors.push('Workplace introduction is required.')
+  }
+  if (!state?.estimatedMinutes || Number(state.estimatedMinutes) < 1) {
+    errors.push('Estimated minutes must be at least 1.')
+  }
   const criteria = state?.experienceRubric?.criteria || []
-  if (!criteria.length || criteria.some(c => !c?.name?.trim())) {
-    errors.push('Every rubric criterion requires a name.')
+  if (!criteria.length || criteria.some(c => !c?.name?.trim() || !c?.description?.trim())) {
+    errors.push('Every rubric criterion requires a name and description.')
   }
   if (rubricTotalWeight(criteria) !== 100) {
     errors.push('Rubric criteria weights must total 100% before continuing.')
@@ -153,10 +185,37 @@ export function validateStep2(state) {
     errors.push('At least one practical task is required.')
   } else {
     const incomplete = tasks.some(
-      tk => !tk?.title?.trim() || !tk?.workplaceContext?.trim() || !tk?.instructions?.trim(),
+      tk =>
+        !tk?.title?.trim() ||
+        !tk?.workplaceContext?.trim() ||
+        !tk?.instructions?.trim() ||
+        !tk?.deliverableName?.trim(),
     )
     if (incomplete) {
-      errors.push('Each task requires a title, workplace context, and instructions.')
+      errors.push('Each task requires a title, workplace context, instructions, and deliverable name.')
+    }
+  }
+  return { valid: errors.length === 0, errors }
+}
+
+export function validateStep3(state) {
+  const step2 = validateStep2(state)
+  if (!state?.includeExperience) {
+    return step2
+  }
+  const errors = step2.valid ? [] : [...step2.errors]
+  const questions = state?.screeningQuestions || []
+  for (const q of questions) {
+    if (!q?.question?.trim()) {
+      errors.push('Every screening question must have question text.')
+      break
+    }
+    if (q.type === 'SINGLE_CHOICE') {
+      const validOpts = (q.options || []).filter(o => o && o.trim())
+      if (validOpts.length < 2) {
+        errors.push('Single-choice screening questions require at least 2 options.')
+        break
+      }
     }
   }
   return { valid: errors.length === 0, errors }
@@ -219,44 +278,46 @@ export function buildScenarioDraftPayload(state, userId) {
     if (q.required) screeningRequired.push(key)
   })
 
-  const tasks = [
-    ...practicalTasks,
-    ...(state.screeningQuestions?.length
-      ? [
-          {
-            id: null,
-            position: practicalTasks.length + 1,
-            title: 'Quick screening quiz for HR',
-            workplaceContext: 'Non-graded logistics and availability questions for the recruitment team.',
-            instructions: JSON.stringify(state.screeningQuestions),
-            required: true,
-            taskType: 'SCREENING_QUIZ',
-            rubric: null,
-            translations: {},
-            definitions: [
+  const tasks = !state.includeExperience
+    ? []
+    : [
+        ...practicalTasks,
+        ...(state.screeningQuestions?.length
+          ? [
               {
                 id: null,
-                position: 1,
-                name: 'Screening responses',
-                format: 'JSON',
+                position: practicalTasks.length + 1,
+                title: 'Quick screening quiz for HR',
+                workplaceContext: 'Non-graded logistics and availability questions for the recruitment team.',
+                instructions: JSON.stringify(state.screeningQuestions),
                 required: true,
-                validationConfig: {
-                  schemaVersion: 1,
-                  jsonSchema: {
-                    type: 'object',
-                    properties: screeningProperties,
-                    required: screeningRequired,
+                taskType: 'SCREENING_QUIZ',
+                rubric: null,
+                translations: {},
+                definitions: [
+                  {
+                    id: null,
+                    position: 1,
+                    name: 'Screening responses',
+                    format: 'JSON',
+                    required: true,
+                    validationConfig: {
+                      schemaVersion: 1,
+                      jsonSchema: {
+                        type: 'object',
+                        properties: screeningProperties,
+                        required: screeningRequired,
+                      },
+                    },
                   },
-                },
+                ],
+                resources: [],
+                skillIds: [],
+                modelAnswer: null,
               },
-            ],
-            resources: [],
-            skillIds: [],
-            modelAnswer: null,
-          },
-        ]
-      : []),
-  ]
+            ]
+          : []),
+      ]
 
   const deadlineIso = state.applicationDeadline
     ? new Date(`${state.applicationDeadline}T23:59:59Z`).toISOString()
@@ -264,12 +325,12 @@ export function buildScenarioDraftPayload(state, userId) {
 
   return {
     metadata: {
-      title: state.experienceTitle?.trim() || `${state.targetRole?.trim() || 'Role'} Job Experience`,
+      title: state.experienceTitle?.trim() || `${state.targetRole?.trim() || 'Role'} Job Post`,
       targetRole: state.targetRole?.trim() || 'Software Engineer',
       careerTrack: state.careerTrack?.trim() || 'Backend',
-      summary: state.summary?.trim() || `Practical job experience for ${state.targetRole || 'this role'}.`,
-      introduction: state.introduction?.trim() || state.jobDescription?.trim() || 'Complete the practical tasks below.',
-      learningObjectives: state.learningObjectives?.trim() || 'Apply practical skills to a representative work sample.',
+      summary: state.summary?.trim() || `Recruitment post for ${state.targetRole || 'this role'}.`,
+      introduction: state.introduction?.trim() || state.jobDescription?.trim() || 'Apply with your CV.',
+      learningObjectives: state.learningObjectives?.trim() || 'Practical role readiness.',
       difficulty: state.difficulty || 'INTERMEDIATE',
       estimatedMinutes: Number(state.estimatedMinutes) || 30,
       translations: {},
@@ -292,10 +353,10 @@ export function buildScenarioDraftPayload(state, userId) {
       salaryNegotiable: Boolean(state.salaryNegotiable),
       applicationDeadline: deadlineIso,
       jobDescription: state.jobDescription?.trim() || null,
-      experienceMode: 'RECRUITMENT',
+      experienceMode: state.includeExperience ? 'RECRUITMENT' : 'CV_ONLY',
     },
     tasks,
-    experienceRubric: state.experienceRubric,
+    experienceRubric: state.includeExperience ? state.experienceRubric : null,
   }
 }
 
@@ -327,6 +388,7 @@ export function versionToWizardState(version) {
   }
   return {
     ...base,
+    includeExperience: m.experienceMode !== 'CV_ONLY',
     slug: version.slug || '',
     slugTouched: Boolean(version.slug),
     targetRole: m.targetRole || '',

@@ -469,4 +469,26 @@ Version history ⇢ Lịch sử phiên bản
 Used campaigns ⇢ Đợt tuyển đã dùng
 Select version ⇢ Chọn phiên bản
 View candidates & evaluation ⇢ Xem ứng viên & đánh giá
+2. Job experience & Rubric ⇢ 2. Bài trải nghiệm & Rubric
+3. Quick screening quiz ⇢ 3. Câu hỏi sàng lọc nhanh
+4. Preview & publish ⇢ 4. Xem trước & đăng tin
+Preview & publish ⇢ Xem trước & đăng tin
+Include a Job Experience with this job? ⇢ Kèm Bài trải nghiệm công việc cho tin này?
+Yes — attach a practical Job Experience ⇢ Có — đính kèm Bài trải nghiệm thực tế
+No — standard CV-only application ⇢ Không — chỉ nhận CV trực tiếp
+Choose Yes to add practical tasks, rubric, and screening quiz, or No to publish a direct CV application. ⇢ Chọn Có để thêm nhiệm vụ thực tế, rubric và câu hỏi sàng lọc, hoặc Không để đăng tin nhận CV trực tiếp.
+Continue to screening quiz ⇢ Tiếp tục đến câu hỏi sàng lọc
+CV Application · Direct HR review ⇢ Nộp CV trực tiếp · HR xét duyệt
+Optional short questions candidates answer before starting the Job Experience. ⇢ Câu hỏi ngắn tùy chọn để ứng viên trả lời trước khi bắt đầu Bài trải nghiệm.
+No screening questions added yet. You can add questions or continue to Preview & publish. ⇢ Chưa có câu hỏi sàng lọc nào. Bạn có thể thêm câu hỏi hoặc tiếp tục sang Xem trước & đăng tin.
+e.g. How many years of experience do you have with SQL? ⇢ VD: Bạn có bao nhiêu năm kinh nghiệm với SQL?
+Answer type ⇢ Loại câu trả lời
+Single choice ⇢ Chọn một đáp án
+Short text ⇢ Văn bản ngắn
+Choices ⇢ Các lựa chọn
+Add option ⇢ Thêm lựa chọn
+Option ⇢ Lựa chọn
+Remove option ⇢ Xóa lựa chọn
+Continue to preview ⇢ Tiếp tục xem trước
+Submit application ⇢ Nộp hồ sơ ứng tuyển
 `.trim().split('\n').map(line => line.split(' ⇢ ')))
