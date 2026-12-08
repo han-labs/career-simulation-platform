@@ -102,6 +102,7 @@ function App() {
         <Route path="assessment" element={coreEnabled ? <VersionedAssessmentPage /> : <AssessmentPage />} />
         <Route path="assessment/:assessmentType" element={coreEnabled ? <VersionedAssessmentPage /> : <AssessmentPage />} />
         <Route path="simulations" element={coreEnabled ? <CoreCatalogPage /> : <SimulationCatalogPage />} />
+        <Route path="jobs" element={<Navigate to="/simulations" replace />} />
         <Route path="simulation" element={<LegacySimulationRedirect />} />
         <Route path="simulation/:slug" element={<LegacySimulationRedirect detail />} />
         {coreEnabled && <Route path="enterprise" element={<EnterpriseEntry />} />}

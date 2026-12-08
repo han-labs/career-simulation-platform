@@ -345,4 +345,21 @@ Experience title is required. ⇢ Vui lòng nhập tên bài trải nghiệm.
 Every rubric criterion requires a name. ⇢ Mỗi tiêu chí Rubric cần có tên.
 At least one practical task is required. ⇢ Cần có ít nhất một nhiệm vụ thực tế.
 Each task requires a title, workplace context, and instructions. ⇢ Mỗi nhiệm vụ cần có đủ tiêu đề, bối cảnh công việc và hướng dẫn.
+IT Jobs ⇢ Việc làm công nghệ thông tin
+Apply with a short practical job experience to understand the role and show your skills beyond a CV. ⇢ Ứng tuyển kèm bài trải nghiệm thực tế ngắn để hiểu rõ công việc và thể hiện năng lực vượt ngoài CV.
+Search jobs ⇢ Tìm việc làm
+Search by job title, company, or skill ⇢ Tìm theo vị trí, công ty hoặc kỹ năng
+All work modes ⇢ Tất cả hình thức
+Sort by ⇢ Sắp xếp theo
+Default order ⇢ Thứ tự mặc định
+Newest ⇢ Mới nhất
+Closing soon ⇢ Sắp hết hạn
+Job catalogue pages ⇢ Các trang danh mục việc làm
+Loading job experiences ⇢ Đang tải bài trải nghiệm
+Job experiences are unavailable ⇢ Không tải được danh sách việc làm
+The job catalogue could not be loaded. Please try again. ⇢ Không thể tải danh mục việc làm. Vui lòng thử lại.
+No jobs match your search. Try changing the filters. ⇢ Không có việc làm phù hợp với tìm kiếm. Hãy thử thay đổi bộ lọc.
+No jobs are currently available. Please check back later. ⇢ Hiện chưa có việc làm nào. Vui lòng quay lại sau.
+No job experiences yet ⇢ Chưa có bài trải nghiệm
+Quick Quiz ⇢ Câu hỏi nhanh
 `.trim().split('\n').map(line => line.split(' ⇢ ')))
