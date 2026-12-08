@@ -397,4 +397,27 @@ This job experience is unavailable. ⇢ Bài trải nghiệm này hiện không 
 Job experience details could not be loaded. Please try again. ⇢ Không thể tải thông tin bài trải nghiệm. Vui lòng thử lại.
 You do not have permission to view these job experience results. ⇢ Bạn không có quyền xem kết quả bài trải nghiệm này.
 Return to my job experience history ⇢ Về lịch sử bài trải nghiệm của tôi
+Exit ⇢ Thoát
+You have unsaved local changes. Exit anyway? ⇢ Bạn có thay đổi chưa lưu trên máy chủ. Bạn vẫn muốn thoát?
+Saved ⇢ Đã lưu
+Local draft ⇢ Bản nháp trên máy
+Job experience tasks ⇢ Các bước bài trải nghiệm
+Quick quiz for HR ⇢ Câu hỏi nhanh cho HR
+A few quick questions to help HR know your availability and preferences before scheduling an interview (not graded). ⇢ Một vài câu hỏi ngắn giúp HR biết lịch rảnh và mong muốn của bạn trước khi xếp lịch phỏng vấn (không tính điểm).
+Your responses ⇢ Câu trả lời của bạn
+Complete & send to recruiter ⇢ Hoàn tất & gửi tới nhà tuyển dụng
+Finish the job experience to view your completion record. ⇢ Hoàn tất bài trải nghiệm để xem xác nhận đã nộp.
+View completion record ⇢ Xem xác nhận tham gia
+Browse more jobs ⇢ Xem thêm việc làm khác
+Loading completion status… ⇢ Đang tải trạng thái hoàn tất…
+Completion details could not be loaded. Please try again. ⇢ Không thể tải thông tin hoàn tất. Vui lòng thử lại.
+You do not have permission to view this completion record. ⇢ Bạn không có quyền xem hồ sơ hoàn tất này.
+Completed! Your application and job experience have been submitted ⇢ Hoàn tất! Hồ sơ và bài trải nghiệm của bạn đã được gửi
+HR will review your CV alongside your work sample and get back to you soon. ⇢ Bộ phận tuyển dụng sẽ xem xét CV cùng bài làm thực tế của bạn và phản hồi sớm.
+Skills you practiced & demonstrated ⇢ Kỹ năng bạn đã thực hành & thể hiện
+Submitted ⇢ Đã nộp
+Submission summary ⇢ Tóm tắt hồ sơ đã gửi
+Submitted at ⇢ Thời gian gửi
+View participation record ⇢ Xem giấy xác nhận tham gia
+Track application status ⇢ Theo dõi trạng thái hồ sơ
 `.trim().split('\n').map(line => line.split(' ⇢ ')))
