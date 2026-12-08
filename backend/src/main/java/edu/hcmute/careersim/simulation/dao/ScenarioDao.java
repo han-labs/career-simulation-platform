@@ -117,13 +117,23 @@ public class ScenarioDao {
                         .query(
                                 """
                                 SELECT v.*,s.enterprise_id,s.availability_status,s.row_version AS scenario_revision,
-                                       COALESCE((to_jsonb(v)->>'research_allowed')::boolean,true) AS version_research_allowed
+                                       COALESCE((to_jsonb(v)->>'research_allowed')::boolean,true) AS version_research_allowed,
+                                       to_jsonb(v)->>'experience_level' AS version_experience_level,
+                                       to_jsonb(v)->>'work_mode' AS version_work_mode,
+                                       to_jsonb(v)->>'location' AS version_location,
+                                       (to_jsonb(v)->>'salary_min')::bigint AS version_salary_min,
+                                       (to_jsonb(v)->>'salary_max')::bigint AS version_salary_max,
+                                       to_jsonb(v)->>'salary_currency' AS version_salary_currency,
+                                       (to_jsonb(v)->>'salary_negotiable')::boolean AS version_salary_negotiable,
+                                       (to_jsonb(v)->>'application_deadline')::timestamptz AS version_application_deadline,
+                                       to_jsonb(v)->>'job_description' AS version_job_description,
+                                       to_jsonb(v)->>'experience_mode' AS version_experience_mode
                                 FROM public.scenario_version v JOIN public.scenario s ON s.id=v.scenario_id
                                 WHERE v.id=?
                                 """
                                         + (lock ? " FOR UPDATE OF v" : ""),
                                 (r, n) -> {
-                                    var deadlineTs = r.getTimestamp("application_deadline");
+                                    var deadlineTs = r.getTimestamp("version_application_deadline");
                                     return new Version(
                                             Long.toString(r.getLong("id")),
                                             Long.toString(r.getLong("scenario_id")),
@@ -146,18 +156,20 @@ public class ScenarioDao {
                                                     CoreValues.json(r.getString("translations")),
                                                     CoreValues.json(r.getString("provenance")),
                                                     r.getBoolean("version_research_allowed"),
-                                                    r.getString("experience_level"),
-                                                    r.getString("work_mode"),
-                                                    r.getString("location"),
-                                                    r.getObject("salary_min", Long.class),
-                                                    r.getObject("salary_max", Long.class),
-                                                    r.getString("salary_currency"),
-                                                    r.getObject("salary_negotiable", Boolean.class),
+                                                    r.getString("version_experience_level"),
+                                                    r.getString("version_work_mode"),
+                                                    r.getString("version_location"),
+                                                    r.getObject("version_salary_min", Long.class),
+                                                    r.getObject("version_salary_max", Long.class),
+                                                    r.getString("version_salary_currency"),
+                                                    r.getObject(
+                                                            "version_salary_negotiable",
+                                                            Boolean.class),
                                                     deadlineTs == null
                                                             ? null
                                                             : deadlineTs.toInstant(),
-                                                    r.getString("job_description"),
-                                                    r.getString("experience_mode")),
+                                                    r.getString("version_job_description"),
+                                                    r.getString("version_experience_mode")),
                                             List.of(),
                                             null);
                                 },
@@ -181,7 +193,14 @@ public class ScenarioDao {
     }
 
     public ExperienceRubric experienceRubric(long versionId) {
-        return jdbc.query(
+        if (!Boolean.TRUE.equals(
+                jdbc.queryForObject(
+                        "SELECT to_regclass('public.scenario_experience_rubric') IS NOT NULL",
+                        Boolean.class))) {
+            return null;
+        }
+        return jdbc
+                .query(
                         """
                         SELECT criteria_json::text,jd_mapping_json::text,assumptions_json::text,source,model_name,generated_at
                         FROM public.scenario_experience_rubric
