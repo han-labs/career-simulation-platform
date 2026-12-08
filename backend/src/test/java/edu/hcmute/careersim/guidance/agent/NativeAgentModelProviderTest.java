@@ -75,6 +75,152 @@ class NativeAgentModelProviderTest {
                         });
     }
 
+    @org.junit.jupiter.api.Test
+    void modelProbeSendsOnlySyntheticInputAndRedactsProviderErrors() throws Exception {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        var request = new AtomicReference<String>();
+        var authorization = new AtomicReference<String>();
+        var status = new AtomicInteger(200);
+        server.createContext(
+                "/chat/completions",
+                exchange -> {
+                    request.set(
+                            new String(
+                                    exchange.getRequestBody().readAllBytes(),
+                                    java.nio.charset.StandardCharsets.UTF_8));
+                    authorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
+                    var payload =
+                            status.get() == 200
+                                    ? "{\"choices\":[{\"message\":{\"content\":\"OK\"}}]}"
+                                    : "{\"error\":\"synthetic private upstream data\"}";
+                    byte[] data = payload.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    exchange.getResponseHeaders().set("Content-Type", "application/json");
+                    exchange.sendResponseHeaders(status.get(), data.length);
+                    try (var result = exchange.getResponseBody()) {
+                        result.write(data);
+                    }
+                });
+        server.start();
+        try {
+            String base = "http://127.0.0.1:" + server.getAddress().getPort();
+            var adapter =
+                    new NativeAgentModelProvider(
+                            json,
+                            RestClient.builder(),
+                            "openai",
+                            "",
+                            "synthetic-credential",
+                            "unused",
+                            "probe-fixture",
+                            base,
+                            base);
+            adapter.testModel("openai/probe-fixture", null, null, null);
+            assertThat(authorization.get()).isEqualTo("Bearer synthetic-credential");
+            var sent = json.readTree(request.get());
+            assertThat(sent.path("model").asText()).isEqualTo("probe-fixture");
+            assertThat(sent.at("/messages/0/content").asText())
+                    .isEqualTo("Reply with the word OK.");
+            assertThat(sent.has("tools")).isFalse();
+            assertThat(request.get()).doesNotContain("synthetic-credential");
+            status.set(401);
+            assertThatThrownBy(() -> adapter.testModel("openai/probe-fixture", null, null, null))
+                    .isInstanceOfSatisfying(
+                            SynGuidanceProvider.ProviderException.class,
+                            failure -> {
+                                assertThat(failure.kind())
+                                        .isEqualTo(
+                                                SynGuidanceProvider.FailureKind
+                                                        .PROVIDER_AUTH_REJECTED);
+                                assertThat(failure.toString())
+                                        .doesNotContain("synthetic private upstream data");
+                            });
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @org.junit.jupiter.api.Test
+    void managedGeminiKeyUsesOfficialOriginEvenWhenLegacyProviderIsDisabled() throws Exception {
+        var managed =
+                org.mockito.Mockito.mock(
+                        edu.hcmute.careersim.guidance.agent.service.ManagedAgentModels.class);
+        var model =
+                new AgentModelProvider.Model(
+                        "gemini/managed-00000000-0000-0000-0000-000000000001",
+                        "gemini",
+                        "synthetic-model",
+                        true,
+                        true);
+        org.mockito.Mockito.when(managed.models()).thenReturn(List.of(model));
+        org.mockito.Mockito.when(managed.apiKey(model)).thenReturn("synthetic-managed-key");
+        var requests = new ArrayList<URI>();
+        String answer =
+                json.writeValueAsString(
+                        Map.of("outcome", "ANSWER", "text", "OK", "citations", List.of()));
+        byte[] response =
+                json.writeValueAsBytes(
+                        Map.of(
+                                "candidates",
+                                List.of(
+                                        Map.of(
+                                                "content",
+                                                Map.of(
+                                                        "parts",
+                                                        List.of(Map.of("text", answer)))))));
+        var builder =
+                RestClient.builder()
+                        .requestInterceptor(
+                                (request, body, execution) -> {
+                                    requests.add(request.getURI());
+                                    assertThat(request.getHeaders().getFirst("x-goog-api-key"))
+                                            .isEqualTo("synthetic-managed-key");
+                                    var fixture =
+                                            new org.springframework.mock.http.client
+                                                    .MockClientHttpResponse(
+                                                    response,
+                                                    org.springframework.http.HttpStatus.OK);
+                                    fixture.getHeaders()
+                                            .setContentType(
+                                                    org.springframework.http.MediaType
+                                                            .APPLICATION_JSON);
+                                    return fixture;
+                                });
+        var adapter =
+                new NativeAgentModelProvider(
+                        json,
+                        builder,
+                        "disabled",
+                        "",
+                        "",
+                        "unused",
+                        "unused",
+                        "http://127.0.0.1:1",
+                        "http://127.0.0.1:1",
+                        managed);
+        adapter.testModel(model.key(), null, null, null);
+        assertThat(
+                        adapter.decide(
+                                        model.key(),
+                                        "Synthetic instructions",
+                                        "Synthetic question",
+                                        List.of(),
+                                        false)
+                                .output()
+                                .path("text")
+                                .asText())
+                .isEqualTo("OK");
+        assertThat(requests)
+                .hasSize(2)
+                .allSatisfy(
+                        uri -> {
+                            assertThat(uri.getScheme()).isEqualTo("https");
+                            assertThat(uri.getHost())
+                                    .isEqualTo("generativelanguage.googleapis.com");
+                            assertThat(uri.getPath())
+                                    .endsWith("/models/synthetic-model:generateContent");
+                        });
+    }
+
     @ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({
         "401,PROVIDER_AUTH_REJECTED",

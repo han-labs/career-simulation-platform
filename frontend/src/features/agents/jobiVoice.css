@@ -1,0 +1,25 @@
+.student-agent-chat .student-chat-composer form:has(.jobi-voice) { flex-wrap: wrap; }
+.jobi-voice { display: contents; }
+.student-agent-widget .student-chat-composer .cs-button.jobi-voice-mic {
+  width: 40px; height: 40px; color: var(--cs-primary, #3769b5);
+}
+.student-agent-widget .student-chat-composer .cs-button.jobi-voice-mic[aria-pressed="true"] {
+  color: var(--cs-danger, #9e252b); background: var(--cs-danger-bg, #fdeced);
+}
+.student-agent-widget .cs-button.jobi-voice-mic:focus-visible {
+  outline: 2px solid var(--cs-primary, #3769b5);
+  outline-offset: 2px;
+}
+.jobi-voice-feedback {
+  order: 1; flex: 0 0 100%; min-width: 0;
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px;
+  padding: 7px 9px; border-top: 1px solid var(--student-chat-line, #d5deeb);
+  color: var(--cs-text, #172b4d);
+}
+.jobi-voice-feedback p { margin: 0; font-size: 13px; line-height: 1.45; }
+.jobi-voice-notice-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (pointer: coarse) {
+  .student-agent-widget .student-chat-composer .cs-button.jobi-voice-mic {
+    min-width: 44px; min-height: 44px;
+  }
+}

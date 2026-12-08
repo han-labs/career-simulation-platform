@@ -99,13 +99,34 @@ class AgentExperienceUpgradeTest {
         var oldHistory =
                 db.queryForList(
                         "SELECT version,checksum FROM flyway_schema_history ORDER BY installed_rank");
+        var version43 =
+                Flyway.configure()
+                        .dataSource(pg.getJdbcUrl(), pg.getUsername(), pg.getPassword())
+                        .target("43")
+                        .load();
+        assertThat(version43.migrate().migrationsExecuted).isEqualTo(15);
+        UUID oldVoice = UUID.randomUUID();
+        byte[] ciphertext = {12, 54, 18, 42};
+        db.update(
+                "INSERT INTO agent_model_credential (id,provider,model_name,encrypted_key,created_by) VALUES (?,'groq','whisper-large-v3',?,?)",
+                oldVoice,
+                ciphertext,
+                actor);
         var flyway =
                 Flyway.configure()
                         .dataSource(pg.getJdbcUrl(), pg.getUsername(), pg.getPassword())
                         .load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(15);
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("43");
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(5);
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("48");
         flyway.validate();
+        assertThat(db.queryForObject("SELECT credential_id FROM agent_voice_selection", UUID.class))
+                .isEqualTo(oldVoice);
+        assertThat(
+                        db.queryForObject(
+                                "SELECT encrypted_key FROM agent_model_credential WHERE id = ? AND purpose = 'VOICE'",
+                                byte[].class,
+                                oldVoice))
+                .isEqualTo(ciphertext);
         assertThat(
                         db.queryForObject(
                                 "SELECT to_jsonb(x)::text FROM agent_assignment x WHERE id=?",
@@ -114,10 +135,16 @@ class AgentExperienceUpgradeTest {
                 .isEqualTo(assignmentBefore);
         assertThat(
                         db.queryForObject(
-                                "SELECT to_jsonb(x)::text FROM agent_session x WHERE id=?",
+                                "SELECT (to_jsonb(x)-'creation_context_hash')::text FROM agent_session x WHERE id=?",
                                 String.class,
                                 oldSession))
                 .isEqualTo(sessionBefore);
+        assertThat(
+                        db.queryForObject(
+                                "SELECT creation_context_hash IS NULL FROM agent_session WHERE id=?",
+                                Boolean.class,
+                                oldSession))
+                .isTrue();
         assertThat(
                         db.queryForObject(
                                 "SELECT count(*) FROM agent_role_binding WHERE agent_id IS NULL",

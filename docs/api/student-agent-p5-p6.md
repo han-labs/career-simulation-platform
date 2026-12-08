@@ -70,10 +70,22 @@ private Run objects, Student identifiers, transcripts, arguments or reports.
 
 ## Native tools
 
+### Conversation context and applicant memory
+
+- Versioned conversations keep the configured recent successful pairs and a bounded extractive checkpoint, with source references. The checkpoint keeps a public job slug when an exact published job was fetched and a few displaced applicant messages. Job facts continue to come from current tool evidence. The context builder targets 14,000 UTF-8 bytes for the user input envelope. The provider adapter separately caps complete request bodies at 64,000 bytes and uses `CONTEXT_LIMIT` for that boundary. Provider token usage remains a separate measurement.
+- **Continue in a new chat** sends the source session ID as the sole element in `contextSessionIds`. The source must be an active, authorized conversation for the same applicant and Agent. The destination pins the current publication. Source deletion invalidates the carried context. Reusing a request ID with a different source fails with a conflict.
+- `GET /api/v2/agents/{agent}/memory` returns `{revision,enabled,goal,preferredRole,preferredLocation}` to the assigned applicant. `PUT` accepts those fields with the last revision. Preferences are opt-in and each field is limited to 160 characters. Saving `enabled:false` clears the values. A new revision invalidates runs that relied on the earlier preference revision. The response is private and marked `no-store`.
+- Preference selection is lexical and limited to relevant ordinary chat. Recent applications, saved quizzes and published Jobs continue to use current data and permissions. Generation diagnostics record the provider-reported cached input token count when available. Existing cost estimates use configured undiscounted rates.
+
 `assessment.lookup({assessmentType?})`: public catalogue + independently stored own
 versioned results. `simulation.explore({query?,careerTrack?,difficulty?})`: published
 catalogue/outline only. `simulation.myEvidence({})`: own progress, finalized quiz
 results, completed-task practiced skills and truthful completion projections.
+`simulation.explore({topic:"APPLICATION_WORKFLOW"})` returns the public applicant
+workflow with evidence `WF:apply`. Use `slug` alone for a published Jobs detail
+and its public career experience. `simulation.myEvidence({scope:"APPLICATIONS"})`
+returns the current applicant's latest six shared applications with a `more` flag.
+Admin Preview can use the public workflow and cannot read applicant history.
 `kb.search({query,topK?})`: explicit pinned grants + current published PLATFORM KBs.
 No student/tenant selectors. Every dispatch rechecks current authority. Embeddings
 reuse existing infrastructure only with separate effective provider consent;
@@ -195,3 +207,19 @@ receiving rejected output/private diagnostics. Profile-quiz category raw scores 
 recognized only from delivered own results. Model-attempt audit records allow only
 numeric provider HTTP status/class, never raw provider bodies or headers. No new
 REST endpoint, migration, provider setting, model grant or Student identity is added.
+
+### JobVibe recruiting guidance — 2026-12-07
+
+`simulation.explore({slug})` resolves a single current, public Jobs record and its
+associated career experience through the same catalogue as `/v2/scenarios/{slug}`.
+`slug` is a published route identifier, mutually exclusive with search filters.
+Unknown or unavailable entries return no evidence. Search without a slug keeps
+the existing contract. Exact matches provide `JE:<version>` public evidence with
+the role, employer, overview, bounded skill names and task titles, and duration.
+Sources are rechecked against the current available version before use or replay.
+
+The Student host policy `student-actions-v5.txt` distinguishes a pasted JD from
+a published job. No tool fetches external URLs. It requests `assessment.lookup`
+in PERSONAL scope only when the candidate asks for personal interpretation.
+Admin Preview can explain public entries and rejects PERSONAL. The standard
+citation, consent, assignment, report and plan practices still apply.

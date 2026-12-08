@@ -56,7 +56,8 @@ it.each(['STUDENT', 'ENTERPRISE', 'ADMIN'])('uses the server role for navigation
   const headerLinks = siteNav.getAllByRole('link').map(link => link.textContent)
   expect(headerLinks.indexOf('Jobs')).toBeLessThan(headerLinks.indexOf('How it works'))
   if (coreEnabled) {
-    expect(Boolean(siteNav.queryByRole('link', { name: 'For enterprise' }))).toBe(role === 'ADMIN')
+    expect(siteNav.queryByRole('link', { name: 'For enterprise' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'For enterprise' })).toBeNull()
     expect(Boolean(siteNav.queryByRole('link', { name: 'Enterprise workspace' }))).toBe(role === 'ENTERPRISE')
   }
   if (role === 'STUDENT') expect(profileLink.getAttribute('href')).toBe(coreEnabled ? '/dashboard' : '/guidance')

@@ -1,4 +1,4 @@
-import { ArrowLeft, BookOpen, FileText, Plus, RefreshCw, Upload, X } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, BookOpen, FileText, Pencil, Plus, RefreshCw, Trash2, Upload, X } from 'lucide-react'
 import Button from '../../../shared/ui/Button.jsx'
 import Dialog from '../../../shared/ui/Dialog.jsx'
 import FeedbackPanel from '../../../shared/ui/FeedbackPanel.jsx'
@@ -12,6 +12,7 @@ import { apiRequest } from '../../../shared/api/httpClient.js'
 import { draftKey, readDraft, writeDraft } from '../../../shared/api/coreApi.js'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
 import KnowledgeBaseDialog from './KnowledgeBaseDialog.jsx'
+import KnowledgeBaseBatchTest from './KnowledgeBaseBatchTest.jsx'
 import KnowledgeBaseTestPanel from './KnowledgeBaseTestPanel.jsx'
 import KnowledgeDocumentInspector from './KnowledgeDocumentInspector.jsx'
 import { kbPath, platformCommand, uploadSource } from '../agentPlatform/platformApi.js'
@@ -39,33 +40,72 @@ export default function KnowledgeStudioPage() {
   }, [])
   useEffect(() => { let active = true; alive.current = true; Promise.resolve().then(() => { if (active) load() }); return () => { active = false; alive.current = false } }, [load])
   const selected = search.get('kb')
+  const requestedTab = search.get('tab')
+  const tab = ['test', 'batch'].includes(requestedTab) ? requestedTab : 'documents'
   const [collectionEdit, setCollectionEdit] = useState(null)
+  const [showArchived, setShowArchived] = useState(false)
+  const [archived, setArchived] = useState(false)
+  const visibleBases = showArchived ? bases : bases.filter(base => base.status !== 'ARCHIVED')
+  function setTab(value) {
+    if (value === tab) return
+    const next = new URLSearchParams(search)
+    if (value === 'documents') next.delete('tab')
+    else next.set('tab', value)
+    setSearch(next)
+  }
+  function updateCard(saved) {
+    if (saved) setBases(rows => rows.map(base => base.id === saved.id ? { ...base, ...saved } : base))
+  }
   return <section className="cs-ui knowledge-studio">
     <div className="kb-main">
-    {!selected ? <header className="cs-page-header"><div><p className="kb-eyebrow">{t('Knowledge Base Studio')}</p><h1>{t('Knowledge bases')}</h1><p>{t('Manage reviewed platform knowledge. Student private uploads and enterprise knowledge are unavailable here.')}</p></div><div className="cs-actions"><Button onClick={load} busy={refreshing} icon={<RefreshCw size={18} />}>{t('Refresh knowledge bases')}</Button><Button variant="primary" disabled={me?.role !== 'ADMIN'} onClick={() => setCreating(true)} icon={<Plus size={18} />}>{t('Create knowledge base')}</Button></div></header>
-      : <Link className="cs-button cs-button--quiet kb-back" to="/admin/knowledge"><ArrowLeft size={18} aria-hidden="true" />{t('Back to knowledge bases')}</Link>}
-    {error && <FeedbackPanel kind="error" action={<Button onClick={load}>{t('Refresh knowledge bases')}</Button>}>{t(error)}</FeedbackPanel>}
+    {!selected ? <header className="cs-page-header kb-header">
+      <div><h1>{t('Knowledge bases')}</h1><p>{t('Manage and test reviewed sources.')}</p></div>
+      <div className="cs-actions">
+        {bases.some(base => base.status === 'ARCHIVED') && <Button variant="quiet" aria-pressed={showArchived} onClick={() => setShowArchived(value => !value)}>{t('Show archived')}</Button>}
+        <Button onClick={load} aria-label={t('Refresh knowledge bases')} busy={refreshing} icon={<RefreshCw size={17} />}>{t('Reload')}</Button>
+        <Button variant="primary" disabled={me?.role !== 'ADMIN'} onClick={() => setCreating(true)} icon={<Plus size={17} />}>{t('Create knowledge base')}</Button>
+      </div>
+    </header> : <Link className="cs-button cs-button--quiet kb-back" to="/admin/knowledge"><ArrowLeft size={18} aria-hidden="true" />{t('Back to knowledge bases')}</Link>}
+    {error && <FeedbackPanel kind="error" action={<Button onClick={load} aria-label={t('Refresh knowledge bases')}>{t('Reload')}</Button>}>{t(error)}</FeedbackPanel>}
     {loading && <FeedbackPanel kind="loading">{t('Loading knowledge base...')}</FeedbackPanel>}
     {created && created === selected && <FeedbackPanel kind="success">{t('Knowledge base created.')}</FeedbackPanel>}
-    {selected ? me && options && <KnowledgeWorkspace key={me.id + ':' + selected} owner={me.id} id={selected} options={options} onChanged={saved => { if (saved) setBases(rows => rows.map(base => base.id === saved.id ? saved : base)) }} />
-      : <div className="kb-collection">
-        {!loading && !error && !bases.length && <FeedbackPanel kind="empty" title={t('A place for reviewed knowledge')} action={<Button variant="primary" disabled={me?.role !== 'ADMIN'} onClick={() => setCreating(true)}>{t('Create knowledge base')}</Button>}>{t('No knowledge bases yet. Create an empty knowledge base to begin.')}</FeedbackPanel>}
-        {bases.map(base => <article className="cs-surface kb-collection-row studio-collection-card" key={base.id}><Link className="studio-card-main" aria-label={t('Open knowledge base') + ': ' + base.name} to={'?kb=' + encodeURIComponent(base.id)}><div className="kb-collection-name"><div className="kb-document-icon" aria-hidden="true"><BookOpen size={22} /></div><div><h2 className="kb-item-title">{base.name}</h2><p className="cs-caption">{Number.isInteger(base.documentCount) && Number.isInteger(base.publishedChunkCount) ? `${base.documentCount} ${t('documents')} · ${base.publishedChunkCount} ${t('published chunks')}` : t('Counts unavailable')}</p></div></div><KnowledgeStatus value={base.status} /></Link><div className="cs-actions"><Link className="cs-button" to={'?kb=' + encodeURIComponent(base.id)} aria-label={t('Open') + ': ' + base.name}>{t('Open')}</Link><Button onClick={() => setCollectionEdit(base)} aria-label={t('Edit knowledge base') + ': ' + base.name}>{t('Edit knowledge base')}</Button></div></article>)}
+    {!selected && archived && <FeedbackPanel kind="success">{t('Knowledge base archived.')}</FeedbackPanel>}
+    {selected ? me && options && <KnowledgeWorkspace key={me.id + ':' + selected} owner={me.id} id={selected} options={options} tab={tab} onTabChange={setTab} onChanged={updateCard} onArchived={saved => {
+      updateCard(saved); setShowArchived(false); setArchived(true); setSearch({}, { replace: true })
+    }} /> : <div className="kb-collection studio-collection">
+      {!loading && !error && !visibleBases.length && <FeedbackPanel kind="empty">{t(bases.length ? 'All knowledge bases are archived.' : 'No knowledge bases yet. Create an empty knowledge base to begin.')}</FeedbackPanel>}
+      {visibleBases.map(base => {
+        const path = '?kb=' + encodeURIComponent(base.id)
+        const openLabel = t('Open') + ': ' + base.name
+        const editLabel = t('Edit knowledge base') + ': ' + base.name
+        return <article className="cs-surface kb-collection-row" key={base.id}>
+          <Link className="kb-collection-name" aria-label={t('Open knowledge base') + ': ' + base.name} to={path}>
+            <span className="kb-document-icon" aria-hidden="true"><BookOpen size={19} /></span>
+            <div><h2 className="kb-item-title">{base.name}</h2><p className="cs-caption">{Number.isInteger(base.documentCount) && Number.isInteger(base.publishedChunkCount) ? `${base.documentCount} ${t(base.documentCount === 1 ? 'document' : 'documents')} · ${base.publishedChunkCount} ${t(base.publishedChunkCount === 1 ? 'chunk' : 'chunks')}` : t('Counts unavailable')}</p></div>
+          </Link>
+          <div className="kb-collection-bottom studio-card-footer"><KnowledgeStatus value={base.status} /><div className="cs-actions kb-collection-actions">
+            <Link className="cs-button cs-button--quiet kb-icon-action" to={path} aria-label={openLabel} title={openLabel}><ArrowUpRight size={18} aria-hidden="true" /></Link>
+            <Button variant="quiet" className="kb-icon-action" onClick={() => setCollectionEdit(base)} aria-label={editLabel} title={editLabel} icon={<Pencil size={17} />} />
+          </div></div>
+        </article>
+      })}
       </div>}
     {creating && me && <KnowledgeBaseDialog owner={me.id} onClose={() => setCreating(false)} onSaved={saved => { setCreating(false); setCreated(saved.id); setBases(rows => [...rows.filter(base => base.id !== saved.id), saved]); setSearch({ kb: saved.id }); load() }} />}
-    {collectionEdit && me && <KnowledgeBaseDialog owner={me.id} base={collectionEdit} onClose={() => setCollectionEdit(null)} onSaved={saved => { setCollectionEdit(null); setBases(rows => rows.map(base => base.id === saved.id ? saved : base)); load() }} />}
+    {collectionEdit && me && <KnowledgeBaseDialog owner={me.id} base={collectionEdit} onClose={() => setCollectionEdit(null)} onSaved={saved => { setCollectionEdit(null); updateCard(saved); load() }} />}
     </div>
   </section>
 }
 
 
-function KnowledgeWorkspace({ owner, id, options, onChanged }) {
+function KnowledgeWorkspace({ owner, id, options, tab, onTabChange, onChanged, onArchived }) {
   const { t } = useI18n()
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
   const safeAction = useRef(null), workspaceHeading = useRef(null), sourceFile = useRef(null)
   const [inspectorOpen, setInspectorOpen] = useState(false)
-  const [editing, setEditing] = useState(false), [tab, setTab] = useState('documents'), [sourceEpoch, setSourceEpoch] = useState(0), [confirming, setConfirming] = useState(null)
+  const [batchOpened, setBatchOpened] = useState(tab === 'batch')
+  if (!batchOpened && tab === 'batch') setBatchOpened(true)
+  const [editing, setEditing] = useState(false), [sourceEpoch, setSourceEpoch] = useState(0), [confirming, setConfirming] = useState(null)
   const [inspected, setInspected] = useState(null), [selection, setSelection] = useState(null)
   const key = draftKey(owner, 'kb-upload', id)
   const [metadata, setMetadata] = useState(() => readDraft(key) ?? {})
@@ -142,7 +182,7 @@ function KnowledgeWorkspace({ owner, id, options, onChanged }) {
     finally { operation.current = false; if (alive.current) setBusy(false) }
   }
   function replace(version) {
-    setTab('documents'); setFile(null); receipt.current = null
+    onTabChange('documents'); setFile(null); receipt.current = null
     const next = { replacementKey: version.assetKey, assetKey: version.assetKey, title: version.title, license: version.license ?? '', sourceUri: version.sourceUri ?? '', language: version.language ?? '', track: version.provenance?.track ?? '', reviewed: false, requestId: crypto.randomUUID() }
     setMetadata(next); writeDraft(key, next)
     setNotice('Choose the replacement file above. Published content stays in use until you review and publish a new version.')
@@ -175,25 +215,38 @@ function KnowledgeWorkspace({ owner, id, options, onChanged }) {
     })
     if (alive.current) setConfirming(null)
   }
+  async function archiveBase() {
+    if (operation.current) return
+    operation.current = true; setBusy(true); setError('')
+    try {
+      const saved = await platformCommand(kbPath(id), {}, confirming.revision, 'DELETE')
+      if (alive.current) { writeDraft(draftKey(owner, 'kb-settings', id), null); onArchived(saved) }
+    } catch (failure) { if (alive.current) setError(failure.message) }
+    finally { operation.current = false; if (alive.current) setBusy(false) }
+  }
   const reviewed = useCallback(value => setInspected(value), [])
   function inspect(version) { setInspectorOpen(true); setInspected(null); setSelection({ kind: 'version', id: version.id, assetKey: version.assetKey, revision: base.revision, inspectionId: crypto.randomUUID() }) }
   function inspectJob(job) { setInspectorOpen(true); setInspected(null); setSelection({ kind: 'attempt', id: job.id, assetKey: job.assetKey, revision: job.revision, inspectionId: crypto.randomUUID() }) }
   function inspectDocument(row) { if (row.current) inspect(row.current); else if (row.job) inspectJob(row.job) }
   if (!base) return <FeedbackPanel kind={error ? 'error' : 'loading'} action={error && <Button onClick={() => refresh().catch(failure => setError(failure.message))}>{t('Reload knowledge base')}</Button>}>{error ? t(error) : t('Loading knowledge base...')}</FeedbackPanel>
   const rows = groupDocuments(versions, jobs, base.id)
+  const publishedSources = rows.flatMap(row => row.published ? [row.published] : [])
+  const readyCount = rows.filter(row => row.ready).length
+  const active = base.status === 'ACTIVE'
+  const archiving = confirming?.kind === 'archive'
   const publishVersion = selection?.kind === 'version' ? versions.find(version => version.id === selection.id && version.status === 'READY') : null
   const statusLabels = { QUEUED: 'Waiting to process', PARSING: 'Processing', EMBEDDING: 'Processing', READY: 'Ready for review', PUBLISHED: 'Published', FAILED: 'Processing failed', CANCELLED: 'Cancelled', RETIRED: 'Retired' }
   const documents = <div className="cs-stack">
-    <section ref={uploadArea} tabIndex={-1} aria-label={t('Upload document')} className="cs-stack">
-      <div><h2>{t('Documents')}</h2><p className="cs-caption">{t('Upload one file at a time. Repeat to add more documents to this knowledge base. Review each document before publishing.')}</p></div>
+    <section ref={uploadArea} tabIndex={-1} aria-label={t('Upload document')} className="cs-stack kb-upload-area">
+      <h2>{t('Documents')}</h2>
       <div className={'kb-dropzone' + (dragging ? ' kb-dropzone--active' : '')} aria-disabled={busy || base.status !== 'ACTIVE'}
         onDragOver={event => { event.preventDefault(); if (!busy && base.status === 'ACTIVE') setDragging(true) }}
         onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget)) setDragging(false) }}
         onDrop={event => { event.preventDefault(); setDragging(false); chooseFiles([...event.dataTransfer.files]) }}>
-        <div className="kb-upload-symbol" aria-hidden="true"><Upload size={32} /></div>
-        <div><h3>{t('Drop a document here')}</h3><p className="cs-caption">{t('TXT, MD, PDF, DOCX or XLSX. One file per upload, up to 8 MiB (8,388,608 bytes).')}</p></div>
+        <div className="kb-upload-symbol" aria-hidden="true"><Upload size={22} /></div>
+        <div><h3>{t('Drop a document here')}</h3><p className="cs-caption">{t('TXT, MD, PDF, DOCX or XLSX · 8 MiB per file')}</p></div>
         <input ref={sourceFile} className="kb-native-file" type="file" aria-label={t('Source file')} accept={SOURCE_ACCEPT} disabled={busy || base.status !== 'ACTIVE'} onChange={event => chooseFiles([...event.target.files])} />
-        <Button variant={file ? 'secondary' : 'primary'} disabled={busy || base.status !== 'ACTIVE'} onClick={() => sourceFile.current?.click()}>{t(file ? 'Choose another file' : 'Browse files')}</Button>
+        <Button variant={file ? 'secondary' : 'primary'} disabled={busy || base.status !== 'ACTIVE'} onClick={() => sourceFile.current?.click()}>{t(file ? 'Choose another file' : 'Browse')}</Button>
         {busy && <p role="status">{t(ingesting ? 'Processing document...' : 'Uploading document...')}</p>}
       </div>
       {fileError && <FeedbackPanel kind="error">{t(fileError)}</FeedbackPanel>}
@@ -233,25 +286,39 @@ function KnowledgeWorkspace({ owner, id, options, onChanged }) {
             {row.ready && !processing && <Button variant="primary" disabled={busy || base.status !== 'ACTIVE'} onClick={() => inspect(row.ready)}>{t('Review and publish')}</Button>}
             <Button onClick={() => inspectDocument(row)}>{t('Detail')}</Button>
             <Button disabled={busy || processing || !row.job || base.status !== 'ACTIVE'} busy={ingesting === row.job?.id} onClick={() => ingest(row.job, true)}>{t('Reprocess')}</Button>
-            <Button variant="danger" disabled={busy} onClick={() => setConfirming({ kind: 'delete', row })}>{t('Delete document')}</Button>
+            <Button variant="danger" className="kb-icon-action" disabled={busy} aria-label={t('Delete document')} title={t('Delete document')} icon={<Trash2 size={17} />} onClick={() => setConfirming({ kind: 'delete', row })} />
           </div>
         </li>
       })}</ul>
     </section>
   </div>
-  return <div className="cs-stack">
-    <header className="cs-page-header"><div><p className="kb-eyebrow">{t('Knowledge Base Studio')}</p><h1 ref={workspaceHeading} tabIndex={-1}>{base.name}</h1><div className="cs-actions kb-workspace-meta"><KnowledgeStatus value={base.status} /></div></div><div className="cs-actions"><Button icon={<RefreshCw size={18} />} disabled={busy} onClick={() => action(async () => {})}>{t('Reload knowledge base')}</Button><Button disabled={busy} onClick={() => setEditing(true)}>{t('Edit knowledge base')}</Button></div></header>
-    <section className="cs-surface kb-publication-summary" aria-label={t('Source publication')}><p><strong>{rows.filter(row => row.published).length}</strong> {t('published')} · <strong>{rows.filter(row => row.ready).length}</strong> {t('ready for review')}</p><Button disabled={!rows.some(row => row.ready)} onClick={() => inspect(rows.find(row => row.ready).ready)}>{t('Review pending documents')}</Button></section>
-    {error && <FeedbackPanel kind="error">{t(error)}</FeedbackPanel>}
+  return <div className="cs-stack kb-workspace">
+    <header className="cs-page-header kb-header">
+      <div><h1 ref={workspaceHeading} tabIndex={-1}>{base.name}</h1><div className="kb-workspace-meta">
+        <KnowledgeStatus value={base.status} />
+        <section className="kb-publication-summary" aria-label={t('Source publication')}><p><strong>{publishedSources.length}</strong> {t('published')} · <strong>{readyCount}</strong> {t('ready for review')}</p>
+          {readyCount > 0 && active && <Button variant="quiet" onClick={() => inspect(rows.find(row => row.ready).ready)}>{t('Review pending documents')}</Button>}
+        </section>
+      </div></div>
+      <div className="cs-actions"><Button icon={<RefreshCw size={17} />} aria-label={t('Reload knowledge base')} title={t('Reload knowledge base')} disabled={busy} onClick={() => action(async () => {})}>{t('Reload')}</Button>
+        <Button variant="quiet" className="kb-icon-action" title={t('Edit knowledge base')} aria-label={t('Edit knowledge base')} disabled={busy} onClick={() => setEditing(true)} icon={<Pencil size={18} />} /></div>
+    </header>
+    {error && !archiving && <FeedbackPanel kind="error">{t(error)}</FeedbackPanel>}
     {notice && <FeedbackPanel kind="info" live={false}>{t(notice)}</FeedbackPanel>}
-    {base.status !== 'ACTIVE' && <FeedbackPanel kind="warning">{t('Knowledge base unavailable.')}</FeedbackPanel>}
-    {editing && <KnowledgeBaseDialog owner={owner} base={base} onClose={() => setEditing(false)} onSaved={saved => { setBase(saved); setEditing(false); setNotice('Knowledge base updated.'); setSourceEpoch(number => number + 1); setInspected(null); setSelection(null); setInspectorOpen(false); onChanged(saved) }} />}
-    <Tabs label={t('Knowledge workspace views')} value={tab} onChange={setTab} items={[
+    {!active && <FeedbackPanel kind="warning">{t('Knowledge base unavailable.')}</FeedbackPanel>}
+    {editing && <KnowledgeBaseDialog owner={owner} base={base} onClose={() => setEditing(false)} onSaved={saved => { setBase(saved); setEditing(false); setNotice('Knowledge base updated.'); setSourceEpoch(number => number + 1); setInspected(null); setSelection(null); setInspectorOpen(false); onChanged(saved) }}
+      onDelete={base.status !== 'ARCHIVED' ? () => { setEditing(false); setError(''); setConfirming({ kind: 'archive', revision: base.revision }) } : undefined} />}
+    <Tabs label={t('Knowledge workspace views')} value={tab} onChange={onTabChange} items={[
       { value: 'documents', label: t('Documents'), content: documents },
-      { value: 'test', label: t('Test KB'), content: tab === 'test' ? <KnowledgeBaseTestPanel owner={owner} id={id} options={options} sourceEpoch={sourceEpoch} active={base.status === 'ACTIVE'} publishedSources={rows.flatMap(row => row.published ? [row.published] : [])} /> : null },
+      { value: 'test', label: t('Test KB'), content: tab === 'test' ? <KnowledgeBaseTestPanel key={sourceEpoch} owner={owner} id={id} options={options} active={active} /> : null },
+      { value: 'batch', label: t('Batch test'), content: batchOpened ? <KnowledgeBaseBatchTest key={String(active)} owner={owner} id={id} options={options} active={active} viewActive={tab === 'batch'} publishedSources={publishedSources} /> : null },
     ]} />
+    {archiving && <Dialog title={t('Delete this knowledge base?')} description={t('This archives the knowledge base and removes its sources from retrieval. Linked Agents lose access to those sources. You can restore the base from the archived list.')} closeLabel={t('Close dialog')} busy={busy} initialFocusRef={safeAction} restoreFocusRef={workspaceHeading} onRequestClose={() => setConfirming(null)} footer={<>
+      <Button ref={safeAction} disabled={busy} onClick={() => setConfirming(null)}>{t('Cancel')}</Button>
+      <Button variant="danger" busy={busy} onClick={archiveBase}>{t('Archive knowledge base')}</Button>
+    </>}><p>{base.name}</p>{error && <FeedbackPanel kind="error">{t(error)}</FeedbackPanel>}</Dialog>}
     {selection && inspectorOpen && <KnowledgeDocumentInspector key={selection.inspectionId} kb={id} selection={selection} versions={versions.filter(version => version.assetKey === selection.assetKey)} jobs={jobs.filter(job => job.assetKey === selection.assetKey)} onSelectVersion={inspect} onSelectJob={inspectJob} onReplace={version => { setInspectorOpen(false); replace(version) }} onReprocess={job => { setInspectorOpen(false); ingest(job, true) }} reprocessDisabled={busy || base.status !== 'ACTIVE'} onReviewed={reviewed} onClose={() => setInspectorOpen(false)} publishDisabled={busy || base.status !== 'ACTIVE' || inspected?.id !== selection.id} onPublish={publishVersion ? () => { setInspectorOpen(false); setConfirming({ kind: 'publish', version: publishVersion, revision: inspected.revision }) } : undefined} onRetire={selection.kind === 'version' && versions.find(version => version.id === selection.id && version.status !== 'RETIRED') ? () => { setInspectorOpen(false); setConfirming({ kind: 'retire', version: versions.find(version => version.id === selection.id) }) } : undefined} />}
-    {confirming && <Dialog title={t(confirming.kind === 'delete' ? 'Delete this document?' : confirming.kind === 'publish' ? 'Publish this reviewed version?' : 'Retire this source? Current citations will become unavailable.')} description={t(confirming.kind === 'delete' ? 'Processing will stop and published content will no longer be available for retrieval. History and provenance are retained.' : confirming.kind === 'publish' ? 'Publishing replaces the currently published content only after this reviewed version is accepted.' : 'Changing availability can revoke access to current sources and results.')} closeLabel={t('Close dialog')} busy={busy} initialFocusRef={safeAction} restoreFocusRef={workspaceHeading} onRequestClose={() => setConfirming(null)} footer={<>
+    {confirming && !archiving && <Dialog title={t(confirming.kind === 'delete' ? 'Delete this document?' : confirming.kind === 'publish' ? 'Publish this reviewed version?' : 'Retire this source? Current citations will become unavailable.')} description={t(confirming.kind === 'delete' ? 'Processing will stop and published content will no longer be available for retrieval. History and provenance are retained.' : confirming.kind === 'publish' ? 'Publishing replaces the currently published content only after this reviewed version is accepted.' : 'Changing availability can revoke access to current sources and results.')} closeLabel={t('Close dialog')} busy={busy} initialFocusRef={safeAction} restoreFocusRef={workspaceHeading} onRequestClose={() => setConfirming(null)} footer={<>
       <Button ref={safeAction} disabled={busy} onClick={() => setConfirming(null)}>{t(confirming.kind === 'delete' ? 'Keep document' : 'Keep current publication')}</Button><Button variant={confirming.kind === 'publish' ? 'primary' : 'danger'} busy={busy} onClick={lifecycle}>{t(confirming.kind === 'delete' ? 'Confirm delete document' : 'Confirm source action')}</Button>
     </>}>{confirming.kind === 'delete' ? <p>{confirming.row.name}</p> : <dl className="cs-metadata"><div><dt>{t('Document')}</dt><dd>{confirming.version?.title}</dd></div>{confirming.version && <div><dt>{t('Version')}</dt><dd>{confirming.version.versionNumber}</dd></div>}</dl>}</Dialog>}
   </div>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { FileUp } from 'lucide-react'
 import { apiRequest } from '../../../shared/api/httpClient.js'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
 import Button from '../../../shared/ui/Button.jsx'
@@ -25,16 +26,25 @@ export default function KnowledgeDocumentInspector({ kb, selection, onReviewed, 
   const snapshot = kind === 'version' ? detail?.provenance?.extractionSnapshot : attempt?.extractionSnapshot
   const warnings = snapshot?.warnings ?? []
   const metadata = [
-    ['Source usage rights', detail?.license ?? detail?.metadata?.license],
-    ['Content language', detail?.language ?? detail?.metadata?.language], ['Reviewer', detail?.reviewer],
+    ['Reviewer', detail?.reviewer],
     ['Source HTTPS reference (optional)', detail?.sourceUri ?? detail?.metadata?.sourceUri],
   ].filter(([, value]) => value !== undefined && value !== null && value !== '')
-  return <Dialog wide title={t('Document detail')} description={detail?.title ?? detail?.metadata?.title ?? t('Loading document inspection...')} closeLabel={t('Close dialog')} onRequestClose={onClose} footer={<>{onRetire && <Button variant="danger" disabled={!detail || Boolean(error)} onClick={onRetire}>{t('Retire source version')}</Button>}<Button onClick={onClose}>{t('Close inspector')}</Button></>}>
-    <section aria-label={t('Document inspector')} className="cs-stack">
-      {onPublish && <div className="cs-actions kb-inspector-actions"><Button variant="primary" disabled={publishDisabled} onClick={onPublish}>{t('Publish document')}</Button></div>}
-      {!detail ? <FeedbackPanel kind={error ? 'error' : 'loading'}>{t(error || 'Loading document inspection...')}</FeedbackPanel> : <>
-        <div className="kb-inspector-identity"><KnowledgeStatus value={detail.status ?? detail.state} />{kind === 'version' && <span className="cs-caption">{t('Version')}: {detail.versionNumber ?? t('Not reported')}</span>}</div>
-        <div className="cs-actions">{onReplace && kind === 'version' && <Button disabled={reprocessDisabled} onClick={() => onReplace(detail)}>{t('Replace file')}</Button>}{kind === 'attempt' && onReprocess && <Button disabled={reprocessDisabled || ['PARSING', 'EMBEDDING'].includes(detail.state)} onClick={() => onReprocess(detail)}>{t('Reprocess')}</Button>}</div>
+  const language = detail?.language ?? detail?.metadata?.language
+  const rights = detail?.license ?? detail?.metadata?.license
+  return <Dialog wide className="kb-inspector" title={t('Document detail')} description={detail?.title ?? detail?.metadata?.title ?? t('Loading document inspection...')} closeLabel={t('Close inspector')} onRequestClose={onClose}
+    footer={onRetire && <Button variant="danger" disabled={!detail || Boolean(error)} onClick={onRetire}>{t('Retire source version')}</Button>}>
+    <section aria-label={t('Document inspector')} className="cs-stack kb-inspector-body">
+      {(detail || onPublish) && <div className="kb-inspector-toolbar">
+        <div className="kb-inspector-identity">{detail && <><KnowledgeStatus value={detail.status ?? detail.state} />{kind === 'version' && <span className="cs-caption">{t('Version')} {detail.versionNumber ?? t('Not reported')}</span>}</>}</div>
+        <div className="cs-actions kb-inspector-actions">
+          {detail && onReplace && kind === 'version' && <Button aria-label={t('Replace file')} icon={<FileUp size={17} />} disabled={reprocessDisabled} onClick={() => onReplace(detail)}>{t('Replace')}</Button>}
+          {detail && kind === 'attempt' && onReprocess && <Button disabled={reprocessDisabled || ['PARSING', 'EMBEDDING'].includes(detail.state)} onClick={() => onReprocess(detail)}>{t('Reprocess')}</Button>}
+          {onPublish && <Button variant="primary" disabled={publishDisabled} onClick={onPublish}>{t('Publish document')}</Button>}
+        </div>
+      </div>}
+      <div className="kb-inspector-grid">
+        <div className="kb-inspector-evidence">
+        {!detail ? <FeedbackPanel kind={error ? 'error' : 'loading'}>{t(error || 'Loading document inspection...')}</FeedbackPanel> :
         <Tabs label={t('Inspection views')} value={tab} onChange={setTab} items={[
           { value: 'text', label: t('Extracted text'), content: snapshot ? <div className="cs-stack">
             <p className="cs-caption">{t('Normalized extraction snapshot')}</p>
@@ -49,16 +59,23 @@ export default function KnowledgeDocumentInspector({ kb, selection, onReviewed, 
             {!detail.chunks?.length && <FeedbackPanel kind="empty">{t('No authorized passage was retrieved.')}</FeedbackPanel>}
             <ol className="kb-passage-list">{detail.chunks?.map((chunk, index) => <li className="kb-passage" key={chunk.chunkId ?? index}><h4>{t('Chunk')} {index + 1}</h4>{chunk.section && <p className="cs-caption">{chunk.section}</p>}<p className="cs-prose">{chunk.text}</p></li>)}</ol>
           </section> : <FeedbackPanel kind="info">{t('Attempt extraction is not an indexed version. Inspect its produced version for stored chunks.')}</FeedbackPanel> },
-        ]} />
-      </>}
+        ]} />}
+        </div>
+        <aside className="kb-inspector-history" aria-label={t('Document metadata and history')}>
+          {(rights || language) && <dl className="cs-metadata kb-inspector-metadata">
+            {language && <div><dt>{t('Content language')}</dt><dd>{language}</dd></div>}
+            {rights && <div><dt>{t('Source usage rights')}</dt><dd>{rights}</dd></div>}
+          </dl>}
         <details className="cs-disclosure"><summary>{t('Version history')}</summary>
           {versions.length ? <FormField label={t('Document version')}><select value={kind === 'version' ? id : ''} onChange={event => { const version = versions.find(item => String(item.id) === event.target.value); if (version) onSelectVersion?.(version) }}><option value="">{t('Choose a version')}</option>{versions.map(version => <option key={version.id} value={version.id}>{t('Version')} {version.versionNumber ?? t('Not reported')} · {t(({ READY: 'Ready for review', PUBLISHED: 'Published', RETIRED: 'Retired' })[version.status] ?? version.status)}</option>)}</select></FormField> : <p>{t('No source version is available yet.')}</p>}
         </details>
         <details className="cs-disclosure"><summary>{t('Processing history')}</summary>
           {jobs.length ? <FormField label={t('Processing record')}><select value={kind === 'attempt' ? id : ''} onChange={event => { const job = jobs.find(item => String(item.id) === event.target.value); if (job) onSelectJob?.(job) }}><option value="">{t('Choose a processing record')}</option>{jobs.map((job, index) => <option key={job.id} value={job.id}>{t('Processing record')} {jobs.length - index} · {t(({ QUEUED: 'Waiting to process', PARSING: 'Processing', EMBEDDING: 'Processing', READY: 'Ready for review', FAILED: 'Processing failed', PUBLISHED: 'Published', CANCELLED: 'Cancelled' })[job.state] ?? job.state)}</option>)}</select></FormField> : <p>{t('No processing record is available.')}</p>}
         </details>
+        </aside>
+      </div>
       {detail && <>
-        <details className="cs-disclosure"><summary>{t('Provenance')}</summary><dl className="cs-metadata">{metadata.map(([label, value]) => <div key={label}><dt>{t(label)}</dt><dd>{String(value)}</dd></div>)}</dl></details>
+        {metadata.length > 0 && <details className="cs-disclosure"><summary>{t('Provenance')}</summary><dl className="cs-metadata">{metadata.map(([label, value]) => <div key={label}><dt>{t(label)}</dt><dd>{String(value)}</dd></div>)}</dl></details>}
         <details className="cs-disclosure"><summary>{t('Technical details')}</summary>
           {kind === 'attempt' && <><FormField label={t('Attempt generation')}><select value={attempt?.generation ?? ''} onChange={event => setGeneration(event.target.value)}>{attempts.map(item => <option key={item.generation} value={item.generation}>{item.generation} · {item.stage ?? t('Not reported')}</option>)}</select></FormField>
             {(attempt?.errorCode ?? detail.errorCode) && <p>{attempt?.errorCode ?? detail.errorCode} · {t('Failed stage')}: {attempt?.stage ?? t('Not reported')}</p>}
