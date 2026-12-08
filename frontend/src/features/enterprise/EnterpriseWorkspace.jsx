@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   CircleDot,
   ExternalLink,
+  MoreHorizontal,
   Pencil,
   Plus,
   Power,
@@ -94,6 +95,7 @@ export default function EnterpriseWorkspace() {
   const [error, setError] = useState('')
   const [actionError, setActionError] = useState('')
   const [busyId, setBusyId] = useState('')
+  const [openMenu, setOpenMenu] = useState(null)
 
   const [tab, setTab] = useState('ALL')
   const [search, setSearch] = useState('')
@@ -147,6 +149,30 @@ export default function EnterpriseWorkspace() {
     return () => controller.abort()
   }, [fetchHubData, reloadTick, t])
 
+  useEffect(() => {
+    if (!openMenu) return
+    const onKey = event => {
+      if (event.key === 'Escape') setOpenMenu(null)
+    }
+    const onMouseDown = event => {
+      if (
+        !event.target.closest?.('.enterprise-menu-wrap') &&
+        !event.target.closest?.('.enterprise-menu-popover')
+      ) {
+        setOpenMenu(null)
+      }
+    }
+    const onScroll = () => setOpenMenu(null)
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('mousedown', onMouseDown)
+    window.addEventListener('scroll', onScroll, true)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('mousedown', onMouseDown)
+      window.removeEventListener('scroll', onScroll, true)
+    }
+  }, [openMenu])
+
   const jobs = useMemo(() => groupLatestByScenario(versions, stats), [versions, stats])
 
   const counts = useMemo(() => {
@@ -186,6 +212,7 @@ export default function EnterpriseWorkspace() {
     const nextAvailability = job.availabilityStatus === 'AVAILABLE' ? 'ARCHIVED' : 'AVAILABLE'
     setBusyId(job.id)
     setActionError('')
+    setOpenMenu(null)
     try {
       await command(
         `/v2/enterprise/scenarios/${job.scenarioId}/availability`,
@@ -203,6 +230,7 @@ export default function EnterpriseWorkspace() {
   async function createNewVersion(job) {
     setBusyId(job.id)
     setActionError('')
+    setOpenMenu(null)
     try {
       const created = await command(
         `/v2/enterprise/scenarios/${job.scenarioId}/versions`,
@@ -214,6 +242,22 @@ export default function EnterpriseWorkspace() {
     } finally {
       setBusyId('')
     }
+  }
+
+  function toggleRowMenu(jobId, event) {
+    if (openMenu?.id === jobId) {
+      setOpenMenu(null)
+      return
+    }
+    const rect = event.currentTarget.getBoundingClientRect()
+    const estimatedHeight = 192
+    const spaceBelow = window.innerHeight - rect.bottom
+    const openUpwards = spaceBelow < estimatedHeight && rect.top > estimatedHeight
+    setOpenMenu({
+      id: jobId,
+      top: openUpwards ? Math.max(8, rect.top - estimatedHeight - 6) : rect.bottom + 6,
+      right: Math.max(8, window.innerWidth - rect.right),
+    })
   }
 
   return (
@@ -382,7 +426,7 @@ export default function EnterpriseWorkspace() {
                               )}
                             </td>
                             <td className="enterprise-cell-nowrap">{formatDeadline(m.applicationDeadline, locale)}</td>
-                            <td>
+                            <td className="enterprise-cell-nowrap">
                               <div className="enterprise-actions-cell">
                                 {isDraft ? (
                                   <Link
@@ -392,46 +436,70 @@ export default function EnterpriseWorkspace() {
                                     {t('Continue editing')}
                                   </Link>
                                 ) : (
-                                  <>
-                                    <Link
-                                      className="cs-button cs-button--secondary enterprise-action-btn"
-                                      to={analyticsTarget}
-                                    >
-                                      {t('Candidates')}
-                                    </Link>
+                                  <div className="enterprise-menu-wrap">
                                     <button
                                       type="button"
-                                      className="enterprise-icon-btn"
-                                      title={t('View public post')}
-                                      aria-label={`${t('View public post')} (${m.targetRole || m.title})`}
-                                      disabled={!job.slug}
-                                      onClick={() => {
-                                        if (job.slug) navigate(`/simulations/${encodeURIComponent(job.slug)}`)
-                                      }}
-                                    >
-                                      <ExternalLink size={16} aria-hidden="true" />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      className="enterprise-icon-btn"
-                                      title={t('Edit / New version')}
-                                      aria-label={`${t('Edit / New version')} (${m.targetRole || m.title})`}
+                                      className="enterprise-icon-btn enterprise-menu-trigger"
+                                      aria-label={`${t('More actions for')} ${m.targetRole || m.title}`}
+                                      aria-expanded={openMenu?.id === job.id}
+                                      aria-haspopup="menu"
                                       disabled={busyId === job.id}
-                                      onClick={() => createNewVersion(job)}
+                                      onClick={event => toggleRowMenu(job.id, event)}
                                     >
-                                      <Pencil size={16} aria-hidden="true" />
+                                      <MoreHorizontal size={16} aria-hidden="true" />
                                     </button>
-                                    <button
-                                      type="button"
-                                      className="enterprise-icon-btn"
-                                      title={isOpen ? t('Close job') : t('Reopen job')}
-                                      aria-label={`${isOpen ? t('Close job') : t('Reopen job')} (${m.targetRole || m.title})`}
-                                      disabled={busyId === job.id}
-                                      onClick={() => toggleAvailability(job)}
-                                    >
-                                      <Power size={16} aria-hidden="true" />
-                                    </button>
-                                  </>
+                                    {openMenu?.id === job.id && (
+                                      <div
+                                        className="enterprise-menu-popover"
+                                        role="menu"
+                                        style={{ top: `${openMenu.top}px`, right: `${openMenu.right}px` }}
+                                      >
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          className="enterprise-menu-item"
+                                          onClick={() => {
+                                            setOpenMenu(null)
+                                            navigate(analyticsTarget)
+                                          }}
+                                        >
+                                          <Users size={15} aria-hidden="true" />
+                                          <span>{t('View applicants')}</span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          className="enterprise-menu-item"
+                                          disabled={!job.slug}
+                                          onClick={() => {
+                                            setOpenMenu(null)
+                                            if (job.slug) navigate(`/simulations/${encodeURIComponent(job.slug)}`)
+                                          }}
+                                        >
+                                          <ExternalLink size={15} aria-hidden="true" />
+                                          <span>{t('View public post')}</span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          className="enterprise-menu-item"
+                                          onClick={() => createNewVersion(job)}
+                                        >
+                                          <Pencil size={15} aria-hidden="true" />
+                                          <span>{t('Edit / New version')}</span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          className="enterprise-menu-item"
+                                          onClick={() => toggleAvailability(job)}
+                                        >
+                                          <Power size={15} aria-hidden="true" />
+                                          <span>{isOpen ? t('Close job') : t('Reopen job')}</span>
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
                                 )}
                               </div>
                             </td>

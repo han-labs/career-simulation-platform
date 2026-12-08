@@ -192,6 +192,8 @@
 
 .enterprise-th-actions {
   text-align: right;
+  width: 1%;
+  white-space: nowrap;
 }
 
 .enterprise-status-pill {
@@ -249,11 +251,13 @@
   white-space: nowrap;
 }
 
-.enterprise-action-btn {
+.cs-ui .enterprise-action-btn {
   min-height: 38px;
   padding: 6px 14px;
   font-size: 0.875rem;
   white-space: nowrap;
+  overflow-wrap: normal;
+  flex-shrink: 0;
 }
 
 .enterprise-icon-btn {
@@ -280,6 +284,52 @@
 }
 
 .enterprise-icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.enterprise-menu-wrap {
+  display: inline-flex;
+  justify-content: flex-end;
+}
+
+.enterprise-menu-popover {
+  position: fixed;
+  z-index: 60;
+  min-width: 215px;
+  padding: 6px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  box-shadow: 0 12px 28px rgb(15 23 42 / 14%);
+  display: grid;
+  gap: 2px;
+}
+
+.enterprise-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #0f172a;
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.enterprise-menu-item:hover:not(:disabled) {
+  background: #f1f5f9;
+  color: #103458;
+}
+
+.enterprise-menu-item:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }

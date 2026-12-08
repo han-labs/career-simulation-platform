@@ -498,4 +498,5 @@ CV-only ⇢ Chỉ nhận CV
 candidates ⇢ ứng viên
 Candidates ⇢ Ứng viên
 Edit / New version ⇢ Sửa / Phiên bản mới
+View applicants ⇢ Xem ứng viên
 `.trim().split('\n').map(line => line.split(' ⇢ ')))

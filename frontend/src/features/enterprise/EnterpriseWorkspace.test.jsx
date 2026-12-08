@@ -116,7 +116,7 @@ it('renders JobVibe for Enterprise sidebar, streamlined tabs, and 5-column recru
   expect(screen.getByText('Handle Duplicate Webhooks · V3 · 30m')).toBeTruthy()
   expect(screen.getByRole('link', { name: '28 candidates' }).getAttribute('href')).toBe('/enterprise/analytics/1')
   expect(screen.getByRole('link', { name: 'Continue editing' }).getAttribute('href')).toBe('/enterprise/jobs/2/edit?version=102')
-  expect(screen.getByRole('link', { name: 'Candidates' }).getAttribute('href')).toBe('/enterprise/analytics/1')
+  expect(screen.getByRole('button', { name: 'More actions for Backend Java Engineer' })).toBeTruthy()
 })
 
 it('filters by tab and search query, and shows permission warning when publishingPermission is false', async () => {
@@ -142,7 +142,7 @@ it('filters by tab and search query, and shows permission warning when publishin
   expect(screen.queryByText('Data Analyst')).toBeNull()
 })
 
-it('handles error with retry and closes an open job directly from the actions column', async () => {
+it('handles error with retry, opens fixed 3-dot menu with 4 actions, and closes an open job', async () => {
   let failOnce = true
   apiRequest.mockImplementation(url => {
     if (failOnce) {
@@ -160,7 +160,11 @@ it('handles error with retry and closes an open job directly from the actions co
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
 
   expect(await screen.findByText('Backend Java Engineer')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Close job (Backend Java Engineer)' }))
+  fireEvent.click(screen.getByRole('button', { name: 'More actions for Backend Java Engineer' }))
+  expect(screen.getByRole('menuitem', { name: 'View applicants' })).toBeTruthy()
+  expect(screen.getByRole('menuitem', { name: 'View public post' })).toBeTruthy()
+  expect(screen.getByRole('menuitem', { name: 'Edit / New version' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Close job' }))
 
   await waitFor(() =>
     expect(command).toHaveBeenCalledWith(
