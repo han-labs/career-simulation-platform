@@ -44,6 +44,9 @@ class GeminiExperienceDraftGeneratorTest {
         assertThat(draft.status()).isEqualTo("FALLBACK");
         assertThat(draft.fallbackReason()).isEqualTo("AI_DISABLED");
         assertThat(draft.tasks()).hasSize(2);
+        assertThat(draft.tasks().get(0).title()).isNotEqualTo(draft.tasks().get(1).title());
+        assertThat(draft.tasks().get(0).deliverableFormat()).isEqualTo("TEXT");
+        assertThat(draft.tasks().get(1).deliverableFormat()).isEqualTo("URL");
         assertThat(draft.screeningQuestions()).hasSize(3);
         assertThat(
                         draft.experienceRubric().criteria().stream()

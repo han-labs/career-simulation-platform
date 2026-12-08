@@ -216,6 +216,9 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
                 Constraints:
                 - Generate exactly %d practical task(s) sized for ~%d minutes total.
                 - Target role: %s | Level: %s | Difficulty: %s
+                - Every task MUST have a DISTINCT title, workplaceContext, instructions, and deliverableName (never repeat or duplicate tasks).
+                - Each task's "instructions" MUST include clear step-by-step directions AND concrete sample data (e.g., a realistic JSON payload, SQL table/query, error log snippet, or API/UI specification tailored to the JD).
+                - Vary "deliverableFormat" across tasks where appropriate (e.g., Task 1: "TEXT" for analysis/design, Task 2: "URL" for repository/prototype, Task 3: "FILE" for report/test suite).
                 - "criteria" weights MUST be positive integers summing to exactly 100.
                 - Generate 3 non-graded HR screening questions (availability, interview schedule, questions about the JD).
                 - Do NOT include pass/fail grades or scores.
@@ -245,7 +248,7 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
                         "temperature",
                         0.3,
                         "maxOutputTokens",
-                        2400));
+                        3200));
     }
 
     private GeneratedExperienceDraft validateAndBuild(
@@ -260,16 +263,24 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
             throw new IllegalArgumentException("Missing generated tasks");
         }
         List<GeneratedTask> tasks = new ArrayList<>();
+        Set<String> seenTitles = new HashSet<>();
+        Set<String> seenInstructions = new HashSet<>();
         int pos = 1;
         for (JsonNode t : tasksNode) {
             String format = t.path("deliverableFormat").asText("TEXT").toUpperCase(Locale.ROOT);
             if (!VALID_FORMATS.contains(format)) format = "TEXT";
+            String taskTitle = requireNonBlank(t.path("title").asText(""), 180);
+            String taskInstructions = requireNonBlank(t.path("instructions").asText(""), 30000);
+            if (!seenTitles.add(taskTitle.toLowerCase(Locale.ROOT))
+                    || !seenInstructions.add(taskInstructions.toLowerCase(Locale.ROOT))) {
+                throw new IllegalArgumentException("Duplicate generated task content");
+            }
             tasks.add(
                     new GeneratedTask(
                             pos++,
-                            requireNonBlank(t.path("title").asText(""), 180),
+                            taskTitle,
                             requireNonBlank(t.path("workplaceContext").asText(""), 10000),
-                            requireNonBlank(t.path("instructions").asText(""), 30000),
+                            taskInstructions,
                             requireNonBlank(t.path("deliverableName").asText("Work sample"), 180),
                             format));
         }
@@ -362,21 +373,53 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
                 request.targetRole() == null || request.targetRole().isBlank()
                         ? "Candidate"
                         : request.targetRole().strip();
+        String track =
+                request.careerTrack() == null || request.careerTrack().isBlank()
+                        ? "Engineering"
+                        : request.careerTrack().strip();
+        String jdSnippet = request.jobDescription() == null ? "" : request.jobDescription().strip();
+        if (jdSnippet.length() > 180) jdSnippet = jdSnippet.substring(0, 180) + "...";
+
         int count = request.taskCount() == null ? 2 : request.taskCount();
         List<GeneratedTask> tasks = new ArrayList<>();
         for (int i = 1; i <= count; i++) {
-            tasks.add(
-                    new GeneratedTask(
-                            i,
-                            i == 1
-                                    ? "Practical task 1: Core " + role + " scenario"
-                                    : "Practical task " + i + ": Follow-up & trade-offs",
-                            "You are joining the team as a "
-                                    + role
-                                    + " and need to address a representative day-to-day problem.",
-                            "Review the requirements from the job description and outline your concrete approach, key decisions, and verification steps.",
-                            "Written solution or repository link",
-                            "TEXT"));
+            if (i == 1) {
+                tasks.add(
+                        new GeneratedTask(
+                                1,
+                                "Triage & Root-Cause Analysis (" + track + ")",
+                                "As a "
+                                        + role
+                                        + ", you receive an urgent production alert during peak hours.",
+                                "Step 1: Inspect the sample event log below.\n"
+                                        + "Step 2: Identify the root cause and list 2-3 immediate mitigation steps.\n"
+                                        + "Sample log: {\"event\":\"TIMEOUT\",\"service\":\"checkout-api\",\"latencyMs\":5200,\"jdRef\":\""
+                                        + jdSnippet.replace("\"", "'")
+                                        + "\"}",
+                                "Root-cause analysis & mitigation plan",
+                                "TEXT"));
+            } else if (i == 2) {
+                tasks.add(
+                        new GeneratedTask(
+                                2,
+                                "Implement & Verify Fix (" + role + ")",
+                                "Your team lead approved your triage plan. Now implement a minimal, testable solution.",
+                                "Step 1: Design the endpoint/module and edge-case handling.\n"
+                                        + "Step 2: Push a small prototype or test suite to a public Git repository (HTTPS).\n"
+                                        + "Sample test case: POST /api/orders with duplicate Idempotency-Key returns 200 without creating a second row.",
+                                "Public repository or prototype URL",
+                                "URL"));
+            } else {
+                tasks.add(
+                        new GeneratedTask(
+                                3,
+                                "Verification Report & Handoff (" + track + ")",
+                                "Before deploying to production, prepare a concise verification & rollout checklist.",
+                                "Step 1: Summarize test results, rollback plan, and monitoring metrics.\n"
+                                        + "Step 2: Export your checklist as a PDF or TXT document.",
+                                "Verification & rollout checklist (PDF/TXT)",
+                                "FILE"));
+            }
         }
         List<ExperienceRubricCriterion> criteria =
                 List.of(
