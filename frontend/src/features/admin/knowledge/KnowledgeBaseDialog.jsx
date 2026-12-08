@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { Trash2 } from 'lucide-react'
 import { draftKey, readDraft, writeDraft } from '../../../shared/api/coreApi.js'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
 import { apiRequest } from '../../../shared/api/httpClient.js'
@@ -9,7 +10,7 @@ import FormField from '../../../shared/ui/FormField.jsx'
 import FeedbackPanel from '../../../shared/ui/FeedbackPanel.jsx'
 
 // Draft revision is captured once, never replaced by a background list refresh.
-export default function KnowledgeBaseDialog({ owner, base, onSaved, onClose }) {
+export default function KnowledgeBaseDialog({ owner, base, onSaved, onClose, onDelete }) {
   const { t } = useI18n(), alive = useRef(true), nameField = useRef(null), formId = useId()
   const key = draftKey(owner, 'kb-settings', base?.id ?? 'new')
   const [draft, setDraft] = useState(() => readDraft(key) ?? { name: base?.name ?? '', status: base?.status ?? 'ACTIVE', revision: base?.revision })
@@ -35,7 +36,8 @@ export default function KnowledgeBaseDialog({ owner, base, onSaved, onClose }) {
       if (alive.current) { writeDraft(key, null); onSaved(saved) }
     } catch (failure) { if (alive.current) { setError(failure.message); setBusy(false); setConfirmStatus(false) } }
   }
-  return <Dialog title={t(base ? 'Edit knowledge base' : 'Create knowledge base')} description={t('Drafts stay with this account and knowledge base. Closing keeps your draft; reloading a list does not change its reviewed revision.')} closeLabel={t('Close dialog')} initialFocusRef={nameField} busy={busy} onRequestClose={onClose} footer={<>
+  return <Dialog title={t(base ? 'Edit knowledge base' : 'Create knowledge base')} description={t('Your draft is kept when you close this dialog.')} closeLabel={t('Close dialog')} initialFocusRef={nameField} busy={busy} onRequestClose={onClose} footer={<>
+    {onDelete && <Button variant="danger" className="kb-delete-base" disabled={busy} onClick={onDelete} icon={<Trash2 size={17} />}>{t('Delete knowledge base')}</Button>}
     <Button disabled={busy} onClick={onClose}>{t('Close and keep draft')}</Button>
     <Button variant="primary" type="submit" form={formId} busy={busy}>{t(base ? 'Save knowledge base settings' : 'Create knowledge base')}</Button>
   </>}>

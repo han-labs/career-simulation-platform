@@ -841,7 +841,12 @@ Quick Actions ⇢ Gợi ý nhanh
 Ordered fallback models ⇢ Model dự phòng theo thứ tự
 Fallback model ⇢ Model dự phòng
 Remove fallback ⇢ Xóa model dự phòng
-+ Add fallback model ⇢ + Thêm model dự phòng
+Add fallback model ⇢ Thêm model dự phòng
+Jobs and how to apply ⇢ Việc làm và cách ứng tuyển
+Applicant activity ⇢ Hoạt động ứng viên
+Use the public quiz catalogue or the applicant’s own saved results. ⇢ Tra cứu trắc nghiệm công khai hoặc kết quả đã lưu của ứng viên.
+Read published Jobs, linked experiences and the public application workflow. ⇢ Xem việc làm đã đăng, bài khám phá đi kèm và quy trình ứng tuyển công khai.
+Read the applicant’s own experience progress and application timeline. Unavailable in Admin Preview. ⇢ Xem tiến độ bài khám phá và diễn biến hồ sơ của chính ứng viên. Không có trong Xem thử của quản trị viên.
 Choose up to three unique fallback models from the same provider. ⇢ Chọn tối đa ba model dự phòng khác nhau, cùng nhà cung cấp.
 Tried in order only for eligible failures, within the execution deadline. Refusals and authentication errors are not bypassed. ⇢ Thử theo thứ tự với lỗi phù hợp và trong giới hạn thời gian. Không bỏ qua từ chối an toàn hoặc lỗi xác thực.
 Requested model ⇢ Model yêu cầu

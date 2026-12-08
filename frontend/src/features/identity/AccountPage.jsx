@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { apiRequest } from '../../shared/api/httpClient.js'
 import { command } from '../../shared/api/coreApi.js'
 import { useI18n } from '../../shared/i18n/useI18n.js'
-import { Link, Navigate, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import AuthenticationForm from './AuthenticationForm.jsx'
 
 const oauthMessages = {
@@ -29,7 +29,10 @@ export default function AccountPage() {
   const { t } = useI18n()
   const [pendingDestination, setPendingDestination] = useState(null)
   const [search] = useSearchParams()
+  const { state } = useLocation()
+  const navigate = useNavigate()
   const oauthSuccess = search.get('oauth') === 'success'
+  const finishingSignIn = oauthSuccess || state?.finishingSignIn === true
   const oauthError = search.has('oauthError') ? (oauthMessages[search.get('oauthError')] ?? 'Your sign-in could not be verified. Please sign in again.') : ''
   const [account, setAccount] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -48,11 +51,11 @@ export default function AccountPage() {
   }, [providerRetry])
   useEffect(() => {
     let active = true
-    apiRequest('/v2/me').then(value => { if (active) { if (value.role === 'STUDENT') setPendingDestination(consumePendingSimulation()); setAccount(value) } }).catch(e => {
-      if (active && (e.status !== 401 || oauthSuccess)) setLoadError(e.status === 401 ? 'Your sign-in could not be verified. Please sign in again.' : e.status === 403 ? 'You do not have permission to access this account.' : 'The platform is not reachable. Please try again shortly.')
+    apiRequest('/v2/me').then(value => { if (active) { if (finishingSignIn && value.role === 'STUDENT') setPendingDestination(consumePendingSimulation()); setAccount(value) } }).catch(e => {
+      if (active && (e.status !== 401 || oauthSuccess)) setLoadError(e.status === 401 ? 'Your sign-in could not be verified. Please sign in again.' : e.status === 403 ? 'You do not have permission to access this account.' : e.status === 429 ? 'Too many requests. Wait before trying again.' : 'The platform is not reachable. Please try again shortly.')
     }).finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [retry, oauthSuccess])
+  }, [retry, oauthSuccess, finishingSignIn])
   async function logout() {
     if (busy) return
     setBusy(true); setError('')
@@ -63,16 +66,23 @@ export default function AccountPage() {
   // The authenticated server account is the only source for role routing.
   // After login, restore /me before consuming pending navigation. Account-generation
   // remounts may discard this instance; only the active restoration effect consumes it.
-  const destination = account && (account.role === 'STUDENT' ? (pendingDestination || '/')
+  const supportedRole = ['STUDENT', 'ENTERPRISE', 'ADMIN'].includes(account?.role)
+  const destination = finishingSignIn && account && (account.role === 'STUDENT' ? (pendingDestination || '/')
     : ['ENTERPRISE', 'ADMIN'].includes(account.role) ? '/' : null)
   if (destination) return <Navigate to={destination} replace />
   return <section className="feature-page section-shell core-flow identity-page"><h1 className="sr-only">{t('Account access')}</h1>
     {error && <p role="alert">{t(error)}</p>}
     {oauthError && <p role="alert">{t(oauthError)}</p>}
-    {loading ? <p role="status">{t(oauthSuccess ? 'Restoring your Google sign-in session…' : 'Checking your session…')}</p> : loadError ? <><p role="alert">{t(loadError)}</p><button type="button" className="button button--secondary" onClick={() => { setLoadError(''); setLoading(true); setRetry(value => value + 1) }}>{t('Try again')}</button>{oauthSuccess && <Link to="/account" onClick={() => setLoadError('')}>{t('Sign in')}</Link>}</> : !account ? <AuthenticationForm google={google} providerError={providerError} onRetryProvider={() => { setGoogle(null); setProviderError(false); setProviderRetry(value => value + 1) }} onAuthenticated={() => { setLoading(true); setRetry(value => value + 1) }} /> : <>
-      <p>{account.displayName} · {account.role}</p>
-      {account.role !== 'ENTERPRISE' && <p role="alert">{t('You do not have permission to access this account.')}</p>}
-      {localWorkspace ? <p role="status">{t('Local workspace')}</p> : <button disabled={busy} onClick={logout}>{t('Sign out')}</button>}
-    </>}
+    {loading ? <p role="status">{t(oauthSuccess ? 'Restoring your Google sign-in session…' : 'Checking your session…')}</p> : loadError ? <><p role="alert">{t(loadError)}</p><button type="button" className="button button--secondary" onClick={() => { setLoadError(''); setLoading(true); setRetry(value => value + 1) }}>{t('Try again')}</button>{oauthSuccess && <Link to="/account" onClick={() => setLoadError('')}>{t('Sign in')}</Link>}</> : !account ? <AuthenticationForm google={google} providerError={providerError} onRetryProvider={() => { setGoogle(null); setProviderError(false); setProviderRetry(value => value + 1) }} onAuthenticated={() => {
+      setLoading(true)
+      setRetry(value => value + 1)
+      navigate('/account', { replace: true, state: { finishingSignIn: true } })
+    }} /> : <div className="identity-layout"><section className="identity-card">
+      <h2>{t('Signed in')}</h2>
+      <p>{account.displayName}</p>
+      {!supportedRole && <p role="alert">{t('You do not have permission to access this account.')}</p>}
+      {supportedRole && <Link to="/" className="button button--primary">{t('Go to Home')}</Link>}
+      {localWorkspace ? <p role="status">{t('Local workspace')}</p> : <button type="button" className="button button--secondary" disabled={busy} onClick={logout}>{t('Sign out')}</button>}
+    </section></div>}
   </section>
 }

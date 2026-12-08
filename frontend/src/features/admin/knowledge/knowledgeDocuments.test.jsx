@@ -114,7 +114,7 @@ it('maps server keys/produced version IDs into one row, including staged-only jo
 it('shows the upload area immediately, reveals metadata only on selection and supports a single-file drop', async () => {
   fixture(); page()
   const drop = (await screen.findByText('Drop a document here')).closest('.kb-dropzone')
-  expect(screen.getByRole('button', { name: 'Browse files' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Browse' })).toBeTruthy()
   expect(screen.queryByLabelText('Source usage rights')).toBeNull()
   fireEvent.drop(drop, { dataTransfer: { files: [file()] } })
   expect(screen.getByLabelText('Document title').value).toBe('Hướng dẫn nghề nghiệp')
