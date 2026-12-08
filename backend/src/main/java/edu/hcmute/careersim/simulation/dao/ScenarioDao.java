@@ -116,7 +116,7 @@ public class ScenarioDao {
                 jdbc
                         .query(
                                 """
-                                SELECT v.*,s.enterprise_id,s.availability_status,s.row_version AS scenario_revision,
+                                SELECT v.*,s.enterprise_id,s.availability_status,s.row_version AS scenario_revision,s.slug,
                                        COALESCE((to_jsonb(v)->>'research_allowed')::boolean,true) AS version_research_allowed
                                 FROM public.scenario_version v JOIN public.scenario s ON s.id=v.scenario_id
                                 WHERE v.id=?
@@ -159,7 +159,8 @@ public class ScenarioDao {
                                                     r.getString("job_description"),
                                                     r.getString("experience_mode")),
                                             List.of(),
-                                            null);
+                                            null,
+                                            r.getString("slug"));
                                 },
                                 id)
                         .stream()
@@ -177,7 +178,8 @@ public class ScenarioDao {
                 v.contentHash(),
                 v.metadata(),
                 tasks(id),
-                experienceRubric(id));
+                experienceRubric(id),
+                v.slug());
     }
 
     public ExperienceRubric experienceRubric(long versionId) {

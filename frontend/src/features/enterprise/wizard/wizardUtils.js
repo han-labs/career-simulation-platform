@@ -264,6 +264,8 @@ export function versionToWizardState(version) {
   }
   return {
     ...base,
+    slug: version.slug || '',
+    slugTouched: Boolean(version.slug),
     targetRole: m.targetRole || '',
     careerTrack: m.careerTrack || 'Backend',
     experienceLevel: m.experienceLevel || 'Mid-level',

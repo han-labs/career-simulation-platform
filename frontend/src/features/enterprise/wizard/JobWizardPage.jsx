@@ -126,7 +126,7 @@ export default function JobWizardPage() {
       )
       setPublishedInfo({
         scenarioId: published.scenarioId,
-        slug: wizardState.slug?.trim() || slugify(wizardState.targetRole),
+        slug: published.slug || saved.slug || editingVersion?.slug || wizardState.slug?.trim() || slugify(wizardState.targetRole),
       })
     } catch (failure) {
       setError(failure.message || t('Could not publish job post.'))

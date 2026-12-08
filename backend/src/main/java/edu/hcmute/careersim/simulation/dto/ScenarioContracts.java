@@ -303,7 +303,8 @@ public final class ScenarioContracts {
             String contentHash,
             Metadata metadata,
             List<Task> tasks,
-            ExperienceRubric experienceRubric) {
+            ExperienceRubric experienceRubric,
+            String slug) {
         public Version(
                 String id,
                 String scenarioId,
@@ -328,6 +329,36 @@ public final class ScenarioContracts {
                     contentHash,
                     metadata,
                     tasks,
+                    null,
+                    null);
+        }
+
+        public Version(
+                String id,
+                String scenarioId,
+                String enterpriseId,
+                int versionNumber,
+                String status,
+                String availabilityStatus,
+                long revision,
+                long scenarioRevision,
+                String contentHash,
+                Metadata metadata,
+                List<Task> tasks,
+                ExperienceRubric experienceRubric) {
+            this(
+                    id,
+                    scenarioId,
+                    enterpriseId,
+                    versionNumber,
+                    status,
+                    availabilityStatus,
+                    revision,
+                    scenarioRevision,
+                    contentHash,
+                    metadata,
+                    tasks,
+                    experienceRubric,
                     null);
         }
     }

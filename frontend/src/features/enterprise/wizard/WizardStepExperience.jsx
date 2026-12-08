@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { AlertTriangle, ArrowLeft, ArrowRight, Eye, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
-import { apiRequest } from '../../../shared/api/httpClient.js'
+import { command } from '../../../shared/api/coreApi.js'
 import Button from '../../../shared/ui/Button.jsx'
 import Dialog from '../../../shared/ui/Dialog.jsx'
 import { defaultRubric, defaultScreeningQuestions, rubricTotalWeight } from './wizardUtils.js'
@@ -76,18 +76,15 @@ export default function WizardStepExperience({
     setGenerating(true)
     setGenNotice('')
     try {
-      const result = await apiRequest('/v2/enterprise/experiences/generate-draft', {
-        method: 'POST',
-        body: JSON.stringify({
-          jobDescription: state.jobDescription,
-          targetRole: state.targetRole,
-          careerTrack: state.careerTrack,
-          experienceLevel: state.experienceLevel,
-          difficulty: state.difficulty,
-          estimatedMinutes: Number(state.estimatedMinutes) || 30,
-          taskCount: Number(taskCount) || 2,
-          sampleContext: state.sampleContext || null,
-        }),
+      const result = await command('/v2/enterprise/experiences/generate-draft', {
+        jobDescription: state.jobDescription,
+        targetRole: state.targetRole,
+        careerTrack: state.careerTrack,
+        experienceLevel: state.experienceLevel,
+        difficulty: state.difficulty,
+        estimatedMinutes: Number(state.estimatedMinutes) || 30,
+        taskCount: Number(taskCount) || 2,
+        sampleContext: state.sampleContext || null,
       })
       onChange({
         ...state,

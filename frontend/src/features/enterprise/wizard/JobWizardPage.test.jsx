@@ -89,6 +89,10 @@ it('completes 3-step wizard using Gemini draft generation, rubric 100% check, an
   apiRequest.mockImplementation(async url => {
     if (url === '/v2/me') return { id: '7', role: 'ENTERPRISE' }
     if (url === '/v2/enterprise/scenario-versions') return existingVersions
+    return {}
+  })
+
+  command.mockImplementation(async url => {
     if (url === '/v2/enterprise/experiences/generate-draft') {
       return {
         status: 'AI',
@@ -121,15 +125,11 @@ it('completes 3-step wizard using Gemini draft generation, rubric 100% check, an
         },
       }
     }
-    return {}
-  })
-
-  command.mockImplementation(async url => {
     if (url === '/v2/enterprise/scenarios') {
-      return { id: '501', scenarioId: '50', revision: 0, scenarioRevision: 0, status: 'DRAFT' }
+      return { id: '501', scenarioId: '50', slug: 'senior-java-developer', revision: 0, scenarioRevision: 0, status: 'DRAFT' }
     }
     if (url === '/v2/enterprise/scenario-versions/501/publish') {
-      return { id: '501', scenarioId: '50', revision: 1, scenarioRevision: 1, status: 'PUBLISHED' }
+      return { id: '501', scenarioId: '50', slug: 'senior-java-developer', revision: 1, scenarioRevision: 1, status: 'PUBLISHED' }
     }
     return true
   })
@@ -185,6 +185,7 @@ it('allows reusing an existing experience without calling AI', async () => {
 
   expect(await screen.findByDisplayValue('Idempotent Webhook Handler')).toBeTruthy()
   expect(apiRequest.mock.calls.some(([url]) => url.includes('generate-draft'))).toBe(false)
+  expect(command.mock.calls.some(([url]) => url.includes('generate-draft'))).toBe(false)
 })
 
 it('reopens an existing job draft for editing without calling AI', async () => {
@@ -199,4 +200,5 @@ it('reopens an existing job draft for editing without calling AI', async () => {
   expect(await screen.findByRole('heading', { name: 'Chỉnh sửa tin & bài trải nghiệm' })).toBeTruthy()
   expect(screen.getByDisplayValue('Backend Java Engineer')).toBeTruthy()
   expect(apiRequest.mock.calls.some(([url]) => url.includes('generate-draft'))).toBe(false)
+  expect(command.mock.calls.some(([url]) => url.includes('generate-draft'))).toBe(false)
 })
