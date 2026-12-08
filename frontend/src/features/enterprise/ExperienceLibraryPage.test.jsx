@@ -29,8 +29,25 @@ const sampleVersions = [
       introduction: 'Intro',
       estimatedMinutes: 30,
     },
-    tasks: [{ id: '1', title: 'Task 1', instructions: 'Implement guard' }],
-    experienceRubric: { criteria: [{ name: 'Correctness', weightPercent: 100 }] },
+    tasks: [
+      { id: '1', title: 'Task 1', taskType: 'PRACTICAL', instructions: 'Implement guard' },
+      {
+        id: '2',
+        title: 'Quick screening quiz for HR',
+        taskType: 'SCREENING_QUIZ',
+        workplaceContext: 'Non-graded logistics and availability questions for the recruitment team.',
+        instructions: JSON.stringify([
+          {
+            id: 'q1',
+            question: 'When are you available to start if selected?',
+            type: 'SINGLE_CHOICE',
+            options: ['Immediately', 'Within 2 weeks'],
+            required: true,
+          },
+        ]),
+      },
+    ],
+    experienceRubric: { criteria: [{ name: 'Correctness', description: 'Handles retries', weightPercent: 100 }] },
   },
 ]
 
@@ -72,6 +89,9 @@ it('renders Experience detail 4 tabs cleanly', async () => {
   expect(await screen.findByRole('heading', { name: 'Handle Duplicate Webhooks' })).toBeTruthy()
   fireEvent.click(screen.getByRole('tab', { name: 'Tasks & Rubric' }))
   expect(screen.getByText('Implement guard')).toBeTruthy()
+  expect(screen.getByText('When are you available to start if selected?')).toBeTruthy()
+  expect(screen.getByText('Immediately')).toBeTruthy()
+  expect(screen.queryByText(/"question":/)).toBeNull()
   fireEvent.click(screen.getByRole('tab', { name: 'Used campaigns' }))
   expect(screen.getByRole('link', { name: 'View candidates & evaluation' }).getAttribute('href')).toBe('/enterprise/analytics/1')
 })

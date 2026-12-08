@@ -7,6 +7,16 @@ import { useI18n } from '../../shared/i18n/useI18n.js'
 import Button from '../../shared/ui/Button.jsx'
 import './enterpriseHub.css'
 
+function parseScreeningQuestions(task) {
+  if (task?.taskType !== 'SCREENING_QUIZ' || typeof task.instructions !== 'string') return []
+  try {
+    const parsed = JSON.parse(task.instructions)
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
 export default function ExperienceDetailPage() {
   const { t } = useI18n()
   const { experienceId } = useParams()
@@ -70,6 +80,9 @@ export default function ExperienceDetailPage() {
   }
 
   const m = current.metadata || {}
+  const practicalTasks = (current.tasks || []).filter(tk => tk.taskType !== 'SCREENING_QUIZ')
+  const screeningTask = (current.tasks || []).find(tk => tk.taskType === 'SCREENING_QUIZ')
+  const screeningQuestions = parseScreeningQuestions(screeningTask)
 
   return (
     <section className="cs-ui enterprise-hub" aria-label={m.title}>
@@ -142,7 +155,7 @@ export default function ExperienceDetailPage() {
 
           {tab === 'tasks' && (
             <>
-              {(current.tasks || []).map((tk, idx) => (
+              {practicalTasks.map((tk, idx) => (
                 <div key={tk.id || idx} style={{ border: '1px solid #e2e8f0', borderRadius: 12, padding: 16, display: 'grid', gap: 8 }}>
                   <strong>{idx + 1}. {tk.title}</strong>
                   {tk.workplaceContext && (
@@ -170,12 +183,51 @@ export default function ExperienceDetailPage() {
                   )}
                 </div>
               ))}
+              {screeningQuestions.length > 0 && (
+                <div style={{ border: '1px solid #e2e8f0', borderRadius: 12, padding: 16, background: '#f8fafc', display: 'grid', gap: 10 }}>
+                  <strong>{t('Quick screening quiz for HR')}</strong>
+                  <ol style={{ margin: 0, paddingLeft: 20, display: 'grid', gap: 8 }}>
+                    {screeningQuestions.map((q, qIdx) => (
+                      <li key={q.id || qIdx}>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+                          <span>{q.question}</span>
+                          <span className="enterprise-status-pill enterprise-status-pill--draft">
+                            {q.required ? t('Required') : t('Optional')}
+                          </span>
+                        </div>
+                        {q.type === 'SINGLE_CHOICE' && Array.isArray(q.options) && q.options.length > 0 && (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                            {q.options.map((opt, oIdx) => (
+                              <span
+                                key={oIdx}
+                                style={{
+                                  padding: '2px 10px',
+                                  borderRadius: 999,
+                                  background: '#ffffff',
+                                  border: '1px solid #cbd5e1',
+                                  fontSize: '0.8rem',
+                                  color: '#334155',
+                                }}
+                              >
+                                {opt}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              )}
               {current.experienceRubric?.criteria?.length > 0 && (
                 <div>
                   <strong>{t('Evaluation rubric')}</strong>
-                  <ul>
+                  <ul style={{ margin: '8px 0 0', paddingLeft: 20, display: 'grid', gap: 6 }}>
                     {current.experienceRubric.criteria.map((c, idx) => (
-                      <li key={idx}>{c.name} — {c.weightPercent}%</li>
+                      <li key={idx}>
+                        <strong>{c.name}</strong> — {c.weightPercent}%
+                        {c.description ? <span style={{ color: '#475569' }}> · {c.description}</span> : null}
+                      </li>
                     ))}
                   </ul>
                 </div>
