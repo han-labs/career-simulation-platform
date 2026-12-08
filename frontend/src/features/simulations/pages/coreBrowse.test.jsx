@@ -7,6 +7,7 @@ import { apiRequest } from '../../../shared/api/httpClient.js'
 import SimulationCatalog from '../components/SimulationCatalog.jsx'
 import CoreCatalogPage from './CoreCatalogPage.jsx'
 import CoreSimulationPage from './CoreSimulationPage.jsx'
+import CoreSimulationResultsPage from './CoreSimulationResultsPage.jsx'
 import AccountPage from '../../identity/AccountPage.jsx'
 import { LegacySimulationRedirect } from '../../../app/App.jsx'
 
@@ -401,4 +402,65 @@ it('uses tab visibility when fullscreen is unavailable', async () => {
   fireEvent(document, new Event('visibilitychange'))
   expect(screen.getByRole('dialog', { name: 'Attempt paused' })).toBeTruthy()
   await waitFor(() => expect(record).toHaveBeenCalledTimes(1))
+})
+
+it('supports CV_ONLY jobs across C1 card, C2 detail, direct CV submission, and results completion', async () => {
+  const cvOnlyCatalogItem = {
+    ...published,
+    id: '99',
+    slug: 'hr-specialist-cv-only',
+    scenarioVersionId: '990',
+    taskOutline: [],
+    metadata: {
+      ...published.metadata,
+      targetRole: 'HR Specialist',
+      experienceMode: 'CV_ONLY',
+    },
+  }
+  apiRequest.mockImplementation(async (path, options) => {
+    if (path.startsWith('/v2/scenarios?paged=true')) {
+      return { items: [cvOnlyCatalogItem], nextCursor: null }
+    }
+    if (path.startsWith('/v2/scenarios?industry=IT')) return [cvOnlyCatalogItem]
+    if (path === '/v2/scenarios/hr-specialist-cv-only') return cvOnlyCatalogItem
+    if (path === '/v2/me') return { id: '7', role: 'STUDENT', displayName: 'Minh Anh', email: 'minh@example.com' }
+    if (path === '/v2/me/cvs') return [{ id: '101', title: 'Default portfolio', defaultCv: true }]
+    if (path === '/v2/scenario-versions/990/enrollments') {
+      expect(JSON.parse(options.body)).toEqual({ cvId: '101' })
+      return { id: '88', tasks: [], status: 'COMPLETED', completionId: '501', metadata: cvOnlyCatalogItem.metadata }
+    }
+    if (path === '/v2/enrollments/88') return { id: '88', tasks: [], status: 'COMPLETED', completionId: '501', metadata: cvOnlyCatalogItem.metadata }
+    if (path === '/v2/enrollments/88/results') return { completion: { id: '501', completedAt: '2026-12-08T10:00:00Z' }, practicedSkills: [], tasks: [] }
+    return {}
+  })
+
+  // C1 catalog shows CV_ONLY strip
+  const catalogView = renderRoute(<CoreCatalogPage />, '/simulations')
+  expect(await screen.findByText('CV Application · Direct HR review')).toBeTruthy()
+  catalogView.unmount()
+
+  // C2 + Apply + Results
+  render(
+    <I18nProvider initialLocale="en">
+      <MemoryRouter initialEntries={['/simulations/hr-specialist-cv-only']}>
+        <Routes>
+          <Route path="/simulations/:slug" element={<CoreSimulationPage />} />
+          <Route path="/simulations/:slug/results" element={<><CoreSimulationResultsPage /><LocationProbe /></>} />
+        </Routes>
+      </MemoryRouter>
+    </I18nProvider>,
+  )
+
+  expect(await screen.findByRole('heading', { name: 'HR Specialist' })).toBeTruthy()
+  expect(screen.queryByRole('tab', { name: /Job experience info/i })).toBeNull()
+  expect(screen.queryByText(/Complete a short job experience/)).toBeNull()
+  expect(screen.getByText(/2\. Send full package to HR/)).toBeTruthy()
+
+  fireEvent.click(screen.getAllByRole('button', { name: 'Apply now' })[0])
+  const dialog = await screen.findByRole('dialog', { name: 'Application details' })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Submit application' }))
+
+  expect(await screen.findByText('/simulations/hr-specialist-cv-only/results?enrollment=88')).toBeTruthy()
+  expect(await screen.findByText(/Completed! Your CV has been sent to CareerSim Studio's recruitment team/)).toBeTruthy()
+  expect(screen.queryByText('Skills you practiced & demonstrated')).toBeNull()
 })

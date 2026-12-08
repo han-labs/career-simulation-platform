@@ -36,6 +36,7 @@ export default function JobApplyModal({
   const restricted = metadata?.researchAllowed === false
   const targetRole = metadata?.targetRole || metadata?.title || ''
   const companyName = catalog?.enterpriseName || ''
+  const isCvOnly = metadata?.experienceMode === 'CV_ONLY' || catalog?.metadata?.experienceMode === 'CV_ONLY' || catalog?.experienceMode === 'CV_ONLY'
 
   async function handleUploadCv(file) {
     if (!file) return
@@ -143,17 +144,17 @@ export default function JobApplyModal({
             <Button
               type="button"
               variant="primary"
-              disabled={busy}
+              disabled={busy || (isCvOnly && !selectedCvId)}
               icon={<ArrowRight size={16} />}
               onClick={() => {
-                if (catalog?.experienceMode === 'CV_ONLY') {
-                  onSaveForLater(selectedCvId || null)
+                if (isCvOnly) {
+                  onStartExperience(selectedCvId || null)
                 } else {
                   setStep(2)
                 }
               }}
             >
-              {catalog?.experienceMode === 'CV_ONLY' ? t('Submit application') : t('Submit profile & continue')}
+              {isCvOnly ? t('Submit application') : t('Submit profile & continue')}
             </Button>
           </div>
         </div>

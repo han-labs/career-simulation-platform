@@ -158,6 +158,11 @@ export default function CoreSimulationPage() {
   function update(id, value) { const next = { ...values, [id]: { definitionId: id, ...value } }; setValues(next); writeDraft(key, { ...readDraft(key), values: next }); setNotice('Local draft. Save to keep it on the server.') }
   async function start(version, cvId) {
     const enrollment = await command(`/v2/scenario-versions/${version}/enrollments`, cvId ? { cvId } : {})
+    if (metadata?.experienceMode === 'CV_ONLY' || enrollment?.metadata?.experienceMode === 'CV_ONLY') {
+      closeApplyModal()
+      navigate(`/simulations/${encodeURIComponent(slug)}/results?enrollment=${encodeURIComponent(enrollment.id)}`)
+      return
+    }
     setEnrollment(enrollment)
     setTaskId(enrollment.tasks[0]?.id)
     setSearch({ enrollment: enrollment.id })

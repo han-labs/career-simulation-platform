@@ -34,6 +34,8 @@ export default function CoreSimulationResultsPage() {
   const { enrollment, scenario, results } = state
   const status = enrollmentId ? state.status : 'error'
   const completion = results?.completion
+  const isCvOnly = enrollment?.metadata?.experienceMode === 'CV_ONLY'
+  const showSkillsSection = !isCvOnly && Boolean(results?.practicedSkills?.length || results?.tasks?.length)
   const companyName = scenario?.enterpriseName || ''
   const completedAtText = completion?.completedAt
     ? new Intl.DateTimeFormat(locale === 'vi' ? 'vi-VN' : 'en-US', {
@@ -79,44 +81,54 @@ export default function CoreSimulationResultsPage() {
             <CheckCircle2 size={44} color="#15803d" aria-hidden="true" />
             {companyName && <p className="core-eyebrow">{companyName}</p>}
             <h1>
-              {companyName
-                ? locale === 'vi'
-                  ? `Hoàn tất! Hồ sơ và bài trải nghiệm của bạn đã được gửi tới đội ngũ tuyển dụng của ${companyName}`
-                  : `Completed! Your application and job experience have been sent to ${companyName}'s recruitment team`
-                : t('Completed! Your application and job experience have been submitted')}
+              {isCvOnly
+                ? (companyName
+                  ? locale === 'vi'
+                    ? `Hoàn tất! CV của bạn đã được gửi tới đội ngũ tuyển dụng của ${companyName}`
+                    : `Completed! Your CV has been sent to ${companyName}'s recruitment team`
+                  : t('Completed! Your CV application has been submitted'))
+                : (companyName
+                  ? locale === 'vi'
+                    ? `Hoàn tất! Hồ sơ và bài trải nghiệm của bạn đã được gửi tới đội ngũ tuyển dụng của ${companyName}`
+                    : `Completed! Your application and job experience have been sent to ${companyName}'s recruitment team`
+                  : t('Completed! Your application and job experience have been submitted'))}
             </h1>
             <p style={{ margin: 0, color: '#475569' }}>
-              {t('HR will review your CV alongside your work sample and get back to you soon.')}
+              {isCvOnly
+                ? t('HR will review your CV and get back to you soon.')
+                : t('HR will review your CV alongside your work sample and get back to you soon.')}
             </p>
           </header>
 
-          <section className="core-results" aria-labelledby="practiced-skills-title">
-            <h2 id="practiced-skills-title">{t('Skills you practiced & demonstrated')}</h2>
-            <div className="core-results__skills" style={{ marginTop: 10 }}>
-              {results.practicedSkills?.length ? (
-                <ul>
-                  {results.practicedSkills.map(skill => <li key={skill}>{t(skill)}</li>)}
-                </ul>
-              ) : (
-                <p>{localized(enrollment.metadata, locale, 'targetRole') || localized(enrollment.metadata, locale, 'title')}</p>
-              )}
-            </div>
+          {showSkillsSection && (
+            <section className="core-results" aria-labelledby="practiced-skills-title">
+              <h2 id="practiced-skills-title">{t('Skills you practiced & demonstrated')}</h2>
+              <div className="core-results__skills" style={{ marginTop: 10 }}>
+                {results.practicedSkills?.length ? (
+                  <ul>
+                    {results.practicedSkills.map(skill => <li key={skill}>{t(skill)}</li>)}
+                  </ul>
+                ) : (
+                  <p>{localized(enrollment.metadata, locale, 'targetRole') || localized(enrollment.metadata, locale, 'title')}</p>
+                )}
+              </div>
 
-            <div className="core-results__grid" style={{ marginTop: 16 }}>
-              {results.tasks?.map(result => {
-                const task = enrollment.tasks?.find(item => item.id === result.taskId)
-                return (
-                  <article key={result.taskId}>
-                    <FileCheck2 aria-hidden="true" />
-                    <div>
-                      <h3>{task?.taskType === 'SCREENING_QUIZ' ? t('Quick quiz for HR') : localized(task, locale, 'title')}</h3>
-                      <p>{t(result.status === 'FINAL' ? 'Submitted' : result.status === 'DRAFT' ? 'Draft' : 'Not started')}</p>
-                    </div>
-                  </article>
-                )
-              })}
-            </div>
-          </section>
+              <div className="core-results__grid" style={{ marginTop: 16 }}>
+                {results.tasks?.map(result => {
+                  const task = enrollment.tasks?.find(item => item.id === result.taskId)
+                  return (
+                    <article key={result.taskId}>
+                      <FileCheck2 aria-hidden="true" />
+                      <div>
+                        <h3>{task?.taskType === 'SCREENING_QUIZ' ? t('Quick quiz for HR') : localized(task, locale, 'title')}</h3>
+                        <p>{t(result.status === 'FINAL' ? 'Submitted' : result.status === 'DRAFT' ? 'Draft' : 'Not started')}</p>
+                      </div>
+                    </article>
+                  )
+                })}
+              </div>
+            </section>
+          )}
 
           {completion && (
             <article className="core-results__artifact">

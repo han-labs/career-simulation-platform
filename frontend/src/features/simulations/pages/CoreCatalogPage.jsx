@@ -99,6 +99,7 @@ export default function CoreCatalogPage() {
     salaryCurrency: item.metadata.salaryCurrency,
     salaryNegotiable: item.metadata.salaryNegotiable,
     applicationDeadline: item.metadata.applicationDeadline,
+    experienceMode: item.metadata.experienceMode,
     taskOutline: item.taskOutline || [],
     translations: item.metadata.translations,
     enterpriseName: item.enterpriseName,

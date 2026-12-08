@@ -8,6 +8,7 @@ import edu.hcmute.careersim.identity.access.EnrollmentCvAccess;
 import edu.hcmute.careersim.simulation.access.ParticipationEvidenceAccess;
 import edu.hcmute.careersim.simulation.dao.*;
 import edu.hcmute.careersim.simulation.dto.ScenarioContracts.*;
+import edu.hcmute.careersim.simulation.service.CompletionService;
 import edu.hcmute.careersim.simulation.service.EnrollmentService;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +31,7 @@ public class EnrollmentServiceImpl implements EnrollmentService, ParticipationEv
     private final ActorAccess actors;
     private final AuditWriter audit;
     private final EnrollmentCvAccess cvs;
+    private final CompletionService completion;
 
     @Transactional(readOnly = true)
     public OwnActivity activity(long actor) {
@@ -51,8 +53,12 @@ public class EnrollmentServiceImpl implements EnrollmentService, ParticipationEv
         var root = scenarios.root(CoreValues.id(v.scenarioId()), true);
         if (!"PUBLISHED".equals(v.status()) || !"AVAILABLE".equals(root.status()))
             throw new NotFoundException("Scenario version unavailable for enrollment.");
-        long id = dao.enroll(actor, version, cvs.resolve(actor, cv));
+        Long resolvedCv = cvs.resolve(actor, cv);
+        long id = dao.enroll(actor, version, resolvedCv);
         audit.record(actor, "ENROLLED", "simulation_enrollment", id, Map.of());
+        if ("CV_ONLY".equals(v.metadata().experienceMode()) && resolvedCv != null) {
+            completion.completeIfEligible(actor, id);
+        }
         return read(actor, id);
     }
 

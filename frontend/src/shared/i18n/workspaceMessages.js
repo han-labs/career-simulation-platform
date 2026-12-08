@@ -491,4 +491,6 @@ Option ⇢ Lựa chọn
 Remove option ⇢ Xóa lựa chọn
 Continue to preview ⇢ Tiếp tục xem trước
 Submit application ⇢ Nộp hồ sơ ứng tuyển
+Completed! Your CV application has been submitted ⇢ Hoàn tất! CV ứng tuyển của bạn đã được gửi đi
+HR will review your CV and get back to you soon. ⇢ HR sẽ xem xét CV của bạn và phản hồi sớm.
 `.trim().split('\n').map(line => line.split(' ⇢ ')))

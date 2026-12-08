@@ -82,6 +82,7 @@ export default function JobDetailView({
   const practicalCount = (catalog.taskOutline || []).filter(tk => tk.taskType !== 'SCREENING_QUIZ').length || 1
   const hasQuiz = (catalog.taskOutline || []).some(tk => tk.taskType === 'SCREENING_QUIZ')
   const restricted = metadata.researchAllowed === false
+  const isCvOnly = metadata?.experienceMode === 'CV_ONLY' || catalog?.metadata?.experienceMode === 'CV_ONLY' || catalog?.experienceMode === 'CV_ONLY'
 
   const primaryCtaLabel = existingEnrollment?.status === 'COMPLETED'
     ? t('View submitted application')
@@ -140,10 +141,12 @@ export default function JobDetailView({
                 <span>{t('Deadline')}: {deadlineText}</span>
               </span>
             )}
-            <span className="job-detail-pill">
-              <Clock3 size={14} aria-hidden="true" />
-              <span>~{metadata.estimatedMinutes} {t('min')}</span>
-            </span>
+            {!isCvOnly && (
+              <span className="job-detail-pill">
+                <Clock3 size={14} aria-hidden="true" />
+                <span>~{metadata.estimatedMinutes} {t('min')}</span>
+              </span>
+            )}
           </div>
         </div>
 
@@ -178,7 +181,7 @@ export default function JobDetailView({
         >
           {t('Job description (JD)')}
         </button>
-        {catalog.experienceMode !== 'CV_ONLY' && (
+        {!isCvOnly && (
           <button
             type="button"
             role="tab"
@@ -207,8 +210,8 @@ export default function JobDetailView({
             </div>
             <div className="job-process-steps">
               <div className="job-process-step">1. {t('Choose CV & basic info')}</div>
-              <div className="job-process-step">2. {t('Complete a short job experience')}</div>
-              <div className="job-process-step">3. {t('Send full package to HR')}</div>
+              {!isCvOnly && <div className="job-process-step">2. {t('Complete a short job experience')}</div>}
+              <div className="job-process-step">{isCvOnly ? 2 : 3}. {t('Send full package to HR')}</div>
             </div>
             <div>
               <Button variant="primary" busy={busy} onClick={onApply}>

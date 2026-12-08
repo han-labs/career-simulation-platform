@@ -323,3 +323,8 @@
     grid-template-columns: 1fr;
   }
 }
+
+.text-rose-500 {
+  color: #dc2626;
+  font-weight: 700;
+}
