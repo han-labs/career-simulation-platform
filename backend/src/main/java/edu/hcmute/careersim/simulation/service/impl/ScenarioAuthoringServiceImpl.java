@@ -465,8 +465,7 @@ public class ScenarioAuthoringServiceImpl
     private void validateRecruitmentMetadata(Metadata m) {
         if (m.experienceLevel() != null && m.experienceLevel().length() > 60)
             CoreValues.invalid("Invalid experience level.");
-        if (m.workMode() != null
-                && !Set.of("ONSITE", "HYBRID", "REMOTE").contains(m.workMode()))
+        if (m.workMode() != null && !Set.of("ONSITE", "HYBRID", "REMOTE").contains(m.workMode()))
             CoreValues.invalid("Invalid work mode.");
         if (m.location() != null && m.location().length() > 160)
             CoreValues.invalid("Invalid location.");

@@ -75,7 +75,8 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
                         .followRedirects(HttpClient.Redirect.NEVER)
                         .build();
         var requestFactory = new JdkClientHttpRequestFactory(httpClient);
-        requestFactory.setReadTimeout(Duration.ofSeconds(Math.max(3, Math.min(timeoutSeconds, 30))));
+        requestFactory.setReadTimeout(
+                Duration.ofSeconds(Math.max(3, Math.min(timeoutSeconds, 30))));
         return restClientBuilder
                 .baseUrl(baseUrl == null ? "" : baseUrl.trim())
                 .requestFactory(requestFactory)
@@ -106,13 +107,18 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
             log.warn("Gemini experience generation timed out: {}", timeout.getMessage());
             return fallback(request, "PROVIDER_TIMEOUT");
         } catch (RestClientResponseException httpError) {
-            log.warn("Gemini experience generation HTTP {}: {}", httpError.getStatusCode(), httpError.getMessage());
+            log.warn(
+                    "Gemini experience generation HTTP {}: {}",
+                    httpError.getStatusCode(),
+                    httpError.getMessage());
             return fallback(request, "PROVIDER_ERROR");
         } catch (RestClientException clientError) {
             log.warn("Gemini experience generation failed: {}", clientError.getMessage());
             return fallback(request, "PROVIDER_ERROR");
         } catch (Exception invalid) {
-            log.warn("Gemini experience generation returned invalid schema: {}", invalid.getMessage());
+            log.warn(
+                    "Gemini experience generation returned invalid schema: {}",
+                    invalid.getMessage());
             return fallback(request, "SCHEMA_INVALID");
         }
     }
@@ -308,7 +314,8 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
             }
         }
 
-        List<ScreeningQuestion> screening = parseScreeningQuestions(root.path("screeningQuestions"));
+        List<ScreeningQuestion> screening =
+                parseScreeningQuestions(root.path("screeningQuestions"));
 
         return new GeneratedExperienceDraft(
                 "AI",
@@ -320,8 +327,7 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
                 objectives,
                 tasks,
                 screening,
-                new ExperienceRubric(
-                        criteria, jdMapping, assumptions, "AI", model, Instant.now()));
+                new ExperienceRubric(criteria, jdMapping, assumptions, "AI", model, Instant.now()));
     }
 
     private List<ScreeningQuestion> parseScreeningQuestions(JsonNode node) {
@@ -331,7 +337,8 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
         for (JsonNode q : node) {
             String text = q.path("question").asText("").strip();
             if (text.isBlank()) continue;
-            String type = "SINGLE_CHOICE".equals(q.path("type").asText()) ? "SINGLE_CHOICE" : "TEXT";
+            String type =
+                    "SINGLE_CHOICE".equals(q.path("type").asText()) ? "SINGLE_CHOICE" : "TEXT";
             List<String> options = new ArrayList<>();
             if (q.path("options").isArray()) {
                 for (JsonNode opt : q.path("options")) {
@@ -399,7 +406,9 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
                 null,
                 reason,
                 role + " — Practical Job Experience",
-                "Short work sample designed to let candidates experience day-to-day work for " + role + ".",
+                "Short work sample designed to let candidates experience day-to-day work for "
+                        + role
+                        + ".",
                 "Complete the practical tasks below based on realistic team scenarios.",
                 "Demonstrate practical problem solving, clarity of thought, and role readiness.",
                 tasks,

@@ -181,7 +181,8 @@ public class ScenarioDao {
     }
 
     public ExperienceRubric experienceRubric(long versionId) {
-        return jdbc.query(
+        return jdbc
+                .query(
                         """
                         SELECT criteria_json::text,jd_mapping_json::text,assumptions_json::text,source,model_name,generated_at
                         FROM public.scenario_experience_rubric

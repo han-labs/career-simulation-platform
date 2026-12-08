@@ -54,7 +54,8 @@ class GeminiExperienceDraftGeneratorTest {
 
     @Test
     void validGeminiJsonIsValidatedAndReturned() throws Exception {
-        var builder = RestClient.builder().baseUrl("https://generativelanguage.googleapis.com/v1beta");
+        var builder =
+                RestClient.builder().baseUrl("https://generativelanguage.googleapis.com/v1beta");
         var server = MockRestServiceServer.bindTo(builder).build();
 
         String innerJson =
@@ -114,11 +115,7 @@ class GeminiExperienceDraftGeneratorTest {
 
         var generator =
                 new GeminiExperienceDraftGenerator(
-                        objectMapper,
-                        builder.build(),
-                        "gemini",
-                        "test-key",
-                        "gemini-2.5-flash");
+                        objectMapper, builder.build(), "gemini", "test-key", "gemini-2.5-flash");
 
         var draft = generator.generate(sampleRequest());
         server.verify();
@@ -133,7 +130,8 @@ class GeminiExperienceDraftGeneratorTest {
 
     @Test
     void invalidRubricSumTriggersFallback() throws Exception {
-        var builder = RestClient.builder().baseUrl("https://generativelanguage.googleapis.com/v1beta");
+        var builder =
+                RestClient.builder().baseUrl("https://generativelanguage.googleapis.com/v1beta");
         var server = MockRestServiceServer.bindTo(builder).build();
 
         String badWeightJson =
@@ -179,11 +177,7 @@ class GeminiExperienceDraftGeneratorTest {
 
         var generator =
                 new GeminiExperienceDraftGenerator(
-                        objectMapper,
-                        builder.build(),
-                        "gemini",
-                        "test-key",
-                        "gemini-2.5-flash");
+                        objectMapper, builder.build(), "gemini", "test-key", "gemini-2.5-flash");
 
         var draft = generator.generate(sampleRequest());
         assertThat(draft.status()).isEqualTo("FALLBACK");
@@ -192,7 +186,8 @@ class GeminiExperienceDraftGeneratorTest {
 
     @Test
     void providerHttpFailureFallsBackGracefully() {
-        var builder = RestClient.builder().baseUrl("https://generativelanguage.googleapis.com/v1beta");
+        var builder =
+                RestClient.builder().baseUrl("https://generativelanguage.googleapis.com/v1beta");
         var server = MockRestServiceServer.bindTo(builder).build();
 
         server.expect(
@@ -202,11 +197,7 @@ class GeminiExperienceDraftGeneratorTest {
 
         var generator =
                 new GeminiExperienceDraftGenerator(
-                        objectMapper,
-                        builder.build(),
-                        "gemini",
-                        "test-key",
-                        "gemini-2.5-flash");
+                        objectMapper, builder.build(), "gemini", "test-key", "gemini-2.5-flash");
 
         var draft = generator.generate(sampleRequest());
         assertThat(draft.status()).isEqualTo("FALLBACK");

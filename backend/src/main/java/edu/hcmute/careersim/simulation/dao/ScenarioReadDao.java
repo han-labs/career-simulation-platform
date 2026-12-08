@@ -20,11 +20,9 @@ public class ScenarioReadDao {
         String track = q.careerTrack() == null ? "" : q.careerTrack().strip();
         String difficulty = q.difficulty() == null ? "" : q.difficulty();
         String industry = q.industry() == null ? "" : q.industry();
-        String experienceLevel =
-                q.experienceLevel() == null ? "" : q.experienceLevel().strip();
+        String experienceLevel = q.experienceLevel() == null ? "" : q.experienceLevel().strip();
         String workMode = q.workMode() == null ? "" : q.workMode().strip();
-        String experienceMode =
-                q.experienceMode() == null ? "" : q.experienceMode().strip();
+        String experienceMode = q.experienceMode() == null ? "" : q.experienceMode().strip();
         String sort = q.sort() == null ? "ID_ASC" : q.sort();
         if (text.length() > 200
                 || track.length() > 60
@@ -35,8 +33,7 @@ public class ScenarioReadDao {
                 || (!difficulty.isEmpty()
                         && !Set.of("INTRODUCTORY", "INTERMEDIATE", "ADVANCED").contains(difficulty))
                 || !Set.of("ID_ASC", "TITLE_ASC", "DURATION_ASC", "NEWEST", "DEADLINE_ASC")
-                        .contains(sort))
-            CoreValues.invalid("Invalid catalogue query.");
+                        .contains(sort)) CoreValues.invalid("Invalid catalogue query.");
         int limit = Math.max(1, Math.min(q.limit(), 100));
         var fpParts = new ArrayList<>(List.of(text, track, difficulty, sort));
         if (!industry.isEmpty()) fpParts.add(industry);

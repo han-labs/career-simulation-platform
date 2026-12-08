@@ -102,8 +102,7 @@ public final class ScenarioContracts {
             @Min(0) @Max(100) int weightPercent) {}
 
     public record JdMappingItem(
-            @Size(max = 240) String jdRequirement,
-            @Size(max = 240) String taskOrDeliverable) {}
+            @Size(max = 240) String jdRequirement, @Size(max = 240) String taskOrDeliverable) {}
 
     public record ExperienceRubric(
             @Valid @NotNull List<ExperienceRubricCriterion> criteria,
