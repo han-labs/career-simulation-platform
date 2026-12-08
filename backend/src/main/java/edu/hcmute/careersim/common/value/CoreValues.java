@@ -72,6 +72,10 @@ public final class CoreValues {
         return JSON.valueToTree(value);
     }
 
+    public static <T> T convert(JsonNode node, Class<T> type) {
+        return JSON.convertValue(node, type);
+    }
+
     public static String write(Object value) {
         try {
             return JSON.writeValueAsString(value);

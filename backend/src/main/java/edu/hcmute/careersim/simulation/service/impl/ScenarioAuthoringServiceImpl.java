@@ -65,6 +65,9 @@ public class ScenarioAuthoringServiceImpl
         long root = dao.create(CoreValues.id(m.enterpriseId()), r.slug());
         long id = dao.version(root, r.draft().metadata());
         dao.replaceTasks(id, r.draft().tasks());
+        if (r.draft().experienceRubric() != null) {
+            dao.upsertExperienceRubric(id, r.draft().experienceRubric());
+        }
         audit.record(actor, "SCENARIO_DRAFT_CREATED", "scenario_version", id, Map.of());
         return dao.version(id, false);
     }
@@ -123,6 +126,9 @@ public class ScenarioAuthoringServiceImpl
                                                 t.rubric()))
                         .toList();
         dao.replaceTasks(id, tasks);
+        if (v.experienceRubric() != null) {
+            dao.upsertExperienceRubric(id, v.experienceRubric());
+        }
         return dao.version(id, false);
     }
 
@@ -141,6 +147,9 @@ public class ScenarioAuthoringServiceImpl
         validate(actor, CoreValues.id(v.enterpriseId()), r, v, false);
         dao.metadata(version, r.metadata());
         dao.replaceTasks(version, r.tasks());
+        if (r.experienceRubric() != null) {
+            dao.upsertExperienceRubric(version, r.experienceRubric());
+        }
         audit.record(
                 actor,
                 "SCENARIO_DRAFT_UPDATED",
@@ -158,7 +167,7 @@ public class ScenarioAuthoringServiceImpl
         var v = owned(actor, version, true);
         draft(v);
         CoreValues.match(revision, v.revision());
-        var r = new Draft(v.metadata(), v.tasks());
+        var r = new Draft(v.metadata(), v.tasks(), v.experienceRubric());
         validate(actor, CoreValues.id(v.enterpriseId()), r, v, true);
         if (r.tasks().stream().anyMatch(t -> !t.required()))
             CoreValues.invalid(
@@ -255,6 +264,8 @@ public class ScenarioAuthoringServiceImpl
         if (m.estimatedMinutes() < 1
                 || !Set.of("INTRODUCTORY", "INTERMEDIATE", "ADVANCED").contains(m.difficulty()))
             CoreValues.invalid("Invalid metadata.");
+        validateRecruitmentMetadata(m);
+        validateExperienceRubric(r.experienceRubric());
         translations(
                 m.translations(),
                 Set.of("title", "targetRole", "summary", "introduction", "learningObjectives"));
@@ -386,6 +397,43 @@ public class ScenarioAuthoringServiceImpl
                 });
     }
 
+    private void validateRecruitmentMetadata(Metadata m) {
+        if (m.experienceLevel() != null && m.experienceLevel().length() > 60)
+            CoreValues.invalid("Invalid experience level.");
+        if (m.workMode() != null
+                && !Set.of("ONSITE", "HYBRID", "REMOTE").contains(m.workMode()))
+            CoreValues.invalid("Invalid work mode.");
+        if (m.location() != null && m.location().length() > 160)
+            CoreValues.invalid("Invalid location.");
+        if (m.salaryMin() != null && m.salaryMin() < 0)
+            CoreValues.invalid("Invalid minimum salary.");
+        if (m.salaryMax() != null && m.salaryMax() < 0)
+            CoreValues.invalid("Invalid maximum salary.");
+        if (m.salaryMin() != null && m.salaryMax() != null && m.salaryMax() < m.salaryMin())
+            CoreValues.invalid("Maximum salary cannot be less than minimum salary.");
+        if (m.salaryCurrency() != null && m.salaryCurrency().length() > 12)
+            CoreValues.invalid("Invalid salary currency.");
+        if (m.jobDescription() != null && m.jobDescription().length() > 50000)
+            CoreValues.invalid("Job description is too long.");
+        if (m.experienceMode() != null
+                && !Set.of("EXPLORATION", "RECRUITMENT").contains(m.experienceMode()))
+            CoreValues.invalid("Invalid experience mode.");
+    }
+
+    private void validateExperienceRubric(ExperienceRubric rubric) {
+        if (rubric == null || rubric.criteria() == null || rubric.criteria().isEmpty()) return;
+        int totalWeight = 0;
+        for (var c : rubric.criteria()) {
+            if (c == null || c.name() == null || c.name().isBlank())
+                CoreValues.invalid("Rubric criterion name is required.");
+            if (c.weightPercent() < 0 || c.weightPercent() > 100)
+                CoreValues.invalid("Rubric criterion weight must be between 0 and 100.");
+            totalWeight += c.weightPercent();
+        }
+        if (totalWeight != 100)
+            CoreValues.invalid("Experience rubric criteria weights must total 100%.");
+    }
+
     @Transactional(readOnly = true)
     public CatalogPage search(CatalogQuery query) {
         return readDao.search(
@@ -396,7 +444,10 @@ public class ScenarioAuthoringServiceImpl
                         query.sort(),
                         query.cursor(),
                         query.limit(),
-                        industry(query.industry())));
+                        industry(query.industry()),
+                        query.experienceLevel(),
+                        query.workMode(),
+                        query.experienceMode()));
     }
 
     @Transactional(readOnly = true)

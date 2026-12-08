@@ -15,7 +15,8 @@ public class QuizTaskEvaluator {
                 || task.definitions().stream().anyMatch(Objects::isNull))
             CoreValues.invalid("Task and deliverable definitions required.");
         if (task.taskType() == null
-                || !Set.of("QUIZ", "TEXT", "PRACTICAL").contains(task.taskType()))
+                || !Set.of("QUIZ", "TEXT", "PRACTICAL", "SCREENING_QUIZ")
+                        .contains(task.taskType()))
             CoreValues.invalid("Select an explicit task type.");
         var rubric = task.rubric();
         if (rubric == null) return;

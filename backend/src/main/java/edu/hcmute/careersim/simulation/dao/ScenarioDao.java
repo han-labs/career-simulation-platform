@@ -64,7 +64,18 @@ public class ScenarioDao {
     public long version(long scenario, Metadata m) {
         long id =
                 jdbc.queryForObject(
-                        "INSERT INTO public.scenario_version(scenario_id,version_number,title,target_role,career_track,summary,introduction,learning_objectives,difficulty,estimated_minutes,translations,provenance,research_allowed) SELECT ?,COALESCE(MAX(version_number),0)+1,?,?,?,?,?,?,?,?,CAST(? AS jsonb),CAST(? AS jsonb),? FROM public.scenario_version WHERE scenario_id=? RETURNING id",
+                        """
+                        INSERT INTO public.scenario_version(
+                            scenario_id,version_number,title,target_role,career_track,summary,
+                            introduction,learning_objectives,difficulty,estimated_minutes,
+                            translations,provenance,research_allowed,
+                            experience_level,work_mode,location,salary_min,salary_max,
+                            salary_currency,salary_negotiable,application_deadline,job_description,experience_mode
+                        )
+                        SELECT ?,COALESCE(MAX(version_number),0)+1,?,?,?,?,?,?,?,?,CAST(? AS jsonb),CAST(? AS jsonb),?,
+                               ?,?,?,?,?,?,?,?,?,?
+                        FROM public.scenario_version WHERE scenario_id=? RETURNING id
+                        """,
                         Long.class,
                         scenario,
                         m.title(),
@@ -78,6 +89,22 @@ public class ScenarioDao {
                         CoreValues.write(m.translations()),
                         CoreValues.write(m.provenance()),
                         !Boolean.FALSE.equals(m.researchAllowed()),
+                        m.experienceLevel(),
+                        m.workMode(),
+                        m.location(),
+                        m.salaryMin(),
+                        m.salaryMax(),
+                        m.salaryCurrency() == null || m.salaryCurrency().isBlank()
+                                ? "VND"
+                                : m.salaryCurrency(),
+                        Boolean.TRUE.equals(m.salaryNegotiable()),
+                        m.applicationDeadline() == null
+                                ? null
+                                : java.sql.Timestamp.from(m.applicationDeadline()),
+                        m.jobDescription(),
+                        m.experienceMode() == null || m.experienceMode().isBlank()
+                                ? "EXPLORATION"
+                                : m.experienceMode(),
                         scenario);
         learning.create(id);
         return id;
@@ -95,31 +122,45 @@ public class ScenarioDao {
                                 WHERE v.id=?
                                 """
                                         + (lock ? " FOR UPDATE OF v" : ""),
-                                (r, n) ->
-                                        new Version(
-                                                Long.toString(r.getLong("id")),
-                                                Long.toString(r.getLong("scenario_id")),
-                                                Long.toString(r.getLong("enterprise_id")),
-                                                r.getInt("version_number"),
-                                                r.getString("status"),
-                                                r.getString("availability_status"),
-                                                r.getLong("row_version"),
-                                                r.getLong("scenario_revision"),
-                                                r.getString("content_hash"),
-                                                new Metadata(
-                                                        r.getString("title"),
-                                                        r.getString("target_role"),
-                                                        r.getString("career_track"),
-                                                        r.getString("summary"),
-                                                        r.getString("introduction"),
-                                                        r.getString("learning_objectives"),
-                                                        r.getString("difficulty"),
-                                                        r.getInt("estimated_minutes"),
-                                                        CoreValues.json(
-                                                                r.getString("translations")),
-                                                        CoreValues.json(r.getString("provenance")),
-                                                        r.getBoolean("version_research_allowed")),
-                                                List.of()),
+                                (r, n) -> {
+                                    var deadlineTs = r.getTimestamp("application_deadline");
+                                    return new Version(
+                                            Long.toString(r.getLong("id")),
+                                            Long.toString(r.getLong("scenario_id")),
+                                            Long.toString(r.getLong("enterprise_id")),
+                                            r.getInt("version_number"),
+                                            r.getString("status"),
+                                            r.getString("availability_status"),
+                                            r.getLong("row_version"),
+                                            r.getLong("scenario_revision"),
+                                            r.getString("content_hash"),
+                                            new Metadata(
+                                                    r.getString("title"),
+                                                    r.getString("target_role"),
+                                                    r.getString("career_track"),
+                                                    r.getString("summary"),
+                                                    r.getString("introduction"),
+                                                    r.getString("learning_objectives"),
+                                                    r.getString("difficulty"),
+                                                    r.getInt("estimated_minutes"),
+                                                    CoreValues.json(r.getString("translations")),
+                                                    CoreValues.json(r.getString("provenance")),
+                                                    r.getBoolean("version_research_allowed"),
+                                                    r.getString("experience_level"),
+                                                    r.getString("work_mode"),
+                                                    r.getString("location"),
+                                                    r.getObject("salary_min", Long.class),
+                                                    r.getObject("salary_max", Long.class),
+                                                    r.getString("salary_currency"),
+                                                    r.getObject("salary_negotiable", Boolean.class),
+                                                    deadlineTs == null
+                                                            ? null
+                                                            : deadlineTs.toInstant(),
+                                                    r.getString("job_description"),
+                                                    r.getString("experience_mode")),
+                                            List.of(),
+                                            null);
+                                },
                                 id)
                         .stream()
                         .findFirst()
@@ -135,7 +176,74 @@ public class ScenarioDao {
                 v.scenarioRevision(),
                 v.contentHash(),
                 v.metadata(),
-                tasks(id));
+                tasks(id),
+                experienceRubric(id));
+    }
+
+    public ExperienceRubric experienceRubric(long versionId) {
+        return jdbc.query(
+                        """
+                        SELECT criteria_json::text,jd_mapping_json::text,assumptions_json::text,source,model_name,generated_at
+                        FROM public.scenario_experience_rubric
+                        WHERE scenario_version_id=?
+                        """,
+                        (r, n) -> {
+                            var generatedTs = r.getTimestamp("generated_at");
+                            return new ExperienceRubric(
+                                    readList(r.getString(1), ExperienceRubricCriterion.class),
+                                    readList(r.getString(2), JdMappingItem.class),
+                                    readList(r.getString(3), String.class),
+                                    r.getString("source"),
+                                    r.getString("model_name"),
+                                    generatedTs == null ? null : generatedTs.toInstant());
+                        },
+                        versionId)
+                .stream()
+                .findFirst()
+                .orElse(null);
+    }
+
+    public void upsertExperienceRubric(long versionId, ExperienceRubric rubric) {
+        if (rubric == null) {
+            jdbc.update(
+                    "DELETE FROM public.scenario_experience_rubric WHERE scenario_version_id=?",
+                    versionId);
+            return;
+        }
+        jdbc.update(
+                """
+                INSERT INTO public.scenario_experience_rubric(
+                    scenario_version_id,criteria_json,jd_mapping_json,assumptions_json,source,model_name,generated_at,updated_at
+                ) VALUES (?,CAST(? AS jsonb),CAST(? AS jsonb),CAST(? AS jsonb),?,?,?,CURRENT_TIMESTAMP)
+                ON CONFLICT (scenario_version_id) DO UPDATE SET
+                    criteria_json=EXCLUDED.criteria_json,
+                    jd_mapping_json=EXCLUDED.jd_mapping_json,
+                    assumptions_json=EXCLUDED.assumptions_json,
+                    source=EXCLUDED.source,
+                    model_name=EXCLUDED.model_name,
+                    generated_at=EXCLUDED.generated_at,
+                    updated_at=CURRENT_TIMESTAMP
+                """,
+                versionId,
+                CoreValues.write(rubric.criteria() == null ? List.of() : rubric.criteria()),
+                CoreValues.write(rubric.jdMapping() == null ? List.of() : rubric.jdMapping()),
+                CoreValues.write(rubric.assumptions() == null ? List.of() : rubric.assumptions()),
+                rubric.source() == null ? "MANUAL" : rubric.source(),
+                rubric.modelName(),
+                rubric.generatedAt() == null
+                        ? null
+                        : java.sql.Timestamp.from(rubric.generatedAt()));
+    }
+
+    private <T> List<T> readList(String json, Class<T> elementType) {
+        if (json == null || json.isBlank()) return List.of();
+        var node = CoreValues.json(json);
+        if (!node.isArray()) return List.of();
+        var list = new ArrayList<T>(node.size());
+        for (var item : node) {
+            list.add(CoreValues.convert(item, elementType));
+        }
+        return list;
     }
 
     public List<Task> tasks(long version) {
@@ -253,7 +361,19 @@ public class ScenarioDao {
 
     public void metadata(long id, Metadata m) {
         jdbc.update(
-                "UPDATE public.scenario_version SET title=?,target_role=?,career_track=?,summary=?,introduction=?,learning_objectives=?,difficulty=?,estimated_minutes=?,translations=CAST(? AS jsonb),provenance=CAST(? AS jsonb),research_allowed=COALESCE(?,research_allowed),row_version=row_version+1 WHERE id=?",
+                """
+                UPDATE public.scenario_version
+                SET title=?,target_role=?,career_track=?,summary=?,introduction=?,learning_objectives=?,
+                    difficulty=?,estimated_minutes=?,translations=CAST(? AS jsonb),provenance=CAST(? AS jsonb),
+                    research_allowed=COALESCE(?,research_allowed),
+                    experience_level=?,work_mode=?,location=?,salary_min=?,salary_max=?,
+                    salary_currency=COALESCE(?,salary_currency),
+                    salary_negotiable=COALESCE(?,salary_negotiable),
+                    application_deadline=?,job_description=?,
+                    experience_mode=COALESCE(?,experience_mode),
+                    row_version=row_version+1
+                WHERE id=?
+                """,
                 m.title(),
                 m.targetRole(),
                 m.careerTrack(),
@@ -265,6 +385,18 @@ public class ScenarioDao {
                 CoreValues.write(m.translations()),
                 CoreValues.write(m.provenance()),
                 m.researchAllowed(),
+                m.experienceLevel(),
+                m.workMode(),
+                m.location(),
+                m.salaryMin(),
+                m.salaryMax(),
+                m.salaryCurrency(),
+                m.salaryNegotiable(),
+                m.applicationDeadline() == null
+                        ? null
+                        : java.sql.Timestamp.from(m.applicationDeadline()),
+                m.jobDescription(),
+                m.experienceMode(),
                 id);
     }
 
@@ -513,6 +645,16 @@ public class ScenarioDao {
                 m.estimatedMinutes(),
                 m.translations(),
                 CoreValues.tree(Map.of()),
-                m.researchAllowed());
+                m.researchAllowed(),
+                m.experienceLevel(),
+                m.workMode(),
+                m.location(),
+                m.salaryMin(),
+                m.salaryMax(),
+                m.salaryCurrency(),
+                m.salaryNegotiable(),
+                m.applicationDeadline(),
+                m.jobDescription(),
+                m.experienceMode());
     }
 }
