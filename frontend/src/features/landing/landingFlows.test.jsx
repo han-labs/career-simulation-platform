@@ -131,7 +131,7 @@ it('sends the homepage search to the actual catalogue and keeps the selected tra
   fireEvent.change(search.getByRole('searchbox', { name: 'Role or keyword' }), { target: { value: 'API' } })
   fireEvent.change(track, { target: { value: 'BACKEND_DEVELOPMENT' } })
   fireEvent.submit(screen.getByRole('search', { name: 'Find an experience' }))
-  await screen.findByRole('heading', { name: 'Jobs', level: 1 })
+  await screen.findByRole('heading', { name: 'IT Jobs', level: 1 })
   expect(apiRequest.mock.calls.some(([path]) => path.includes('q=API') && path.includes('careerTrack=BACKEND_DEVELOPMENT'))).toBe(true)
 })
 
