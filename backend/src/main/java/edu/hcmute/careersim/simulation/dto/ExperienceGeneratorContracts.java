@@ -1,0 +1,44 @@
+package edu.hcmute.careersim.simulation.dto;
+
+import edu.hcmute.careersim.simulation.dto.ScenarioContracts.ExperienceRubric;
+import jakarta.validation.constraints.*;
+import java.util.List;
+
+public final class ExperienceGeneratorContracts {
+    private ExperienceGeneratorContracts() {}
+
+    public record GenerateExperienceDraftRequest(
+            @NotBlank @Size(max = 50000) String jobDescription,
+            @Size(max = 120) String targetRole,
+            @Size(max = 60) String careerTrack,
+            @Size(max = 60) String experienceLevel,
+            @Pattern(regexp = "INTRODUCTORY|INTERMEDIATE|ADVANCED") String difficulty,
+            @Min(10) @Max(480) Integer estimatedMinutes,
+            @Min(1) @Max(5) Integer taskCount,
+            @Size(max = 10000) String sampleContext) {}
+
+    public record GeneratedTask(
+            int position,
+            String title,
+            String workplaceContext,
+            String instructions,
+            String deliverableName,
+            String deliverableFormat) {}
+
+    public record ScreeningQuestion(
+            String id, String question, String type, List<String> options, boolean required) {}
+
+    public record GeneratedExperienceDraft(
+            String status,
+            String modelName,
+            String fallbackReason,
+            String title,
+            String summary,
+            String introduction,
+            String learningObjectives,
+            List<GeneratedTask> tasks,
+            List<ScreeningQuestion> screeningQuestions,
+            ExperienceRubric experienceRubric) {}
+
+    public record ExtractedJdResponse(String text, String fileName) {}
+}

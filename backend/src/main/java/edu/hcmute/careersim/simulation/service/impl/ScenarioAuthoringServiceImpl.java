@@ -7,17 +7,20 @@ import edu.hcmute.careersim.common.value.CoreValues;
 import edu.hcmute.careersim.enterprise.access.EnterpriseAccess;
 import edu.hcmute.careersim.identity.access.ActorAccess;
 import edu.hcmute.careersim.simulation.access.ScenarioCatalogAccess;
+import edu.hcmute.careersim.simulation.adapter.JdTextExtractor;
 import edu.hcmute.careersim.simulation.dao.ScenarioDao;
 import edu.hcmute.careersim.simulation.domain.DeliverableValidator;
+import edu.hcmute.careersim.simulation.dto.ExperienceGeneratorContracts.*;
 import edu.hcmute.careersim.simulation.dto.ScenarioContracts.*;
+import edu.hcmute.careersim.simulation.service.ExperienceDraftGenerator;
 import edu.hcmute.careersim.simulation.service.ScenarioAuthoringService;
 import java.util.*;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 @Service
-@RequiredArgsConstructor
 public class ScenarioAuthoringServiceImpl
         implements ScenarioAuthoringService, ScenarioCatalogAccess {
     @Transactional(readOnly = true)
@@ -34,6 +37,44 @@ public class ScenarioAuthoringServiceImpl
     private final DeliverableValidator validator;
     private final FileAssetService files;
     private final AuditWriter audit;
+    private final ExperienceDraftGenerator experienceGenerator;
+    private final JdTextExtractor jdExtractor;
+
+    public ScenarioAuthoringServiceImpl(
+            ScenarioDao dao,
+            edu.hcmute.careersim.simulation.dao.ScenarioReadDao readDao,
+            edu.hcmute.careersim.simulation.domain.QuizTaskEvaluator quiz,
+            ActorAccess actors,
+            EnterpriseAccess enterprise,
+            DeliverableValidator validator,
+            FileAssetService files,
+            AuditWriter audit) {
+        this(dao, readDao, quiz, actors, enterprise, validator, files, audit, null, null);
+    }
+
+    @Autowired
+    public ScenarioAuthoringServiceImpl(
+            ScenarioDao dao,
+            edu.hcmute.careersim.simulation.dao.ScenarioReadDao readDao,
+            edu.hcmute.careersim.simulation.domain.QuizTaskEvaluator quiz,
+            ActorAccess actors,
+            EnterpriseAccess enterprise,
+            DeliverableValidator validator,
+            FileAssetService files,
+            AuditWriter audit,
+            ExperienceDraftGenerator experienceGenerator,
+            JdTextExtractor jdExtractor) {
+        this.dao = dao;
+        this.readDao = readDao;
+        this.quiz = quiz;
+        this.actors = actors;
+        this.enterprise = enterprise;
+        this.validator = validator;
+        this.files = files;
+        this.audit = audit;
+        this.experienceGenerator = experienceGenerator;
+        this.jdExtractor = jdExtractor;
+    }
 
     private Version owned(long actor, long version, boolean lock) {
         ActorAccess.requireRole(actors.requireId(actor), "ENTERPRISE");
@@ -249,6 +290,30 @@ public class ScenarioAuthoringServiceImpl
         CoreValues.text(r.code(), 80);
         CoreValues.text(r.name(), 160);
         return dao.skill(r);
+    }
+
+    public GeneratedExperienceDraft generateExperienceDraft(
+            long actor, GenerateExperienceDraftRequest request) {
+        ActorAccess.requireRole(actors.lock(actor), "ENTERPRISE");
+        var membership = enterprise.mine(actor);
+        enterprise.requireMember(actor, CoreValues.id(membership.enterpriseId()));
+        if (experienceGenerator == null) {
+            throw new ApiException(
+                    ErrorCode.SERVICE_UNAVAILABLE, "Experience draft generator is unavailable.");
+        }
+        return experienceGenerator.generate(request);
+    }
+
+    public ExtractedJdResponse extractJdText(long actor, MultipartFile file) {
+        ActorAccess.requireRole(actors.lock(actor), "ENTERPRISE");
+        var membership = enterprise.mine(actor);
+        enterprise.requireMember(actor, CoreValues.id(membership.enterpriseId()));
+        if (jdExtractor == null) {
+            throw new ApiException(ErrorCode.SERVICE_UNAVAILABLE, "JD extractor is unavailable.");
+        }
+        String text = jdExtractor.extract(file);
+        String name = file.getOriginalFilename() == null ? "jd" : file.getOriginalFilename();
+        return new ExtractedJdResponse(text, name);
     }
 
     private void validate(long actor, long tenant, Draft r, Version previous, boolean publish) {
