@@ -2,6 +2,9 @@ import { messages } from './messages.js'
 import { contentMessages } from './contentMessages.js'
 import { coreMessages } from './coreMessages.js'
 import { agentMessages } from './agentMessages.js'
+import { jobiVoiceMessages } from '../../features/agents/jobiVoiceMessages.js'
+import { agentStudioPolishMessages } from './agentStudioPolishMessages.js'
+import { knowledgePolishMessages } from '../../features/admin/knowledge/knowledgePolishMessages.js'
 import { identityMessages } from './identityMessages.js'
 import { assessmentMessages } from './assessmentMessages.js'
 import { usageMessages } from './usageMessages.js'
@@ -29,6 +32,9 @@ const dictionary = {
   ...contentMessages,
   ...coreMessages,
   ...agentMessages,
+  ...jobiVoiceMessages,
+  ...agentStudioPolishMessages,
+  ...knowledgePolishMessages,
   ...assessmentMessages,
   ...identityMessages,
   ...landingRedesignMessages,

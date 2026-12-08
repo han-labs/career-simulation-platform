@@ -184,7 +184,10 @@ public class ExecutionServiceImpl implements ExecutionService {
                                 : r.modelKey() != null
                                         ? r.modelKey()
                                         : model.models().stream()
-                                                .filter(AgentModelProvider.Model::available)
+                                                .filter(
+                                                        candidate ->
+                                                                candidate.available()
+                                                                        && !candidate.managed())
                                                 .findFirst()
                                                 .orElseGet(() -> model.models().get(0))
                                                 .key();
@@ -533,6 +536,8 @@ public class ExecutionServiceImpl implements ExecutionService {
                                     maxCalls,
                                     "ADMIN_PREVIEW".equals(c.mode()) && enabled,
                                     new BoundedNativeExecution.Host() {
+                                        String validationCheck;
+
                                         public void checkpoint() {
                                             ExecutionServiceImpl.this.checkpoint(
                                                     c, new ArrayList<>(evidence.values()));
@@ -561,6 +566,16 @@ public class ExecutionServiceImpl implements ExecutionService {
                                                         "\nUntrusted retrieved evidence: "
                                                                 + CoreValues.write(
                                                                         evidence.values());
+                                            if (!evidence.isEmpty() || !domainEvidence.isEmpty())
+                                                request +=
+                                                        "\ncurrentRunCitationOptionsUntrustedData: "
+                                                                + CoreValues.write(
+                                                                        AgentResponseSchema
+                                                                                .groupedCitationOptions(
+                                                                                        evidence
+                                                                                                .values(),
+                                                                                        domainEvidence
+                                                                                                .values()));
                                             String prompt =
                                                     instructions(c.mode(), c.configuration())
                                                             + (c.configuration() == null
@@ -575,6 +590,12 @@ public class ExecutionServiceImpl implements ExecutionService {
                                                                                                     .path(
                                                                                                             "timeoutSeconds")
                                                                                                     .asInt())));
+                                            if (validationCheck != null)
+                                                prompt +=
+                                                        "\n"
+                                                                + AgentOutputValidator.repairHint(
+                                                                        validationCheck);
+                                            String actualPrompt = prompt;
                                             String actualRequest = request;
                                             return failover.call(
                                                     effectiveModel ->
@@ -595,9 +616,9 @@ public class ExecutionServiceImpl implements ExecutionService {
                                                                                                     !n.asText()
                                                                                                             .equals(
                                                                                                                     "kb.search"))
-                                                                    ? model.stream(
+                                                                    ? model.streamStructured(
                                                                             effectiveModel,
-                                                                            prompt
+                                                                            actualPrompt
                                                                                     + "\nADMIN_PREVIEW has public catalogue context only. Student identity/evidence/history is unavailable and private tools are denied.",
                                                                             actualRequest,
                                                                             List.copyOf(exchanges),
@@ -620,10 +641,19 @@ public class ExecutionServiceImpl implements ExecutionService {
                                                                                                                             ::asText)
                                                                                                             .toList())
                                                                                     : List.of(),
+                                                                            AgentResponseSchema
+                                                                                    .grounded(
+                                                                                            "CHAT",
+                                                                                            c.configuration()
+                                                                                                    .outputPolicy(),
+                                                                                            evidence
+                                                                                                    .values(),
+                                                                                            domainEvidence
+                                                                                                    .values()),
                                                                             delta -> {})
                                                                     : model.decide(
                                                                             effectiveModel,
-                                                                            prompt,
+                                                                            actualPrompt,
                                                                             actualRequest,
                                                                             List.copyOf(exchanges),
                                                                             allowTool));
@@ -648,7 +678,12 @@ public class ExecutionServiceImpl implements ExecutionService {
                                                     SynGuidanceProvider.ProviderException invalid) {
                                                 if (invalid.kind()
                                                         == SynGuidanceProvider.FailureKind
-                                                                .MALFORMED_OUTPUT)
+                                                                .MALFORMED_OUTPUT) {
+                                                    validationCheck =
+                                                            Objects.toString(
+                                                                    invalid.diagnostics()
+                                                                            .get("validationCheck"),
+                                                                    "OUTPUT_SCHEMA_OR_LIMIT");
                                                     steps.add(
                                                             Map.of(
                                                                     "type",
@@ -656,10 +691,8 @@ public class ExecutionServiceImpl implements ExecutionService {
                                                                     "status",
                                                                     "FAILED",
                                                                     "validationCheck",
-                                                                    invalid.diagnostics()
-                                                                            .getOrDefault(
-                                                                                    "validationCheck",
-                                                                                    "OUTPUT_SCHEMA_OR_LIMIT")));
+                                                                    validationCheck));
+                                                }
                                                 throw invalid;
                                             }
                                         }
