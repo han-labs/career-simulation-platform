@@ -19,6 +19,7 @@ import EnterpriseWorkspace from '../features/enterprise/EnterpriseWorkspace.jsx'
 import EnterpriseIntroPage from '../features/enterprise/EnterpriseIntroPage.jsx'
 import EnterpriseAnalyticsPage from '../features/enterprise/EnterpriseAnalyticsPage.jsx'
 import EnterpriseLayout from '../features/enterprise/EnterpriseLayout.jsx'
+import JobWizardPage from '../features/enterprise/wizard/JobWizardPage.jsx'
 import { agentPlatformEnabled } from '../features/admin/agentPlatform/platformApi.js'
 import KnowledgeStudioPage from '../features/admin/knowledge/KnowledgeStudioPage.jsx'
 import AgentBuilderPage from '../features/admin/agents/AgentBuilderPage.jsx'
@@ -105,6 +106,8 @@ function App() {
         <Route path="simulation/:slug" element={<LegacySimulationRedirect detail />} />
         {coreEnabled && <Route path="enterprise" element={<EnterpriseEntry />} />}
         {coreEnabled && <Route element={<EnterpriseShellOutlet />}>
+          <Route path="enterprise/jobs/new" element={<JobWizardPage />} />
+          <Route path="enterprise/jobs/:scenarioId/edit" element={<JobWizardPage />} />
           <Route path="enterprise/analytics" element={<EnterpriseAnalyticsPage />} />
           <Route path="enterprise/analytics/:scenarioId" element={<EnterpriseAnalyticsPage />} />
           <Route path="enterprise/profile" element={<CompanyProfilePage />} />

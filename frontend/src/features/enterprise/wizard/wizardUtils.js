@@ -1,0 +1,290 @@
+export function slugify(text) {
+  const base = String(text || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 100)
+  return base || `job-${Date.now().toString(36)}`
+}
+
+export function defaultScreeningQuestions() {
+  return [
+    {
+      id: 'q1',
+      question: 'When are you available to start if selected?',
+      type: 'SINGLE_CHOICE',
+      options: ['Immediately', 'Within 2 weeks', '1 month notice', 'Flexible'],
+      required: true,
+    },
+    {
+      id: 'q2',
+      question: 'What days and time slots work best for an interview?',
+      type: 'TEXT',
+      options: [],
+      required: true,
+    },
+    {
+      id: 'q3',
+      question: 'Do you have any questions about the role or team?',
+      type: 'TEXT',
+      options: [],
+      required: false,
+    },
+  ]
+}
+
+export function defaultRubric() {
+  return {
+    criteria: [
+      {
+        name: 'Problem understanding & correctness',
+        description: 'Addresses the core scenario requirements accurately.',
+        weightPercent: 40,
+      },
+      {
+        name: 'Solution design & trade-offs',
+        description: 'Explains practical engineering or domain trade-offs clearly.',
+        weightPercent: 35,
+      },
+      {
+        name: 'Clarity & verification',
+        description: 'Communicates steps and edge-case checks clearly.',
+        weightPercent: 25,
+      },
+    ],
+    jdMapping: [],
+    assumptions: [],
+    source: 'MANUAL',
+    modelName: null,
+    generatedAt: null,
+  }
+}
+
+export function createBlankWizardState() {
+  return {
+    slug: '',
+    slugTouched: false,
+    targetRole: '',
+    careerTrack: 'Backend',
+    experienceLevel: 'Mid-level',
+    workMode: 'HYBRID',
+    location: 'Ho Chi Minh City',
+    salaryMin: '',
+    salaryMax: '',
+    salaryCurrency: 'VND',
+    salaryNegotiable: false,
+    applicationDeadline: '',
+    researchAllowed: true,
+    jobDescription: '',
+    sampleContext: '',
+    experienceTitle: '',
+    summary: '',
+    introduction: '',
+    learningObjectives: '',
+    difficulty: 'INTERMEDIATE',
+    estimatedMinutes: 30,
+    tasks: [
+      {
+        id: null,
+        position: 1,
+        title: '',
+        workplaceContext: '',
+        instructions: '',
+        deliverableName: 'Work sample response',
+        deliverableFormat: 'TEXT',
+        resources: [],
+      },
+    ],
+    screeningQuestions: defaultScreeningQuestions(),
+    experienceRubric: defaultRubric(),
+    provenanceReviewed: false,
+    provenanceOrigin: 'ORIGINAL',
+    provenanceLicense: 'Internal enterprise recruitment content',
+  }
+}
+
+export function rubricTotalWeight(criteria) {
+  return (criteria || []).reduce((sum, item) => sum + (Number(item?.weightPercent) || 0), 0)
+}
+
+export function buildScenarioDraftPayload(state, userId) {
+  const practicalTasks = (state.tasks || []).map((task, idx) => ({
+    id: task.id || null,
+    position: idx + 1,
+    title: task.title?.trim() || `Task ${idx + 1}`,
+    workplaceContext: task.workplaceContext?.trim() || state.summary?.trim() || 'Workplace scenario',
+    instructions: task.instructions?.trim() || 'Complete the practical task described.',
+    required: true,
+    taskType: 'PRACTICAL',
+    rubric: null,
+    translations: {},
+    definitions: [
+      {
+        id: null,
+        position: 1,
+        name: task.deliverableName?.trim() || 'Response',
+        format: ['TEXT', 'URL', 'FILE'].includes(task.deliverableFormat) ? task.deliverableFormat : 'TEXT',
+        required: true,
+        validationConfig:
+          task.deliverableFormat === 'FILE'
+            ? { schemaVersion: 1, maxSizeBytes: 10485760, allowedMimeTypes: ['application/pdf', 'application/zip'] }
+            : { schemaVersion: 1, minLength: 1, maxLength: 10000 },
+      },
+    ],
+    resources: (task.resources || []).map((r, rIdx) => ({
+      id: r.id || null,
+      position: rIdx + 1,
+      title: r.title || 'Attachment',
+      fileAssetId: r.fileAssetId || null,
+      externalUrl: r.externalUrl || null,
+      releasePolicy: 'TASK_ACCESS',
+    })),
+    skillIds: [],
+    modelAnswer: null,
+  }))
+
+  const screeningProperties = {}
+  const screeningRequired = []
+  ;(state.screeningQuestions || []).forEach((q, idx) => {
+    const key = q.id || `q${idx + 1}`
+    screeningProperties[key] =
+      q.type === 'SINGLE_CHOICE' && q.options?.length
+        ? { type: 'string', enum: q.options }
+        : { type: 'string' }
+    if (q.required) screeningRequired.push(key)
+  })
+
+  const tasks = [
+    ...practicalTasks,
+    ...(state.screeningQuestions?.length
+      ? [
+          {
+            id: null,
+            position: practicalTasks.length + 1,
+            title: 'Quick screening quiz for HR',
+            workplaceContext: 'Non-graded logistics and availability questions for the recruitment team.',
+            instructions: JSON.stringify(state.screeningQuestions),
+            required: true,
+            taskType: 'SCREENING_QUIZ',
+            rubric: null,
+            translations: {},
+            definitions: [
+              {
+                id: null,
+                position: 1,
+                name: 'Screening responses',
+                format: 'JSON',
+                required: true,
+                validationConfig: {
+                  schemaVersion: 1,
+                  jsonSchema: {
+                    type: 'object',
+                    properties: screeningProperties,
+                    required: screeningRequired,
+                  },
+                },
+              },
+            ],
+            resources: [],
+            skillIds: [],
+            modelAnswer: null,
+          },
+        ]
+      : []),
+  ]
+
+  const deadlineIso = state.applicationDeadline
+    ? new Date(`${state.applicationDeadline}T23:59:59Z`).toISOString()
+    : null
+
+  return {
+    metadata: {
+      title: state.experienceTitle?.trim() || `${state.targetRole?.trim() || 'Role'} Job Experience`,
+      targetRole: state.targetRole?.trim() || 'Software Engineer',
+      careerTrack: state.careerTrack?.trim() || 'Backend',
+      summary: state.summary?.trim() || `Practical job experience for ${state.targetRole || 'this role'}.`,
+      introduction: state.introduction?.trim() || state.jobDescription?.trim() || 'Complete the practical tasks below.',
+      learningObjectives: state.learningObjectives?.trim() || 'Apply practical skills to a representative work sample.',
+      difficulty: state.difficulty || 'INTERMEDIATE',
+      estimatedMinutes: Number(state.estimatedMinutes) || 30,
+      translations: {},
+      provenance: {
+        schemaVersion: 1,
+        origin: state.provenanceOrigin || 'ORIGINAL',
+        sourceUrl: '',
+        license: state.provenanceLicense || 'Internal enterprise recruitment content',
+        reviewedByUserId: state.provenanceReviewed && userId ? String(userId) : null,
+        reviewedAt: state.provenanceReviewed ? new Date().toISOString() : null,
+        notes: 'Recruitment job experience',
+      },
+      researchAllowed: Boolean(state.researchAllowed),
+      experienceLevel: state.experienceLevel || null,
+      workMode: state.workMode || null,
+      location: state.location?.trim() || null,
+      salaryMin: state.salaryNegotiable || state.salaryMin === '' ? null : Number(state.salaryMin),
+      salaryMax: state.salaryNegotiable || state.salaryMax === '' ? null : Number(state.salaryMax),
+      salaryCurrency: state.salaryCurrency || 'VND',
+      salaryNegotiable: Boolean(state.salaryNegotiable),
+      applicationDeadline: deadlineIso,
+      jobDescription: state.jobDescription?.trim() || null,
+      experienceMode: 'RECRUITMENT',
+    },
+    tasks,
+    experienceRubric: state.experienceRubric,
+  }
+}
+
+export function versionToWizardState(version) {
+  const base = createBlankWizardState()
+  if (!version) return base
+  const m = version.metadata || {}
+  const practicalTasks = (version.tasks || [])
+    .filter(t => t.taskType !== 'SCREENING_QUIZ')
+    .map((t, idx) => ({
+      id: t.id || null,
+      position: idx + 1,
+      title: t.title || '',
+      workplaceContext: t.workplaceContext || '',
+      instructions: t.instructions || '',
+      deliverableName: t.definitions?.[0]?.name || 'Work sample response',
+      deliverableFormat: t.definitions?.[0]?.format || 'TEXT',
+      resources: t.resources || [],
+    }))
+  const screeningTask = (version.tasks || []).find(t => t.taskType === 'SCREENING_QUIZ')
+  let screeningQuestions = defaultScreeningQuestions()
+  if (screeningTask?.instructions) {
+    try {
+      const parsed = JSON.parse(screeningTask.instructions)
+      if (Array.isArray(parsed) && parsed.length > 0) screeningQuestions = parsed
+    } catch {
+      // Keep default screening questions when stored instructions are plain text.
+    }
+  }
+  return {
+    ...base,
+    targetRole: m.targetRole || '',
+    careerTrack: m.careerTrack || 'Backend',
+    experienceLevel: m.experienceLevel || 'Mid-level',
+    workMode: m.workMode || 'HYBRID',
+    location: m.location || '',
+    salaryMin: m.salaryMin ?? '',
+    salaryMax: m.salaryMax ?? '',
+    salaryCurrency: m.salaryCurrency || 'VND',
+    salaryNegotiable: Boolean(m.salaryNegotiable),
+    applicationDeadline: m.applicationDeadline ? String(m.applicationDeadline).slice(0, 10) : '',
+    researchAllowed: m.researchAllowed !== false,
+    jobDescription: m.jobDescription || '',
+    experienceTitle: m.title || '',
+    summary: m.summary || '',
+    introduction: m.introduction || '',
+    learningObjectives: m.learningObjectives || '',
+    difficulty: m.difficulty || 'INTERMEDIATE',
+    estimatedMinutes: m.estimatedMinutes || 30,
+    tasks: practicalTasks.length ? practicalTasks : base.tasks,
+    screeningQuestions,
+    experienceRubric: version.experienceRubric || base.experienceRubric,
+    provenanceReviewed: Boolean(m.provenance?.reviewedByUserId),
+  }
+}
