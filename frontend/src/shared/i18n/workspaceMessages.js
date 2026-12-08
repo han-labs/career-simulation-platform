@@ -420,4 +420,32 @@ Submission summary ⇢ Tóm tắt hồ sơ đã gửi
 Submitted at ⇢ Thời gian gửi
 View participation record ⇢ Xem giấy xác nhận tham gia
 Track application status ⇢ Theo dõi trạng thái hồ sơ
+Could not load evaluation. ⇢ Không thể tải đánh giá ứng viên.
+Could not draft feedback. ⇢ Không thể soạn nháp phản hồi.
+Feedback saved and queued for candidate. ⇢ Đã lưu và xếp hàng gửi phản hồi tới ứng viên.
+Feedback draft saved. ⇢ Đã lưu bản nháp phản hồi.
+Could not save feedback. ⇢ Không thể lưu phản hồi.
+View original CV (PDF) ⇢ Xem CV gốc (PDF)
+HR decision ⇢ Quyết định của HR
+Reviewing ⇢ Đang xem xét
+Invite to interview ⇢ Mời phỏng vấn
+Not suitable ⇢ Chưa phù hợp
+AI analysis is for reference only based on submission evidence. HR reviews the original work and makes the interview decision. ⇢ Phân tích AI chỉ mang tính tham khảo dựa trên bằng chứng bài làm. HR xem bài gốc và tự quyết định mời phỏng vấn.
+Candidate work sample (Original) ⇢ Bài làm gốc của ứng viên (Work Sample)
+Completed tasks ⇢ Nhiệm vụ đã hoàn thành
+Review the candidate submission directly alongside the original CV before checking AI reference notes. ⇢ Hãy xem trực tiếp bài làm và CV gốc của ứng viên trước khi tham khảo nhận xét từ AI.
+Quick screening quiz ⇢ Câu hỏi sàng lọc nhanh
+Availability, interview schedule preferences, and candidate questions for HR. ⇢ Thời gian nhận việc, lịch rảnh phỏng vấn và câu hỏi gửi HR.
+Loading AI reference analysis… ⇢ Đang tải phân tích tham khảo từ AI…
+CV–JD Match (Reference) ⇢ Đối chiếu CV–JD (Tham khảo)
+Matched on CV ⇢ Điểm khớp trên CV
+Verify in work sample / interview ⇢ Cần kiểm chứng qua bài làm / phỏng vấn
+Objective summary & Rubric suggestions (AI) ⇢ Tóm tắt trung thực & Gợi ý Rubric (AI)
+Suggested interview probes ⇢ Gợi ý câu hỏi phỏng vấn
+Candidate feedback (Optional) ⇢ Phản hồi ứng viên (Tùy chọn)
+Send feedback email with learning suggestions ⇢ Gửi email phản hồi kèm gợi ý rèn luyện
+Draft feedback with AI ⇢ AI soạn nháp phản hồi
+Feedback draft ⇢ Bản nháp phản hồi
+Write or generate a constructive feedback draft for HR review... ⇢ Nhập hoặc tạo bản nháp phản hồi để HR duyệt trước khi gửi...
+Save & send feedback ⇢ Lưu & gửi phản hồi
 `.trim().split('\n').map(line => line.split(' ⇢ ')))

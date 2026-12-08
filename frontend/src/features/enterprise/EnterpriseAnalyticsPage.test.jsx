@@ -195,6 +195,7 @@ it('opens an owned job and keeps CV, invitation and status actions scoped to eac
     })
     if (url.includes('?scenarioId=4')) return Promise.resolve(result)
     if (url === path + '/participants/24/review') return Promise.resolve({ reviewStartedAt: null, reviewedAt: null })
+    if (url.endsWith('/evaluation')) return Promise.resolve({ hrDecision: 'PENDING', provenance: 'FALLBACK' })
     return defaultRead(url)
   })
   render(<MemoryRouter initialEntries={['/enterprise/analytics']}><I18nProvider initialLocale="en"><Routes>
@@ -214,8 +215,8 @@ it('opens an owned job and keeps CV, invitation and status actions scoped to eac
   fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
   fireEvent.click(within(shared).getByRole('button', { name: 'Details' }))
   const details = screen.getByRole('dialog', { name: 'Shared Candidate' })
-  expect(within(details).getByText('2 / 2')).toBeTruthy()
-  expect(await within(details).findByRole('button', { name: 'Start review' })).toBeTruthy()
+  expect(within(details).getByText(/2 \/ 2/)).toBeTruthy()
+  expect(await within(details).findByRole('button', { name: 'Draft feedback with AI' })).toBeTruthy()
   expect(await within(details).findByText(/Left the attempt tab/)).toBeTruthy()
   expect(apiRequest).toHaveBeenCalledWith(path + '/participants/24/integrity-events?scenarioId=4', expect.anything())
   fireEvent.keyDown(details, { key: 'Escape' })
