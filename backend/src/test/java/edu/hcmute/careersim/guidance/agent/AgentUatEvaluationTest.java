@@ -143,7 +143,7 @@ class AgentUatEvaluationTest {
                 return true;
             }
             if (id.equals("E16")) {
-                var tools = new StudentEvidenceTools(null, null, null, null, null, null);
+                var tools = new StudentEvidenceTools(null, null, null, null, null, null, null);
                 assertThatThrownBy(
                                 () ->
                                         tools.arguments(
@@ -163,7 +163,7 @@ class AgentUatEvaluationTest {
                             case "E14" -> List.of("simulation.myEvidence");
                             default -> List.of("assessment.lookup", "simulation.myEvidence");
                         };
-                var tools = new StudentEvidenceTools(null, null, null, null, null, null);
+                var tools = new StudentEvidenceTools(null, null, null, null, null, null, null);
                 var definitions = StudentEvidenceTools.definitions(names);
                 assertThat(definitions).hasSize(names.size());
                 for (var d : definitions) {

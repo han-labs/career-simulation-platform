@@ -186,6 +186,11 @@ public final class SynExecutionScope implements AutoCloseable {
     }
 
     public static void recordUsage(String provider, String model, Number input, Number output) {
+        recordUsage(provider, model, input, output, null);
+    }
+
+    public static void recordUsage(
+            String provider, String model, Number input, Number output, Number cached) {
         var scope = CURRENT.get();
         if (scope != null) {
             var row = new java.util.LinkedHashMap<String, Object>();
@@ -194,6 +199,10 @@ public final class SynExecutionScope implements AutoCloseable {
             row.put("phase", scope.phase);
             row.put("inputTokens", validTokens(input));
             row.put("outputTokens", validTokens(output));
+            Long cacheTokens = validTokens(cached);
+            if (cacheTokens != null
+                    && validTokens(input) != null
+                    && cacheTokens <= validTokens(input)) row.put("cachedInputTokens", cacheTokens);
             row.put(
                     "status",
                     validTokens(input) == null || validTokens(output) == null

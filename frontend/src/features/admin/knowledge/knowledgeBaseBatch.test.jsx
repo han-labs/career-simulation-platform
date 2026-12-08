@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import I18nProvider from '../../../shared/i18n/I18nProvider.jsx'
 import { apiRequest, invalidateAccount } from '../../../shared/api/httpClient.js'
-import KnowledgeBaseTestPanel from './KnowledgeBaseTestPanel.jsx'
+import KnowledgeBaseBatchTest from './KnowledgeBaseBatchTest.jsx'
 
 vi.mock('../../../shared/api/httpClient.js', async importOriginal => ({ ...await importOriginal(), apiRequest: vi.fn() }))
 
@@ -21,12 +21,11 @@ const result = (id, overrides = {}) => ({
 beforeEach(() => { apiRequest.mockReset(); sessionStorage.clear(); localStorage.clear() })
 afterEach(cleanup)
 
-function page(id = 'kb-1', owner = '5') {
-  return <I18nProvider><KnowledgeBaseTestPanel key={`${owner}:${id}`} owner={owner} id={id} options={options} active publishedSources={publishedSources} /></I18nProvider>
+function page(id = 'kb-1', owner = '5', choices = options) {
+  return <I18nProvider><KnowledgeBaseBatchTest key={`${owner}:${id}`} owner={owner} id={id} options={choices} active publishedSources={publishedSources} /></I18nProvider>
 }
 
 function batchForm(text) {
-  fireEvent.click(screen.getByRole('tab', { name: 'Batch test' }))
   fireEvent.change(screen.getByLabelText('Test questions'), { target: { value: text } })
 }
 
@@ -105,7 +104,7 @@ it('stops the queue even during submission and restores saved runs with reads on
   expect(posts()).toHaveLength(1)
   view.unmount()
   const reads = () => apiRequest.mock.calls.filter(([path]) => path.endsWith('/received'))
-  render(page()); fireEvent.click(screen.getByRole('tab', { name: 'Batch test' }))
+  render(page())
   await row('Accepted question').findByText('Succeeded')
   expect(reads()).toHaveLength(2)
   fireEvent.focus(window)
@@ -155,7 +154,7 @@ it('backs off on a rate-limited saved read without sending any new execution', a
   fireEvent.click(runButton())
   await row('Saved question').findByText('Succeeded', {}, { timeout: 3000 })
   view.unmount()
-  render(page()); fireEvent.click(screen.getByRole('tab', { name: 'Batch test' }))
+  render(page())
   await row('Saved question').findByText('Succeeded', {}, { timeout: 3000 })
   expect(reads).toBe(3)
   expect(posts()).toHaveLength(1)
@@ -171,7 +170,6 @@ it.each(['knowledge base', 'account'])('drops in-flight work after the %s change
   fireEvent.click(runButton())
   if (changed === 'knowledge base') {
     view.rerender(page('kb-2'))
-    fireEvent.click(screen.getByRole('tab', { name: 'Batch test' }))
   } else act(() => invalidateAccount())
   expect(posts()[0][1].signal.aborted).toBe(true)
   await act(async () => { complete() })
@@ -188,5 +186,19 @@ it('validates case count, query length and Top K before submission', () => {
   fireEvent.change(screen.getByLabelText('Test questions'), { target: { value: 'Valid question' } })
   fireEvent.change(screen.getByLabelText('Maximum retrieved passages'), { target: { value: '11' } })
   expect(runButton().disabled).toBe(true)
+  expect(posts()).toHaveLength(0)
+})
+
+
+it('requires explicit selection when only a stored answer model is available', () => {
+  render(page('kb-1', '5', { models: [{ key: 'opaque', model: 'Fixture managed model', available: true, managed: true }] }))
+  batchForm('Synthetic question')
+  fireEvent.change(screen.getByLabelText('Test mode'), { target: { value: 'answer' } })
+  const picker = screen.getByLabelText('Answer model')
+  expect(picker.value).toBe('')
+  expect(runButton().disabled).toBe(true)
+  expect(within(picker).getByRole('option', { name: 'Fixture managed model · Stored key' }).value).toBe('opaque')
+  fireEvent.change(picker, { target: { value: 'opaque' } })
+  expect(runButton().disabled).toBe(false)
   expect(posts()).toHaveLength(0)
 })

@@ -29,7 +29,7 @@ public class AgentConfigurationPolicy {
                 repairPolicy = new String(repair.readAllBytes(), StandardCharsets.UTF_8);
             }
             try (var actions =
-                    new ClassPathResource("guidance/prompts/student-actions-v4.txt")
+                    new ClassPathResource("guidance/prompts/student-actions-v6.txt")
                             .getInputStream()) {
                 studentActions = new String(actions.readAllBytes(), StandardCharsets.UTF_8);
             }

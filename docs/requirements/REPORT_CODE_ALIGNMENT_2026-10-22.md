@@ -303,3 +303,12 @@ revision cancellation/redaction. Historical refusal records remain unchanged.
 The Team Lead's UC-10 View analytics handoff corresponds to catalogue UC-13.
 See the [as-built contract and UAT cases](../api/enterprise-analytics.md).
 The selected use case allocation and historical numbering are unchanged.
+
+### 2026-12-07 — UC-06 / UC-08 recruiting guidance extension
+
+The project lead requested the Jobi starter and approved candidate-side JD
+explanation and current published job context. The Jobs entry and practical
+experience share a scenario record in the current implementation. Published
+content and candidate-owned quiz evidence follow the existing authorization
+and review flows. The selected UC and US catalogue is unchanged.
+See the [feature plan](../../.agent/plans/UC-06-08-jobi-recruiting.md).

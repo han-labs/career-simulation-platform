@@ -62,6 +62,7 @@ class StudentAgentIntegrationTest {
     @Autowired edu.hcmute.careersim.guidance.knowledge.service.KnowledgeStudioService knowledge;
     @Autowired JdbcTemplate jdbc;
     @Autowired StudentAgentService students;
+    @Autowired ApplicantMemory applicantMemory;
 
     @Autowired
     edu.hcmute.careersim.assessment.service.VersionedAssessmentService assessmentCatalogue;
@@ -409,6 +410,108 @@ class StudentAgentIntegrationTest {
     }
 
     @Test
+    void optedInMemoryIsRelevantOwnerScopedAndForgettingInvalidatesDependentReplies() {
+        var initial = applicantMemory.settings(owner, agent);
+        assertThat(initial.enabled()).isFalse();
+        var saved =
+                applicantMemory.save(
+                        owner,
+                        agent,
+                        new MemorySettings(
+                                initial.revision(),
+                                true,
+                                "Find a backend internship",
+                                "Backend Intern",
+                                "Da Nang"));
+        assertThat(applicantMemory.settings(other, agent).goal()).isEmpty();
+        assertThatThrownBy(() -> applicantMemory.save(owner, agent, initial))
+                .hasMessageContaining("changed");
+        var s = session(owner);
+        var unrelated = done(owner, message(s, "What is RIASEC?"));
+        assertThat(unrelated.status()).isEqualTo("SUCCEEDED");
+        var suggestion = done(owner, message(s, "Recommend a suitable role"));
+        assertThat(suggestion.status()).isEqualTo("SUCCEEDED");
+        var payloads = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(model, atLeast(4)).stream(
+                anyString(), anyString(), payloads.capture(), anyList(), anyList(), any());
+        assertThat(payloads.getAllValues())
+                .anyMatch(
+                        x ->
+                                x.contains("savedPreferencesNotVerifiedEvidence")
+                                        && x.contains("Da Nang"));
+        assertThat(payloads.getAllValues())
+                .noneMatch(
+                        x ->
+                                x.contains("What is RIASEC?")
+                                        && !x.contains("Recommend a suitable role")
+                                        && x.contains("Da Nang"));
+        var forgotten =
+                applicantMemory.save(
+                        owner,
+                        agent,
+                        new MemorySettings(saved.revision(), false, null, null, null));
+        assertThat(forgotten.enabled()).isFalse();
+        assertThat(forgotten.preferredLocation()).isEmpty();
+        assertThatThrownBy(() -> students.read(owner, UUID.fromString(suggestion.id())))
+                .isInstanceOf(edu.hcmute.careersim.common.exception.NotFoundException.class);
+        assertThat(students.read(owner, UUID.fromString(unrelated.id())).status())
+                .isEqualTo("SUCCEEDED");
+    }
+
+    @Test
+    void longVersionedChatCompactsAndContinuesUnderThePublishedConfiguration() {
+        var base = configuration();
+        var experience = new AgentExperienceTest().valid();
+        ((com.fasterxml.jackson.databind.node.ObjectNode) experience.path("chat"))
+                .put("maxTurns", 2);
+        savePublish(
+                new ConfigurationInput(
+                        base.modelKey(),
+                        base.promptTemplate(),
+                        null,
+                        base.toolPolicy(),
+                        base.memoryPolicy(),
+                        base.outputPolicy(),
+                        base.knowledgeBaseIds(),
+                        experience));
+        activateRole(true);
+        var s = session(owner);
+        doReturn(plain()).when(model).stream(
+                anyString(), anyString(), anyString(), anyList(), anyList(), any());
+        for (int i = 0; i < 30; i++)
+            assertThat(done(owner, message(s, "Role follow-up " + i)).status())
+                    .isEqualTo("SUCCEEDED");
+        var summary =
+                jdbc.queryForObject(
+                        "SELECT context_summary::text FROM agent_session WHERE id=?",
+                        String.class,
+                        UUID.fromString(s.id()));
+        assertThat(CoreValues.json(summary).path("notes").size()).isBetween(1, 6);
+        assertThat(summary).contains("Role follow-up 0", "schemaVersion").hasSizeLessThan(3000);
+        var request =
+                new CreateSession(
+                        UUID.randomUUID(), "Continue this work", List.of(UUID.fromString(s.id())));
+        var next = students.create(owner, agent, request);
+        assertThat(next.summaryStatus()).isEqualTo("VALID");
+        assertThat(students.create(owner, agent, request).id()).isEqualTo(next.id());
+        assertThatThrownBy(
+                        () ->
+                                students.create(
+                                        owner,
+                                        agent,
+                                        new CreateSession(
+                                                request.requestId(), request.title(), List.of())))
+                .hasMessageContaining("changed");
+        assertThatThrownBy(() -> students.create(other, agent, request))
+                .isInstanceOf(edu.hcmute.careersim.common.exception.NotFoundException.class);
+        students.delete(owner, UUID.fromString(s.id()));
+        assertThat(students.session(owner, UUID.fromString(next.id())).summaryStatus())
+                .isEqualTo("INVALIDATED");
+        assertThat(done(owner, message(next, "Fresh question after deletion")).status())
+                .isEqualTo("SUCCEEDED");
+    }
+
+    @Test
     void newSessionStoresPinnedConfiguredGreetingOnceWithoutProviderCall() {
         var base = configuration();
         var experience = new AgentExperienceTest().valid();
@@ -601,6 +704,107 @@ class StudentAgentIntegrationTest {
                                 .filter("ACTUAL_NATIVE_CALL"::equals)
                                 .count())
                 .isEqualTo(1);
+    }
+
+    @Test
+    void candidateCanCombineExactPublishedJobAndOwnQuizInOneAnswer() {
+        var quiz = assessmentCatalogue.publicCatalog().get(0);
+        var attempt =
+                assessmentCatalogue.start(
+                        owner, Long.parseLong(quiz.activeVersionId()), UUID.randomUUID());
+        assessmentCatalogue.submit(
+                owner,
+                Long.parseLong(attempt.id()),
+                attempt.revision(),
+                new edu.hcmute.careersim.assessment.dto.VersionedAssessmentContracts.Responses(
+                        attempt.questions().stream()
+                                .map(
+                                        q ->
+                                                new edu.hcmute.careersim.assessment.dto
+                                                        .VersionedAssessmentContracts.Answer(
+                                                        q.id(),
+                                                        CoreValues.tree(
+                                                                Map.of(
+                                                                        "schemaVersion",
+                                                                        1,
+                                                                        "value",
+                                                                        3))))
+                                .toList()));
+        when(model.stream(anyString(), anyString(), anyString(), anyList(), anyList(), any()))
+                .thenAnswer(
+                        call -> {
+                            List<AgentModelProvider.Exchange> history = call.getArgument(3);
+                            if (history.isEmpty()) {
+                                assertThat(call.getArgument(1, String.class))
+                                        .contains(
+                                                "JobVibe candidate application actions contract v6");
+                                return new AgentModelProvider.Decision(
+                                        CoreValues.tree(Map.of("role", "model")),
+                                        List.of(
+                                                new AgentModelProvider.Call(
+                                                        "job",
+                                                        "simulation.explore",
+                                                        CoreValues.tree(
+                                                                Map.of(
+                                                                        "slug",
+                                                                        "hpe-software-engineering"))),
+                                                new AgentModelProvider.Call(
+                                                        "quiz",
+                                                        "assessment.lookup",
+                                                        CoreValues.tree(
+                                                                Map.of(
+                                                                        "scope",
+                                                                        "PERSONAL",
+                                                                        "assessmentType",
+                                                                        quiz.code())))),
+                                        null);
+                            }
+                            var job = history.get(0).observations().get(0).path("evidence").get(0);
+                            var result =
+                                    history.get(0).observations().get(1).path("evidence").get(1);
+                            assertThat(job.path("kind").asText())
+                                    .isEqualTo("PUBLISHED_JOB_EXPERIENCE");
+                            assertThat(job.path("data").path("slug").asText())
+                                    .isEqualTo("hpe-software-engineering");
+                            assertThat(job.path("data").path("taskCount").asInt()).isPositive();
+                            assertThat(result.path("kind").asText()).isEqualTo("ASSESSMENT_RESULT");
+                            assertThat(result.path("referenceId").asText())
+                                    .isEqualTo("AR:" + attempt.id());
+                            var citations =
+                                    List.of(job, result).stream()
+                                            .map(
+                                                    source ->
+                                                            Map.of(
+                                                                    "referenceId",
+                                                                            source.path(
+                                                                                            "referenceId")
+                                                                                    .asText(),
+                                                                    "quote",
+                                                                            source.path("text")
+                                                                                    .asText()
+                                                                                    .substring(
+                                                                                            0, 80)))
+                                            .toList();
+                            var output =
+                                    ((com.fasterxml.jackson.databind.node.ObjectNode)
+                                                    plain().output())
+                                            .deepCopy()
+                                            .put(
+                                                    "text",
+                                                    "Explore the role using the public task and your quiz as a reflection.")
+                                            .put("requestedAction", "NONE");
+                            output.set("citations", CoreValues.tree(citations));
+                            return new AgentModelProvider.Decision(null, List.of(), output);
+                        });
+        var run =
+                done(
+                        owner,
+                        message(
+                                session(owner),
+                                "Giải thích /simulations/hpe-software-engineering và liên hệ với quiz của tôi."));
+        assertThat(run.status()).isEqualTo("SUCCEEDED");
+        assertThat(run.output().path("citations").size()).isEqualTo(2);
+        assertThat(run.output().path("requestedAction").asText()).isEqualTo("NONE");
     }
 
     Run duplicateCitationRun(String request, boolean unavailable) {
@@ -961,7 +1165,7 @@ class StudentAgentIntegrationTest {
         verify(model, atLeastOnce())
                 .streamStructured(
                         anyString(),
-                        contains("Student application actions contract v4"),
+                        contains("JobVibe candidate application actions contract v6"),
                         anyString(),
                         anyList(),
                         anyList(),
@@ -990,6 +1194,19 @@ class StudentAgentIntegrationTest {
         assertThat(done(owner, message(s, "unsupported action fixture")).status())
                 .isEqualTo("FAILED");
         assertThat(students.reports(owner)).isEmpty();
+    }
+
+    @Test
+    void ordinaryOnboardingCannotCreateAnUnrequestedPlan() {
+        naturalAction = "PLAN_SUGGESTION";
+        var run =
+                done(
+                        owner,
+                        message(session(owner), "Vậy từng bước tôi cần làm là gì từ đầu luôn?"));
+        assertThat(run.status()).isEqualTo("SUCCEEDED");
+        assertThat(run.output().path("requestedAction").asText()).isEqualTo("NONE");
+        assertThat(run.output().has("planSuggestion")).isFalse();
+        assertThat(run.planContentHash()).isNull();
     }
 
     @Test

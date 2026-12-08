@@ -2,10 +2,12 @@ package edu.hcmute.careersim.guidance.agent.infrastructure;
 
 import com.fasterxml.jackson.databind.*;
 import edu.hcmute.careersim.guidance.agent.service.AgentModelProvider;
+import edu.hcmute.careersim.guidance.agent.service.ManagedAgentModels;
 import edu.hcmute.careersim.guidance.infrastructure.SynHttpRequests;
 import edu.hcmute.careersim.guidance.service.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -16,7 +18,11 @@ import org.springframework.web.client.*;
 @ConditionalOnProperty(name = "app.agent-platform-enabled", havingValue = "true")
 public class NativeAgentModelProvider implements AgentModelProvider {
     private final ObjectMapper json;
-    private final RestClient gemini, openai;
+    private static final String MANAGED_GEMINI = "https://generativelanguage.googleapis.com/v1beta";
+    private static final String MANAGED_OPENAI = "https://api.openai.com/v1";
+    private final RestClient gemini, openai, managedGemini, managedOpenai;
+    private final RestClient.Builder builder;
+    private final ManagedAgentModels managedModels;
     private final String googleKey,
             openaiKey,
             googleModel,
@@ -28,14 +34,41 @@ public class NativeAgentModelProvider implements AgentModelProvider {
     public NativeAgentModelProvider(
             ObjectMapper json,
             RestClient.Builder builder,
+            String selected,
+            String googleKey,
+            String openaiKey,
+            String googleModel,
+            String openaiModel,
+            String googleBase,
+            String openaiBase) {
+        this(
+                json,
+                builder,
+                selected,
+                googleKey,
+                openaiKey,
+                googleModel,
+                openaiModel,
+                googleBase,
+                openaiBase,
+                null);
+    }
+
+    @Autowired
+    public NativeAgentModelProvider(
+            ObjectMapper json,
+            RestClient.Builder builder,
             @Value("${app.ai.provider:disabled}") String selected,
             @Value("${app.ai.gemini.api-key:}") String googleKey,
             @Value("${app.ai.api-key:}") String openaiKey,
             @Value("${app.ai.gemini.model}") String googleModel,
             @Value("${app.ai.model}") String openaiModel,
             @Value("${app.ai.gemini.base-url}") String googleBase,
-            @Value("${app.ai.base-url}") String openaiBase) {
+            @Value("${app.ai.base-url}") String openaiBase,
+            ManagedAgentModels managedModels) {
         this.json = json;
+        this.builder = builder.clone();
+        this.managedModels = managedModels;
         this.googleBase = googleBase;
         this.openaiBase = openaiBase;
         this.selected = selected;
@@ -43,16 +76,10 @@ public class NativeAgentModelProvider implements AgentModelProvider {
         this.openaiKey = openaiKey;
         this.googleModel = googleModel;
         this.openaiModel = openaiModel;
-        gemini =
-                builder.clone()
-                        .baseUrl(googleBase)
-                        .requestFactory(SynHttpRequests.agentDeadlineAware("gemini"))
-                        .build();
-        openai =
-                builder.clone()
-                        .baseUrl(openaiBase)
-                        .requestFactory(SynHttpRequests.agentDeadlineAware("openai"))
-                        .build();
+        gemini = runtimeClient(googleBase, "gemini");
+        openai = runtimeClient(openaiBase, "openai");
+        managedGemini = runtimeClient(MANAGED_GEMINI, "gemini");
+        managedOpenai = runtimeClient(MANAGED_OPENAI, "openai");
     }
 
     public List<Model> models() {
@@ -78,7 +105,105 @@ public class NativeAgentModelProvider implements AgentModelProvider {
                         "openai",
                         openaiModel,
                         "openai".equals(selected) && !openaiKey.isBlank()));
+        if (managedModels != null) result.addAll(managedModels.models());
         return List.copyOf(result);
+    }
+
+    private RestClient runtimeClient(String base, String provider) {
+        return builder.clone()
+                .baseUrl(base)
+                .requestFactory(SynHttpRequests.agentDeadlineAware(provider))
+                .build();
+    }
+
+    private record Connection(RestClient client, String base, String apiKey) {
+        @Override
+        public String toString() {
+            return "Connection[redacted]";
+        }
+    }
+
+    @Override
+    public void testModel(String key, String provider, String name, String apiKey) {
+        if (key != null) {
+            var saved = requireModel(key);
+            var connection = connection(saved);
+            probe(saved.provider(), saved.model(), connection.base(), connection.apiKey());
+        } else {
+            probe(
+                    provider,
+                    name,
+                    "gemini".equals(provider) ? MANAGED_GEMINI : MANAGED_OPENAI,
+                    apiKey);
+        }
+    }
+
+    private Connection connection(Model model) {
+        boolean google = "gemini".equals(model.provider());
+        if (model.managed()) {
+            return new Connection(
+                    google ? managedGemini : managedOpenai,
+                    google ? MANAGED_GEMINI : MANAGED_OPENAI,
+                    managedModels.apiKey(model));
+        }
+        return google
+                ? new Connection(gemini, googleBase, googleKey)
+                : new Connection(openai, openaiBase, openaiKey);
+    }
+
+    private void probe(String provider, String name, String base, String apiKey) {
+        var client =
+                builder.clone()
+                        .baseUrl(base)
+                        .requestFactory(SynHttpRequests.deadlineAware(10, provider))
+                        .build();
+        var prompt = "Reply with the word OK.";
+        try {
+            String generated;
+            if ("gemini".equals(provider)) {
+                var body =
+                        Map.of(
+                                "contents",
+                                        List.of(Map.of("parts", List.of(Map.of("text", prompt)))),
+                                "generationConfig", Map.of("maxOutputTokens", 64));
+                var result =
+                        client.post()
+                                .uri("/models/{model}:generateContent", name)
+                                .header("x-goog-api-key", apiKey)
+                                .body(body)
+                                .retrieve()
+                                .body(JsonNode.class);
+                generated =
+                        result == null
+                                ? ""
+                                : result.at("/candidates/0/content/parts/0/text").asText("");
+            } else {
+                var body =
+                        Map.of(
+                                "model",
+                                name,
+                                "max_completion_tokens",
+                                64,
+                                "messages",
+                                List.of(Map.of("role", "user", "content", prompt)));
+                var result =
+                        client.post()
+                                .uri("/chat/completions")
+                                .headers(headers -> headers.setBearerAuth(apiKey))
+                                .body(body)
+                                .retrieve()
+                                .body(JsonNode.class);
+                generated =
+                        result == null ? "" : result.at("/choices/0/message/content").asText("");
+            }
+            if (generated.isBlank()) {
+                throw safeFailure(SynGuidanceProvider.FailureKind.MALFORMED_OUTPUT, true, Map.of());
+            }
+        } catch (RestClientResponseException failure) {
+            throw httpFailure(failure.getStatusCode().value());
+        } catch (RestClientException failure) {
+            throw responseFailure(failure);
+        }
     }
 
     private Map<String, Object> parameters() {
@@ -167,6 +292,11 @@ public class NativeAgentModelProvider implements AgentModelProvider {
                                                         .PROVIDER_MODEL_UNAVAILABLE,
                                                 false,
                                                 Map.of()));
+        if (m.managed()) {
+            if (m.available()) return m;
+            throw safeFailure(
+                    SynGuidanceProvider.FailureKind.PROVIDER_NOT_CONFIGURED, false, Map.of());
+        }
         if (!m.provider().equals(selected))
             throw safeFailure(SynGuidanceProvider.FailureKind.PROVIDER_DISABLED, false, Map.of());
         if (!(m.provider().equals("gemini") ? !googleKey.isBlank() : !openaiKey.isBlank()))
@@ -240,6 +370,7 @@ public class NativeAgentModelProvider implements AgentModelProvider {
             List<Tool> definitions,
             JsonNode responseSchema,
             java.util.function.Consumer<String> delta) {
+        var connection = connection(model);
         var contents = new ArrayList<Object>();
         contents.add(Map.of("role", "user", "parts", List.of(Map.of("text", query))));
         for (var x : exchanges) {
@@ -336,10 +467,12 @@ public class NativeAgentModelProvider implements AgentModelProvider {
         bounded(body);
         var response =
                 delta != null
-                        ? streamed(model, body, delta)
-                        : gemini.post()
+                        ? streamed(model, connection, body, delta)
+                        : connection
+                                .client()
+                                .post()
                                 .uri("/models/{model}:generateContent", model.model())
-                                .header("x-goog-api-key", googleKey)
+                                .header("x-goog-api-key", connection.apiKey())
                                 .body(body)
                                 .retrieve()
                                 .body(JsonNode.class);
@@ -351,7 +484,8 @@ public class NativeAgentModelProvider implements AgentModelProvider {
                 usage.path("promptTokenCount").numberValue(),
                 SynExecutionScope.outputWithThinking(
                         usage.path("candidatesTokenCount").numberValue(),
-                        usage.path("thoughtsTokenCount").numberValue()));
+                        usage.path("thoughtsTokenCount").numberValue()),
+                usage.path("cachedContentTokenCount").numberValue());
         var content = response.path("candidates").path(0).path("content");
         if (safetyBlocked(response))
             return new Decision(
@@ -398,6 +532,7 @@ public class NativeAgentModelProvider implements AgentModelProvider {
             boolean search,
             List<Tool> definitions,
             java.util.function.Consumer<String> delta) {
+        var connection = connection(model);
         var messages = new ArrayList<Object>();
         messages.add(Map.of("role", "system", "content", instructions));
         messages.add(Map.of("role", "user", "content", query));
@@ -464,10 +599,12 @@ public class NativeAgentModelProvider implements AgentModelProvider {
         bounded(body);
         var response =
                 delta != null
-                        ? streamed(model, body, delta)
-                        : openai.post()
+                        ? streamed(model, connection, body, delta)
+                        : connection
+                                .client()
+                                .post()
                                 .uri("/chat/completions")
-                                .header("Authorization", "Bearer " + openaiKey)
+                                .headers(headers -> headers.setBearerAuth(connection.apiKey()))
                                 .body(body)
                                 .retrieve()
                                 .body(JsonNode.class);
@@ -477,7 +614,8 @@ public class NativeAgentModelProvider implements AgentModelProvider {
                 "openai",
                 model.model(),
                 usage.path("prompt_tokens").numberValue(),
-                usage.path("completion_tokens").numberValue());
+                usage.path("completion_tokens").numberValue(),
+                usage.path("prompt_tokens_details").path("cached_tokens").numberValue());
         var message = response.path("choices").path(0).path("message");
         var calls = new ArrayList<Call>();
         for (var call : message.path("tool_calls")) {
@@ -541,7 +679,11 @@ public class NativeAgentModelProvider implements AgentModelProvider {
         }
     }
 
-    private JsonNode streamed(Model model, Object body, java.util.function.Consumer<String> delta) {
+    private JsonNode streamed(
+            Model model,
+            Connection connection,
+            Object body,
+            java.util.function.Consumer<String> delta) {
         var text = new StringBuilder();
         var parts = json.createArrayNode();
         var calls = new TreeMap<Integer, com.fasterxml.jackson.databind.node.ObjectNode>();
@@ -550,7 +692,7 @@ public class NativeAgentModelProvider implements AgentModelProvider {
         boolean google = model.provider().equals("gemini");
         var blocked = new java.util.concurrent.atomic.AtomicBoolean();
         String url =
-                (google ? googleBase : openaiBase).replaceAll("/$", "")
+                connection.base().replaceAll("/$", "")
                         + (google
                                 ? "/models/" + model.model() + ":streamGenerateContent?alt=sse"
                                 : "/chat/completions");
@@ -559,8 +701,8 @@ public class NativeAgentModelProvider implements AgentModelProvider {
                     java.net.URI.create(url),
                     model.provider(),
                     google
-                            ? Map.of("x-goog-api-key", googleKey)
-                            : Map.of("Authorization", "Bearer " + openaiKey),
+                            ? Map.of("x-goog-api-key", connection.apiKey())
+                            : Map.of("Authorization", "Bearer " + connection.apiKey()),
                     json.writeValueAsBytes(body),
                     raw -> {
                         JsonNode e;
@@ -670,8 +812,12 @@ public class NativeAgentModelProvider implements AgentModelProvider {
 
     private void bounded(Object body) {
         try {
-            if (json.writeValueAsBytes(body).length > 64000)
-                throw failure(SynGuidanceProvider.FailureKind.ITERATION_LIMIT);
+            int requestBytes = json.writeValueAsBytes(body).length;
+            if (requestBytes
+                    > edu.hcmute.careersim.guidance.agent.domain.AgentContextBudget.WIRE_BYTES)
+                throw new SynGuidanceProvider.ProviderException(
+                        SynGuidanceProvider.FailureKind.CONTEXT_LIMIT,
+                        Map.of("requestBytes", requestBytes));
         } catch (java.io.IOException invalid) {
             throw failure(SynGuidanceProvider.FailureKind.MALFORMED_OUTPUT);
         }
