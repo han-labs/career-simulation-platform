@@ -102,6 +102,10 @@ public class ScenarioAuthoringServiceImpl
         if (r.slug() == null
                 || !r.slug().matches("[a-z0-9]+(?:-[a-z0-9]+)*")
                 || r.slug().length() > 120) CoreValues.invalid("Invalid slug.");
+        if (dao.slugExists(r.slug()))
+            throw new ApiException(
+                    ErrorCode.CONFLICT,
+                    "This public job URL slug is already in use. Please choose a different slug.");
         validate(actor, CoreValues.id(m.enterpriseId()), r.draft(), null, false);
         long root = dao.create(CoreValues.id(m.enterpriseId()), r.slug());
         long id = dao.version(root, r.draft().metadata());

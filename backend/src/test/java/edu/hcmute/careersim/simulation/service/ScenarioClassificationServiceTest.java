@@ -126,4 +126,21 @@ class ScenarioClassificationServiceTest {
         assertThatThrownBy(() -> service.list(null, 20, "FINANCE"))
                 .isInstanceOf(ApiException.class);
     }
+
+    @Test
+    void createRejectsDuplicateSlugWithClearConflictMessage() {
+        when(enterprise.mine(7))
+                .thenReturn(
+                        new EnterpriseAccess.Membership(
+                                "3", "Acme", "VERIFIED", "APPROVED", "ACTIVE", true, 0L, 0L));
+        when(dao.slugExists("backend-java-engineer")).thenReturn(true);
+        var createReq =
+                new edu.hcmute.careersim.simulation.dto.ScenarioContracts.Create(
+                        "backend-java-engineer", null);
+
+        assertThatThrownBy(() -> service.create(7, createReq))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("already in use");
+        verify(dao, never()).create(anyLong(), anyString());
+    }
 }

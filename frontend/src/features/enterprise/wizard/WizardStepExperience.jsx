@@ -57,7 +57,7 @@ export default function WizardStepExperience({
         instructions: tk.instructions || '',
         deliverableName: tk.definitions?.[0]?.name || 'Work sample response',
         deliverableFormat: tk.definitions?.[0]?.format || 'TEXT',
-        resources: tk.resources || [],
+        resources: (tk.resources || []).map(r => ({ ...r, id: null })),
       }))
     onChange({
       ...state,
@@ -178,29 +178,6 @@ export default function WizardStepExperience({
         ...state.experienceRubric,
         criteria: current.filter((_, i) => i !== index),
       },
-    })
-  }
-
-  function updateScreeningQuestion(index, patch) {
-    const next = state.screeningQuestions.map((q, i) => (i === index ? { ...q, ...patch } : q))
-    onChange({ ...state, screeningQuestions: next })
-  }
-
-  function addScreeningQuestion() {
-    if (state.screeningQuestions.length >= 5) return
-    onChange({
-      ...state,
-      screeningQuestions: [
-        ...state.screeningQuestions,
-        { id: `q${state.screeningQuestions.length + 1}`, question: '', type: 'TEXT', options: [], required: false },
-      ],
-    })
-  }
-
-  function removeScreeningQuestion(index) {
-    onChange({
-      ...state,
-      screeningQuestions: state.screeningQuestions.filter((_, i) => i !== index),
     })
   }
 
@@ -522,37 +499,6 @@ export default function WizardStepExperience({
                   {t('Add task')}
                 </Button>
               </div>
-
-              <section className="wizard-task-card" aria-label={t('Quick screening quiz')}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div>
-                    <strong>{t('Quick screening quiz')}</strong>
-                    <p className="profile-muted" style={{ margin: '2px 0 0', fontSize: '0.825rem' }}>
-                      {t('Not graded — helps HR know availability and schedule interviews.')}
-                    </p>
-                  </div>
-                  {state.screeningQuestions.length < 5 && (
-                    <Button type="button" icon={<Plus size={14} />} onClick={addScreeningQuestion}>
-                      {t('Add question')}
-                    </Button>
-                  )}
-                </div>
-                {state.screeningQuestions.map((q, qIdx) => (
-                  <div key={q.id || qIdx} style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 8, alignItems: 'center' }}>
-                    <input
-                      aria-label={`${t('Screening question')} ${qIdx + 1}`}
-                      value={q.question}
-                      onChange={e => updateScreeningQuestion(qIdx, { question: e.target.value })}
-                    />
-                    <Button
-                      type="button"
-                      aria-label={t('Remove question')}
-                      icon={<Trash2 size={14} />}
-                      onClick={() => removeScreeningQuestion(qIdx)}
-                    />
-                  </div>
-                ))}
-              </section>
             </div>
 
             <div className="wizard-card">

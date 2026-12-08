@@ -53,6 +53,14 @@ public class ScenarioDao {
                 .orElseThrow(() -> new NotFoundException("Scenario not found."));
     }
 
+    public boolean slugExists(String slug) {
+        return Boolean.TRUE.equals(
+                jdbc.queryForObject(
+                        "SELECT EXISTS(SELECT 1 FROM public.scenario WHERE slug=?)",
+                        Boolean.class,
+                        slug));
+    }
+
     public long create(long enterprise, String slug) {
         return jdbc.queryForObject(
                 "INSERT INTO public.scenario(enterprise_id,slug) VALUES (?,?) RETURNING id",

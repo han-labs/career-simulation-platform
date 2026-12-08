@@ -74,13 +74,18 @@ export default function JobWizardPage() {
     setError('')
     setSaveNotice('')
     try {
+      const needsResetIds = !editingVersion || editingVersion.status !== 'DRAFT'
       const payload = buildScenarioDraftPayload(
         forPublish ? { ...wizardState, provenanceReviewed: true } : wizardState,
         me?.id,
+        { resetTaskIds: needsResetIds },
       )
       let saved
       if (!editingVersion) {
-        const slug = wizardState.slug?.trim() || slugify(wizardState.targetRole)
+        let slug = wizardState.slug?.trim() || slugify(wizardState.targetRole)
+        if (!wizardState.slugTouched && libraryVersions.some(v => v.slug === slug)) {
+          slug = `${slug}-${Date.now().toString(36).slice(-4)}`
+        }
         saved = await command('/v2/enterprise/scenarios', { slug, draft: payload })
       } else if (editingVersion.status === 'DRAFT') {
         saved = await command(
@@ -123,11 +128,13 @@ export default function JobWizardPage() {
         {},
         saved.revision,
       )
-      await command(
-        `/v2/enterprise/scenarios/${published.scenarioId}/availability`,
-        { status: 'AVAILABLE' },
-        published.scenarioRevision,
-      )
+      if (published.availabilityStatus !== 'AVAILABLE') {
+        await command(
+          `/v2/enterprise/scenarios/${published.scenarioId}/availability`,
+          { status: 'AVAILABLE' },
+          published.scenarioRevision,
+        )
+      }
       setPublishedInfo({
         scenarioId: published.scenarioId,
         slug: published.slug || saved.slug || editingVersion?.slug || wizardState.slug?.trim() || slugify(wizardState.targetRole),
@@ -244,7 +251,7 @@ export default function JobWizardPage() {
             <WizardStepQuiz
               state={wizardState}
               onChange={patch => setWizardState(prev => ({ ...prev, ...patch }))}
-              stepError={!step3Check.valid ? step3Check.message : ''}
+              stepError={!step3Check.valid ? step3Check.errors[0] : ''}
               onBack={() => setStep(2)}
               onNext={() => {
                 if (step3Check.valid) setStep(4)

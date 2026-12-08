@@ -130,7 +130,7 @@ it('completes 3-step wizard using Gemini draft generation, rubric 100% check, an
       return { id: '501', scenarioId: '50', slug: 'senior-java-developer', revision: 0, scenarioRevision: 0, status: 'DRAFT' }
     }
     if (url === '/v2/enterprise/scenario-versions/501/publish') {
-      return { id: '501', scenarioId: '50', slug: 'senior-java-developer', revision: 1, scenarioRevision: 1, status: 'PUBLISHED' }
+      return { id: '501', scenarioId: '50', slug: 'senior-java-developer', availabilityStatus: 'AVAILABLE', revision: 1, scenarioRevision: 1, status: 'PUBLISHED' }
     }
     return true
   })
@@ -147,20 +147,27 @@ it('completes 3-step wizard using Gemini draft generation, rubric 100% check, an
   fireEvent.click(screen.getByRole('button', { name: 'Generate draft with Gemini' }))
 
   expect(await screen.findByDisplayValue('API Rate Limiter Design')).toBeTruthy()
+  expect(screen.queryByRole('region', { name: 'Quick screening quiz' })).toBeNull()
   expect(screen.getByText('Total: 100%')).toBeTruthy()
 
-  // Break rubric 100% validation and verify Continue to publish is disabled
+  // Break rubric 100% validation and verify Continue to screening quiz is disabled
   fireEvent.change(screen.getByLabelText('Weight % 1'), { target: { value: '50' } })
   expect(screen.getByText('Total: 90%')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Continue to screening quiz' }).disabled).toBe(true)
 
-  // Restore to 100%
+  // Restore to 100% -> Step 3 (Quick screening quiz)
   fireEvent.change(screen.getByLabelText('Weight % 1'), { target: { value: '60' } })
   expect(screen.getByRole('button', { name: 'Continue to screening quiz' }).disabled).toBe(false)
   fireEvent.click(screen.getByRole('button', { name: 'Continue to screening quiz' }))
+
+  // Step 3: Edit question using `question` property & add another question
+  expect(screen.getByDisplayValue('When can you start?')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Add question' }))
+  const questionInputs = screen.getAllByLabelText(/Question/i)
+  fireEvent.change(questionInputs[1], { target: { value: 'Expected salary?' } })
   fireEvent.click(screen.getByRole('button', { name: 'Continue to preview' }))
 
-  // Step 3: Require confirmation checkbox before publish
+  // Step 4: Require confirmation checkbox before publish
   const publishBtn = screen.getByRole('button', { name: 'Approve & publish job' })
   expect(publishBtn.disabled).toBe(true)
   fireEvent.click(screen.getByRole('checkbox', { name: /I have reviewed the JD/ }))
@@ -168,6 +175,7 @@ it('completes 3-step wizard using Gemini draft generation, rubric 100% check, an
   fireEvent.click(publishBtn)
 
   expect(await screen.findByText('Job post published!')).toBeTruthy()
+  expect(command.mock.calls.some(([url]) => url.endsWith('/availability'))).toBe(false)
   expect(screen.getByRole('button', { name: 'Copy job link' })).toBeTruthy()
 })
 
@@ -310,4 +318,90 @@ it('builds DeliverableValidator-compliant validationConfig for TEXT, URL, and FI
     maxBytes: 10485760,
     allowedMimeTypes: ['text/plain', 'application/pdf', 'application/zip'],
   })
+})
+
+it('supports CV_ONLY flow and resets task IDs when cloning a PUBLISHED version for publish', async () => {
+  apiRequest.mockImplementation(async url => {
+    if (url === '/v2/me') return { id: '7', role: 'ENTERPRISE' }
+    if (url === '/v2/enterprise/scenario-versions') {
+      return [
+        {
+          ...existingVersions[0],
+          id: '205',
+          scenarioId: '9',
+          slug: 'backend-java-engineer',
+          status: 'PUBLISHED',
+          metadata: {
+            ...existingVersions[0].metadata,
+            location: 'Ho Chi Minh City',
+            salaryNegotiable: true,
+            applicationDeadline: '2026-12-31T00:00:00Z',
+            jobDescription: 'Maintain Spring Boot APIs.',
+            summary: 'Investigate idempotent webhooks.',
+            introduction: 'Your team handles webhook retries.',
+            provenance: { reviewedByUserId: '7' },
+          },
+          tasks: [
+            {
+              id: '9001',
+              position: 1,
+              title: 'Old Task',
+              workplaceContext: 'Old Context',
+              instructions: 'Old Instructions',
+              definitions: [{ id: '9101', name: 'Note', format: 'TEXT' }],
+              resources: [{ id: '9201', title: 'Ref', externalUrl: 'https://example.com' }],
+            },
+          ],
+        },
+      ]
+    }
+    return {}
+  })
+
+  let updatedPayload = null
+  command.mockImplementation(async (url, body) => {
+    if (url === '/v2/enterprise/scenarios/9/versions') {
+      return { id: '206', scenarioId: '9', slug: 'backend-java-engineer', revision: 0, status: 'DRAFT' }
+    }
+    if (url === '/v2/enterprise/scenario-versions/206') {
+      updatedPayload = body
+      return { id: '206', scenarioId: '9', slug: 'backend-java-engineer', revision: 1, status: 'DRAFT' }
+    }
+    if (url === '/v2/enterprise/scenario-versions/206/publish') {
+      return { id: '206', scenarioId: '9', slug: 'backend-java-engineer', availabilityStatus: 'AVAILABLE', revision: 2, status: 'PUBLISHED' }
+    }
+    if (url === '/v2/enterprise/scenarios') {
+      expect(body.draft.metadata.experienceMode).toBe('CV_ONLY')
+      expect(body.draft.tasks).toEqual([])
+      return { id: '301', scenarioId: '30', slug: body.slug, revision: 0, status: 'DRAFT' }
+    }
+    if (url === '/v2/enterprise/scenario-versions/301/publish') {
+      return { id: '301', scenarioId: '30', slug: 'hr-specialist', availabilityStatus: 'AVAILABLE', revision: 1, status: 'PUBLISHED' }
+    }
+    return true
+  })
+
+  // Case A: Edit a PUBLISHED version -> resetTaskIds ensures task.id and resource.id are null
+  const editView = renderWizard('/enterprise/jobs/9/edit?version=205')
+  expect(await screen.findByDisplayValue('Backend Java Engineer')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: /4\. Preview & publish/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Approve & publish job' }))
+  expect(await screen.findByText('Job post published!')).toBeTruthy()
+  expect(updatedPayload.tasks[0].id).toBeNull()
+  expect(updatedPayload.tasks[0].resources[0].id).toBeNull()
+  editView.unmount()
+
+  // Case B: New CV_ONLY job -> skips Steps 2 & 3 and publishes with 0 tasks
+  renderWizard()
+  fireEvent.change(await screen.findByLabelText(/Position title/i), { target: { value: 'HR Specialist' } })
+  fireEvent.change(screen.getByLabelText(/Application deadline/i), { target: { value: '2026-12-31' } })
+  fireEvent.click(screen.getByLabelText('Negotiable'))
+  fireEvent.change(screen.getByLabelText(/Include a Job Experience/i), { target: { value: 'no' } })
+  fireEvent.change(screen.getByLabelText(/Job description \(JD\)/i), { target: { value: 'Recruit engineers.' } })
+  expect(screen.queryByRole('button', { name: /2\. Job experience/ })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Continue to experience' }))
+  expect(screen.getByText('CV Application · Direct HR review')).toBeTruthy()
+  fireEvent.click(screen.getByRole('checkbox', { name: /I have reviewed the JD/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Approve & publish job' }))
+  expect(await screen.findByText('Job post published!')).toBeTruthy()
 })

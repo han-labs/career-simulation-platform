@@ -328,3 +328,86 @@
   color: #dc2626;
   font-weight: 700;
 }
+
+.wizard-quiz-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.wizard-quiz-header h2 {
+  margin: 0;
+}
+
+.cs-ui .wizard-quiz-add-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.wizard-quiz-question-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.wizard-quiz-question-grid {
+  display: grid;
+  grid-template-columns: 1fr 200px;
+  gap: 12px;
+  align-items: end;
+}
+
+.wizard-quiz-options {
+  display: grid;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.wizard-quiz-options-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wizard-quiz-option-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.wizard-quiz-option-row input {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  font-size: 0.925rem;
+  color: #0f172a;
+  background: #ffffff;
+}
+
+.wizard-quiz-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #334155;
+  cursor: pointer;
+}
+
+.wizard-quiz-checkbox input {
+  width: auto;
+  min-height: auto;
+}
+
+@media (max-width: 720px) {
+  .wizard-quiz-question-grid {
+    grid-template-columns: 1fr;
+  }
+}

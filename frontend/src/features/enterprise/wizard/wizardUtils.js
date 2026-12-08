@@ -231,11 +231,11 @@ const DELIVERABLE_VALIDATION_CONFIGS = {
   },
 }
 
-export function buildScenarioDraftPayload(state, userId) {
+export function buildScenarioDraftPayload(state, userId, { resetTaskIds = false } = {}) {
   const practicalTasks = (state.tasks || []).map((task, idx) => {
     const format = ['TEXT', 'URL', 'FILE'].includes(task.deliverableFormat) ? task.deliverableFormat : 'TEXT'
     return {
-      id: task.id || null,
+      id: resetTaskIds ? null : (task.id || null),
       position: idx + 1,
       title: task.title?.trim() || '',
       workplaceContext: task.workplaceContext?.trim() || '',
@@ -255,7 +255,7 @@ export function buildScenarioDraftPayload(state, userId) {
         },
       ],
       resources: (task.resources || []).map((r, rIdx) => ({
-        id: r.id || null,
+        id: resetTaskIds ? null : (r.id || null),
         position: rIdx + 1,
         title: r.title || 'Attachment',
         fileAssetId: r.fileAssetId || null,
@@ -363,18 +363,22 @@ export function buildScenarioDraftPayload(state, userId) {
 export function versionToWizardState(version) {
   const base = createBlankWizardState()
   if (!version) return base
+  const isDraft = version.status === 'DRAFT'
   const m = version.metadata || {}
   const practicalTasks = (version.tasks || [])
     .filter(t => t.taskType !== 'SCREENING_QUIZ')
     .map((t, idx) => ({
-      id: t.id || null,
+      id: isDraft ? (t.id || null) : null,
       position: idx + 1,
       title: t.title || '',
       workplaceContext: t.workplaceContext || '',
       instructions: t.instructions || '',
       deliverableName: t.definitions?.[0]?.name || 'Work sample response',
       deliverableFormat: t.definitions?.[0]?.format || 'TEXT',
-      resources: t.resources || [],
+      resources: (t.resources || []).map(r => ({
+        ...r,
+        id: isDraft ? (r.id || null) : null,
+      })),
     }))
   const screeningTask = (version.tasks || []).find(t => t.taskType === 'SCREENING_QUIZ')
   let screeningQuestions = defaultScreeningQuestions()
