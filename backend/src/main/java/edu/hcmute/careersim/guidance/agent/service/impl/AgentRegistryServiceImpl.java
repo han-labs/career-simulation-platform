@@ -7,8 +7,10 @@ import edu.hcmute.careersim.common.exception.*;
 import edu.hcmute.careersim.common.value.CoreValues;
 import edu.hcmute.careersim.guidance.agent.dao.AgentRegistryDao;
 import edu.hcmute.careersim.guidance.agent.domain.AgentConfigurationPolicy;
+import edu.hcmute.careersim.guidance.agent.dto.AgentModelContracts.*;
 import edu.hcmute.careersim.guidance.agent.service.*;
 import edu.hcmute.careersim.guidance.knowledge.service.KnowledgeStudioService;
+import edu.hcmute.careersim.guidance.service.SynGuidanceProvider.ProviderException;
 import edu.hcmute.careersim.identity.access.ActorAccess;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +29,7 @@ public class AgentRegistryServiceImpl implements AgentRegistryService {
     private final AgentModelProvider provider;
     private final KnowledgeStudioService knowledge;
     private final AuditWriter audit;
+    private final ManagedAgentModels managedModels;
 
     private void admin(long id) {
         ActorAccess.requireRole(actors.requireId(id), "ADMIN");
@@ -42,6 +45,53 @@ public class AgentRegistryServiceImpl implements AgentRegistryService {
         if ("ARCHIVED".equals(a.status()))
             throw new ApiException(ErrorCode.CONFLICT, "Agent is archived.");
         return a;
+    }
+
+    @Transactional
+    public AgentModelProvider.Model addModel(long admin, ModelInput input) {
+        lock(admin);
+        var model = managedModels.add(admin, input);
+        audit.recordKey(
+                admin,
+                "AGENT_MODEL_ADDED",
+                "agent_model",
+                model.key(),
+                Map.of("status", "REGISTERED"));
+        return model;
+    }
+
+    @Transactional
+    public AgentModelProvider.Model rotateModelKey(long admin, ModelInput input) {
+        lock(admin);
+        var model = managedModels.rotate(input);
+        audit.recordKey(
+                admin,
+                "AGENT_MODEL_KEY_ROTATED",
+                "agent_model",
+                model.key(),
+                Map.of("status", "UPDATED"));
+        return model;
+    }
+
+    public ModelTest testModel(long admin, ModelInput input) {
+        admin(admin);
+        if (input == null || input.modelKey() == null) {
+            ManagedAgentModels.validateNew(input);
+        } else if (input.modelKey().isBlank()
+                || input.modelKey().length() > 150
+                || input.provider() != null
+                || input.model() != null
+                || input.apiKey() != null) {
+            throw new ApiException(ErrorCode.DOMAIN_VALIDATION, "Choose one model to test.");
+        }
+        long started = System.nanoTime();
+        try {
+            provider.testModel(input.modelKey(), input.provider(), input.model(), input.apiKey());
+            return new ModelTest(true, "CONNECTED", (System.nanoTime() - started) / 1_000_000);
+        } catch (ProviderException failure) {
+            return new ModelTest(
+                    false, failure.kind().name(), (System.nanoTime() - started) / 1_000_000);
+        }
     }
 
     @Transactional(readOnly = true)

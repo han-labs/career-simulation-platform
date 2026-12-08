@@ -2,9 +2,16 @@ package edu.hcmute.careersim.guidance.agent.service;
 
 import static edu.hcmute.careersim.guidance.agent.dto.AgentContracts.*;
 
+import edu.hcmute.careersim.guidance.agent.dto.AgentModelContracts.*;
 import java.util.*;
 
 public interface AgentRegistryService {
+    AgentModelProvider.Model addModel(long admin, ModelInput input);
+
+    AgentModelProvider.Model rotateModelKey(long admin, ModelInput input);
+
+    ModelTest testModel(long admin, ModelInput input);
+
     List<Agent> list(long admin);
 
     Agent create(long admin, AgentInput input);

@@ -15,12 +15,16 @@ function page(url = '/account') { render(<I18nProvider><MemoryRouter initialEntr
   <Route path="/assessment" element={<h1>Student workspace</h1>} /><Route path="/enterprise" element={<h1>Enterprise workspace landing</h1>} /><Route path="/admin" element={<h1>Admin workspace landing</h1>} />
 </Routes><LocationEvidence /></MemoryRouter></I18nProvider>) }
 
-it('checks the session before offering registration and returns an authenticated Student to Home', async () => {
+it('shows the existing session when an authenticated Student opens Account directly', async () => {
   apiRequest.mockImplementation(path => Promise.resolve(path === '/v2/auth/providers' ? { google: false } : { id: '7', role: 'STUDENT', displayName: 'Synthetic Student', consents: [] }))
   page()
   expect(screen.getByRole('status').textContent).toBe('Checking your session…')
   expect(screen.queryByRole('button', { name: 'Register' })).toBeNull()
-  expect(await screen.findByRole('heading', { name: 'Home landing' })).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'Signed in' })).toBeTruthy()
+  expect(screen.getByText('Synthetic Student')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Go to Home' }).getAttribute('href')).toBe('/')
+  expect(screen.getByLabelText('Current route').textContent).toBe('/account')
   expect(screen.queryByRole('button', { name: 'Register' })).toBeNull()
 })
 

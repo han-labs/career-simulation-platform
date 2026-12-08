@@ -1,4 +1,6 @@
 export const identityMessages = {
+  'Signed in': 'Đã đăng nhập',
+  'Go to Home': 'Về trang chủ',
   'Home': 'Trang chủ',
   'Welcome to HCM-UTE Career Simulation Platform!': 'Chào mừng đến với Nền tảng Trải nghiệm Nghề nghiệp HCM-UTE!',
   'Join us now.': 'Tham gia cùng chúng tôi ngay.',

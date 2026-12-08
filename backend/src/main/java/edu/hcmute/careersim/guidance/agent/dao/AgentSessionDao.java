@@ -74,16 +74,32 @@ public class AgentSessionDao {
                 .findFirst();
     }
 
-    public Session create(long owner, UUID agent, UUID configuration, UUID request, String title) {
+    public boolean sameCreationContext(UUID session, String hash, boolean noSources) {
+        String saved =
+                jdbc.queryForObject(
+                        "SELECT creation_context_hash FROM public.agent_session WHERE id=?",
+                        String.class,
+                        session);
+        return saved == null ? noSources : saved.equals(hash);
+    }
+
+    public Session create(
+            long owner,
+            UUID agent,
+            UUID configuration,
+            UUID request,
+            String title,
+            String contextHash) {
         UUID id = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO public.agent_session(id,owner_user_id,agent_id,configuration_id,title,creation_request_id) VALUES (?,?,?,?,?,?)",
+                "INSERT INTO public.agent_session(id,owner_user_id,agent_id,configuration_id,title,creation_request_id,creation_context_hash) VALUES (?,?,?,?,?,?,?)",
                 id,
                 owner,
                 agent,
                 configuration,
                 title,
-                request);
+                request,
+                contextHash);
         return get(owner, id, false);
     }
 
@@ -199,14 +215,25 @@ public class AgentSessionDao {
     }
 
     public boolean sourcesAvailable(long owner, Collection<UUID> sources) {
-        for (UUID source : sources)
-            if (!Boolean.TRUE.equals(
-                    jdbc.queryForObject(
-                            "SELECT EXISTS(SELECT 1 FROM public.interaction_record i JOIN public.agent_session s ON s.id=i.session_id WHERE i.id=? AND i.owner_user_id=? AND i.deleted_at IS NULL AND s.status='ACTIVE')",
-                            Boolean.class,
-                            source,
-                            owner))) return false;
-        return true;
+        if (sources.isEmpty()) return true;
+        var distinct = new LinkedHashSet<>(sources);
+        return Boolean.TRUE.equals(
+                jdbc.query(
+                        """
+                SELECT count(*)=? FROM public.interaction_record i
+                JOIN public.agent_session s ON s.id=i.session_id
+                WHERE i.id=ANY(?) AND i.owner_user_id=? AND i.deleted_at IS NULL AND s.status='ACTIVE'
+                """,
+                        statement -> {
+                            statement.setInt(1, distinct.size());
+                            statement.setArray(
+                                    2,
+                                    statement
+                                            .getConnection()
+                                            .createArrayOf("uuid", distinct.toArray()));
+                            statement.setLong(3, owner);
+                        },
+                        result -> result.next() && result.getBoolean(1)));
     }
 
     public record Source(UUID session, String actor, UUID execution) {}
