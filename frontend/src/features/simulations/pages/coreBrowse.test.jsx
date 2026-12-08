@@ -493,7 +493,7 @@ it('renders structured JD formatting, position sidebar, and full public company 
       salaryMax: 50000000,
       salaryCurrency: 'VND',
       applicationDeadline: '2026-12-31T23:59:59Z',
-      jobDescription: 'Responsibilities:\n- Design scalable Java Spring Boot microservices\n- Tune PostgreSQL queries\n\nRequirements:\n- 3+ years Java experience',
+      jobDescription: 'Responsibilities:\n- Design scalable Java Spring Boot microservices\n- Tune PostgreSQL queries\n\nRequirements:\n- 3+ years Java experience\n\nBenefits:\n1. Base salary:\n- Competitive pay\n2. Performance bonus:\n- Year-end bonus',
     },
   }
   apiRequest.mockImplementation(async path => {
@@ -519,6 +519,9 @@ it('renders structured JD formatting, position sidebar, and full public company 
   expect(await screen.findByRole('heading', { level: 1, name: 'Senior Backend Engineer' })).toBeTruthy()
   expect(screen.getByRole('heading', { level: 3, name: 'Responsibilities' })).toBeTruthy()
   expect(screen.getByRole('heading', { level: 3, name: 'Requirements' })).toBeTruthy()
+  expect(screen.getByRole('heading', { level: 3, name: 'Benefits' })).toBeTruthy()
+  expect(screen.getByText('Base salary:').closest('li').getAttribute('value')).toBe('1')
+  expect(screen.getByText('Performance bonus:').closest('li').getAttribute('value')).toBe('2')
   expect(screen.getByRole('heading', { level: 3, name: 'Tech stack & skills' })).toBeTruthy()
   expect(screen.getByText('Java 21')).toBeTruthy()
   expect(screen.getByText('Spring Boot')).toBeTruthy()

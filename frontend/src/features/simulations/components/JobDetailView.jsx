@@ -98,13 +98,24 @@ const KNOWN_JD_HEADINGS = new Set([
   'job summary',
   'overview',
   'key responsibilities',
+  'job responsibilities',
+  'core responsibilities',
+  'main responsibilities',
   'responsibilities',
   'what you will do',
   "what you'll do",
+  'candidate requirements',
+  'job requirements',
   'requirements',
   'qualifications',
+  'key qualifications',
   'minimum qualifications',
   'preferred qualifications',
+  'knowledge and experience',
+  'skill on',
+  'skills',
+  'technical skills',
+  'soft skills',
   'must have',
   'nice to have',
   'skills & experience',
@@ -114,14 +125,21 @@ const KNOWN_JD_HEADINGS = new Set([
   'perks & benefits',
   'compensation & perks',
   'compensation & benefits',
+  'what we offer',
+  'why join us',
   'working hours',
+  'working time',
+  'work schedule',
   'interview process',
+  'how to apply',
   'mô tả công việc',
   'tổng quan vị trí',
   'trách nhiệm chính',
   'nhiệm vụ chính',
   'yêu cầu công việc',
   'yêu cầu ứng viên',
+  'kiến thức & kinh nghiệm',
+  'kiến thức và kinh nghiệm',
   'kỹ năng chuyên môn',
   'yêu cầu ưu tiên',
   'điểm cộng',
@@ -134,12 +152,26 @@ const KNOWN_JD_HEADINGS = new Set([
   'quy trình ứng tuyển',
 ])
 
+const TITLE_CASE_CONNECTORS = new Set(['and', 'or', 'of', 'for', 'in', 'on', 'to', 'with', '&'])
+
+function isTitleCaseShortHeading(trimmed) {
+  if (trimmed.length < 4 || trimmed.length > 55) return false
+  if (/[0-9.,;!?()[\]{}]/.test(trimmed)) return false
+  const words = trimmed.split(/\s+/).filter(Boolean)
+  if (words.length < 2 || words.length > 5) return false
+  return words.every((w, i) => {
+    if (i > 0 && TITLE_CASE_CONNECTORS.has(w.toLowerCase())) return true
+    return /^[A-Z][a-zA-Z&/-]*$/.test(w)
+  })
+}
+
 function isLikelyHeading(trimmed) {
   if (!trimmed || trimmed.length > 85) return false
   if (/^#{1,4}\s+/.test(trimmed)) return true
   const normalized = trimmed.replace(/:$/, '').trim().toLowerCase()
   if (KNOWN_JD_HEADINGS.has(normalized)) return true
   if (trimmed.endsWith(':') && trimmed.length <= 65 && !/[.;!?]/.test(trimmed.slice(0, -1))) return true
+  if (isTitleCaseShortHeading(trimmed)) return true
   if (
     trimmed.length >= 4 &&
     trimmed.length <= 55 &&
@@ -153,9 +185,13 @@ function isLikelyHeading(trimmed) {
 }
 
 function renderBoldInline(text) {
-  const parts = String(text || '').split(/(\*\*[^*]+\*\*)/g)
+  const rawText = String(text || '')
+  const parts = rawText.split(/(\*\*[^*]+\*\*)/g)
   if (parts.length === 1) {
-    const kvMatch = text.match(/^([A-Za-zÀ-ỹ0-9\s/&+()-]{2,36}):\s+(.+)$/)
+    if (rawText.endsWith(':') && rawText.length <= 70 && !/[.;!?]/.test(rawText.slice(0, -1))) {
+      return <strong className="jd-inline-strong">{rawText}</strong>
+    }
+    const kvMatch = rawText.match(/^([A-Za-zÀ-ỹ0-9\s/&+()-]{2,36}):\s+(.+)$/)
     if (kvMatch && !/^https?$/i.test(kvMatch[1])) {
       return (
         <>
@@ -163,7 +199,7 @@ function renderBoldInline(text) {
         </>
       )
     }
-    return text
+    return rawText
   }
   return parts.map((part, idx) =>
     part.startsWith('**') && part.endsWith('**') && part.length > 4
@@ -231,7 +267,7 @@ function parseJdSections(raw) {
         listType = 'ol'
         listBuffer = []
       }
-      listBuffer.push(orderedMatch[2].trim())
+      listBuffer.push({ num: Number(orderedMatch[1]), text: orderedMatch[2].trim() })
       continue
     }
 
@@ -258,12 +294,11 @@ function FormattedJobDescription({ value }) {
   }
 
   const sections = parseJdSections(raw)
-  const useTwoColumns = sections.filter(s => s.heading).length >= 2
 
   return (
-    <div className={useTwoColumns ? 'job-jd-sections-grid' : 'job-jd-formatted'}>
+    <div className="job-jd-formatted">
       {sections.map((section, sIdx) => (
-        <div key={sIdx} className="job-jd-section">
+        <div key={sIdx} className={section.heading ? 'job-jd-section job-jd-section--card' : 'job-jd-section'}>
           {section.heading && <h3 className="job-jd-heading">{section.heading}</h3>}
           <div className="job-jd-blocks">
             {section.blocks.map((block, bIdx) => {
@@ -282,7 +317,15 @@ function FormattedJobDescription({ value }) {
               if (block.type === 'ol') {
                 return (
                   <ol key={bIdx} className="job-jd-ordered-list">
-                    {block.items.map((item, i) => <li key={i}>{renderBoldInline(item)}</li>)}
+                    {block.items.map((item, i) => (
+                      <li
+                        key={i}
+                        value={item.num}
+                        className={item.text.endsWith(':') ? 'job-jd-subhead' : undefined}
+                      >
+                        {renderBoldInline(item.text)}
+                      </li>
+                    ))}
                   </ol>
                 )
               }

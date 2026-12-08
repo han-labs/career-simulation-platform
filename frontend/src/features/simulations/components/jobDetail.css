@@ -6,14 +6,13 @@
 .job-detail-hero {
   background: linear-gradient(135deg, #f3f9ff 0%, #ffffff 55%, #f5f3ff 100%);
   border: 1px solid #d8e6f3;
-  border-top: 4px solid transparent;
-  border-image: linear-gradient(90deg, #0072bd 0%, #4f46e5 100%) 1;
+  border-top: 4px solid #0072bd;
   border-radius: 16px;
-  padding: 28px;
+  padding: 22px 26px;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 24px;
+  gap: 20px;
   align-items: flex-start;
   box-shadow: 0 10px 28px rgba(16, 52, 88, 0.06);
 }
@@ -105,10 +104,10 @@ a.job-detail-company-name:hover {
 
 .job-detail-hero h1 {
   margin: 0;
-  font-size: clamp(1.65rem, 2.8vw, 2.1rem);
+  font-size: clamp(1.25rem, 1.85vw, 1.5rem);
   font-weight: 700;
   color: #103458;
-  line-height: 1.22;
+  line-height: 1.28;
 }
 
 .job-detail-lead {
@@ -288,14 +287,7 @@ a.job-detail-company-name:hover {
 
 .job-jd-formatted {
   display: grid;
-  gap: 16px;
-}
-
-.job-jd-sections-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px 26px;
-  align-items: start;
+  gap: 14px;
 }
 
 .job-jd-section {
@@ -303,11 +295,18 @@ a.job-detail-company-name:hover {
   gap: 10px;
 }
 
+.job-jd-section--card {
+  padding: 16px 18px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
 .job-jd-heading {
   margin: 0;
-  padding-left: 12px;
+  padding-left: 11px;
   border-left: 3px solid #0072bd;
-  font-size: 1.05rem;
+  font-size: 1rem;
   font-weight: 700;
   color: #103458;
   line-height: 1.35;
@@ -349,7 +348,7 @@ a.job-detail-company-name:hover {
 
 .job-jd-ordered-list {
   margin: 0;
-  padding-left: 20px;
+  padding-left: 22px;
   display: grid;
   gap: 6px;
   color: #334155;
@@ -358,6 +357,11 @@ a.job-detail-company-name:hover {
 .job-jd-ordered-list li::marker {
   color: #0072bd;
   font-weight: 700;
+}
+
+.job-jd-subhead {
+  margin-top: 4px;
+  color: #103458;
 }
 
 .jd-inline-strong {
@@ -687,10 +691,6 @@ a.job-detail-company-name:hover {
 }
 
 @media (max-width: 768px) {
-  .job-jd-sections-grid {
-    grid-template-columns: 1fr;
-  }
-
   .job-detail-hero {
     padding: 20px;
   }
