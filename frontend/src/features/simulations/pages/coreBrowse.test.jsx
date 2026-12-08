@@ -155,85 +155,57 @@ it('distinguishes loading, no-match, and retryable error states', () => {
   expect(screen.getByText('The job catalogue could not be loaded. Please try again.')).toBeTruthy()
 })
 
-it('shows only public API metadata and ordered task outlines before enrollment', async () => {
-  apiRequest.mockResolvedValue({ ...published, metadata: { ...published.metadata, learningObjectives: '<ul><li>Trace requests &amp; logs</li><li>Explain the failure<ul><li>Identify the root cause</li></ul></li></ul>' } })
+it('shows 2-tab public job detail (JD default + Job experience info) without leaking model answers', async () => {
+  apiRequest.mockResolvedValue({
+    ...published,
+    metadata: {
+      ...published.metadata,
+      jobDescription: 'Build resilient APIs with Java and Spring Boot.',
+      learningObjectives: '<ul><li>Trace requests &amp; logs</li><li>Explain the failure<ul><li>Identify the root cause</li></ul></li></ul>',
+    },
+  })
   renderRoute(<CoreSimulationPage />, '/simulations/api-triage')
-  expect(await screen.findByRole('heading', { level: 1, name: 'API Triage' })).toBeTruthy()
+  expect(await screen.findByRole('heading', { level: 1, name: 'Backend developer' })).toBeTruthy()
   expect(screen.getByText('CareerSim Studio')).toBeTruthy()
-  expect(screen.getByText('Backend developer')).toBeTruthy()
-  expect(screen.getByText('45 minutes')).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Start free simulation' })).toBeTruthy()
+  expect(screen.getByText('~45 min')).toBeTruthy()
+  expect(screen.getAllByRole('button', { name: 'Apply now' }).length).toBeGreaterThanOrEqual(1)
+  expect(screen.getByText('Build resilient APIs with Java and Spring Boot.')).toBeTruthy()
+  expect(screen.getByText('How applying with JobVibe works')).toBeTruthy()
+
+  // Switch to Tab 2: Job experience info
+  fireEvent.click(screen.getByRole('tab', { name: /Job experience info/ }))
   expect(screen.getByText('Trace requests & logs')).toBeTruthy()
   expect(screen.getByText('Explain the failure')).toBeTruthy()
-  expect(screen.getByText('Identify the root cause')).toBeTruthy()
-  expect(screen.queryByText(/<ul>|<li>/)).toBeNull()
-  expect(screen.getByRole('heading', { name: 'Why complete this Job Simulation' })).toBeTruthy()
-  expect(screen.getByRole('heading', { name: 'Available Achievements' })).toBeTruthy()
-  expect(screen.getByRole('heading', { name: 'How it works' })).toBeTruthy()
-  expect(screen.getByRole('heading', { name: 'Skills you will learn and practice' })).toBeTruthy()
   expect(screen.getByText('API debugging')).toBeTruthy()
   expect(screen.getByText('Incident triage')).toBeTruthy()
-  expect(screen.getByRole('heading', { name: 'Video' })).toBeTruthy()
-  expect(screen.getByRole('heading', { name: 'Simulation tasks' })).toBeTruthy()
-  expect(screen.getByRole('link', { name: 'Overview' }).getAttribute('href')).toBe('#simulation-overview')
-  expect(screen.getByRole('link', { name: 'Video' }).getAttribute('href')).toBe('#simulation-video')
-  expect(screen.getByRole('link', { name: 'Tasks' }).getAttribute('href')).toBe('#simulation-tasks')
-  const taskToggle = screen.getByRole('button', { name: /Inspect the incident/ })
-  expect(taskToggle.getAttribute('aria-expanded')).toBe('true')
-  expect(screen.getByText('Review the incident context & identify the affected API.')).toBeTruthy()
-  expect(screen.queryByText(/<p>|<\/p>/)).toBeNull()
-  fireEvent.click(taskToggle)
-  expect(screen.queryByText('Review the incident context & identify the affected API.')).toBeNull()
   expect(screen.queryByText(/model answer/i)).toBeNull()
-  expect(screen.queryByRole('heading', { name: /reviews|ratings/i })).toBeNull()
-  expect(screen.queryByText(/recommend/i)).toBeNull()
   expect(apiRequest).toHaveBeenCalledWith('/v2/scenarios/api-triage')
 })
 
-it.each([null, 'https://evil.example/embed/iframe/abc123'])('shows the Video tab unavailable state for non-public media %s', async overviewVideoUrl => {
-  apiRequest.mockResolvedValue({ ...published, media: { ...published.media, overviewVideoUrl } })
-  renderRoute(<CoreSimulationPage />, '/simulations/api-triage')
-  expect(await screen.findByText('No overview video is available for this simulation.')).toBeTruthy()
-  expect(screen.queryByTitle('Simulation overview video')).toBeNull()
-})
-
-it('embeds a validated public Wistia overview video', async () => {
-  apiRequest.mockResolvedValue({ ...published, media: { ...published.media, overviewVideoUrl: 'https://fast.wistia.net/embed/iframe/abc123' } })
-  renderRoute(<CoreSimulationPage />, '/simulations/api-triage')
-  expect((await screen.findByTitle('Simulation overview video')).getAttribute('src')).toBe('https://fast.wistia.net/embed/iframe/abc123')
-})
-
 it.each([
-  [404, 'This simulation is unavailable.', false],
-  [500, 'Simulation details could not be loaded. Please try again.', true],
+  [404, 'This job experience is unavailable.', false],
+  [500, 'Job experience details could not be loaded. Please try again.', true],
 ])('shows the approved public detail error for status %s', async (status, message, retryable) => {
   apiRequest.mockRejectedValue(Object.assign(new Error('Raw API error'), { status }))
   renderRoute(<CoreSimulationPage />, '/simulations/api-triage')
   expect((await screen.findByRole('alert')).textContent).toContain(message)
   expect(Boolean(screen.queryByRole('button', { name: 'Try again' }))).toBe(retryable)
-  expect(screen.getByRole('link', { name: 'Back to catalog' })).toBeTruthy()
 })
 
-it('omits learning objectives when public metadata does not supply them', async () => {
-  apiRequest.mockResolvedValue(published)
-  renderRoute(<CoreSimulationPage />, '/simulations/api-triage')
-  await screen.findByRole('heading', { level: 1, name: 'API Triage' })
-  expect(screen.queryByRole('heading', { name: 'Learning objectives' })).toBeNull()
-})
-
-it('stores the selected detail path and opens account when Start is unauthenticated', async () => {
+it('stores the selected detail path and opens account when Apply now is unauthenticated', async () => {
   apiRequest.mockImplementation(path => path === '/v2/scenarios/api-triage' ? Promise.resolve(published) : Promise.reject(Object.assign(new Error('Sign in is required.'), { status: 401 })))
   renderRoute(<CoreSimulationPage />, '/simulations/api-triage')
-  fireEvent.click(await screen.findByRole('button', { name: 'Start free simulation' }))
+  const applyButtons = await screen.findAllByRole('button', { name: 'Apply now' })
+  fireEvent.click(applyButtons[0])
   expect(await screen.findByText('Account destination')).toBeTruthy()
   expect(sessionStorage.getItem('careersim_pending_simulation_path')).toBe('/simulations/api-triage')
   expect(apiRequest.mock.calls.some(([path]) => path.includes('/enrollments'))).toBe(false)
 })
 
-it('selects the default CV without enrolling until the learner confirms their chosen CV', async () => {
+it('completes the 2-step Apply modal: selects default CV, advances to Ready gate, and enrolls on Start job experience', async () => {
   apiRequest.mockImplementation(async (path, options) => {
     if (path === '/v2/scenarios/api-triage') return published
-    if (path === '/v2/me') return { id: '7', role: 'STUDENT' }
+    if (path === '/v2/me') return { id: '7', role: 'STUDENT', displayName: 'Minh Anh', email: 'minh@example.com' }
     if (path === '/v2/me/cvs') return [
       { id: '101', title: 'Default portfolio', defaultCv: true },
       { id: '102', title: 'Backend portfolio', defaultCv: false },
@@ -247,13 +219,20 @@ it('selects the default CV without enrolling until the learner confirms their ch
     throw new Error('Unexpected path')
   })
   renderRoute(<CoreSimulationPage />, '/simulations/api-triage')
-  fireEvent.click(await screen.findByRole('button', { name: 'Start free simulation' }))
-  const dialog = await screen.findByRole('dialog', { name: 'Choose the CV for this experience' })
-  const picker = within(dialog).getByRole('combobox', { name: 'CV to attach' })
-  expect(picker.value).toBe('101')
+  const applyButtons = await screen.findAllByRole('button', { name: 'Apply now' })
+  fireEvent.click(applyButtons[0])
+
+  const step1Dialog = await screen.findByRole('dialog', { name: 'Application details' })
+  expect(within(step1Dialog).getByRole('radio', { name: /Default portfolio/ }).checked).toBe(true)
   expect(apiRequest.mock.calls.some(([path]) => path.endsWith('/enrollments'))).toBe(false)
-  fireEvent.change(picker, { target: { value: '102' } })
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Start free simulation' }))
+
+  fireEvent.click(within(step1Dialog).getByRole('radio', { name: /Backend portfolio/ }))
+  fireEvent.click(within(step1Dialog).getByRole('button', { name: 'Submit profile & continue' }))
+
+  const step2Dialog = await screen.findByRole('dialog', { name: 'Ready for the job experience' })
+  expect(within(step2Dialog).getByText(/Your application details are saved!/)).toBeTruthy()
+  fireEvent.click(within(step2Dialog).getByRole('button', { name: 'Start job experience' }))
+
   await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/v2/scenario-versions/20/enrollments',
     expect.objectContaining({ method: 'POST', body: '{"cvId":"102"}' })))
 })

@@ -362,4 +362,39 @@ No jobs match your search. Try changing the filters. ⇢ Không có việc làm 
 No jobs are currently available. Please check back later. ⇢ Hiện chưa có việc làm nào. Vui lòng quay lại sau.
 No job experiences yet ⇢ Chưa có bài trải nghiệm
 Quick Quiz ⇢ Câu hỏi nhanh
+Back to jobs ⇢ Về danh sách việc làm
+View submitted application ⇢ Xem hồ sơ đã nộp
+Continue job experience ⇢ Tiếp tục bài trải nghiệm
+Saved job ⇢ Đã lưu việc làm
+Save job ⇢ Lưu việc làm
+Job details tabs ⇢ Thẻ chi tiết việc làm
+Job experience info ⇢ Thông tin bài trải nghiệm
+How applying with JobVibe works ⇢ Quy trình ứng tuyển cùng JobVibe
+Choose CV & basic info ⇢ Chọn CV & thông tin cơ bản
+Complete a short job experience ⇢ Làm bài trải nghiệm ngắn
+Send full package to HR ⇢ Gửi trọn bộ hồ sơ tới HR
+Estimated duration ⇢ Thời lượng ước tính
+Structure ⇢ Cấu trúc
+What you will explore ⇢ Bạn sẽ khám phá gì
+Skills you will practice ⇢ Kỹ năng bạn sẽ thực hành
+Practical role skills aligned with the JD. ⇢ Kỹ năng thực tế gắn liền với mô tả công việc.
+Application details ⇢ Thông tin ứng tuyển
+Ready for the job experience ⇢ Sẵn sàng cho bài trải nghiệm
+Choose your CV ⇢ Chọn CV của bạn
+No CV in your profile yet. Upload a PDF CV to attach. ⇢ Bạn chưa có CV trong hồ sơ. Hãy tải lên tệp PDF CV để đính kèm.
+Uploading CV... ⇢ Đang tải CV lên...
+Upload new PDF CV ⇢ Tải lên CV PDF mới
+Could not upload CV. ⇢ Không thể tải CV lên.
+Full name ⇢ Họ và tên
+Phone or portfolio link (optional) ⇢ Số điện thoại hoặc liên kết portfolio (tùy chọn)
+Short note to HR (optional) ⇢ Lời nhắn ngắn gửi HR (tùy chọn)
+Your selected CV and job experience submission will be shared with this company for this recruitment post. ⇢ CV đã chọn và bài trải nghiệm của bạn sẽ được chia sẻ với doanh nghiệp cho tin tuyển dụng này.
+Submit profile & continue ⇢ Nộp hồ sơ & tiếp tục
+Save for later ⇢ Lưu lại để làm sau
+Start job experience ⇢ Bắt đầu bài trải nghiệm
+Loading job experience... ⇢ Đang tải bài trải nghiệm...
+This job experience is unavailable. ⇢ Bài trải nghiệm này hiện không khả dụng.
+Job experience details could not be loaded. Please try again. ⇢ Không thể tải thông tin bài trải nghiệm. Vui lòng thử lại.
+You do not have permission to view these job experience results. ⇢ Bạn không có quyền xem kết quả bài trải nghiệm này.
+Return to my job experience history ⇢ Về lịch sử bài trải nghiệm của tôi
 `.trim().split('\n').map(line => line.split(' ⇢ ')))

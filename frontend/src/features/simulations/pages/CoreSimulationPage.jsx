@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AlertCircle, Bookmark, Check, CheckCircle2, Circle, Clock3, ExternalLink, FileText, Info, LockKeyhole, Upload } from 'lucide-react'
+import { AlertCircle, Check, CheckCircle2, Circle, Clock3, ExternalLink, FileText, Info, LockKeyhole, Upload } from 'lucide-react'
 import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
 import { apiRequest, API_BASE_URL } from '../../../shared/api/httpClient.js'
 import { command, draftKey, localized, readDraft, writeDraft } from '../../../shared/api/coreApi.js'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
 import SubmissionConfirmationDialog from '../components/SubmissionConfirmationDialog.jsx'
 import TaskRichText from '../components/TaskRichText.jsx'
+import JobDetailView from '../components/JobDetailView.jsx'
+import JobApplyModal from '../components/JobApplyModal.jsx'
 import { taskReferenceMaterials } from '../data/referenceMaterials.js'
 import { cvLibrary, savedExperiences } from '../../profiles/profileApi.js'
 import useProfileRead from '../../profiles/useProfileRead.js'
@@ -61,10 +63,6 @@ function readableObjectives(value) {
 function wistiaEmbed(value) {
   return typeof value === 'string' && /^https:\/\/fast\.wistia\.(net|com)\/embed\/iframe\/[A-Za-z0-9]+$/.test(value) ? value : null
 }
-function readablePublicText(value) {
-  if (typeof value !== 'string' || !value.trim()) return ''
-  return new DOMParser().parseFromString(value, 'text/html').body.textContent.replace(/\s+/g, ' ').trim()
-}
 export default function CoreSimulationPage() {
   const { t, locale } = useI18n(), { slug } = useParams(), [search, setSearch] = useSearchParams()
   const navigate = useNavigate()
@@ -75,20 +73,19 @@ export default function CoreSimulationPage() {
   const [taskId, setTaskId] = useState(null), [submission, setSubmission] = useState(null), [values, setValues] = useState({})
   const [released, setReleased] = useState(null), [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('')
   const [confirmFinal, setConfirmFinal] = useState(false), [detailRetry, setDetailRetry] = useState(0)
-  const [selectedTaskId, setSelectedTaskId] = useState(null)
   const [loadedResults, setResults] = useState({ status: 'idle', data: null })
   const results = loadedResults.enrollmentId === enrollment?.id ? loadedResults : { status: 'idle', data: null }
   const completion = results.status === 'ready' ? results.data?.completion : null
   const [resultsRetry, setResultsRetry] = useState(0)
   const [accessDenied, setAccessDenied] = useState(false)
   const [requiresSignIn, setRequiresSignIn] = useState(false)
-  const [cvChoice, setCvChoice] = useState(null)
-  const closeCv = useCallback(() => setCvChoice(null), [])
+  const [applyModal, setApplyModal] = useState(null)
+  const closeApplyModal = useCallback(() => setApplyModal(null), [])
   const savedList = useProfileRead(role === 'STUDENT' && !enrollmentId ? savedExperiences : null)
   const isSaved = savedList.data?.some(item => item.id === catalog?.id) ?? false
   useEffect(() => { let active = true
     const request = enrollmentId ? Promise.all([apiRequest('/v2/me'), apiRequest(`/v2/enrollments/${enrollmentId}`)]) : apiRequest(`/v2/scenarios/${encodeURIComponent(slug)}`).then(c => [null, c])
-    request.then(([me, data]) => { if (!active) return; setRequiresSignIn(false); if (me) { setAccessDenied(false); setOwner(me.id); setEnrollment(data); setTaskId(data.progression?.find(p => p.accessible && !p.reviewed)?.taskId ?? data.tasks[0]?.id) } else { setCatalog(data); setSelectedTaskId(data.taskOutline?.[0]?.id ?? null) } }).catch(e => { if (active) { setRequiresSignIn(e.status === 401); setAccessDenied(Boolean(enrollmentId && [403, 404].includes(e.status))); setError(enrollmentId ? [403, 404].includes(e.status) ? 'You do not have permission to view these simulation results.' : e.message : [403, 404].includes(e.status) ? 'This simulation is unavailable.' : 'Simulation details could not be loaded. Please try again.') } })
+    request.then(([me, data]) => { if (!active) return; setRequiresSignIn(false); if (me) { setAccessDenied(false); setOwner(me.id); setEnrollment(data); setTaskId(data.progression?.find(p => p.accessible && !p.reviewed)?.taskId ?? data.tasks[0]?.id) } else { setCatalog(data) } }).catch(e => { if (active) { setRequiresSignIn(e.status === 401); setAccessDenied(Boolean(enrollmentId && [403, 404].includes(e.status))); setError(enrollmentId ? [403, 404].includes(e.status) ? 'You do not have permission to view these job experience results.' : e.message : [403, 404].includes(e.status) ? 'This job experience is unavailable.' : 'Job experience details could not be loaded. Please try again.') } })
     return () => { active = false }
   }, [slug, enrollmentId, detailRetry])
   useEffect(() => { if (!owner || !enrollmentId || !taskId) return; let active = true
@@ -151,22 +148,36 @@ export default function CoreSimulationPage() {
       if (selection) {
         if (selection.version !== catalog.scenarioVersionId) return
         await start(selection.version, selection.id)
-        closeCv()
+        closeApplyModal()
       } else {
-        const me = await apiRequest('/v2/me')
-        const cvs = await apiRequest(cvLibrary)
+        const [me, cvs] = await Promise.all([apiRequest('/v2/me'), apiRequest(cvLibrary)])
         setOwner(me.id)
-        if (cvs.length > 0) setCvChoice({ version: catalog.scenarioVersionId, items: cvs, id: (cvs.find(cv => cv.defaultCv) ?? cvs[0]).id })
-        else await start(catalog.scenarioVersionId, null)
+        setApplyModal({
+          version: catalog.scenarioVersionId,
+          user: me,
+          cvs: Array.isArray(cvs) ? cvs : [],
+        })
       }
     } catch (e) {
       if (e.status === 401) {
         try { sessionStorage.setItem('careersim_pending_simulation_path', `/simulations/${encodeURIComponent(slug)}`) } catch { /* Login remains available when tab storage is blocked. */ }
         navigate('/account')
       } else {
-        closeCv()
+        closeApplyModal()
         setError(e.message)
       }
+    } finally { setBusy(false) }
+  }
+  async function saveForLater(cvId) {
+    setBusy(true)
+    setError('')
+    try {
+      await command(`/v2/scenario-versions/${catalog.scenarioVersionId}/enrollments`, cvId ? { cvId } : {})
+      closeApplyModal()
+      navigate('/dashboard?tab=activity')
+    } catch (e) {
+      closeApplyModal()
+      setError(e.message)
     } finally { setBusy(false) }
   }
   async function bookmark() {
@@ -211,78 +222,26 @@ export default function CoreSimulationPage() {
   }
   const resources = taskReferenceMaterials(metadata, task, locked).filter(resource => !restricted || resource.fileAssetId)
   const learningObjectives = readableObjectives(metadata ? localized(metadata, locale, 'learningObjectives') : '')
-  const overviewVideo = wistiaEmbed(catalog?.media?.overviewVideoUrl)
+  void wistiaEmbed(catalog?.media?.overviewVideoUrl)
   return <main className={`feature-page core-flow${enrollment ? ' core-simulation-page' : ' section-shell core-simulation-public'}`}>
-    <div className={enrollment ? 'core-simulation-page__topbar' : ''}><Link className="back-link" to="/simulations" aria-label={t('Back to catalog')}><span aria-hidden="true">← </span>{t('Back to catalog')}</Link>{enrollment && <span>{enrollment.finalRequiredTasks}/{enrollment.requiredTasks} {t('required tasks submitted')}</span>}</div>
+    {enrollment && <div className="core-simulation-page__topbar"><Link className="back-link" to="/simulations" aria-label={t('Back to jobs')}><span aria-hidden="true">← </span>{t('Back to jobs')}</Link><span>{enrollment.finalRequiredTasks}/{enrollment.requiredTasks} {t('required tasks submitted')}</span></div>}
     {error && <div className="core-feedback core-feedback--error" role="alert"><AlertCircle aria-hidden="true" /><div><strong>{t('Something needs your attention')}</strong><p>{t(error)} {requiresSignIn && <Link to="/account">{t('Sign in')}</Link>}</p></div></div>}
-    {accessDenied && <Link to="/dashboard">{t('Return to my simulation history')}</Link>}
-    {!enrollmentId && error === 'Simulation details could not be loaded. Please try again.' && <button className="button button--secondary" type="button" onClick={() => { setError(''); setCatalog(null); setDetailRetry(value => value + 1) }}>{t('Try again')}</button>}
+    {accessDenied && <Link to="/dashboard">{t('Return to my job experience history')}</Link>}
+    {!enrollmentId && error === 'Job experience details could not be loaded. Please try again.' && <button className="button button--secondary" type="button" onClick={() => { setError(''); setCatalog(null); setDetailRetry(value => value + 1) }}>{t('Try again')}</button>}
     {notice && <div className="core-feedback core-feedback--status" role="status"><Info aria-hidden="true" /><div><strong>{t('Progress update')}</strong><p>{t(notice)}</p></div></div>}
-    {!metadata && !error && <p>{t('Loading simulation...')}</p>}
-    {!enrollment && catalog && <>
-      <header className="core-simulation-public__hero">
-        <div>
-          <p className="core-simulation-public__company">
-            {catalog.media?.companyLogoUrl && <img src={catalog.media.companyLogoUrl} alt="" />}
-            {catalog.enterpriseId && catalog.enterpriseName ? <Link to={'/companies/' + catalog.enterpriseId}>{catalog.enterpriseName}</Link>
-              : <span>{catalog.enterpriseName || t('JobVibe catalogue')}</span>}
-          </p>
-          <p className="eyebrow">{t(catalog.industryCode || 'IT')} · {localized(metadata, locale, 'careerTrack')}</p>
-          <h1>{localized(metadata, locale, 'title')}</h1>
-          <p className="core-simulation-public__summary">{localized(metadata, locale, 'summary')}</p>
-          <dl className="core-simulation-public__facts">
-            <div><dt>{t('Role')}</dt><dd>{localized(metadata, locale, 'targetRole')}</dd></div>
-            <div><dt>{t('Duration')}</dt><dd>{t(`${metadata.estimatedMinutes} minutes`)}</dd></div>
-            <div><dt>{t('Difficulty')}</dt><dd>{t(metadata.difficulty)}</dd></div>
-          </dl>
-        </div>
-        <div className="core-simulation-public__side">
-          {(catalog.media?.heroImageUrl || catalog.media?.cardImageUrl) && <img className="core-simulation-public__hero-image" src={catalog.media.heroImageUrl || catalog.media.cardImageUrl} alt="" />}
-          <div className="core-simulation-public__action">
-            <button className="button" disabled={busy} onClick={() => enroll()}>{t(busy ? 'Starting…' : 'Start free simulation')}</button>
-            {savedList.data && <button className="button button--secondary" type="button" disabled={busy} aria-pressed={isSaved} onClick={bookmark}>
-              <Bookmark aria-hidden="true" /> {t(isSaved ? 'Remove saved experience' : 'Save experience')}</button>}
-            <small>{t('Sign in is required to save your progress.')}</small>
-            {restricted && <small>{t('External research is restricted. Browser interruptions are recorded for employer review when you share your work.')}</small>}
-          </div>
-        </div>
-      </header>
-      <nav className="core-simulation-public__tabs" aria-label={t('Simulation information')}>
-        <a href="#simulation-overview">{t('Overview')}</a>
-        <a href="#simulation-video">{t('Video')}</a>
-        <a href="#simulation-tasks">{t('Tasks')}</a>
-      </nav>
-      <section id="simulation-overview" className="core-simulation-public__section core-simulation-public__overview">
-        <h2>{t('Why complete this Job Simulation')}</h2>
-        <p>{localized(metadata, locale, 'introduction') || localized(metadata, locale, 'summary')}</p>
-        {(learningObjectives.items.length > 0 || learningObjectives.text) && <div className="core-simulation-public__objectives"><h3>{t('Learning objectives')}</h3>{learningObjectives.items.length > 0 ? <ul>{learningObjectives.items.map((objective, index) => <li key={`${index}_${objective}`}>{objective}</li>)}</ul> : <p className="core-prewrap">{learningObjectives.text}</p>}</div>}
-        <div className="core-simulation-public__supporting">
-          <article>
-            <h3>{t('Available Achievements')}</h3>
-            <p>{t('Complete the simulation to record your participation and the skills you practiced. This does not certify professional competence.')}</p>
-          </article>
-          <article>
-            <h3>{t('How it works')}</h3>
-            <p>{t('Work through self-paced tasks in order and save your submissions. Example answers unlock after a valid final submission; self-review advances the ordered progression.')}</p>
-          </article>
-        </div>
-        <div className="core-simulation-public__skills">
-          <h3>{t('Skills you will learn and practice')}</h3>
-          {catalog.skills?.length ? <ul>{catalog.skills.map(skill => <li key={skill}>{t(skill)}</li>)}</ul> : <p>{t('Skill information is not available for this simulation.')}</p>}
-        </div>
-      </section>
-      <section id="simulation-video" className="core-simulation-public__section">
-        <h2>{t('Video')}</h2>
-        {overviewVideo ? <div className="core-simulation-public__video"><iframe src={overviewVideo} title={t('Simulation overview video')} allow="autoplay; fullscreen" allowFullScreen /></div> : <p>{t('No overview video is available for this simulation.')}</p>}
-      </section>
-      <section id="simulation-tasks" className="core-simulation-public__section">
-        <h2>{t('Simulation tasks')}</h2>
-        <ol className="core-simulation-public__tasks">{catalog.taskOutline?.map(taskOutline => <li key={taskOutline.id}>
-          <button type="button" aria-expanded={selectedTaskId === taskOutline.id} aria-controls={selectedTaskId === taskOutline.id && readablePublicText(taskOutline.description) ? `public-task-${taskOutline.id}` : undefined} onClick={() => setSelectedTaskId(current => current === taskOutline.id ? null : taskOutline.id)}><span>{taskOutline.position}</span><strong>{taskOutline.title}</strong></button>
-          {selectedTaskId === taskOutline.id && readablePublicText(taskOutline.description) && <p id={`public-task-${taskOutline.id}`}>{readablePublicText(taskOutline.description)}</p>}
-        </li>)}</ol>
-      </section>
-    </>}
+    {!metadata && !error && <p>{t('Loading job experience...')}</p>}
+    {!enrollment && catalog && (
+      <JobDetailView
+        catalog={catalog}
+        metadata={metadata}
+        existingEnrollment={null}
+        savedList={savedList}
+        isSaved={isSaved}
+        busy={busy}
+        onApply={() => enroll()}
+        onBookmark={bookmark}
+      />
+    )}
     {enrollment && <div className="core-simulation-layout">
       <aside className="core-task-sidebar" aria-label={t('Simulation tasks')}>
         <div className="core-task-sidebar__brand"><span aria-hidden="true">CS</span><div><strong>{localized(metadata, locale, 'title')}</strong><small>{localized(metadata, locale, 'targetRole') || t('Career simulation')}</small></div></div>
@@ -326,13 +285,18 @@ export default function CoreSimulationPage() {
       {integrity.error && <p role="alert">{t(integrity.error)}</p>}
     </Dialog>}
     <SubmissionConfirmationDialog open={confirmFinal && !integrity.blocked} title="Submit this task?" message="A final submission becomes read only and cannot be changed." onCancel={() => setConfirmFinal(false)} onConfirm={() => { setConfirmFinal(false); save(true) }} />
-    <SubmissionConfirmationDialog open={!enrollment && cvChoice?.version === catalog?.scenarioVersionId && Boolean(cvChoice)}
-      title="Choose the CV for this experience" message="This CV will be attached to your work for this experience." confirmLabel="Start free simulation"
-      onCancel={closeCv} onConfirm={() => { if (!busy) enroll(cvChoice) }}>
-      {cvChoice && <label className="cs-field">{t('CV to attach')}<select value={cvChoice.id} disabled={busy}
-        onChange={event => setCvChoice({ ...cvChoice, id: event.target.value })}>
-        {cvChoice.items.map(cv => <option key={cv.id} value={cv.id}>{cv.title}{cv.defaultCv ? ' · ' + t('Default CV') : ''}</option>)}
-      </select></label>}
-    </SubmissionConfirmationDialog>
+    {!enrollment && Boolean(applyModal) && (
+      <JobApplyModal
+        open
+        catalog={catalog}
+        metadata={metadata}
+        user={applyModal.user}
+        initialCvs={applyModal.cvs}
+        busy={busy}
+        onClose={closeApplyModal}
+        onSaveForLater={saveForLater}
+        onStartExperience={cvId => enroll({ version: applyModal.version, id: cvId })}
+      />
+    )}
   </main>
 }
