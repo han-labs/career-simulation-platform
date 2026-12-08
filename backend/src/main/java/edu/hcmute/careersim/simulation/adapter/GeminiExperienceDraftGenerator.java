@@ -952,8 +952,11 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
                 request.careerTrack() == null || request.careerTrack().isBlank()
                         ? "Engineering"
                         : request.careerTrack().strip();
-        String jdSnippet = request.jobDescription() == null ? "" : request.jobDescription().strip();
-        if (jdSnippet.length() > 180) jdSnippet = jdSnippet.substring(0, 180) + "...";
+        String jdSnippet =
+                request.jobDescription() == null
+                        ? ""
+                        : request.jobDescription().replaceAll("\\s+", " ").strip();
+        if (jdSnippet.length() > 140) jdSnippet = jdSnippet.substring(0, 140) + "...";
 
         int count = request.taskCount() == null ? 2 : request.taskCount();
         List<GeneratedTask> tasks = new ArrayList<>();
@@ -968,11 +971,16 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
                                         + track
                                         + " team as a "
                                         + role
-                                        + ". During peak customer traffic, the on-call monitor flagged intermittent request timeouts across core endpoints while the product team prepares a major release. Your team lead asked you to quickly diagnose the root cause from production telemetry before engineering starts writing the patch.",
+                                        + ". During peak traffic, production alerts reported intermittent latency spikes while the team prepares an upcoming release. Your team lead asked you to quickly diagnose the root cause from the incident telemetry below before implementing the fix.",
                                 "Objective:\nAnalyze the incident trace below, pinpoint the likely bottleneck, and propose a prioritized mitigation plan.\n\n"
-                                        + "Context & Sample Data:\n{\"event\":\"TIMEOUT\",\"service\":\"checkout-api\",\"latencyMs\":5200,\"dbLockWaitMs\":4890,\"jdFocus\":\""
-                                        + jdSnippet.replace("\"", "'")
-                                        + "\"}\n\n"
+                                        + "Context & Sample Data:\n"
+                                        + "{\n"
+                                        + "  \"event\": \"TIMEOUT\",\n"
+                                        + "  \"service\": \"checkout-api\",\n"
+                                        + "  \"latencyMs\": 5200,\n"
+                                        + "  \"dbLockWaitMs\": 4890,\n"
+                                        + "  \"errorRatePercent\": 14.2\n"
+                                        + "}\n\n"
                                         + "Step-by-step Guide:\n"
                                         + "Step 1: Inspect the sample event log and latency breakdown to identify where requests stall.\n"
                                         + "Step 2: Explain 2 potential root causes (e.g., missing index, lock contention, or external retry storm) and state which evidence supports each.\n"

@@ -2543,10 +2543,11 @@ a {
 .core-section-icon svg { width: 19px; height: 19px; }
 .task-rich-text { line-height: 1.65; overflow-wrap: anywhere; }
 .task-rich-text--plain { white-space: pre-wrap; }
+.task-rich-text h4 { margin: 14px 0 6px; padding-left: 10px; border-left: 3px solid var(--tech-deep); font-size: 1rem; font-weight: 700; color: var(--ink); }
 .task-rich-text p, .task-rich-text ul, .task-rich-text ol { margin-block: 8px; white-space: normal; }
 .task-rich-text > :first-child { margin-top: 0; }
 .task-rich-text > :last-child { margin-bottom: 0; }
-.task-rich-text pre { max-width: 100%; padding: 16px; overflow-x: auto; border: 1px solid var(--line); background: var(--paper); white-space: pre; }
+.task-rich-text pre { max-width: 100%; padding: 14px 16px; overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--tech-soft); font-size: .85rem; white-space: pre; }
 .task-rich-text blockquote { margin-inline: 0; padding-inline: 16px; border-left: 3px solid var(--line); }
 .core-resource-list { display: grid; gap: 10px; }
 .core-resource-list a { display: grid; grid-template-columns: 30px minmax(0, 1fr) 20px; align-items: center; gap: 10px; min-height: 58px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); text-decoration: none; }
