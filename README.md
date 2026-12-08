@@ -14,7 +14,7 @@ cd career-simulation-platform
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\JobVibe.ps1 Start
 ```
 
-To review the PR before it is merged, use `git clone -b feature/jobvibe-enterprise-workspace https://github.com/han-labs/career-simulation-platform.git`. Open [localhost:8080](http://localhost:8080). Repeat Start after pulling changes or restarting. A fresh database includes four Career Quizzes and the HR and Student demo accounts below.
+Open [localhost:8080](http://localhost:8080). Run Start from the checkout that contains the version you want to build. For an existing 8080 stack owned by another checkout, follow the local Docker guide below. A fresh database includes four Career Quizzes and the HR and Student demo accounts below.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\JobVibe.ps1 Status
@@ -41,6 +41,10 @@ Other demo pages: [Enterprise Analytics](http://localhost:8080/enterprise/analyt
 **Install JobVibe:** Open the production build at localhost or on HTTPS. In Android Chrome, use the menu to install the app. In iPhone Safari, choose Share → Add to Home Screen. After the first online visit, reopen a page without a connection to see the retry screen. Close all JobVibe tabs and app windows to activate a waiting update.
 
 Google sign-in and live AI require separate provider configuration. See [.env.example](.env.example) for settings and keep your local `.env` private.
+
+## Jobi setup
+
+In Admin Studio, choose **AI Agents → Create Agent → Use Jobi setup**. Select or add a tested model, save the draft, run Preview, then publish and activate it for students. See the [local Jobi setup](docs/deployment/local-compose.md#configure-jobi-for-local-review) for the KB starter and test questions.
 
 ## Developer checks
 

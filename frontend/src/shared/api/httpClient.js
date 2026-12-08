@@ -17,7 +17,10 @@ let csrfToken = null
 let csrfLoading = null
 let accountGeneration = 0
 let invalidated = false
+let sessionEstablished = false
 let rateLimitedUntil = 0
+const startupReadPaths = new Set(['/v2/me', '/v2/auth/providers'])
+const startupReads = new Map()
 export function retryAfterMs(value, now = Date.now()) {
   if (value && /^\d+(\.\d+)?$/.test(value.trim())) return Math.max(1000, Number(value) * 1000)
   const date = value ? Date.parse(value) : NaN
@@ -31,11 +34,12 @@ export const getAccountGeneration = () => accountGeneration
 export function subscribeAccount(listener) { listeners.add(listener); return () => listeners.delete(listener) }
 export function invalidateAccount() {
   accountGeneration += 1; csrfToken = null; csrfLoading = null
+  startupReads.clear()
   listeners.forEach(listener => listener())
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('careersim:account-changed'))
 }
 if (typeof window !== 'undefined') window.addEventListener('storage', event => {
-  if (event.key === 'careersim_auth_epoch') { invalidated = true; invalidateAccount() }
+  if (event.key === 'careersim_auth_epoch') { invalidated = true; sessionEstablished = false; invalidateAccount() }
 })
 export async function refreshCsrf() {
   rateLimitGuard()
@@ -52,7 +56,18 @@ export async function refreshCsrf() {
   return csrfLoading
 }
 
-export async function apiRequest(path, options = {}) {
+export function apiRequest(path, options = {}) {
+  if (!startupReadPaths.has(path) || Object.keys(options).length) return request(path, options)
+  const inFlight = startupReads.get(path)
+  if (inFlight) return inFlight
+  const read = request(path, options).finally(() => {
+    if (startupReads.get(path) === read) startupReads.delete(path)
+  })
+  startupReads.set(path, read)
+  return read
+}
+
+async function request(path, options) {
   rateLimitGuard()
   const generation = accountGeneration
   let response
@@ -85,7 +100,9 @@ export async function apiRequest(path, options = {}) {
     const retryDelay = response.status === 429 ? retryAfterMs(response.headers.get('retry-after')) : 0
     if (retryDelay) rateLimitedUntil = Math.max(rateLimitedUntil, Date.now() + retryDelay)
     if (response.status === 401 || response.status === 403) csrfToken = null
-    if (response.status === 401 && !invalidated && path !== '/v2/auth/login') { invalidated = true; invalidateAccount() }
+    if (response.status === 401 && !invalidated && path !== '/v2/auth/login' && (path !== '/v2/me' || sessionEstablished)) {
+      invalidated = true; sessionEstablished = false; invalidateAccount()
+    }
     throw new ApiError(
       response.status === 429 ? 'Too many requests. Wait before trying again.' : payload?.message ?? `Request failed with status ${response.status}.`,
       {
@@ -97,9 +114,10 @@ export async function apiRequest(path, options = {}) {
     )
   }
 
-  if (path === '/v2/me') invalidated = false
+  if (path === '/v2/me') { invalidated = false; sessionEstablished = true }
   if (path === '/v2/auth/login' || path === '/v2/auth/logout') {
     invalidated = path === '/v2/auth/logout'
+    sessionEstablished = !invalidated
     invalidateAccount()
     try { localStorage.setItem('careersim_auth_epoch', crypto.randomUUID()) } catch { /* Same-tab isolation still applies. */ }
   }

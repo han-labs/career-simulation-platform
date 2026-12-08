@@ -46,6 +46,9 @@ recoverable failures and use server state after a lost response.
 | Method/path | Request / response |
 |---|---|
 | GET `/admin/agent-platform/options` | server model/tool allowlist, supported policy/schema/profile limits and prompt template reference; never credentials. |
+| POST `/admin/agent-platform/models` | Register a managed connection with `{provider,model,apiKey}`. The same provider/model may have independent credential records. |
+| PUT `/admin/agent-platform/models/credentials` | Rotate a managed connection key with `{modelKey,apiKey}`. Its identifier stays stable for saved versions. |
+| POST `/admin/agent-platform/models/test` | Check a single saved connection by `{modelKey}` or test supplied `{provider,model,apiKey}` before saving. Returns connection status and elapsed time. |
 | GET/POST `/admin/agents` | list; create `{name,purpose}` → Agent `{id,name,purpose,status,revision,publishedConfigurationId}`. |
 | GET/PATCH/DELETE `/admin/agents/{agent}` | metadata/edit/archive + If-Match; no physical history deletion. |
 | GET/POST `/admin/agents/{agent}/configurations` | list; save `{modelKey,promptTemplate,promptTemplateRef,toolPolicy,memoryPolicy,outputPolicy,knowledgeBaseIds}` + If-Match → immutable SAVED version `{id,versionNumber,contentHash,promptHash,...}`. Empty grants/tools allowed explicitly, no implicit defaults. |
@@ -97,6 +100,20 @@ authorization as GET; hidden/retired sources cannot be replayed through cancel.
 Queue time is included in the deadline.
 Unexpected process interruption never automatically replays a provider request.
 
+## Admin model connection test and stored keys
+
+- `POST /admin/agent-platform/models/test` accepts a saved `{modelKey}` or a new
+  `{provider, model, apiKey}`. It runs one small synthetic generation request and returns
+  `{connected, status, elapsedMs}`. The status is a safe category. No response text or
+  provider error body is returned. This check is separate from configuration Preview.
+- `POST /admin/agent-platform/models` accepts `{provider, model, apiKey}` and returns
+  `{key, provider, model, available, managed}`. V40 stores the key under AES-GCM with a
+  backend-only master key. The returned model key can be selected in Agent Studio.
+  Saving a model makes no provider call and does not publish or activate an Agent.
+- UI-supplied keys are used only with built-in OpenAI or Gemini HTTPS destinations.
+  Existing environment-backed models retain their current behavior. A managed model is
+  available for explicit selection in KB answer tests and is never the implicit default.
+
 ## Student assignment visibility (P4 only)
 
 `GET /agents` returns active assigned Agent `{id,name,purpose}` only for the current
@@ -130,8 +147,9 @@ for KB paths. Runtime has2 workers +16 queued, preview5–60s,KB Test30s, at mos
 4 model rounds including final synthesis and8 tool calls. Model HTTP max12s per call
 within the shared deadline; context64k request bytes, final JSON16k bytes.
 
-Enabled providers/models come from current server Syn configuration; saving an
-unavailable allowlisted model is possible, preview then fails honestly. With
+Default providers/models come from current server Syn configuration. Agent Studio can
+also register managed models as described above. Saving an unavailable allowlisted
+model remains possible, and Preview reports that it is unavailable. With
 providers disabled, ingestion has no fabricated embeddings and reports failure;
 existing compatible indexed sources can still use lexical retrieval-only tests.
 No Student personal evidence/consent grant is fabricated for Admin test modes.

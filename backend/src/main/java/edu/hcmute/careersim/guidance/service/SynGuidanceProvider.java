@@ -149,7 +149,8 @@ public interface SynGuidanceProvider {
         UNAVAILABLE_TOOL,
         EMPTY_EVIDENCE,
         CONSENT_REVOKED,
-        ITERATION_LIMIT
+        ITERATION_LIMIT,
+        CONTEXT_LIMIT
     }
 
     final class ProviderException extends RuntimeException {

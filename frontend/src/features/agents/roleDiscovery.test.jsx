@@ -20,5 +20,5 @@ it('shows Enterprise role discovery honestly without linking to Student runtime'
   page()
   await screen.findByRole('heading', { name: 'Enterprise Agent' })
   expect(screen.queryByRole('link')).toBeNull()
-  expect(screen.getByRole('status').textContent).toContain('does not grant Student-private tools')
+  expect(screen.getByRole('status').textContent).toContain('Applicant chat is available to applicant accounts.')
 })
