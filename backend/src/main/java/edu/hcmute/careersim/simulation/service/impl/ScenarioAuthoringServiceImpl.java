@@ -360,7 +360,8 @@ public class ScenarioAuthoringServiceImpl
             }
             if ("LICENSED".equals(p.path("origin").asText()))
                 CoreValues.https(p.path("sourceUrl").asText());
-            if (r.tasks().stream().filter(Objects::nonNull).noneMatch(Task::required))
+            if (!"CV_ONLY".equals(m.experienceMode())
+                    && r.tasks().stream().filter(Objects::nonNull).noneMatch(Task::required))
                 CoreValues.invalid("At least one required task is necessary.");
         }
         Set<Integer> positions = new HashSet<>();
@@ -480,7 +481,7 @@ public class ScenarioAuthoringServiceImpl
         if (m.jobDescription() != null && m.jobDescription().length() > 50000)
             CoreValues.invalid("Job description is too long.");
         if (m.experienceMode() != null
-                && !Set.of("EXPLORATION", "RECRUITMENT").contains(m.experienceMode()))
+                && !Set.of("EXPLORATION", "RECRUITMENT", "CV_ONLY").contains(m.experienceMode()))
             CoreValues.invalid("Invalid experience mode.");
     }
 

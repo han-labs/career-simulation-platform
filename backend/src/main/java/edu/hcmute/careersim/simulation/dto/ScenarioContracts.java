@@ -133,7 +133,7 @@ public final class ScenarioContracts {
             Boolean salaryNegotiable,
             Instant applicationDeadline,
             String jobDescription,
-            @Pattern(regexp = "EXPLORATION|RECRUITMENT") String experienceMode) {
+            @Pattern(regexp = "EXPLORATION|RECRUITMENT|CV_ONLY") String experienceMode) {
         public Metadata(
                 String title,
                 String targetRole,

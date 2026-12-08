@@ -29,7 +29,8 @@ public class ScenarioReadDao {
                 || experienceLevel.length() > 60
                 || (!workMode.isEmpty() && !Set.of("ONSITE", "HYBRID", "REMOTE").contains(workMode))
                 || (!experienceMode.isEmpty()
-                        && !Set.of("EXPLORATION", "RECRUITMENT").contains(experienceMode))
+                        && !Set.of("EXPLORATION", "RECRUITMENT", "CV_ONLY")
+                                .contains(experienceMode))
                 || (!difficulty.isEmpty()
                         && !Set.of("INTRODUCTORY", "INTERMEDIATE", "ADVANCED").contains(difficulty))
                 || !Set.of("ID_ASC", "TITLE_ASC", "DURATION_ASC", "NEWEST", "DEADLINE_ASC")
