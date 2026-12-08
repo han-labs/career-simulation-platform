@@ -108,6 +108,10 @@ public class ScenarioAuthoringServiceImpl
                     "This public job URL slug is already in use. Please choose a different slug.");
         validate(actor, CoreValues.id(m.enterpriseId()), r.draft(), null, false);
         long root = dao.create(CoreValues.id(m.enterpriseId()), r.slug());
+        String expMode = r.draft().metadata().experienceMode();
+        if ("RECRUITMENT".equals(expMode) || "CV_ONLY".equals(expMode)) {
+            dao.classification(root, "IT");
+        }
         long id = dao.version(root, r.draft().metadata());
         dao.replaceTasks(id, r.draft().tasks());
         if (r.draft().experienceRubric() != null) {

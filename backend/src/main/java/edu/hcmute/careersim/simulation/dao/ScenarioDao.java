@@ -514,7 +514,25 @@ public class ScenarioDao {
                 hash,
                 id);
         jdbc.update(
-                "UPDATE public.scenario SET current_version_id=?,availability_status='AVAILABLE',row_version=row_version+1,updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                """
+                UPDATE public.scenario
+                SET current_version_id=?,
+                    availability_status='AVAILABLE',
+                    industry_code=COALESCE(
+                        industry_code,
+                        CASE
+                            WHEN EXISTS (
+                                SELECT 1 FROM public.scenario_version
+                                WHERE id=? AND experience_mode IN ('RECRUITMENT', 'CV_ONLY')
+                            ) THEN 'IT'
+                            ELSE NULL
+                        END
+                    ),
+                    row_version=row_version+1,
+                    updated_at=CURRENT_TIMESTAMP
+                WHERE id=?
+                """,
+                id,
                 id,
                 scenario);
     }

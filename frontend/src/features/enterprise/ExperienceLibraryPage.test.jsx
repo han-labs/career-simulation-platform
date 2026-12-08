@@ -34,7 +34,7 @@ const sampleVersions = [
   },
 ]
 
-it('renders Experience library list and Use for new job link', async () => {
+it('renders Experience library list and Use for new job action in 3-dot menu', async () => {
   apiRequest.mockResolvedValue(sampleVersions)
 
   render(
@@ -42,13 +42,17 @@ it('renders Experience library list and Use for new job link', async () => {
       <I18nProvider initialLocale="en">
         <Routes>
           <Route path="/enterprise/experiences" element={<ExperienceLibraryPage />} />
+          <Route path="/enterprise/jobs/new" element={<h1>Create job wizard</h1>} />
         </Routes>
       </I18nProvider>
     </MemoryRouter>,
   )
 
   expect(await screen.findByText('Handle Duplicate Webhooks')).toBeTruthy()
-  expect(screen.getByRole('link', { name: 'Use for new job' }).getAttribute('href')).toBe('/enterprise/jobs/new?version=101')
+  fireEvent.click(screen.getByRole('button', { name: 'More actions for Handle Duplicate Webhooks' }))
+  expect(screen.getByRole('menuitem', { name: 'Details' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Use for new job' }))
+  expect(await screen.findByRole('heading', { name: 'Create job wizard' })).toBeTruthy()
 })
 
 it('renders Experience detail 4 tabs cleanly', async () => {

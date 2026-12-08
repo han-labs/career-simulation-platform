@@ -5,7 +5,7 @@ import { useI18n } from '../../../shared/i18n/useI18n.js'
 import SimulationCatalog from '../components/SimulationCatalog.jsx'
 import './jobCatalog.css'
 
-const DEFAULT_SORT = 'ID_ASC'
+const DEFAULT_SORT = 'NEWEST'
 const EXPERIENCE_LEVELS = ['Intern', 'Fresher', 'Junior', 'Mid-level', 'Senior', 'Lead']
 
 function supportedQuery(searchParams) {

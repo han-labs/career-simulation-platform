@@ -1,6 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { CheckCircle2, CircleDot, FileText, Info, Plus, Search, Sparkles } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import {
+  ArrowRight,
+  CheckCircle2,
+  CircleDot,
+  Eye,
+  FileText,
+  Info,
+  MoreHorizontal,
+  Plus,
+  Search,
+  Sparkles,
+} from 'lucide-react'
 import { apiRequest } from '../../shared/api/httpClient.js'
 import { useI18n } from '../../shared/i18n/useI18n.js'
 import './enterpriseHub.css'
@@ -14,12 +25,54 @@ function deriveStatus(version) {
 
 export default function ExperienceLibraryPage() {
   const { t } = useI18n()
+  const navigate = useNavigate()
   const [loading, setLoading] = useState(true)
   const [versions, setVersions] = useState([])
   const [error, setError] = useState('')
   const [tab, setTab] = useState('ALL')
   const [search, setSearch] = useState('')
   const [trackFilter, setTrackFilter] = useState('ALL')
+  const [openMenu, setOpenMenu] = useState(null)
+
+  useEffect(() => {
+    if (!openMenu) return
+    const onKey = event => {
+      if (event.key === 'Escape') setOpenMenu(null)
+    }
+    const onMouseDown = event => {
+      if (
+        !event.target.closest?.('.enterprise-menu-wrap') &&
+        !event.target.closest?.('.enterprise-menu-popover')
+      ) {
+        setOpenMenu(null)
+      }
+    }
+    const onScroll = () => setOpenMenu(null)
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('mousedown', onMouseDown)
+    window.addEventListener('scroll', onScroll, true)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('mousedown', onMouseDown)
+      window.removeEventListener('scroll', onScroll, true)
+    }
+  }, [openMenu])
+
+  function toggleRowMenu(expId, event) {
+    if (openMenu?.id === expId) {
+      setOpenMenu(null)
+      return
+    }
+    const rect = event.currentTarget.getBoundingClientRect()
+    const estimatedHeight = 108
+    const spaceBelow = window.innerHeight - rect.bottom
+    const openUpwards = spaceBelow < estimatedHeight && rect.top > estimatedHeight
+    setOpenMenu({
+      id: expId,
+      top: openUpwards ? Math.max(8, rect.top - estimatedHeight - 6) : rect.bottom + 6,
+      right: Math.max(8, window.innerWidth - rect.right),
+    })
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -192,7 +245,7 @@ export default function ExperienceLibraryPage() {
                   <th scope="col">{t('Version')}</th>
                   <th scope="col">{t('Duration')}</th>
                   <th scope="col">{t('Status')}</th>
-                  <th scope="col">{t('Actions')}</th>
+                  <th scope="col" className="enterprise-th-actions">{t('Actions')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -216,22 +269,53 @@ export default function ExperienceLibraryPage() {
                           <span>{isDraft ? t('Draft') : t('Approved')}</span>
                         </span>
                       </td>
-                      <td>
+                      <td className="enterprise-cell-nowrap">
                         <div className="enterprise-actions-cell">
-                          <Link
-                            className="cs-button cs-button--secondary enterprise-action-btn"
-                            to={`/enterprise/experiences/${exp.scenarioId}`}
-                          >
-                            {t('Details')}
-                          </Link>
-                          <Link
-                            className={`cs-button cs-button--primary enterprise-action-btn ${isDraft ? 'is-disabled' : ''}`}
-                            aria-disabled={isDraft}
-                            to={isDraft ? '#' : `/enterprise/jobs/new?version=${encodeURIComponent(exp.id)}`}
-                            onClick={e => { if (isDraft) e.preventDefault() }}
-                          >
-                            {t('Use for new job')}
-                          </Link>
+                          <div className="enterprise-menu-wrap">
+                            <button
+                              type="button"
+                              className="enterprise-icon-btn enterprise-menu-trigger"
+                              aria-label={`${t('More actions for')} ${m.title || m.targetRole}`}
+                              aria-expanded={openMenu?.id === exp.id}
+                              aria-haspopup="menu"
+                              onClick={event => toggleRowMenu(exp.id, event)}
+                            >
+                              <MoreHorizontal size={16} aria-hidden="true" />
+                            </button>
+                            {openMenu?.id === exp.id && (
+                              <div
+                                className="enterprise-menu-popover"
+                                role="menu"
+                                style={{ top: `${openMenu.top}px`, right: `${openMenu.right}px` }}
+                              >
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  className="enterprise-menu-item"
+                                  onClick={() => {
+                                    setOpenMenu(null)
+                                    navigate(`/enterprise/experiences/${exp.scenarioId}`)
+                                  }}
+                                >
+                                  <Eye size={15} aria-hidden="true" />
+                                  <span>{t('Details')}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  className="enterprise-menu-item"
+                                  disabled={isDraft}
+                                  onClick={() => {
+                                    setOpenMenu(null)
+                                    if (!isDraft) navigate(`/enterprise/jobs/new?version=${encodeURIComponent(exp.id)}`)
+                                  }}
+                                >
+                                  <ArrowRight size={15} aria-hidden="true" />
+                                  <span>{t('Use for new job')}</span>
+                                </button>
+                              </div>
+                            )}
+                          </div>
                         </div>
                       </td>
                     </tr>
