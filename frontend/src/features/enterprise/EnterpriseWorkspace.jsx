@@ -430,10 +430,12 @@ export default function EnterpriseWorkspace() {
                               <div className="enterprise-actions-cell">
                                 {isDraft ? (
                                   <Link
-                                    className="cs-button cs-button--secondary enterprise-action-btn"
+                                    className="enterprise-icon-btn"
                                     to={editTarget}
+                                    title={t('Continue editing')}
+                                    aria-label={`${t('Continue editing')} (${m.targetRole || m.title})`}
                                   >
-                                    {t('Continue editing')}
+                                    <Pencil size={16} aria-hidden="true" />
                                   </Link>
                                 ) : (
                                   <div className="enterprise-menu-wrap">

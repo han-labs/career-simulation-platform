@@ -115,7 +115,7 @@ it('renders JobVibe for Enterprise sidebar, streamlined tabs, and 5-column recru
   expect(screen.getByText('Junior · Remote · Negotiable')).toBeTruthy()
   expect(screen.getByText('Handle Duplicate Webhooks · V3 · 30m')).toBeTruthy()
   expect(screen.getByRole('link', { name: '28 candidates' }).getAttribute('href')).toBe('/enterprise/analytics/1')
-  expect(screen.getByRole('link', { name: 'Continue editing' }).getAttribute('href')).toBe('/enterprise/jobs/2/edit?version=102')
+  expect(screen.getByRole('link', { name: 'Continue editing (Data Analyst)' }).getAttribute('href')).toBe('/enterprise/jobs/2/edit?version=102')
   expect(screen.getByRole('button', { name: 'More actions for Backend Java Engineer' })).toBeTruthy()
 })
 
