@@ -230,4 +230,110 @@ Close job ⇢ Đóng tin
 Reopen job ⇢ Mở lại tin
 Create new version ⇢ Tạo phiên bản mới
 Pagination ⇢ Phân trang
+Could not load job wizard. ⇢ Không thể tải trình tạo tin tuyển dụng.
+Draft saved. ⇢ Đã lưu bản nháp.
+Could not save draft. ⇢ Không thể lưu bản nháp.
+Could not publish job post. ⇢ Không thể công bố tin tuyển dụng.
+Edit job post & experience ⇢ Chỉnh sửa tin & bài trải nghiệm
+Wizard steps ⇢ Các bước tạo tin
+1. Job details (JD) ⇢ 1. Thông tin công việc (JD)
+2. Choose or create experience ⇢ 2. Chọn bài trải nghiệm
+3. Preview & publish ⇢ 3. Xem trước & Đăng tin
+Loading job wizard... ⇢ Đang tải trình tạo tin...
+Could not extract text from this JD file. ⇢ Không thể trích xuất văn bản từ tệp JD này.
+Enter the recruitment details and job description. You can upload a PDF, DOCX, or TXT file to prefill. ⇢ Nhập thông tin tuyển dụng và mô tả công việc. Bạn có thể tải tệp PDF, DOCX hoặc TXT để điền nhanh.
+Position title ⇢ Chức danh tuyển dụng
+e.g. Backend Java Engineer ⇢ VD: Backend Java Engineer
+Experience level ⇢ Cấp bậc kinh nghiệm
+Work mode ⇢ Hình thức làm việc
+Location ⇢ Địa điểm làm việc
+e.g. Ho Chi Minh City ⇢ VD: TP. Hồ Chí Minh
+Application deadline ⇢ Hạn nộp hồ sơ
+Salary range ⇢ Mức lương
+Minimum salary ⇢ Lương tối thiểu
+Min ⇢ Tối thiểu
+Maximum salary ⇢ Lương tối đa
+Max ⇢ Tối đa
+Salary currency ⇢ Đơn vị tiền tệ
+Experience mode ⇢ Chế độ làm bài
+Open-book allows external references. Closed-book records tab switches and fullscreen exits. ⇢ Mở (Open-book) cho phép tham khảo tài liệu ngoài. Đóng (Closed-book) ghi nhận khi chuyển tab hoặc thoát toàn màn hình.
+Upload JD file (PDF, DOCX, TXT) ⇢ Tải lên tệp JD (PDF, DOCX, TXT)
+Extracts plain text directly without OCR to populate the JD field below. ⇢ Trích xuất văn bản trực tiếp (không OCR) để điền vào ô JD bên dưới.
+Loaded ⇢ Đã tải
+Choose JD file ⇢ Chọn tệp JD
+Job description (JD) ⇢ Nội dung mô tả công việc (JD)
+Paste or upload the job description responsibilities, required skills, and context... ⇢ Dán hoặc tải lên mô tả trách nhiệm công việc, kỹ năng yêu cầu và bối cảnh...
+Optional sample context or data ⇢ Bối cảnh hoặc dữ liệu mẫu tùy chọn
+Optional: describe realistic scenarios or sample datasets to include in the job experience... ⇢ Tùy chọn: mô tả tình huống thực tế hoặc dữ liệu mẫu muốn đưa vào bài trải nghiệm...
+Do not include confidential company data, personal information, or production credentials. ⇢ Không nhập dữ liệu mật, thông tin cá nhân hoặc thông tin xác thực hệ thống thật.
+Advanced URL slug ⇢ Tùy chọn đường dẫn nâng cao
+Public job URL slug ⇢ Đường dẫn tin tuyển dụng (slug)
+Continue to experience ⇢ Tiếp tục chọn bài trải nghiệm
+AI generator is currently unavailable; a structured template was loaded for you to customize. ⇢ Trình tạo AI tạm thời chưa khả dụng; hệ thống đã tải mẫu cấu trúc sẵn để bạn tùy chỉnh.
+Draft generated with Gemini. Review and customize tasks and rubric below before publishing. ⇢ Đã tạo bản nháp bằng Gemini. Hãy kiểm tra và tùy chỉnh nhiệm vụ, Rubric bên dưới trước khi đăng.
+Could not generate draft. You can edit manually below. ⇢ Không thể tạo bản nháp tự động. Bạn có thể chỉnh sửa thủ công bên dưới.
+Edit JD ⇢ Chỉnh sửa JD
+Which job experience would you like to use for this role? ⇢ Bạn muốn dùng bài trải nghiệm nào cho vị trí này?
+Experience source ⇢ Nguồn bài trải nghiệm
+Use existing experience ⇢ Dùng bài trải nghiệm đã có
+Reuse an approved experience and rubric without calling AI again. ⇢ Tái sử dụng đề và Rubric đã duyệt. Không gọi AI lại.
+Create new with Gemini ⇢ Tạo bài trải nghiệm mới bằng Gemini
+Generate draft tasks, sample context, and a 100% rubric from your JD. ⇢ AI tự động gợi ý đề bài, dữ liệu mẫu và Rubric 100% từ JD.
+Choose from experience library ⇢ Chọn từ thư viện bài trải nghiệm
+Search by title, role, or track... ⇢ Tìm theo tên bài, vị trí hoặc lĩnh vực...
+No existing experiences found. Switch to "Create new with Gemini" or edit manually. ⇢ Chưa có bài trải nghiệm nào. Hãy chuyển sang "Tạo bài trải nghiệm mới bằng Gemini" hoặc viết thủ công.
+JD match ⇢ Khớp JD
+Evaluation rubric ⇢ Rubric đánh giá
+This experience has been used in previous campaigns. Consider light edits to avoid duplicate prompts. ⇢ Bài này đã dùng trong đợt tuyển trước. Cân nhắc chỉnh sửa nhẹ nếu muốn tránh trùng đề.
+Use this experience & customize ⇢ Dùng bài này & Tùy chỉnh
+Select an experience to preview its summary and rubric. ⇢ Chọn một bài trải nghiệm để xem tóm tắt và Rubric.
+Introductory ⇢ Cơ bản (Introductory)
+Intermediate ⇢ Trung cấp (Intermediate)
+Advanced ⇢ Nâng cao (Advanced)
+Number of tasks ⇢ Số lượng nhiệm vụ
+Generating with Gemini... ⇢ Đang tạo bằng Gemini...
+Generate draft with Gemini ⇢ Tạo bản nháp bằng Gemini
+Write manually instead ⇢ Tự soạn thủ công
+Candidate-facing content ⇢ Nội dung ứng viên nhìn thấy
+Switch source ⇢ Đổi nguồn bài
+Experience title ⇢ Tên bài trải nghiệm
+Short summary ⇢ Tóm tắt ngắn
+Workplace introduction ⇢ Giới thiệu bối cảnh làm việc
+Remove ⇢ Xóa
+Task title ⇢ Tiêu đề nhiệm vụ
+Workplace context ⇢ Bối cảnh công việc
+Instructions & sample data ⇢ Hướng dẫn & dữ liệu mẫu
+Deliverable name ⇢ Tên sản phẩm nộp
+Submission format ⇢ Định dạng nộp bài
+Quick screening quiz ⇢ Câu hỏi sàng lọc nhanh (Quick Quiz)
+Not graded — helps HR know availability and schedule interviews. ⇢ Không tính điểm — giúp HR biết thời gian nhận việc và lịch phỏng vấn.
+Add question ⇢ Thêm câu hỏi
+Screening question ⇢ Câu hỏi sàng lọc
+Remove question ⇢ Xóa câu hỏi
+HR internal rubric ⇢ Rubric đánh giá (Nội bộ HR)
+Total ⇢ Tổng
+Rubric criteria weights must total 100% before continuing. ⇢ Tổng trọng số các tiêu chí Rubric phải bằng 100% trước khi tiếp tục.
+Criterion name ⇢ Tên tiêu chí
+Weight % ⇢ Trọng số %
+Remove criterion ⇢ Xóa tiêu chí
+Criterion description ⇢ Mô tả tiêu chí đánh giá
+What HR should look for in the work sample... ⇢ Điều HR cần quan sát trong bài làm thực tế...
+Add criterion ⇢ Thêm tiêu chí
+JD mapping ⇢ Bảng ánh xạ JD
+AI assumptions ⇢ Giả định kỹ thuật từ AI
+Preview as candidate ⇢ Xem trước như ứng viên
+Continue to publish ⇢ Tiếp tục xem trước & đăng tin
+Candidate preview ⇢ Xem trước giao diện ứng viên
+Close preview ⇢ Đóng xem trước
+Job post published! ⇢ Đã đăng tin tuyển dụng!
+Candidates can now view the job post, apply with their CV, and complete the practical job experience. ⇢ Ứng viên hiện có thể xem tin tuyển dụng, nộp CV và thực hiện bài trải nghiệm thực tế.
+Link copied ⇢ Đã sao chép liên kết
+Copy job link ⇢ Sao chép liên kết tin
+Back to recruitment management ⇢ Về trang quản lý tuyển dụng
+Review the public job post and confirm publication rights before making it visible to candidates. ⇢ Kiểm tra nội dung tin tuyển dụng công khai và xác nhận quyền công bố trước khi mở cho ứng viên.
+Paired job experience ⇢ Bài trải nghiệm đi kèm
+practical task(s) ⇢ nhiệm vụ thực tế
+I have reviewed the JD, experience content, assumptions, and publication rights. ⇢ Tôi đã rà soát JD, nội dung bài trải nghiệm, các giả định và quyền công bố.
+Approve & publish job ⇢ Duyệt & Đăng tin tuyển dụng
+Back ⇢ Quay lại
 `.trim().split('\n').map(line => line.split(' ⇢ ')))
