@@ -70,8 +70,16 @@ Note: `totalCount` is additive; frontend gracefully falls back to `items.length`
 
 | Task ID | Owner | Reviewer | Status | Exclusive File Ownership |
 |---|---|---|---|---|
-| [TASK-01](tasks/TASK-01-backend-catalog-seed.md) | DEV1 | DEV2 | `READY` | `backend/**` (catalog controller, simulation DAO/DTO, Flyway `V49__*.sql`, backend tests) + `docs/api/README.md` (if contract note needed) |
-| [TASK-02](tasks/TASK-02-frontend-discovery-jobs-detail.md) | DEV2 | DEV1 | `READY` | `frontend/src/features/landing/**`, `frontend/src/features/simulations/**`, `frontend/src/shared/i18n/**` (relevant message bundles) |
+| [TASK-01](tasks/TASK-01-backend-catalog-seed.md) | DEV1 | DEV2 | `DONE` (merged `308f8ff`, reviewed `5e8bb4f`) | `backend/**` (catalog controller, simulation DAO/DTO, Flyway `V49__*.sql`, backend tests) |
+| [TASK-02](tasks/TASK-02-frontend-discovery-jobs-detail.md) | DEV2 | DEV1 | `DONE` (merged `e56435f`, reviewed `cd57598`) | `frontend/src/features/landing/**`, `frontend/src/features/simulations/**`, `frontend/src/shared/i18n/discoveryMessages.js` |
+
+### Wave 1 Coordinator Acceptance Summary (2026-12-10)
+- **Integrated Branch:** `jobvibe_refactor_plan` (clean 0-conflict merge of DEV1 + DEV2 over `main@70c35ed`).
+- **Automated Gates (Integrated):**
+  - `frontend`: `npm ci && npm run check` → `PASS` (`eslint --max-warnings=0` 0 warnings, `56/56` test files / `546/546` Vitest tests, `vite build` 1.04s).
+  - `backend`: `.\mvnw.cmd verify` → `BUILD SUCCESS` (`642` tests, `0` failures, `0` errors, `7` opt-in skips; `VnItRecruitmentCatalogV49IntegrationTest` 3/3 including V48→V49 upgrade; `LayerDependencyTest` 10/10; `spotless:check` 442/442 clean).
+  - `docker compose config --quiet` (with `JWT_SIGNING_KEY`): exit `0`.
+- **Live Browser E2E Verification:** Verified on isolated PG17 (`V1–V49`) + integrated backend + integrated frontend across Desktop (`1440×900`) & Mobile (`390×844`), EN & VI (`0` console errors, `0` unexpected HTTP `>=400`, `0` horizontal overflow). Existing `careersimfresh` (`:8080`) volumes untouched.
 
 > **ZERO OVERLAP RULE:** DEV1 touches ONLY `backend/**` (and API docs if needed). DEV2 touches ONLY `frontend/**`. Neither DEV edits files owned by the other!
 
