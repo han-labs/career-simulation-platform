@@ -151,6 +151,10 @@ public class TaskSubmissionServiceImpl implements TaskSubmissionService, ModelAn
     public Released readAnswer(long actor, long enrollment, long task) {
         student(actor);
         var e = dao.owned(actor, enrollment, false);
+        if (learning.isRecruitment(e.version())) {
+            throw new ApiException(
+                    ErrorCode.FORBIDDEN, "Model answers are not available in recruitment mode.");
+        }
         var t = task(e, task);
         learning.requireAccessible(enrollment, e.version(), task);
         if (dao.submission(enrollment, task, false)

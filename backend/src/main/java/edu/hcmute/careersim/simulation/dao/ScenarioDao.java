@@ -53,6 +53,14 @@ public class ScenarioDao {
                 .orElseThrow(() -> new NotFoundException("Scenario not found."));
     }
 
+    public boolean slugExists(String slug) {
+        return Boolean.TRUE.equals(
+                jdbc.queryForObject(
+                        "SELECT EXISTS(SELECT 1 FROM public.scenario WHERE slug=?)",
+                        Boolean.class,
+                        slug));
+    }
+
     public long create(long enterprise, String slug) {
         return jdbc.queryForObject(
                 "INSERT INTO public.scenario(enterprise_id,slug) VALUES (?,?) RETURNING id",
@@ -64,7 +72,19 @@ public class ScenarioDao {
     public long version(long scenario, Metadata m) {
         long id =
                 jdbc.queryForObject(
-                        "INSERT INTO public.scenario_version(scenario_id,version_number,title,target_role,career_track,summary,introduction,learning_objectives,difficulty,estimated_minutes,translations,provenance,research_allowed) SELECT ?,COALESCE(MAX(version_number),0)+1,?,?,?,?,?,?,?,?,CAST(? AS jsonb),CAST(? AS jsonb),? FROM public.scenario_version WHERE scenario_id=? RETURNING id",
+                        """
+                        INSERT INTO public.scenario_version(
+                            scenario_id,version_number,title,target_role,career_track,summary,
+                            introduction,learning_objectives,difficulty,estimated_minutes,
+                            translations,provenance,research_allowed,
+                            experience_level,work_mode,location,salary_min,salary_max,
+                            salary_currency,salary_negotiable,application_deadline,job_description,
+                            experience_mode,skills_json
+                        )
+                        SELECT ?,COALESCE(MAX(version_number),0)+1,?,?,?,?,?,?,?,?,CAST(? AS jsonb),CAST(? AS jsonb),?,
+                               ?,?,?,?,?,?,?,?,?,?,CAST(? AS jsonb)
+                        FROM public.scenario_version WHERE scenario_id=? RETURNING id
+                        """,
                         Long.class,
                         scenario,
                         m.title(),
@@ -78,6 +98,23 @@ public class ScenarioDao {
                         CoreValues.write(m.translations()),
                         CoreValues.write(m.provenance()),
                         !Boolean.FALSE.equals(m.researchAllowed()),
+                        m.experienceLevel(),
+                        m.workMode(),
+                        m.location(),
+                        m.salaryMin(),
+                        m.salaryMax(),
+                        m.salaryCurrency() == null || m.salaryCurrency().isBlank()
+                                ? "VND"
+                                : m.salaryCurrency(),
+                        Boolean.TRUE.equals(m.salaryNegotiable()),
+                        m.applicationDeadline() == null
+                                ? null
+                                : java.sql.Timestamp.from(m.applicationDeadline()),
+                        m.jobDescription(),
+                        m.experienceMode() == null || m.experienceMode().isBlank()
+                                ? "EXPLORATION"
+                                : m.experienceMode(),
+                        CoreValues.write(m.skills() == null ? List.of() : m.skills()),
                         scenario);
         learning.create(id);
         return id;
@@ -89,37 +126,68 @@ public class ScenarioDao {
                 jdbc
                         .query(
                                 """
-                                SELECT v.*,s.enterprise_id,s.availability_status,s.row_version AS scenario_revision,
-                                       COALESCE((to_jsonb(v)->>'research_allowed')::boolean,true) AS version_research_allowed
+                                SELECT v.*,s.enterprise_id,s.availability_status,s.row_version AS scenario_revision,s.slug,
+                                       COALESCE((to_jsonb(v)->>'research_allowed')::boolean,true) AS version_research_allowed,
+                                       COALESCE(to_jsonb(v)->'skills_json','[]'::jsonb)::text AS version_skills_json,
+                                       to_jsonb(v)->>'experience_level' AS version_experience_level,
+                                       to_jsonb(v)->>'work_mode' AS version_work_mode,
+                                       to_jsonb(v)->>'location' AS version_location,
+                                       (to_jsonb(v)->>'salary_min')::bigint AS version_salary_min,
+                                       (to_jsonb(v)->>'salary_max')::bigint AS version_salary_max,
+                                       to_jsonb(v)->>'salary_currency' AS version_salary_currency,
+                                       (to_jsonb(v)->>'salary_negotiable')::boolean AS version_salary_negotiable,
+                                       (to_jsonb(v)->>'application_deadline')::timestamptz AS version_application_deadline,
+                                       to_jsonb(v)->>'job_description' AS version_job_description,
+                                       to_jsonb(v)->>'experience_mode' AS version_experience_mode
                                 FROM public.scenario_version v JOIN public.scenario s ON s.id=v.scenario_id
                                 WHERE v.id=?
                                 """
                                         + (lock ? " FOR UPDATE OF v" : ""),
-                                (r, n) ->
-                                        new Version(
-                                                Long.toString(r.getLong("id")),
-                                                Long.toString(r.getLong("scenario_id")),
-                                                Long.toString(r.getLong("enterprise_id")),
-                                                r.getInt("version_number"),
-                                                r.getString("status"),
-                                                r.getString("availability_status"),
-                                                r.getLong("row_version"),
-                                                r.getLong("scenario_revision"),
-                                                r.getString("content_hash"),
-                                                new Metadata(
-                                                        r.getString("title"),
-                                                        r.getString("target_role"),
-                                                        r.getString("career_track"),
-                                                        r.getString("summary"),
-                                                        r.getString("introduction"),
-                                                        r.getString("learning_objectives"),
-                                                        r.getString("difficulty"),
-                                                        r.getInt("estimated_minutes"),
-                                                        CoreValues.json(
-                                                                r.getString("translations")),
-                                                        CoreValues.json(r.getString("provenance")),
-                                                        r.getBoolean("version_research_allowed")),
-                                                List.of()),
+                                (r, n) -> {
+                                    var deadlineTs = r.getTimestamp("version_application_deadline");
+                                    return new Version(
+                                            Long.toString(r.getLong("id")),
+                                            Long.toString(r.getLong("scenario_id")),
+                                            Long.toString(r.getLong("enterprise_id")),
+                                            r.getInt("version_number"),
+                                            r.getString("status"),
+                                            r.getString("availability_status"),
+                                            r.getLong("row_version"),
+                                            r.getLong("scenario_revision"),
+                                            r.getString("content_hash"),
+                                            new Metadata(
+                                                    r.getString("title"),
+                                                    r.getString("target_role"),
+                                                    r.getString("career_track"),
+                                                    r.getString("summary"),
+                                                    r.getString("introduction"),
+                                                    r.getString("learning_objectives"),
+                                                    r.getString("difficulty"),
+                                                    r.getInt("estimated_minutes"),
+                                                    CoreValues.json(r.getString("translations")),
+                                                    CoreValues.json(r.getString("provenance")),
+                                                    r.getBoolean("version_research_allowed"),
+                                                    r.getString("version_experience_level"),
+                                                    r.getString("version_work_mode"),
+                                                    r.getString("version_location"),
+                                                    r.getObject("version_salary_min", Long.class),
+                                                    r.getObject("version_salary_max", Long.class),
+                                                    r.getString("version_salary_currency"),
+                                                    r.getObject(
+                                                            "version_salary_negotiable",
+                                                            Boolean.class),
+                                                    deadlineTs == null
+                                                            ? null
+                                                            : deadlineTs.toInstant(),
+                                                    r.getString("version_job_description"),
+                                                    r.getString("version_experience_mode"),
+                                                    readList(
+                                                            r.getString("version_skills_json"),
+                                                            String.class)),
+                                            List.of(),
+                                            null,
+                                            r.getString("slug"));
+                                },
                                 id)
                         .stream()
                         .findFirst()
@@ -135,7 +203,82 @@ public class ScenarioDao {
                 v.scenarioRevision(),
                 v.contentHash(),
                 v.metadata(),
-                tasks(id));
+                tasks(id),
+                experienceRubric(id),
+                v.slug());
+    }
+
+    public ExperienceRubric experienceRubric(long versionId) {
+        if (!Boolean.TRUE.equals(
+                jdbc.queryForObject(
+                        "SELECT to_regclass('public.scenario_experience_rubric') IS NOT NULL",
+                        Boolean.class))) {
+            return null;
+        }
+        return jdbc
+                .query(
+                        """
+                        SELECT criteria_json::text,jd_mapping_json::text,assumptions_json::text,source,model_name,generated_at
+                        FROM public.scenario_experience_rubric
+                        WHERE scenario_version_id=?
+                        """,
+                        (r, n) -> {
+                            var generatedTs = r.getTimestamp("generated_at");
+                            return new ExperienceRubric(
+                                    readList(r.getString(1), ExperienceRubricCriterion.class),
+                                    readList(r.getString(2), JdMappingItem.class),
+                                    readList(r.getString(3), String.class),
+                                    r.getString("source"),
+                                    r.getString("model_name"),
+                                    generatedTs == null ? null : generatedTs.toInstant());
+                        },
+                        versionId)
+                .stream()
+                .findFirst()
+                .orElse(null);
+    }
+
+    public void upsertExperienceRubric(long versionId, ExperienceRubric rubric) {
+        if (rubric == null) {
+            jdbc.update(
+                    "DELETE FROM public.scenario_experience_rubric WHERE scenario_version_id=?",
+                    versionId);
+            return;
+        }
+        jdbc.update(
+                """
+                INSERT INTO public.scenario_experience_rubric(
+                    scenario_version_id,criteria_json,jd_mapping_json,assumptions_json,source,model_name,generated_at,updated_at
+                ) VALUES (?,CAST(? AS jsonb),CAST(? AS jsonb),CAST(? AS jsonb),?,?,?,CURRENT_TIMESTAMP)
+                ON CONFLICT (scenario_version_id) DO UPDATE SET
+                    criteria_json=EXCLUDED.criteria_json,
+                    jd_mapping_json=EXCLUDED.jd_mapping_json,
+                    assumptions_json=EXCLUDED.assumptions_json,
+                    source=EXCLUDED.source,
+                    model_name=EXCLUDED.model_name,
+                    generated_at=EXCLUDED.generated_at,
+                    updated_at=CURRENT_TIMESTAMP
+                """,
+                versionId,
+                CoreValues.write(rubric.criteria() == null ? List.of() : rubric.criteria()),
+                CoreValues.write(rubric.jdMapping() == null ? List.of() : rubric.jdMapping()),
+                CoreValues.write(rubric.assumptions() == null ? List.of() : rubric.assumptions()),
+                rubric.source() == null ? "MANUAL" : rubric.source(),
+                rubric.modelName(),
+                rubric.generatedAt() == null
+                        ? null
+                        : java.sql.Timestamp.from(rubric.generatedAt()));
+    }
+
+    private <T> List<T> readList(String json, Class<T> elementType) {
+        if (json == null || json.isBlank()) return List.of();
+        var node = CoreValues.json(json);
+        if (!node.isArray()) return List.of();
+        var list = new ArrayList<T>(node.size());
+        for (var item : node) {
+            list.add(CoreValues.convert(item, elementType));
+        }
+        return list;
     }
 
     public List<Task> tasks(long version) {
@@ -253,7 +396,20 @@ public class ScenarioDao {
 
     public void metadata(long id, Metadata m) {
         jdbc.update(
-                "UPDATE public.scenario_version SET title=?,target_role=?,career_track=?,summary=?,introduction=?,learning_objectives=?,difficulty=?,estimated_minutes=?,translations=CAST(? AS jsonb),provenance=CAST(? AS jsonb),research_allowed=COALESCE(?,research_allowed),row_version=row_version+1 WHERE id=?",
+                """
+                UPDATE public.scenario_version
+                SET title=?,target_role=?,career_track=?,summary=?,introduction=?,learning_objectives=?,
+                    difficulty=?,estimated_minutes=?,translations=CAST(? AS jsonb),provenance=CAST(? AS jsonb),
+                    research_allowed=COALESCE(?,research_allowed),
+                    experience_level=?,work_mode=?,location=?,salary_min=?,salary_max=?,
+                    salary_currency=COALESCE(?,salary_currency),
+                    salary_negotiable=COALESCE(?,salary_negotiable),
+                    application_deadline=?,job_description=?,
+                    experience_mode=COALESCE(?,experience_mode),
+                    skills_json=CAST(? AS jsonb),
+                    row_version=row_version+1
+                WHERE id=?
+                """,
                 m.title(),
                 m.targetRole(),
                 m.careerTrack(),
@@ -265,6 +421,19 @@ public class ScenarioDao {
                 CoreValues.write(m.translations()),
                 CoreValues.write(m.provenance()),
                 m.researchAllowed(),
+                m.experienceLevel(),
+                m.workMode(),
+                m.location(),
+                m.salaryMin(),
+                m.salaryMax(),
+                m.salaryCurrency(),
+                m.salaryNegotiable(),
+                m.applicationDeadline() == null
+                        ? null
+                        : java.sql.Timestamp.from(m.applicationDeadline()),
+                m.jobDescription(),
+                m.experienceMode(),
+                CoreValues.write(m.skills() == null ? List.of() : m.skills()),
                 id);
     }
 
@@ -371,7 +540,25 @@ public class ScenarioDao {
                 hash,
                 id);
         jdbc.update(
-                "UPDATE public.scenario SET current_version_id=?,availability_status='AVAILABLE',row_version=row_version+1,updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                """
+                UPDATE public.scenario
+                SET current_version_id=?,
+                    availability_status='AVAILABLE',
+                    industry_code=COALESCE(
+                        industry_code,
+                        CASE
+                            WHEN EXISTS (
+                                SELECT 1 FROM public.scenario_version
+                                WHERE id=? AND experience_mode IN ('RECRUITMENT', 'CV_ONLY')
+                            ) THEN 'IT'
+                            ELSE NULL
+                        END
+                    ),
+                    row_version=row_version+1,
+                    updated_at=CURRENT_TIMESTAMP
+                WHERE id=?
+                """,
+                id,
                 id,
                 scenario);
     }
@@ -434,20 +621,23 @@ public class ScenarioDao {
                         args.toArray())
                 .stream()
                 .map(
-                        s ->
-                                new Summary(
-                                        s.id(),
-                                        s.slug(),
-                                        s.scenarioVersionId(),
-                                        s.enterpriseId(),
-                                        s.enterpriseName(),
-                                        s.industryCode(),
-                                        publicMetadata(
-                                                version(CoreValues.id(s.scenarioVersionId()), false)
-                                                        .metadata()),
-                                        s.media(),
-                                        List.of(),
-                                        List.of()))
+                        s -> {
+                            var meta =
+                                    publicMetadata(
+                                            version(CoreValues.id(s.scenarioVersionId()), false)
+                                                    .metadata());
+                            return new Summary(
+                                    s.id(),
+                                    s.slug(),
+                                    s.scenarioVersionId(),
+                                    s.enterpriseId(),
+                                    s.enterpriseName(),
+                                    s.industryCode(),
+                                    meta,
+                                    s.media(),
+                                    List.of(),
+                                    meta.skills());
+                        })
                 .toList();
     }
 
@@ -513,6 +703,17 @@ public class ScenarioDao {
                 m.estimatedMinutes(),
                 m.translations(),
                 CoreValues.tree(Map.of()),
-                m.researchAllowed());
+                m.researchAllowed(),
+                m.experienceLevel(),
+                m.workMode(),
+                m.location(),
+                m.salaryMin(),
+                m.salaryMax(),
+                m.salaryCurrency(),
+                m.salaryNegotiable(),
+                m.applicationDeadline(),
+                m.jobDescription(),
+                m.experienceMode(),
+                m.skills());
     }
 }

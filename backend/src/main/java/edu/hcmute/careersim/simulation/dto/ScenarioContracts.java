@@ -96,6 +96,22 @@ public final class ScenarioContracts {
             long inProgress,
             long completed) {}
 
+    public record ExperienceRubricCriterion(
+            @NotBlank @Size(max = 120) String name,
+            @Size(max = 600) String description,
+            @Min(0) @Max(100) int weightPercent) {}
+
+    public record JdMappingItem(
+            @Size(max = 240) String jdRequirement, @Size(max = 240) String taskOrDeliverable) {}
+
+    public record ExperienceRubric(
+            @Valid @NotNull List<ExperienceRubricCriterion> criteria,
+            @Valid List<JdMappingItem> jdMapping,
+            List<String> assumptions,
+            @Pattern(regexp = "AI|MANUAL") String source,
+            @Size(max = 120) String modelName,
+            Instant generatedAt) {}
+
     public record Metadata(
             @NotBlank @Size(max = 180) String title,
             @NotBlank @Size(max = 120) String targetRole,
@@ -107,7 +123,22 @@ public final class ScenarioContracts {
             @Positive int estimatedMinutes,
             JsonNode translations,
             JsonNode provenance,
-            Boolean researchAllowed) {
+            Boolean researchAllowed,
+            @Size(max = 60) String experienceLevel,
+            @Pattern(regexp = "ONSITE|HYBRID|REMOTE") String workMode,
+            @Size(max = 160) String location,
+            @Min(0) Long salaryMin,
+            @Min(0) Long salaryMax,
+            @Size(max = 12) String salaryCurrency,
+            Boolean salaryNegotiable,
+            Instant applicationDeadline,
+            String jobDescription,
+            @Pattern(regexp = "EXPLORATION|RECRUITMENT|CV_ONLY") String experienceMode,
+            @Size(max = 30) List<@NotBlank @Size(max = 60) String> skills) {
+        public Metadata {
+            skills = skills == null ? List.of() : List.copyOf(skills);
+        }
+
         public Metadata(
                 String title,
                 String targetRole,
@@ -130,7 +161,102 @@ public final class ScenarioContracts {
                     estimatedMinutes,
                     translations,
                     provenance,
-                    true);
+                    true,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    List.of());
+        }
+
+        public Metadata(
+                String title,
+                String targetRole,
+                String careerTrack,
+                String summary,
+                String introduction,
+                String learningObjectives,
+                String difficulty,
+                int estimatedMinutes,
+                JsonNode translations,
+                JsonNode provenance,
+                Boolean researchAllowed) {
+            this(
+                    title,
+                    targetRole,
+                    careerTrack,
+                    summary,
+                    introduction,
+                    learningObjectives,
+                    difficulty,
+                    estimatedMinutes,
+                    translations,
+                    provenance,
+                    researchAllowed,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    List.of());
+        }
+
+        public Metadata(
+                String title,
+                String targetRole,
+                String careerTrack,
+                String summary,
+                String introduction,
+                String learningObjectives,
+                String difficulty,
+                int estimatedMinutes,
+                JsonNode translations,
+                JsonNode provenance,
+                Boolean researchAllowed,
+                String experienceLevel,
+                String workMode,
+                String location,
+                Long salaryMin,
+                Long salaryMax,
+                String salaryCurrency,
+                Boolean salaryNegotiable,
+                Instant applicationDeadline,
+                String jobDescription,
+                String experienceMode) {
+            this(
+                    title,
+                    targetRole,
+                    careerTrack,
+                    summary,
+                    introduction,
+                    learningObjectives,
+                    difficulty,
+                    estimatedMinutes,
+                    translations,
+                    provenance,
+                    researchAllowed,
+                    experienceLevel,
+                    workMode,
+                    location,
+                    salaryMin,
+                    salaryMax,
+                    salaryCurrency,
+                    salaryNegotiable,
+                    applicationDeadline,
+                    jobDescription,
+                    experienceMode,
+                    List.of());
         }
     }
 
@@ -201,7 +327,13 @@ public final class ScenarioContracts {
     }
 
     public record Draft(
-            @Valid @NotNull Metadata metadata, @NotNull @Size(max = 100) List<Task> tasks) {}
+            @Valid @NotNull Metadata metadata,
+            @NotNull @Size(max = 100) List<Task> tasks,
+            @Valid ExperienceRubric experienceRubric) {
+        public Draft(Metadata metadata, List<Task> tasks) {
+            this(metadata, tasks, null);
+        }
+    }
 
     public record Create(@NotBlank String slug, @Valid @NotNull Draft draft) {}
 
@@ -224,7 +356,66 @@ public final class ScenarioContracts {
             long scenarioRevision,
             String contentHash,
             Metadata metadata,
-            List<Task> tasks) {}
+            List<Task> tasks,
+            ExperienceRubric experienceRubric,
+            String slug) {
+        public Version(
+                String id,
+                String scenarioId,
+                String enterpriseId,
+                int versionNumber,
+                String status,
+                String availabilityStatus,
+                long revision,
+                long scenarioRevision,
+                String contentHash,
+                Metadata metadata,
+                List<Task> tasks) {
+            this(
+                    id,
+                    scenarioId,
+                    enterpriseId,
+                    versionNumber,
+                    status,
+                    availabilityStatus,
+                    revision,
+                    scenarioRevision,
+                    contentHash,
+                    metadata,
+                    tasks,
+                    null,
+                    null);
+        }
+
+        public Version(
+                String id,
+                String scenarioId,
+                String enterpriseId,
+                int versionNumber,
+                String status,
+                String availabilityStatus,
+                long revision,
+                long scenarioRevision,
+                String contentHash,
+                Metadata metadata,
+                List<Task> tasks,
+                ExperienceRubric experienceRubric) {
+            this(
+                    id,
+                    scenarioId,
+                    enterpriseId,
+                    versionNumber,
+                    status,
+                    availabilityStatus,
+                    revision,
+                    scenarioRevision,
+                    contentHash,
+                    metadata,
+                    tasks,
+                    experienceRubric,
+                    null);
+        }
+    }
 
     public record CatalogQuery(
             String q,
@@ -233,7 +424,10 @@ public final class ScenarioContracts {
             String sort,
             String cursor,
             int limit,
-            String industry) {
+            String industry,
+            String experienceLevel,
+            String workMode,
+            String experienceMode) {
         public CatalogQuery(
                 String q,
                 String careerTrack,
@@ -241,7 +435,18 @@ public final class ScenarioContracts {
                 String sort,
                 String cursor,
                 int limit) {
-            this(q, careerTrack, difficulty, sort, cursor, limit, null);
+            this(q, careerTrack, difficulty, sort, cursor, limit, null, null, null, null);
+        }
+
+        public CatalogQuery(
+                String q,
+                String careerTrack,
+                String difficulty,
+                String sort,
+                String cursor,
+                int limit,
+                String industry) {
+            this(q, careerTrack, difficulty, sort, cursor, limit, industry, null, null, null);
         }
     }
 

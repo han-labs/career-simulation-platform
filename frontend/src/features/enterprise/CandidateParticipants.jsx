@@ -2,13 +2,11 @@ import { useState } from 'react'
 import { ExternalLink, FileText, MailPlus, Search } from 'lucide-react'
 import { API_BASE_URL } from '../../shared/api/httpClient.js'
 import { useAnalyticsRead } from './useAnalyticsRead.js'
-import { command } from '../../shared/api/coreApi.js'
 import { useI18n } from '../../shared/i18n/useI18n.js'
 import Button from '../../shared/ui/Button.jsx'
-import Dialog from '../../shared/ui/Dialog.jsx'
 import RecruitmentDialog from './RecruitmentDialog.jsx'
-import ApplicationReview from './ApplicationReview.jsx'
-import { deliveryLabels, responseLabels, deliveryFailed, recruitmentPath } from './recruitmentApi.js'
+import EvidenceEvaluationDrawer from './EvidenceEvaluationDrawer.jsx'
+import { deliveryLabels, responseLabels } from './recruitmentApi.js'
 
 const ORDERS = { RECENT: 'Newest enrollments', OLDEST: 'Oldest enrollments', NAME: 'Candidate name', PROGRESS: 'Most required tasks submitted' }
 const PAGE_SIZE = 20
@@ -46,7 +44,6 @@ export default function CandidateParticipants({ path, query, ReadError }) {
   const [keyword, setKeyword] = useState('')
   const [search, setSearch] = useState('')
   const [invitation, setInvitation] = useState(null)
-  const [retryId, setRetryId] = useState(null)
   const [retryError, setRetryError] = useState('')
   const params = new URLSearchParams(query)
   params.set('sort', sort)
@@ -83,19 +80,6 @@ export default function CandidateParticipants({ path, query, ReadError }) {
     event.preventDefault()
     setSearch(keyword.trim())
     navigate(0, sort)
-  }
-  async function retry(row) {
-    setRetryId(row.invitation.id)
-    setRetryError('')
-    try {
-      const status = await command(recruitmentPath + '/invitations/' + row.invitation.id + '/retry', {})
-      if (status.deliveryStatus === 'FAILED') setRetryError(deliveryFailed)
-      result.refresh()
-    } catch (error) {
-      setRetryError(error.message)
-    } finally {
-      setRetryId(null)
-    }
   }
 
   return <section className="cs-surface analytics-candidates" aria-labelledby="candidate-table-heading">
@@ -166,26 +150,19 @@ export default function CandidateParticipants({ path, query, ReadError }) {
       <span className="cs-caption">{t('Page')} {number.format(page + 1)}</span>
       <Button disabled={!result.data.hasNext} onClick={() => navigate(page + 1, sort)}>{t('Next page')}</Button>
     </nav>}
-    {active && <Dialog title={candidate(active)} description={t('Participant details')} closeLabel={t('Close')}
-      className="analytics-candidate-drawer" onRequestClose={() => setSelected(null)}
-      footer={<>
-        {active.cvSubmissionId && <CvLink id={active.cvSubmissionId} label={t('View CV')} />}
-        {active.canInvite && !active.invitation && <Button variant="primary" icon={<MailPlus size={16} />} onClick={() => invite(active)}>{t('Send recruitment invitation')}</Button>}
-      </>}>
-      <dl className="analytics-candidate-details">
-        <div><dt>{t('Enrollment status')}</dt><dd>{t(PHASES[active.status])}</dd></div>
-        <div><dt>{t('Version')}</dt><dd>{active.versionNumber}</dd></div>
-        <div><dt>{t('Registered')}</dt><dd>{date.format(new Date(active.enrolledAt))}</dd></div>
-        <div><dt>{t('Required tasks submitted')}</dt><dd>{progress(active)}</dd></div>
-        {active.completedAt && <div><dt>{t('Completed on')}</dt><dd>{date.format(new Date(active.completedAt))}</dd></div>}
-        <div><dt>CV</dt><dd>{t(active.cvSubmissionId ? 'Shared CV available' : 'No CV shared for this experience')}</dd></div>
-        {active.invitation && <div><dt>{t('Recruitment invitation')}</dt><dd>{inviteStatus(active)}</dd></div>}
-      </dl>
-      <ApplicationReview key={active.reference} path={path + '/participants/' + encodeURIComponent(active.reference) + '/review'} />
-      {active.researchAllowed === false && <IntegrityHistory path={path} candidate={active.reference} scenarioId={params.get('scenarioId')} />}
-      {active.invitation && active.invitation.deliveryStatus !== 'DELIVERED' && active.canInvite &&
-        <Button busy={retryId === active.invitation.id} onClick={() => retry(active)}>{t('Retry invitation delivery')}</Button>}
-    </Dialog>}
+    {active && (
+      <EvidenceEvaluationDrawer
+        candidateRow={active}
+        candidateName={candidate(active)}
+        onClose={() => setSelected(null)}
+        onInvite={row => invite(row)}
+        integritySection={
+          active.researchAllowed === false ? (
+            <IntegrityHistory path={path} candidate={active.reference} scenarioId={params.get('scenarioId')} />
+          ) : null
+        }
+      />
+    )}
     {invitation && <RecruitmentDialog query={query} references={invitation.references} onClose={() => setInvitation(null)}
       onChanged={() => { setSelection([]); result.refresh() }} />}
   </section>

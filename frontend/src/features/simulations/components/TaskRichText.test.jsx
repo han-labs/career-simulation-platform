@@ -21,4 +21,24 @@ describe('TaskRichText', () => {
     expect(screen.getByRole('link', { name: 'Safe link' }).getAttribute('href')).toBe('https://example.com/path')
     expect(screen.getByRole('link', { name: 'Safe link' }).getAttribute('rel')).toBe('noreferrer')
   })
+
+  it('formats structured plain task instructions with headings, JSON pre block, and bold steps', () => {
+    const plain = [
+      'Objective:',
+      'Analyze the incident trace below.',
+      '',
+      'Context & Sample Data:',
+      '{"event":"TIMEOUT","latencyMs":5200}',
+      '',
+      'Step-by-step Guide:',
+      'Step 1: Inspect the event log.',
+    ].join('\n')
+
+    const { container } = render(<TaskRichText value={plain} />)
+    expect(screen.getByRole('heading', { level: 4, name: 'Objective' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 4, name: 'Context & Sample Data' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 4, name: 'Step-by-step Guide' })).toBeTruthy()
+    expect(container.querySelector('pre code')?.textContent).toContain('"latencyMs": 5200')
+    expect(screen.getByText('Step 1:').tagName).toBe('STRONG')
+  })
 })

@@ -3,14 +3,17 @@ import { useSearchParams } from 'react-router-dom'
 import { apiRequest } from '../../../shared/api/httpClient.js'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
 import SimulationCatalog from '../components/SimulationCatalog.jsx'
+import './jobCatalog.css'
 
-const DEFAULT_SORT = 'ID_ASC'
+const DEFAULT_SORT = 'NEWEST'
+const EXPERIENCE_LEVELS = ['Intern', 'Fresher', 'Junior', 'Mid-level', 'Senior', 'Lead']
 
 function supportedQuery(searchParams) {
   return {
     q: searchParams.get('q') ?? '',
     careerTrack: searchParams.get('careerTrack') ?? '',
-    difficulty: searchParams.get('difficulty') ?? '',
+    experienceLevel: searchParams.get('experienceLevel') ?? '',
+    workMode: searchParams.get('workMode') ?? '',
     sort: searchParams.get('sort') || DEFAULT_SORT,
     cursor: searchParams.get('cursor') ?? '',
   }
@@ -21,14 +24,14 @@ export default function CoreCatalogPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const queryString = searchParams.toString()
   const query = supportedQuery(searchParams)
-  const [filtersOpen, setFiltersOpen] = useState(() => ['q', 'industry', 'careerTrack', 'difficulty', 'sort'].some(key => searchParams.has(key)))
   const [state, setState] = useState({ requestPath: null, status: 'loading', page: null })
   const [retry, setRetry] = useState(0)
-  const [tracks, setTracks] = useState({ status: 'loading', values: [] })
+  const [tracks, setTracks] = useState({ status: 'ready', values: [] })
+
   const requestPath = useMemo(() => {
     const current = supportedQuery(new URLSearchParams(queryString))
     const params = new URLSearchParams({ paged: 'true', limit: '12', industry: 'IT', sort: current.sort })
-    for (const key of ['q', 'careerTrack', 'difficulty', 'cursor']) {
+    for (const key of ['q', 'careerTrack', 'experienceLevel', 'workMode', 'cursor']) {
       if (current[key]) params.set(key, current[key])
     }
     return `/v2/scenarios?${params}`
@@ -44,26 +47,14 @@ export default function CoreCatalogPage() {
 
   useEffect(() => {
     let active = true
-    async function loadTracks() {
-      const values = new Set()
-      const cursors = new Set()
-      let cursor = ''
-      while (active) {
-        const params = new URLSearchParams({ industry: 'IT', limit: '100' })
-        if (cursor) params.set('cursor', cursor)
-        const items = await apiRequest(`/v2/scenarios?${params}`)
-        if (!Array.isArray(items)) throw new Error('Invalid catalogue response')
-        for (const item of items) {
-          if (item.metadata?.careerTrack) values.add(item.metadata.careerTrack)
-        }
-        if (items.length < 100) break
-        cursor = items.at(-1).id
-        if (!cursor || cursors.has(cursor)) throw new Error('Invalid catalogue cursor')
-        cursors.add(cursor)
-      }
-      if (active) setTracks({ status: 'ready', values: [...values].sort((a, b) => a.localeCompare(b)) })
-    }
-    loadTracks().catch(() => { if (active) setTracks({ status: 'error', values: [] }) })
+    apiRequest('/v2/scenarios?industry=IT&limit=100')
+      .then(items => {
+        if (!active || !Array.isArray(items)) return
+        const values = [...new Set(items.map(item => item.metadata?.careerTrack).filter(Boolean))]
+          .sort((a, b) => a.localeCompare(b))
+        setTracks({ status: 'ready', values })
+      })
+      .catch(() => { if (active) setTracks({ status: 'error', values: [] }) })
     return () => { active = false }
   }, [retry])
 
@@ -71,7 +62,7 @@ export default function CoreCatalogPage() {
     event.preventDefault()
     const data = Object.fromEntries(new FormData(event.currentTarget))
     const next = new URLSearchParams({ industry: 'IT', sort: data.sort || DEFAULT_SORT })
-    for (const key of ['q', 'careerTrack', 'difficulty']) {
+    for (const key of ['q', 'careerTrack', 'experienceLevel', 'workMode']) {
       const value = data[key]?.trim()
       if (value) next.set(key, value)
     }
@@ -92,7 +83,7 @@ export default function CoreCatalogPage() {
   }
 
   const currentState = state.requestPath === requestPath ? state : { status: 'loading', page: null }
-  const simulations = currentState.page?.items?.map(item => ({
+  const jobs = currentState.page?.items?.map(item => ({
     id: item.slug,
     title: item.metadata.title,
     description: item.metadata.summary,
@@ -100,74 +91,118 @@ export default function CoreCatalogPage() {
     careerTrack: item.metadata.careerTrack,
     estimatedMinutes: item.metadata.estimatedMinutes,
     difficulty: item.metadata.difficulty,
+    experienceLevel: item.metadata.experienceLevel,
+    workMode: item.metadata.workMode,
+    location: item.metadata.location,
+    salaryMin: item.metadata.salaryMin,
+    salaryMax: item.metadata.salaryMax,
+    salaryCurrency: item.metadata.salaryCurrency,
+    salaryNegotiable: item.metadata.salaryNegotiable,
+    applicationDeadline: item.metadata.applicationDeadline,
+    experienceMode: item.metadata.experienceMode,
+    taskOutline: item.taskOutline || [],
     translations: item.metadata.translations,
     enterpriseName: item.enterpriseName,
     industryCode: item.industryCode,
     media: item.media,
   })) ?? []
-  const hasSearchCriteria = Boolean(query.q || query.careerTrack || query.difficulty)
+  const hasSearchCriteria = Boolean(query.q || query.careerTrack || query.experienceLevel || query.workMode)
 
-  return <section className="catalog-page section-shell core-flow core-catalog browse-page">
-    <header className="core-catalog__header browse-heading">
-      <h1>{t('Jobs')}</h1>
-      <p>{t('Explore published IT simulations through representative workplace tasks.')}</p>
-    </header>
+  return (
+    <section className="catalog-page section-shell core-flow core-catalog browse-page">
+      <header className="core-catalog__header browse-heading">
+        <h1>{t('IT Jobs')}</h1>
+        <p>{t('Apply with a short practical job experience to understand the role and show your skills beyond a CV.')}</p>
+      </header>
 
-    <button
-      className="button button--secondary core-catalog__filter-toggle"
-      type="button"
-      aria-expanded={filtersOpen}
-      aria-controls="core-catalog-filters"
-      onClick={() => setFiltersOpen(value => !value)}
-    >{t(filtersOpen ? 'Hide search and filters' : 'Search and filters')}</button>
+      <form id="core-catalog-filters" className="job-catalog-filters" key={queryString} onSubmit={search}>
+        <label>
+          <span>{t('Search jobs')}</span>
+          <input
+            name="q"
+            maxLength={200}
+            type="search"
+            defaultValue={query.q}
+            placeholder={t('Search by job title, company, or skill')}
+          />
+        </label>
 
-    {filtersOpen && <form id="core-catalog-filters" className="core-catalog__filters" key={queryString} onSubmit={search}>
-      <label className="core-catalog__search">{t('Search simulations')}
-        <input name="q" maxLength={200} type="search" defaultValue={query.q} placeholder={t('Search by title, role, or summary')} />
-      </label>
-      <div className="core-catalog__track">
-        <label htmlFor="career-track">{t('Career track')}</label>
-        <select id="career-track" name="careerTrack" defaultValue={query.careerTrack} key={`${query.careerTrack}:${tracks.status}`} aria-describedby={tracks.status === 'error' ? 'career-track-error' : undefined}>
-          <option value="">{t('All career tracks')}</option>
-          {query.careerTrack && !tracks.values.includes(query.careerTrack) && <option value={query.careerTrack}>{t(query.careerTrack)}</option>}
-          {tracks.values.map(track => <option key={track} value={track}>{t(track)}</option>)}
-        </select>
-        {tracks.status === 'loading' && <span role="status">{t('Loading career tracks…')}</span>}
-        {tracks.status === 'error' && <span id="career-track-error" role="status">{t('Career tracks could not be loaded.')}{' '}<button type="button" onClick={() => { setTracks({ status: 'loading', values: [] }); setRetry(value => value + 1) }}>{t('Try again')}</button></span>}
-      </div>
-      <label>{t('Difficulty')}
-        <select name="difficulty" defaultValue={query.difficulty}>
-          <option value="">{t('All levels')}</option>
-          {['INTRODUCTORY', 'INTERMEDIATE', 'ADVANCED'].map(value => <option key={value} value={value}>{t(value)}</option>)}
-        </select>
-      </label>
-      <label>{t('Sort simulations')}
-        <select name="sort" defaultValue={query.sort}>
-          <option value="ID_ASC">{t('Publication order')}</option>
-          <option value="TITLE_ASC">{t('Title')}</option>
-          <option value="DURATION_ASC">{t('Duration')}</option>
-          <option value="NEWEST">{t('Newest first')}</option>
-        </select>
-      </label>
-      <div className="core-catalog__filter-actions">
-        <button className="button" type="submit">{t('Search')}</button>
-        <button className="button button--secondary" type="button" onClick={clearFilters}>{t('Clear filters')}</button>
-      </div>
-      <p className="core-catalog__industry"><span>{t('Industry')}</span> {t('Information technology')}</p>
-    </form>}
+        <label>
+          <span>{t('Career track')}</span>
+          <select name="careerTrack" defaultValue={query.careerTrack}>
+            <option value="">{t('All career tracks')}</option>
+            {query.careerTrack && !tracks.values.includes(query.careerTrack) && (
+              <option value={query.careerTrack}>{t(query.careerTrack)}</option>
+            )}
+            {tracks.values.map(track => (
+              <option key={track} value={track}>{t(track)}</option>
+            ))}
+          </select>
+        </label>
 
-    <SimulationCatalog
-      variant="core"
-      status={currentState.status}
-      simulations={simulations}
-      emptyState={hasSearchCriteria ? 'no-match' : 'empty'}
-      onClear={clearFilters}
-      onRetry={() => { setState({ requestPath, status: 'loading', page: null }); setRetry(value => value + 1) }}
-    />
+        <label>
+          <span>{t('Experience level')}</span>
+          <select name="experienceLevel" defaultValue={query.experienceLevel}>
+            <option value="">{t('All levels')}</option>
+            {EXPERIENCE_LEVELS.map(level => (
+              <option key={level} value={level}>{level}</option>
+            ))}
+          </select>
+        </label>
 
-    {currentState.status === 'ready' && (currentState.page?.nextCursor || query.cursor) && <nav className="core-catalog__pagination" aria-label={t('Simulation catalogue pages')}>
-      {query.cursor && <button className="button button--secondary" type="button" onClick={() => moveToCursor('')}>{t('First page')}</button>}
-      {currentState.page?.nextCursor && <button className="button" type="button" onClick={() => moveToCursor(currentState.page.nextCursor)}>{t('Next page')}</button>}
-    </nav>}
-  </section>
+        <label>
+          <span>{t('Work mode')}</span>
+          <select name="workMode" defaultValue={query.workMode}>
+            <option value="">{t('All work modes')}</option>
+            <option value="ONSITE">{t('Onsite')}</option>
+            <option value="HYBRID">{t('Hybrid')}</option>
+            <option value="REMOTE">{t('Remote')}</option>
+          </select>
+        </label>
+
+        <label>
+          <span>{t('Sort by')}</span>
+          <select name="sort" defaultValue={query.sort}>
+            <option value="ID_ASC">{t('Default order')}</option>
+            <option value="NEWEST">{t('Newest')}</option>
+            <option value="DEADLINE_ASC">{t('Closing soon')}</option>
+            <option value="DURATION_ASC">{t('Duration')}</option>
+          </select>
+        </label>
+
+        <div className="job-catalog-actions">
+          <button className="button" type="submit">{t('Search')}</button>
+          {hasSearchCriteria && (
+            <button className="button button--secondary" type="button" onClick={clearFilters}>
+              {t('Clear filters')}
+            </button>
+          )}
+        </div>
+      </form>
+
+      <SimulationCatalog
+        variant="core"
+        status={currentState.status}
+        simulations={jobs}
+        emptyState={hasSearchCriteria ? 'no-match' : 'empty'}
+        onClear={clearFilters}
+        onRetry={() => { setState({ requestPath, status: 'loading', page: null }); setRetry(value => value + 1) }}
+      />
+
+      {currentState.status === 'ready' && (currentState.page?.nextCursor || query.cursor) && (
+        <nav className="core-catalog__pagination" aria-label={t('Job catalogue pages')}>
+          {query.cursor && (
+            <button className="button button--secondary" type="button" onClick={() => moveToCursor('')}>
+              {t('First page')}
+            </button>
+          )}
+          {currentState.page?.nextCursor && (
+            <button className="button" type="button" onClick={() => moveToCursor(currentState.page.nextCursor)}>
+              {t('Next page')}
+            </button>
+          )}
+        </nav>
+      )}
+    </section>
+  )
 }

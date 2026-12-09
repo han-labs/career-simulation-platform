@@ -1,7 +1,9 @@
 package edu.hcmute.careersim.simulation.service;
 
+import edu.hcmute.careersim.simulation.dto.ExperienceGeneratorContracts.*;
 import edu.hcmute.careersim.simulation.dto.ScenarioContracts.*;
 import java.util.List;
+import org.springframework.web.multipart.MultipartFile;
 
 public interface ScenarioAuthoringService {
     List<Version> versions(long actor);
@@ -29,4 +31,9 @@ public interface ScenarioAuthoringService {
     List<Skill> skills(long actor);
 
     String skill(long actor, SkillRequest request);
+
+    GeneratedExperienceDraft generateExperienceDraft(
+            long actor, GenerateExperienceDraftRequest request);
+
+    ExtractedJdResponse extractJdText(long actor, MultipartFile file);
 }

@@ -43,7 +43,8 @@ class SimulationWorkflowTest {
                     records,
                     actors,
                     audit,
-                    mock(edu.hcmute.careersim.identity.access.EnrollmentCvAccess.class));
+                    mock(edu.hcmute.careersim.identity.access.EnrollmentCvAccess.class),
+                    completion);
     final TaskSubmissionServiceImpl submissions =
             new TaskSubmissionServiceImpl(
                     enrollments, learning, quiz, scenarios, actors, validator, completion, audit);
@@ -268,5 +269,51 @@ class SimulationWorkflowTest {
                                 7, "admin@example.test", "Admin", "ADMINISTRATOR", 0, 0));
         assertThatThrownBy(() -> enrollmentService.results(7, 2)).isInstanceOf(ApiException.class);
         verify(enrollments, never()).owned(anyLong(), anyLong(), anyBoolean());
+    }
+
+    @Test
+    void cvOnlyCompletionCompletesWhenCvAttachedAndSkipsWithoutCv() {
+        when(metadata.experienceMode()).thenReturn("CV_ONLY");
+        when(enrollments.required(3)).thenReturn(0);
+        when(enrollments.attachedCv(2)).thenReturn(Optional.empty());
+
+        completionService.completeIfEligible(7, 2);
+        verify(records, never()).insert(anyLong(), any(), any(), any(), any());
+
+        when(enrollments.attachedCv(2)).thenReturn(Optional.of(55L));
+        when(records.insert(eq(2L), any(), any(), any(), any())).thenReturn(88L);
+        completionService.completeIfEligible(7, 2);
+        verify(records).insert(eq(2L), any(), any(), any(), any());
+        verify(records).complete(eq(2L), any());
+    }
+
+    @Test
+    void cvOnlyEnrollmentTriggersCompletionWhenCvResolved() {
+        var cvAccess = mock(edu.hcmute.careersim.identity.access.EnrollmentCvAccess.class);
+        var service =
+                new EnrollmentServiceImpl(
+                        enrollments,
+                        learning,
+                        scenarios,
+                        records,
+                        actors,
+                        audit,
+                        cvAccess,
+                        completion);
+        var root = mock(ScenarioDao.Root.class);
+        when(root.status()).thenReturn("AVAILABLE");
+        when(scenarios.root(10L, true)).thenReturn(root);
+        when(version.status()).thenReturn("PUBLISHED");
+        when(version.scenarioId()).thenReturn("10");
+        when(version.availabilityStatus()).thenReturn("AVAILABLE");
+        when(metadata.experienceMode()).thenReturn("CV_ONLY");
+        when(enrollments.existing(7, 3)).thenReturn(Optional.empty());
+        when(cvAccess.resolve(7, 55L)).thenReturn(55L);
+        when(enrollments.enroll(7, 3, 55L)).thenReturn(2L);
+        when(learning.progress(2, 3)).thenReturn(List.of());
+        when(version.tasks()).thenReturn(List.of());
+
+        service.enroll(7, 3, 55L);
+        verify(completion).completeIfEligible(7, 2);
     }
 }

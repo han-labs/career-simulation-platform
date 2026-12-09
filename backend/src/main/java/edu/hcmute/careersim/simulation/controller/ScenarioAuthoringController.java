@@ -3,13 +3,16 @@ package edu.hcmute.careersim.simulation.controller;
 import edu.hcmute.careersim.common.response.ApiResponse;
 import edu.hcmute.careersim.common.value.CoreValues;
 import edu.hcmute.careersim.identity.access.ActorAccess;
+import edu.hcmute.careersim.simulation.dto.ExperienceGeneratorContracts.*;
 import edu.hcmute.careersim.simulation.dto.ScenarioContracts.*;
 import edu.hcmute.careersim.simulation.service.ScenarioAuthoringService;
 import jakarta.validation.Valid;
 import java.security.Principal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/v2")
@@ -109,5 +112,19 @@ public class ScenarioAuthoringController {
     @PostMapping("/admin/career-skills")
     public ApiResponse<?> skill(Principal p, @Valid @RequestBody SkillRequest r) {
         return ApiResponse.success(service.skill(actors.admin(p).id(), r));
+    }
+
+    @PostMapping("/enterprise/experiences/generate-draft")
+    public ApiResponse<?> generateExperienceDraft(
+            Principal p, @Valid @RequestBody GenerateExperienceDraftRequest request) {
+        return ApiResponse.success(
+                service.generateExperienceDraft(actors.require(p).id(), request));
+    }
+
+    @PostMapping(
+            value = "/enterprise/experiences/extract-jd",
+            consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<?> extractJdText(Principal p, @RequestPart("file") MultipartFile file) {
+        return ApiResponse.success(service.extractJdText(actors.require(p).id(), file));
     }
 }

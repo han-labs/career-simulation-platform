@@ -91,4 +91,26 @@ class ScenarioAuthoringControllerTest {
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
     }
+
+    @Test
+    void generateExperienceDraftRequiresAuthentication() throws Exception {
+        mockMvc.perform(
+                        post("/v2/enterprise/experiences/generate-draft")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"jobDescription\":\"Java Spring Boot engineer\"}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void generateExperienceDraftValidatesJobDescriptionAndDelegatesToService() throws Exception {
+        mockMvc.perform(
+                        post("/v2/enterprise/experiences/generate-draft")
+                                .with(user("owner@example.test"))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"jobDescription\":\"\"}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+    }
 }

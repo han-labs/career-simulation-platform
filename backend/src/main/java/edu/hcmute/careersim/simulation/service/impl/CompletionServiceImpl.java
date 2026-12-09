@@ -30,22 +30,29 @@ public class CompletionServiceImpl implements CompletionService {
     public void completeIfEligible(long actor, long enrollment) {
         var e = enrollments.owned(actor, enrollment, true);
         if (enrollments.completionId(enrollment).isPresent()) return;
-        int required = enrollments.required(e.version());
-        if (required == 0 || enrollments.finalRequired(enrollment, e.version()) != required) return;
         var v = scenarios.version(e.version(), false);
-        if (learning.ordered(e.version())) {
-            var requiredIds =
-                    v.tasks().stream().filter(t -> t.required()).map(t -> t.id()).toList();
-            var progress = learning.progress(enrollment, e.version());
-            if (requiredIds.stream()
-                    .anyMatch(
-                            id ->
-                                    progress.stream()
-                                            .noneMatch(
-                                                    p ->
-                                                            id.equals(p.taskId())
-                                                                    && p.finalized()
-                                                                    && p.reviewed()))) return;
+        boolean cvOnly = "CV_ONLY".equals(v.metadata().experienceMode());
+        if (cvOnly) {
+            if (enrollments.attachedCv(enrollment).isEmpty()) return;
+        } else {
+            int required = enrollments.required(e.version());
+            if (required == 0 || enrollments.finalRequired(enrollment, e.version()) != required)
+                return;
+            if (!"RECRUITMENT".equals(v.metadata().experienceMode())
+                    && learning.ordered(e.version())) {
+                var requiredIds =
+                        v.tasks().stream().filter(t -> t.required()).map(t -> t.id()).toList();
+                var progress = learning.progress(enrollment, e.version());
+                if (requiredIds.stream()
+                        .anyMatch(
+                                id ->
+                                        progress.stream()
+                                                .noneMatch(
+                                                        p ->
+                                                                id.equals(p.taskId())
+                                                                        && p.finalized()
+                                                                        && p.reviewed()))) return;
+            }
         }
         var a = actors.requireId(actor);
         Instant now = Instant.now();

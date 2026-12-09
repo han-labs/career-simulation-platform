@@ -195,6 +195,7 @@ it('opens an owned job and keeps CV, invitation and status actions scoped to eac
     })
     if (url.includes('?scenarioId=4')) return Promise.resolve(result)
     if (url === path + '/participants/24/review') return Promise.resolve({ reviewStartedAt: null, reviewedAt: null })
+    if (url.endsWith('/evaluation')) return Promise.resolve({ hrDecision: 'PENDING', provenance: 'FALLBACK' })
     return defaultRead(url)
   })
   render(<MemoryRouter initialEntries={['/enterprise/analytics']}><I18nProvider initialLocale="en"><Routes>
@@ -214,8 +215,8 @@ it('opens an owned job and keeps CV, invitation and status actions scoped to eac
   fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
   fireEvent.click(within(shared).getByRole('button', { name: 'Details' }))
   const details = screen.getByRole('dialog', { name: 'Shared Candidate' })
-  expect(within(details).getByText('2 / 2')).toBeTruthy()
-  expect(await within(details).findByRole('button', { name: 'Start review' })).toBeTruthy()
+  expect(within(details).getByText(/2 \/ 2/)).toBeTruthy()
+  expect(await within(details).findByRole('button', { name: 'Draft feedback with AI' })).toBeTruthy()
   expect(await within(details).findByText(/Left the attempt tab/)).toBeTruthy()
   expect(apiRequest).toHaveBeenCalledWith(path + '/participants/24/integrity-events?scenarioId=4', expect.anything())
   fireEvent.keyDown(details, { key: 'Escape' })
@@ -240,56 +241,15 @@ it('stops at membership denial and never requests tenant data', async () => {
   expect(apiRequest).toHaveBeenCalledTimes(1)
 })
 
-it('opens the authoring form independently of analytics', async () => {
+it('renders recruitment hub KPIs and links without requesting analytics details', async () => {
   apiRequest.mockImplementation(url => Promise.resolve({
-    '/v2/me': { id: '7' },
     '/v2/enterprises/me': member,
     '/v2/enterprise/scenario-versions': [],
-    '/v2/career-skills': [],
     '/v2/enterprises/11/participation-summary': [],
   }[url]))
   open(EnterpriseWorkspace)
-  fireEvent.click(await screen.findByRole('button', { name: 'New scenario draft' }))
-  expect(screen.getByLabelText('Title', { exact: true })).toBeTruthy()
-  expect(screen.getByRole('link', { name: 'View analytics' }).getAttribute('href')).toBe('/enterprise/analytics')
-  expect(screen.getByRole('link', { name: 'Company profile' }).getAttribute('href')).toBe('/enterprise/profile')
-  await waitFor(() => expect(apiRequest).toHaveBeenCalledTimes(5))
+  expect(await screen.findByRole('heading', { name: 'Recruitment management' })).toBeTruthy()
+  expect(screen.getAllByRole('link', { name: 'Create job from JD' })[0].getAttribute('href')).toBe('/enterprise/jobs/new')
+  await waitFor(() => expect(apiRequest).toHaveBeenCalledTimes(3))
   expect(apiRequest.mock.calls.some(([url]) => url === path)).toBe(false)
-})
-
-it('saves the HR research policy as part of the scenario draft', async () => {
-  let saved
-  let updated
-  apiRequest.mockImplementation(async (url, options) => {
-    if (url === '/v2/enterprise/scenarios' && options?.method === 'POST') {
-      saved = JSON.parse(options.body)
-      return { id: '42', scenarioId: '18', status: 'DRAFT', revision: 0, ...saved.draft }
-    }
-    if (url === '/v2/enterprise/scenario-versions/42' && options?.method === 'PUT') {
-      updated = JSON.parse(options.body)
-      return { id: '42', scenarioId: '18', status: 'DRAFT', revision: 1, ...updated }
-    }
-    return {
-      '/v2/me': { id: '7' },
-      '/v2/enterprises/me': member,
-      '/v2/enterprise/scenario-versions': [],
-      '/v2/career-skills': [],
-      '/v2/enterprises/11/participation-summary': [],
-    }[url]
-  })
-  open(EnterpriseWorkspace)
-  fireEvent.click(await screen.findByRole('button', { name: 'New scenario draft' }))
-  const policy = screen.getByRole('combobox', { name: 'Assessment mode' })
-  expect(within(policy).getByRole('option', { name: 'Open-book' }).value).toBe('allowed')
-  expect(within(policy).getByRole('option', { name: 'Closed-book' }).value).toBe('restricted')
-  expect(policy.value).toBe('allowed')
-  fireEvent.change(policy, { target: { value: 'restricted' } })
-  fireEvent.submit(policy.closest('form'))
-  await waitFor(() => expect(saved?.draft.metadata.researchAllowed).toBe(false))
-  const savedPolicy = screen.getByRole('combobox', { name: 'Assessment mode' })
-  expect(savedPolicy.value).toBe('restricted')
-  fireEvent.change(savedPolicy, { target: { value: 'allowed' } })
-  fireEvent.submit(savedPolicy.closest('form'))
-  await waitFor(() => expect(updated?.metadata.researchAllowed).toBe(true))
-  expect(screen.getByRole('combobox', { name: 'Assessment mode' }).value).toBe('allowed')
 })

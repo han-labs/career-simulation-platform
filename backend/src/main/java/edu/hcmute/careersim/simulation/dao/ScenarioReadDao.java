@@ -19,19 +19,29 @@ public class ScenarioReadDao {
         String text = q.q() == null ? "" : q.q().strip().toLowerCase(Locale.ROOT);
         String track = q.careerTrack() == null ? "" : q.careerTrack().strip();
         String difficulty = q.difficulty() == null ? "" : q.difficulty();
-        String industry = q.industry();
+        String industry = q.industry() == null ? "" : q.industry();
+        String experienceLevel = q.experienceLevel() == null ? "" : q.experienceLevel().strip();
+        String workMode = q.workMode() == null ? "" : q.workMode().strip();
+        String experienceMode = q.experienceMode() == null ? "" : q.experienceMode().strip();
         String sort = q.sort() == null ? "ID_ASC" : q.sort();
         if (text.length() > 200
                 || track.length() > 60
+                || experienceLevel.length() > 60
+                || (!workMode.isEmpty() && !Set.of("ONSITE", "HYBRID", "REMOTE").contains(workMode))
+                || (!experienceMode.isEmpty()
+                        && !Set.of("EXPLORATION", "RECRUITMENT", "CV_ONLY")
+                                .contains(experienceMode))
                 || (!difficulty.isEmpty()
                         && !Set.of("INTRODUCTORY", "INTERMEDIATE", "ADVANCED").contains(difficulty))
-                || !Set.of("ID_ASC", "TITLE_ASC", "DURATION_ASC", "NEWEST").contains(sort))
-            CoreValues.invalid("Invalid catalogue query.");
+                || !Set.of("ID_ASC", "TITLE_ASC", "DURATION_ASC", "NEWEST", "DEADLINE_ASC")
+                        .contains(sort)) CoreValues.invalid("Invalid catalogue query.");
         int limit = Math.max(1, Math.min(q.limit(), 100));
-        String fingerprint =
-                industry.isEmpty()
-                        ? CoreValues.hash(List.of(text, track, difficulty, sort))
-                        : CoreValues.hash(List.of(text, track, difficulty, sort, industry));
+        var fpParts = new ArrayList<>(List.of(text, track, difficulty, sort));
+        if (!industry.isEmpty()) fpParts.add(industry);
+        if (!experienceLevel.isEmpty()) fpParts.add("lvl:" + experienceLevel);
+        if (!workMode.isEmpty()) fpParts.add("mode:" + workMode);
+        if (!experienceMode.isEmpty()) fpParts.add("exp:" + experienceMode);
+        String fingerprint = CoreValues.hash(fpParts);
         String key = "";
         long lastId = 0;
         if (q.cursor() != null && !q.cursor().isBlank()) {
@@ -56,12 +66,14 @@ public class ScenarioReadDao {
                     case "TITLE_ASC" -> "lower(v.title)";
                     case "DURATION_ASC" -> "v.estimated_minutes";
                     case "NEWEST" -> "v.published_at";
+                    case "DEADLINE_ASC" ->
+                            "COALESCE(v.application_deadline, timestamptz '9999-12-31T23:59:59Z')";
                     default -> "s.id";
                 };
         String cast =
                 switch (sort) {
                     case "DURATION_ASC", "ID_ASC" -> "bigint";
-                    case "NEWEST" -> "timestamptz";
+                    case "NEWEST", "DEADLINE_ASC" -> "timestamptz";
                     default -> "text";
                 };
         boolean descending = "NEWEST".equals(sort);
@@ -88,6 +100,18 @@ public class ScenarioReadDao {
         if (!industry.isEmpty()) {
             sql += " AND s.industry_code=?";
             args.add(industry);
+        }
+        if (!experienceLevel.isEmpty()) {
+            sql += " AND lower(COALESCE(v.experience_level,''))=?";
+            args.add(experienceLevel.toLowerCase(Locale.ROOT));
+        }
+        if (!workMode.isEmpty()) {
+            sql += " AND v.work_mode=?";
+            args.add(workMode);
+        }
+        if (!experienceMode.isEmpty()) {
+            sql += " AND v.experience_mode=?";
+            args.add(experienceMode);
         }
         if (lastId != 0) {
             sql +=
