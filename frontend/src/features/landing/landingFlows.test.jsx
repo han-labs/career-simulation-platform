@@ -77,7 +77,7 @@ it('opens a public enterprise introduction without requesting workspace data', a
 
 it('returns guest Start to the exact simulation after account-generation remount without automatic enrollment',async()=>{
   view()
-  fireEvent.click(await screen.findByRole('link',{name:'View Simulation: Audited API simulation'}))
+  fireEvent.click(await screen.findByRole('link',{name:/View job: IT learner/}))
   fireEvent.click((await screen.findAllByRole('button',{name:'Apply now'}))[0])
   await screen.findByRole('heading',{name:'Welcome back'})
   expect(sessionStorage.getItem('careersim_pending_simulation_path')).toBe('/simulations/audited-published-simulation')
@@ -117,22 +117,72 @@ it('logs out from Dashboard to anonymous Home without restoring privileged state
   view('/dashboard?tab=activity')
   await screen.findByRole('heading',{name:'Assessment results'})
   fireEvent.click(await screen.findByRole('button',{name:'Sign out'}))
-  await screen.findByRole('heading',{name:'Beyond the CV. Experience the role.'})
+  await screen.findByRole('heading',{name:'Find Your Next IT Role — Explore the Real Work'})
   expect(screen.getByRole('link',{name:'Sign in / sign up'})).toBeTruthy()
   expect(apiRequest).toHaveBeenCalledWith('/v2/auth/logout',expect.objectContaining({method:'POST',body:'{}'}))
   expect(screen.queryByRole('heading',{name:'Assessment results'})).toBeNull()
 })
 
-it('sends the homepage search to the actual catalogue and keeps the selected track', async () => {
+it('sends the homepage search with keyword, location, and track to the actual catalogue', async () => {
   view()
-  const search = within(screen.getByRole('search', { name: 'Find an experience' }))
+  const search = within(screen.getByRole('search', { name: 'Find IT jobs' }))
   const track = search.getByRole('combobox', { name: 'Career track' })
+  const location = search.getByRole('combobox', { name: 'Location' })
   await search.findByRole('option', { name: 'BACKEND_DEVELOPMENT' })
-  fireEvent.change(search.getByRole('searchbox', { name: 'Role or keyword' }), { target: { value: 'API' } })
+  fireEvent.change(search.getByRole('searchbox', { name: 'Role, skill, or company' }), { target: { value: 'API' } })
+  fireEvent.change(location, { target: { value: 'TP. Hồ Chí Minh' } })
   fireEvent.change(track, { target: { value: 'BACKEND_DEVELOPMENT' } })
-  fireEvent.submit(screen.getByRole('search', { name: 'Find an experience' }))
+  fireEvent.submit(screen.getByRole('search', { name: 'Find IT jobs' }))
   await screen.findByRole('heading', { name: 'IT Jobs', level: 1 })
-  expect(apiRequest.mock.calls.some(([path]) => path.includes('q=API') && path.includes('careerTrack=BACKEND_DEVELOPMENT'))).toBe(true)
+  expect(apiRequest.mock.calls.some(([path]) => path.includes('q=API') && path.includes('careerTrack=BACKEND_DEVELOPMENT') && path.includes('location='))).toBe(true)
+})
+
+it('filters featured jobs by location pills, omits explore duration badges, and updates the All Jobs link', async () => {
+  const hanoiJob = {
+    ...publicSimulation,
+    id: '18',
+    slug: 'hanoi-cloud-role',
+    enterpriseName: 'NovaAI Labs',
+    metadata: {
+      ...publicSimulation.metadata,
+      targetRole: 'Cloud Support Engineer',
+      location: 'Hà Nội',
+      workMode: 'HYBRID',
+      salaryMin: 15000000,
+      salaryMax: 24000000,
+      salaryCurrency: 'VND',
+      estimatedMinutes: 90,
+    },
+  }
+  const hcmJob = {
+    ...publicSimulation,
+    metadata: {
+      ...publicSimulation.metadata,
+      targetRole: 'Backend Java Engineer',
+      location: 'TP. Hồ Chí Minh',
+      workMode: 'ONSITE',
+      salaryMin: 20000000,
+      salaryMax: 32000000,
+      salaryCurrency: 'VND',
+      estimatedMinutes: 120,
+    },
+  }
+  const existing = apiRequest.getMockImplementation()
+  apiRequest.mockImplementation((path, ...args) => (
+    path === '/v2/scenarios' ? Promise.resolve([hcmJob, hanoiJob]) : existing(path, ...args)
+  ))
+  view()
+  await screen.findByRole('heading', { name: 'Featured Jobs' })
+  const allJobsLink = screen.getByRole('link', { name: 'All Jobs' })
+  expect(allJobsLink.getAttribute('href')).toBe('/simulations')
+  const featuredSection = allJobsLink.closest('section')
+  expect(within(featuredSection).getByText('20M–32M VND')).toBeTruthy()
+  expect(within(featuredSection).queryByText(/minutes|1\.5h|2h/i)).toBeNull()
+
+  fireEvent.click(within(featuredSection).getByRole('button', { name: 'Hanoi' }))
+  expect(within(featuredSection).queryByText('Backend Java Engineer')).toBeNull()
+  expect(within(featuredSection).getByText('Cloud Support Engineer')).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'All Jobs' }).getAttribute('href')).toContain('location=')
 })
 
 it('reuses shared error/retry and truthful empty states without fallback simulations',async()=>{
@@ -140,11 +190,11 @@ it('reuses shared error/retry and truthful empty states without fallback simulat
   const existing=apiRequest.getMockImplementation()
   apiRequest.mockImplementation((path,...args)=>path==='/v2/scenarios' ? offline ? Promise.reject(new Error('offline')) : Promise.resolve([]) : existing(path,...args))
   view()
-  await screen.findByRole('heading',{name:'Simulations are unavailable'})
+  await screen.findByRole('heading',{name:'IT jobs are temporarily unavailable'})
   expect(screen.queryByText('Backend API Triage: Incident Response')).toBeNull()
   offline=false
   fireEvent.click(screen.getByRole('button',{name:'Try again'}))
-  await screen.findByText('No simulations are currently available. Please check back later.')
+  await screen.findByText('No IT jobs are currently available. Please check back later.')
   expect(screen.queryByText('Audited API simulation')).toBeNull()
 })
 

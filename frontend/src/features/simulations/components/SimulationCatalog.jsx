@@ -2,53 +2,41 @@ import { useI18n } from '../../../shared/i18n/useI18n.js'
 import {
   ArrowRight,
   BriefcaseBusiness,
+  Building2,
+  CalendarClock,
   Clock3,
   Code2,
+  Compass,
+  FileText,
   ListChecks,
   MapPin,
-  Sparkles,
   TriangleAlert,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { localized } from '../../../shared/api/coreApi.js'
-
-function formatSalary(job, t) {
-  if (job.salaryNegotiable) return t('Negotiable')
-  if (job.salaryMin == null && job.salaryMax == null) return ''
-  const currency = job.salaryCurrency || 'VND'
-  const fmt = val => {
-    if (currency === 'VND' && val >= 1000000) {
-      const m = val / 1000000
-      return Number.isInteger(m) ? `${m}M` : `${m.toFixed(1)}M`
-    }
-    return String(val)
-  }
-  if (job.salaryMin != null && job.salaryMax != null) return `${fmt(job.salaryMin)}–${fmt(job.salaryMax)} ${currency}`
-  if (job.salaryMin != null) return `${t('From')} ${fmt(job.salaryMin)} ${currency}`
-  return `${t('Up to')} ${fmt(job.salaryMax)} ${currency}`
-}
-
-function formatDeadline(isoString, locale) {
-  if (!isoString) return ''
-  const date = new Date(isoString)
-  if (Number.isNaN(date.getTime())) return ''
-  return new Intl.DateTimeFormat(locale === 'vi' ? 'vi-VN' : 'en-US', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  }).format(date)
-}
-
-function formatWorkMode(mode, t) {
-  if (mode === 'ONSITE') return t('Onsite')
-  if (mode === 'HYBRID') return t('Hybrid')
-  if (mode === 'REMOTE') return t('Remote')
-  return ''
-}
+import CompanyAvatar from './CompanyAvatar.jsx'
+import {
+  formatDeadline,
+  formatExploreHours,
+  formatSalary,
+  formatWorkMode,
+  getJobRoleTitle,
+  isExploreJob,
+  localizeLocation,
+} from '../utils/jobPresentation.js'
 
 function SimulationCatalog({ status, simulations, onRetry, onClear, emptyState = 'empty', variant = 'legacy' }) {
   const { t, locale } = useI18n()
   if (status === 'loading') {
+    if (variant === 'core') {
+      return (
+        <div className="job-card-list" aria-label={t('Loading job experiences')} aria-busy="true">
+          {[1, 2, 3, 4].map(item => (
+            <div className="job-card-skeleton" key={item} aria-hidden="true" />
+          ))}
+        </div>
+      )
+    }
     return (
       <div className="catalog-grid" aria-label={t('Loading job experiences')} aria-busy="true">
         {[1, 2, 3].map(item => <div className="catalog-skeleton" key={item} aria-hidden="true" />)}
@@ -90,65 +78,109 @@ function SimulationCatalog({ status, simulations, onRetry, onClear, emptyState =
 
   if (variant === 'core') {
     return (
-      <div className="job-card-grid">
+      <div className="job-card-list">
         {simulations.map(job => {
-          const salaryText = formatSalary(job, t)
-          const locationLine = [job.location, formatWorkMode(job.workMode, t)].filter(Boolean).join(' · ')
+          const roleTitle = getJobRoleTitle(job, locale)
+          const salaryText = formatSalary(job, t, locale)
+          const locText = localizeLocation(localized(job, locale, 'location') || job.location, locale)
+          const workModeText = formatWorkMode(job.workMode, t)
           const deadlineText = formatDeadline(job.applicationDeadline, locale)
-          const practicalCount = (job.taskOutline || []).filter(tk => tk.taskType !== 'SCREENING_QUIZ').length || 1
-          const hasQuiz = (job.taskOutline || []).some(tk => tk.taskType === 'SCREENING_QUIZ')
+          const hasExplore = isExploreJob(job)
+          const exploreHours = formatExploreHours(job.estimatedMinutes || 60, t, locale)
+          const skills = Array.isArray(job.skills) ? job.skills.filter(Boolean) : []
+          const visibleSkills = skills.slice(0, 4)
+          const extraSkills = skills.slice(4)
+
           return (
             <Link
               className="job-card"
               data-difficulty={job.difficulty}
               key={job.id}
-              to={`/simulations/${job.id}`}
+              to={`/simulations/${encodeURIComponent(job.slug || job.id)}`}
             >
-              <div style={{ display: 'grid', gap: 12 }}>
-                <div className="job-card-company">
-                  {job.media?.companyLogoUrl ? (
-                    <img src={job.media.companyLogoUrl} alt="" loading="lazy" />
-                  ) : (
-                    <BriefcaseBusiness size={18} aria-hidden="true" />
-                  )}
-                  <span>{job.enterpriseName || t('JobVibe catalogue')}</span>
+              <div className="job-card-left">
+                <CompanyAvatar
+                  name={job.enterpriseName}
+                  logoUrl={job.media?.companyLogoUrl}
+                  size="lg"
+                />
+              </div>
+
+              <div className="job-card-body">
+                <div className="job-card-heading">
+                  <h2 className="job-card-title">{roleTitle}</h2>
+                  <p className="job-card-company-name">
+                    {job.enterpriseName || t('Verified employer')}
+                  </p>
                 </div>
 
-                <h2 className="job-card-title">
-                  {localized(job, locale, 'targetRole') || localized(job, locale, 'title')}
-                </h2>
-
-                <div className="job-card-pills">
-                  {salaryText && <span className="job-card-pill">{salaryText}</span>}
-                  {locationLine && (
+                <div className="job-card-meta-row">
+                  {locText && (
                     <span className="job-card-pill">
                       <MapPin size={13} aria-hidden="true" />
-                      <span>{locationLine}</span>
+                      <span>{locText}</span>
                     </span>
                   )}
                   {(job.experienceLevel || job.difficulty) && (
-                    <span className="job-card-pill">{job.experienceLevel || t(job.difficulty)}</span>
+                    <span className="job-card-pill">
+                      <BriefcaseBusiness size={13} aria-hidden="true" />
+                      <span>{job.experienceLevel || t(job.difficulty)}</span>
+                    </span>
+                  )}
+                  {workModeText && (
+                    <span className="job-card-pill">
+                      <Building2 size={13} aria-hidden="true" />
+                      <span>{workModeText}</span>
+                    </span>
                   )}
                 </div>
 
-                {deadlineText && (
-                  <p className="job-card-deadline">
-                    {t('Deadline')}: {deadlineText}
-                  </p>
+                {visibleSkills.length > 0 && (
+                  <div className="job-card-skills">
+                    {visibleSkills.map(skill => (
+                      <span key={skill} className="job-skill-tag">{t(skill)}</span>
+                    ))}
+                    {extraSkills.length > 0 && (
+                      <span
+                        className="job-skill-tag job-skill-tag--more"
+                        aria-label={`${t('Additional skills')}: ${extraSkills.join(', ')}`}
+                      >
+                        +{extraSkills.length}
+                      </span>
+                    )}
+                  </div>
                 )}
+
+                <div className="job-card-footer-row">
+                  {deadlineText && (
+                    <span className="job-card-deadline">
+                      <CalendarClock size={13} aria-hidden="true" />
+                      <span>{t('Deadline')}: {deadlineText}</span>
+                    </span>
+                  )}
+
+                  {hasExplore ? (
+                    <span className="job-card-explore-pill is-explore">
+                      <Compass size={13} aria-hidden="true" />
+                      <span>
+                        {t('Job Explore')}
+                        {exploreHours ? ` · ${exploreHours}` : ''}
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="job-card-explore-pill is-cv-only">
+                      <FileText size={13} aria-hidden="true" />
+                      <span>{t('CV only')}</span>
+                    </span>
+                  )}
+                </div>
               </div>
 
-              <div className="job-card-experience-strip">
-                <Sparkles size={15} aria-hidden="true" />
-                <span>
-                  {job.experienceMode === 'CV_ONLY'
-                    ? t('CV Application · Direct HR review')
-                    : (
-                      <>
-                        {t('Job experience')}: ~{job.estimatedMinutes || 30} {t('min')} · {practicalCount} {t('Task')}
-                        {hasQuiz ? ` + ${t('Quick Quiz')}` : ''}
-                      </>
-                    )}
+              <div className="job-card-right">
+                {salaryText && <span className="job-card-salary">{salaryText}</span>}
+                <span className="job-card-cta">
+                  <span>{t('View job')}</span>
+                  <ArrowRight size={14} aria-hidden="true" />
                 </span>
               </div>
             </Link>

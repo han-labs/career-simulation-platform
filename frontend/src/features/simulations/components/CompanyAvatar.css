@@ -1,0 +1,48 @@
+.jv-company-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  border: 1px solid #dce5f0;
+  background: #ffffff;
+  overflow: hidden;
+  flex-shrink: 0;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+
+.jv-company-avatar--sm {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  font-size: 0.78rem;
+}
+
+.jv-company-avatar--md {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  font-size: 0.92rem;
+}
+
+.jv-company-avatar--lg {
+  width: 58px;
+  height: 58px;
+  border-radius: 14px;
+  font-size: 1.05rem;
+}
+
+.jv-company-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 5px;
+  display: block;
+}
+
+.jv-tone-navy { background: #e8f1fb; color: #0f3564; border-color: #c5dcf5; }
+.jv-tone-teal { background: #e6f7f5; color: #0f5f59; border-color: #b7e5df; }
+.jv-tone-indigo { background: #eef2ff; color: #312e81; border-color: #c7d2fe; }
+.jv-tone-emerald { background: #ecfdf5; color: #065f46; border-color: #a7f3d0; }
+.jv-tone-amber { background: #fef3c7; color: #92400e; border-color: #fde68a; }
+.jv-tone-slate { background: #f1f5f9; color: #1e293b; border-color: #cbd5e1; }

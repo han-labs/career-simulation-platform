@@ -1,17 +1,18 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import {
   ArrowLeft,
+  ArrowRight,
   Award,
   BadgeCheck,
   Bookmark,
   BookOpen,
-  BriefcaseBusiness,
   Building2,
   CalendarClock,
   Check,
   CheckCircle2,
   Clock3,
   Code2,
+  Compass,
   DollarSign,
   ExternalLink,
   FileText,
@@ -19,7 +20,6 @@ import {
   Layers,
   LockKeyhole,
   MapPin,
-  Sparkles,
   UserCheck,
   Users,
 } from 'lucide-react'
@@ -28,43 +28,18 @@ import { API_BASE_URL, apiRequest } from '../../../shared/api/httpClient.js'
 import { localized } from '../../../shared/api/coreApi.js'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
 import Button from '../../../shared/ui/Button.jsx'
+import CompanyAvatar from './CompanyAvatar.jsx'
 import TaskRichText from './TaskRichText.jsx'
+import {
+  formatDeadline,
+  formatExploreHours,
+  formatSalary,
+  formatWorkMode,
+  getJobRoleTitle,
+  isExploreJob,
+  localizeLocation,
+} from '../utils/jobPresentation.js'
 import './jobDetail.css'
-
-function formatSalary(metadata, t) {
-  if (!metadata) return ''
-  if (metadata.salaryNegotiable) return t('Negotiable')
-  if (metadata.salaryMin == null && metadata.salaryMax == null) return ''
-  const currency = metadata.salaryCurrency || 'VND'
-  const fmt = val => {
-    if (currency === 'VND' && val >= 1000000) {
-      const m = val / 1000000
-      return Number.isInteger(m) ? `${m}M` : `${m.toFixed(1)}M`
-    }
-    return String(val)
-  }
-  if (metadata.salaryMin != null && metadata.salaryMax != null) return `${fmt(metadata.salaryMin)}–${fmt(metadata.salaryMax)} ${currency}`
-  if (metadata.salaryMin != null) return `${t('From')} ${fmt(metadata.salaryMin)} ${currency}`
-  return `${t('Up to')} ${fmt(metadata.salaryMax)} ${currency}`
-}
-
-function formatWorkMode(mode, t) {
-  if (mode === 'ONSITE') return t('Onsite')
-  if (mode === 'HYBRID') return t('Hybrid')
-  if (mode === 'REMOTE') return t('Remote')
-  return ''
-}
-
-function formatDeadline(isoString, locale) {
-  if (!isoString) return ''
-  const date = new Date(isoString)
-  if (Number.isNaN(date.getTime())) return ''
-  return new Intl.DateTimeFormat(locale === 'vi' ? 'vi-VN' : 'en-US', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  }).format(date)
-}
 
 function safeWebsiteUrl(value) {
   if (typeof value !== 'string' || !value.trim()) return null
@@ -130,6 +105,7 @@ const KNOWN_JD_HEADINGS = new Set([
   'working hours',
   'working time',
   'work schedule',
+  'working schedule',
   'interview process',
   'how to apply',
   'mô tả công việc',
@@ -148,6 +124,7 @@ const KNOWN_JD_HEADINGS = new Set([
   'quyền lợi & đãi ngộ',
   'công nghệ sử dụng',
   'thời gian làm việc',
+  'thời gian & địa điểm',
   'địa điểm làm việc',
   'quy trình ứng tuyển',
 ])
@@ -298,7 +275,7 @@ function FormattedJobDescription({ value }) {
   return (
     <div className="job-jd-formatted">
       {sections.map((section, sIdx) => (
-        <div key={sIdx} className={section.heading ? 'job-jd-section job-jd-section--card' : 'job-jd-section'}>
+        <section key={sIdx} className="job-jd-section">
           {section.heading && <h3 className="job-jd-heading">{section.heading}</h3>}
           <div className="job-jd-blocks">
             {section.blocks.map((block, bIdx) => {
@@ -341,7 +318,7 @@ function FormattedJobDescription({ value }) {
               )
             })}
           </div>
-        </div>
+        </section>
       ))}
     </div>
   )
@@ -360,10 +337,14 @@ export default function JobDetailView({
   const { t, locale } = useI18n()
   const [activeTab, setActiveTab] = useState('jd')
   const [companyState, setCompanyState] = useState({ enterpriseId: null, data: null })
+  const tabIdBase = useId()
+  const jdTabRef = useRef(null)
+  const exploreTabRef = useRef(null)
+  const panelTopRef = useRef(null)
 
   useEffect(() => {
     const enterpriseId = catalog?.enterpriseId
-    if (!enterpriseId) return
+    if (!enterpriseId) return undefined
     let active = true
     apiRequest(`/v2/public/company-profiles/${encodeURIComponent(enterpriseId)}`)
       .then(data => {
@@ -384,27 +365,66 @@ export default function JobDetailView({
     company?.experiences?.find(item => item.media?.companyLogoUrl)?.media?.companyLogoUrl ||
     null
 
-  const salaryText = formatSalary(metadata, t)
+  const roleTitle = getJobRoleTitle(metadata, locale)
+  const salaryText = formatSalary(metadata, t, locale)
+  const locText = localizeLocation(localized(metadata, locale, 'location') || metadata.location, locale)
   const workModeText = formatWorkMode(metadata.workMode, t)
-  const workLocation = [workModeText, metadata.location].filter(Boolean).join(' · ')
+  const workLocation = [...new Set([workModeText, locText].filter(Boolean))].join(' · ')
   const deadlineText = formatDeadline(metadata.applicationDeadline, locale)
   const learningObjectives = readableObjectives(localized(metadata, locale, 'learningObjectives'))
   const practicalTasks = (catalog.taskOutline || []).filter(tk => tk.taskType !== 'SCREENING_QUIZ')
   const practicalCount = practicalTasks.length || 1
   const hasQuiz = (catalog.taskOutline || []).some(tk => tk.taskType === 'SCREENING_QUIZ')
   const restricted = metadata.researchAllowed === false
-  const isCvOnly = metadata?.experienceMode === 'CV_ONLY' || catalog?.metadata?.experienceMode === 'CV_ONLY' || catalog?.experienceMode === 'CV_ONLY'
-  const jdRawText = metadata.jobDescription || localized(metadata, locale, 'introduction') || localized(metadata, locale, 'summary')
-  const leadSummary = localized(metadata, locale, 'summary')
-  const companyNameDisplay = company?.name || catalog.enterpriseName || t('JobVibe catalogue')
+  const isCvOnly = !isExploreJob({
+    experienceMode: metadata?.experienceMode || catalog?.metadata?.experienceMode || catalog?.experienceMode,
+  })
+  const exploreHours = formatExploreHours(metadata.estimatedMinutes || 60, t, locale)
+
+  const translatedJd = localized(metadata, locale, 'jobDescription')?.trim()
+  const jdRawText =
+    translatedJd ||
+    metadata.jobDescription?.trim() ||
+    localized(metadata, locale, 'introduction')?.trim() ||
+    localized(metadata, locale, 'summary')?.trim() ||
+    ''
+
+  const companyNameDisplay = company?.name || catalog.enterpriseName || t('Verified employer')
   const companyWebsite = safeWebsiteUrl(company?.website)
   const displaySkills = catalog.skills?.length ? catalog.skills : (metadata.skills || [])
 
   const primaryCtaLabel = existingEnrollment?.status === 'COMPLETED'
     ? t('View submitted application')
     : existingEnrollment
-      ? t('Continue job experience')
+      ? t('Continue Job Explore')
       : t('Apply now')
+
+  const exploreTabLabel = exploreHours
+    ? `${t('Job Explore')} (${exploreHours})`
+    : t('Job Explore')
+
+  function switchToExploreTab() {
+    setActiveTab('explore')
+    panelTopRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })
+  }
+
+  function handleTabKeyDown(event) {
+    if (isCvOnly) return
+    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+      event.preventDefault()
+      const next = activeTab === 'jd' ? 'explore' : 'jd'
+      setActiveTab(next)
+      ;(next === 'jd' ? jdTabRef : exploreTabRef).current?.focus()
+    } else if (event.key === 'Home') {
+      event.preventDefault()
+      setActiveTab('jd')
+      jdTabRef.current?.focus()
+    } else if (event.key === 'End') {
+      event.preventDefault()
+      setActiveTab('explore')
+      exploreTabRef.current?.focus()
+    }
+  }
 
   return (
     <div className="cs-ui job-detail-page">
@@ -418,16 +438,12 @@ export default function JobDetailView({
       <header className="job-detail-hero">
         <div className="job-detail-hero-main">
           <div className="job-detail-company">
-            <span className="job-detail-company-logo">
-              {companyLogoSrc ? (
-                <img src={companyLogoSrc} alt="" />
-              ) : (
-                <BriefcaseBusiness size={22} aria-hidden="true" />
-              )}
-            </span>
+            <CompanyAvatar name={companyNameDisplay} logoUrl={companyLogoSrc} size="lg" />
             <div className="job-detail-company-top">
               {catalog.enterpriseId && catalog.enterpriseName ? (
-                <Link className="job-detail-company-name" to={`/companies/${catalog.enterpriseId}`}>{catalog.enterpriseName}</Link>
+                <Link className="job-detail-company-name" to={`/companies/${catalog.enterpriseId}`}>
+                  {catalog.enterpriseName}
+                </Link>
               ) : (
                 <span className="job-detail-company-name">{companyNameDisplay}</span>
               )}
@@ -437,19 +453,17 @@ export default function JobDetailView({
                   <span>{t('Verified employer')}</span>
                 </span>
               )}
-              <span className="job-detail-track-badge">
-                {t(catalog.industryCode || 'IT')} · {localized(metadata, locale, 'careerTrack')}
-              </span>
+              {localized(metadata, locale, 'careerTrack') && (
+                <span className="job-detail-track-badge">
+                  {t(catalog.industryCode || 'IT')} · {localized(metadata, locale, 'careerTrack')}
+                </span>
+              )}
             </div>
           </div>
 
           <div className="job-detail-title-row">
-            <h1>{localized(metadata, locale, 'targetRole') || localized(metadata, locale, 'title')}</h1>
+            <h1>{roleTitle}</h1>
           </div>
-
-          {leadSummary && leadSummary !== jdRawText && (
-            <p className="job-detail-lead">{leadSummary}</p>
-          )}
 
           <div className="job-detail-pills">
             {salaryText && (
@@ -464,10 +478,10 @@ export default function JobDetailView({
                 <span>{workLocation}</span>
               </span>
             )}
-            {(metadata.experienceLevel || metadata.difficulty) && (
+            {metadata.experienceLevel && (
               <span className="job-detail-pill">
                 <Award size={14} aria-hidden="true" />
-                <span>{metadata.experienceLevel || t(metadata.difficulty)}</span>
+                <span>{metadata.experienceLevel}</span>
               </span>
             )}
             {deadlineText && (
@@ -476,15 +490,10 @@ export default function JobDetailView({
                 <span>{t('Deadline')}: <strong>{deadlineText}</strong></span>
               </span>
             )}
-            {!isCvOnly ? (
-              <span className="job-detail-pill job-detail-pill--accent">
-                <Clock3 size={14} aria-hidden="true" />
-                <span>~{metadata.estimatedMinutes} {t('min')}</span>
-              </span>
-            ) : (
+            {isCvOnly && (
               <span className="job-detail-pill">
                 <FileText size={14} aria-hidden="true" />
-                <span>{t('CV-only')}</span>
+                <span>{t('CV only')}</span>
               </span>
             )}
           </div>
@@ -511,42 +520,57 @@ export default function JobDetailView({
         </div>
       </header>
 
-      <div className="job-detail-layout">
+      <div className="job-detail-layout" ref={panelTopRef}>
         <div className="job-detail-main">
           <div className="job-detail-tabs" role="tablist" aria-label={t('Job details tabs')}>
             <button
+              ref={jdTabRef}
+              id={`${tabIdBase}-tab-jd`}
               type="button"
               role="tab"
+              aria-controls={`${tabIdBase}-panel-jd`}
               aria-selected={activeTab === 'jd'}
+              tabIndex={activeTab === 'jd' ? 0 : -1}
               className="job-detail-tab"
+              onKeyDown={handleTabKeyDown}
               onClick={() => setActiveTab('jd')}
             >
-              {t('Job description (JD)')}
+              {t('Job Description (JD)')}
             </button>
             {!isCvOnly && (
               <button
+                ref={exploreTabRef}
+                id={`${tabIdBase}-tab-explore`}
                 type="button"
                 role="tab"
-                aria-selected={activeTab === 'experience'}
+                aria-controls={`${tabIdBase}-panel-explore`}
+                aria-selected={activeTab === 'explore'}
+                tabIndex={activeTab === 'explore' ? 0 : -1}
                 className="job-detail-tab"
-                onClick={() => setActiveTab('experience')}
+                onKeyDown={handleTabKeyDown}
+                onClick={() => setActiveTab('explore')}
               >
-                <span>{t('Job experience info')} ({metadata.estimatedMinutes} {t('minutes')})</span>
-                <span className="job-tab-badge">{t('Try preview')}</span>
+                <Compass size={15} aria-hidden="true" />
+                <span>{exploreTabLabel}</span>
               </button>
             )}
           </div>
 
           {activeTab === 'jd' ? (
-            <section className="job-detail-panel" role="tabpanel" aria-label={t('Job description (JD)')}>
-              <h2 className="job-detail-sr-heading">{t('Job description (JD)')}</h2>
+            <section
+              id={`${tabIdBase}-panel-jd`}
+              className="job-detail-panel"
+              role="tabpanel"
+              aria-labelledby={`${tabIdBase}-tab-jd`}
+            >
+              <h2 className="job-detail-sr-heading">{t('Job Description (JD)')}</h2>
 
               <FormattedJobDescription value={jdRawText} />
 
               {displaySkills.length > 0 && (
-                <div className="job-jd-section">
+                <section className="job-jd-section job-jd-skills-section">
                   <h3 className="job-jd-heading">{t('Tech stack & skills')}</h3>
-                  <div className="job-detail-pills" style={{ marginTop: 0 }}>
+                  <div className="job-detail-pills">
                     {displaySkills.map(skill => (
                       <span key={skill} className="job-skill-bubble">
                         <Code2 size={13} aria-hidden="true" />
@@ -554,52 +578,26 @@ export default function JobDetailView({
                       </span>
                     ))}
                   </div>
-                </div>
+                </section>
               )}
 
-              {!isCvOnly && practicalTasks.length > 0 && (
-                <div className="job-detail-subcard">
-                  <div className="job-detail-subcard-head">
-                    <h3>{t('Job experience task outline')}</h3>
+              <div className="job-detail-bottom-cta">
+                <div className="job-detail-bottom-cta-copy">
+                  <strong>{t('Interested in this position?')}</strong>
+                  {!isCvOnly && (
                     <button
                       type="button"
-                      className="job-detail-inline-link"
-                      onClick={() => setActiveTab('experience')}
+                      className="job-detail-explore-link"
+                      onClick={switchToExploreTab}
                     >
-                      {t('View task details')}
+                      <span>
+                        {exploreHours
+                          ? `${t('Preview Job Explore')} (${exploreHours})`
+                          : t('Preview Job Explore')}
+                      </span>
+                      <ArrowRight size={14} aria-hidden="true" />
                     </button>
-                  </div>
-                  <div className="job-task-preview-grid">
-                    {practicalTasks.map((tk, idx) => (
-                      <div key={tk.id || idx} className="job-task-preview-item">
-                        <span className="job-task-num">{idx + 1}</span>
-                        <div>
-                          <strong>{localized(tk, locale, 'title')}</strong>
-                          {tk.description && <p>{localized(tk, locale, 'description')}</p>}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div className="job-process-bar">
-                <div className="job-process-bar-info">
-                  <span className="job-process-bar-title">
-                    <Sparkles size={16} aria-hidden="true" />
-                    <span>{t('How applying with JobVibe works')}</span>
-                  </span>
-                  <div className="job-process-inline-steps">
-                    <span>1. {t('Choose CV & basic info')}</span>
-                    {!isCvOnly && (
-                      <>
-                        <span aria-hidden="true">→</span>
-                        <span>2. {t('Complete a short job experience')}</span>
-                      </>
-                    )}
-                    <span aria-hidden="true">→</span>
-                    <span>{isCvOnly ? 2 : 3}. {t('Send full package to HR')}</span>
-                  </div>
+                  )}
                 </div>
                 <Button variant="primary" busy={busy} onClick={onApply}>
                   {primaryCtaLabel}
@@ -607,37 +605,46 @@ export default function JobDetailView({
               </div>
             </section>
           ) : (
-            <section className="job-detail-panel" role="tabpanel" aria-label={t('Job experience info')}>
+            <section
+              id={`${tabIdBase}-panel-explore`}
+              className="job-detail-panel"
+              role="tabpanel"
+              aria-labelledby={`${tabIdBase}-tab-explore`}
+            >
               <div className="job-exp-requirement-banner" role="note">
                 <UserCheck size={18} aria-hidden="true" />
                 <div>
-                  <strong>{t('Sign in and submit your CV required')}</strong>
-                  <p>{t('You must sign in and select or upload your CV in the Apply flow before starting this job experience.')}</p>
+                  <strong>{t('Choose your CV before starting Job Explore')}</strong>
+                  <p>{t('Sign in and attach or upload your CV in the Apply flow, then complete the short Job Explore tasks so HR receives both your CV and real work sample.')}</p>
                 </div>
               </div>
 
-              <div>
-                <h2 className="job-detail-exp-title">{localized(metadata, locale, 'title')}</h2>
-                <p className="job-detail-exp-intro">
-                  {localized(metadata, locale, 'introduction') || localized(metadata, locale, 'summary')}
-                </p>
+              <div className="job-explore-intro-block">
+                <h2 className="job-detail-exp-title">{localized(metadata, locale, 'title') || roleTitle}</h2>
+                {(localized(metadata, locale, 'introduction') || localized(metadata, locale, 'summary')) && (
+                  <p className="job-detail-exp-intro">
+                    {localized(metadata, locale, 'introduction') || localized(metadata, locale, 'summary')}
+                  </p>
+                )}
               </div>
 
-              <div className="job-detail-pills" style={{ marginTop: 0 }}>
-                <span className="job-detail-pill job-detail-pill--accent">
-                  <Clock3 size={14} aria-hidden="true" />
-                  <span>{t('Estimated duration')}: <strong>{metadata.estimatedMinutes} {t('minutes')}</strong></span>
-                </span>
-                <span className="job-detail-pill">
-                  <Layers size={14} aria-hidden="true" />
-                  <span>{t('Structure')}: <strong>{practicalCount} {t('Task')}{hasQuiz ? ` + ${t('Quick Quiz')}` : ''}</strong></span>
-                </span>
-                {metadata.difficulty && (
-                  <span className="job-detail-pill">
-                    <Award size={14} aria-hidden="true" />
-                    <span>{t('Difficulty')}: <strong>{t(metadata.difficulty)}</strong></span>
+              <div className="job-detail-pills">
+                {exploreHours && (
+                  <span className="job-detail-pill job-detail-pill--explore">
+                    <Clock3 size={14} aria-hidden="true" />
+                    <span>{t('Estimated duration')}: <strong>{exploreHours}</strong></span>
                   </span>
                 )}
+                <span className="job-detail-pill">
+                  <Layers size={14} aria-hidden="true" />
+                  <span>
+                    {t('Structure')}:{' '}
+                    <strong>
+                      {practicalCount} {t(practicalCount === 1 ? 'Explore task' : 'Explore tasks')}
+                      {hasQuiz ? ` + ${t('Quick Quiz')}` : ''}
+                    </strong>
+                  </span>
+                </span>
                 <span className="job-detail-pill">
                   {restricted ? <LockKeyhole size={14} aria-hidden="true" /> : <BookOpen size={14} aria-hidden="true" />}
                   <span><strong>{restricted ? t('Closed-book') : t('Open-book')}</strong></span>
@@ -646,12 +653,12 @@ export default function JobDetailView({
 
               {practicalTasks.length > 0 && (
                 <div className="job-detail-subcard">
-                  <h3>{t('Included tasks')}</h3>
+                  <h3>{t('Included Explore tasks')}</h3>
                   <div className="job-task-preview-grid">
                     {practicalTasks.map((tk, idx) => (
                       <div key={tk.id || idx} className="job-task-preview-item">
                         <span className="job-task-num">{idx + 1}</span>
-                        <div style={{ minWidth: 0, flex: 1 }}>
+                        <div className="job-task-preview-copy">
                           <strong>{localized(tk, locale, 'title')}</strong>
                           {tk.description && <p>{localized(tk, locale, 'description')}</p>}
                         </div>
@@ -679,10 +686,10 @@ export default function JobDetailView({
                 </div>
               )}
 
-              <div>
-                <h3 style={{ margin: '0 0 10px', color: '#103458' }}>{t('Skills you will practice')}</h3>
+              <div className="job-jd-section">
+                <h3 className="job-jd-heading">{t('Skills you will practice')}</h3>
                 {displaySkills.length ? (
-                  <div className="job-detail-pills" style={{ marginTop: 0 }}>
+                  <div className="job-detail-pills">
                     {displaySkills.map(skill => (
                       <span key={skill} className="job-skill-bubble">
                         <Code2 size={13} aria-hidden="true" />
@@ -691,8 +698,22 @@ export default function JobDetailView({
                     ))}
                   </div>
                 ) : (
-                  <p className="profile-muted" style={{ margin: 0 }}>{t('Practical role skills aligned with the JD.')}</p>
+                  <p className="profile-muted" style={{ margin: 0 }}>
+                    {t('Practical role skills aligned with the JD.')}
+                  </p>
                 )}
+              </div>
+
+              <div className="job-detail-bottom-cta">
+                <div className="job-detail-bottom-cta-copy">
+                  <strong>{t('Ready to try this role?')}</strong>
+                  <span className="job-detail-bottom-note">
+                    {t('Select your CV first, then complete the Job Explore tasks at your own pace.')}
+                  </span>
+                </div>
+                <Button variant="primary" busy={busy} onClick={onApply}>
+                  {primaryCtaLabel}
+                </Button>
               </div>
             </section>
           )}
@@ -724,7 +745,7 @@ export default function JobDetailView({
                 <div className="job-spec-line">
                   <dt>
                     <Award size={15} aria-hidden="true" />
-                    <span>{t('Experience')}</span>
+                    <span>{t('Level')}</span>
                   </dt>
                   <dd><strong>{metadata.experienceLevel || t(metadata.difficulty)}</strong></dd>
                 </div>
@@ -746,8 +767,8 @@ export default function JobDetailView({
                 <dd>
                   <strong>
                     {isCvOnly
-                      ? t('CV application only')
-                      : `${t('CV + Job Experience')} (${practicalCount} ${t('Task')})`}
+                      ? t('CV only')
+                      : `${t('CV + Job Explore')} (${practicalCount} ${t(practicalCount === 1 ? 'Explore task' : 'Explore tasks')})`}
                   </strong>
                 </dd>
               </div>
@@ -765,13 +786,7 @@ export default function JobDetailView({
 
           <section className="job-sidebar-card">
             <div className="job-company-card-head">
-              <span className="job-company-card-logo">
-                {companyLogoSrc ? (
-                  <img src={companyLogoSrc} alt="" />
-                ) : (
-                  <Building2 size={20} aria-hidden="true" />
-                )}
-              </span>
+              <CompanyAvatar name={companyNameDisplay} logoUrl={companyLogoSrc} size="md" />
               <div>
                 <h2>{`${t('About')} ${companyNameDisplay}`}</h2>
                 {company && (
