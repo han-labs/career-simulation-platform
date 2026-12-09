@@ -27,9 +27,11 @@ public class CompletionDao {
     }
 
     public void complete(long enrollment, Instant now) {
+        var timestamp = java.sql.Timestamp.from(now);
         jdbc.update(
-                "UPDATE public.simulation_enrollment SET status='COMPLETED',completed_at=?,row_version=row_version+1 WHERE id=?",
-                java.sql.Timestamp.from(now),
+                "UPDATE public.simulation_enrollment SET status='COMPLETED',started_at=COALESCE(started_at,?),completed_at=?,row_version=row_version+1 WHERE id=?",
+                timestamp,
+                timestamp,
                 enrollment);
     }
 

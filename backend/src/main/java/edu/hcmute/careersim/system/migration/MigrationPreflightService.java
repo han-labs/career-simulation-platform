@@ -37,10 +37,10 @@ public class MigrationPreflightService {
         if (!Set.of(
                         "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31",
                         "32", "33", "34", "35", "36", "37", "38", "39", "40", "41", "42", "43",
-                        "44", "45", "46", "47", "48")
+                        "44", "45", "46", "47", "48", "49")
                 .contains(dao.head()))
             throw new IllegalStateException(
-                    "This release's reviewed import adapters require a supported Core schema (V20–V48)");
+                    "This release's reviewed import adapters require a supported Core schema (V20–V49)");
         if (manifest.entries() == null || manifest.entries().size() > 100)
             throw new IllegalArgumentException("Batch limit is 100 reviewed records");
         var outcomes = new ArrayList<Outcome>();

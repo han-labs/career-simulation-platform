@@ -22,7 +22,47 @@ public class VersionedCatalogController {
             String sort,
             String cursor,
             int limit) {
-        return search(q, careerTrack, difficulty, industry, null, null, null, sort, cursor, limit);
+        return search(
+                q,
+                careerTrack,
+                difficulty,
+                industry,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                sort,
+                cursor,
+                limit);
+    }
+
+    public ApiResponse<?> search(
+            String q,
+            String careerTrack,
+            String difficulty,
+            String industry,
+            String experienceLevel,
+            String workMode,
+            String experienceMode,
+            String sort,
+            String cursor,
+            int limit) {
+        return search(
+                q,
+                careerTrack,
+                difficulty,
+                industry,
+                experienceLevel,
+                workMode,
+                experienceMode,
+                null,
+                null,
+                null,
+                sort,
+                cursor,
+                limit);
     }
 
     @GetMapping(params = "paged=true")
@@ -34,6 +74,9 @@ public class VersionedCatalogController {
             @RequestParam(required = false) String experienceLevel,
             @RequestParam(required = false) String workMode,
             @RequestParam(required = false) String experienceMode,
+            @RequestParam(required = false) String location,
+            @RequestParam(required = false) Boolean hasExplore,
+            @RequestParam(required = false) Integer maxMinutes,
             @RequestParam(defaultValue = "ID_ASC") String sort,
             @RequestParam(required = false) String cursor,
             @RequestParam(defaultValue = "20") int limit) {
@@ -49,7 +92,10 @@ public class VersionedCatalogController {
                                 industry,
                                 experienceLevel,
                                 workMode,
-                                experienceMode)));
+                                experienceMode,
+                                location,
+                                hasExplore,
+                                maxMinutes)));
     }
 
     @GetMapping(params = "!paged")

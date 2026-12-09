@@ -427,7 +427,10 @@ public final class ScenarioContracts {
             String industry,
             String experienceLevel,
             String workMode,
-            String experienceMode) {
+            String experienceMode,
+            String location,
+            Boolean hasExplore,
+            Integer maxMinutes) {
         public CatalogQuery(
                 String q,
                 String careerTrack,
@@ -435,7 +438,20 @@ public final class ScenarioContracts {
                 String sort,
                 String cursor,
                 int limit) {
-            this(q, careerTrack, difficulty, sort, cursor, limit, null, null, null, null);
+            this(
+                    q,
+                    careerTrack,
+                    difficulty,
+                    sort,
+                    cursor,
+                    limit,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null);
         }
 
         public CatalogQuery(
@@ -446,11 +462,55 @@ public final class ScenarioContracts {
                 String cursor,
                 int limit,
                 String industry) {
-            this(q, careerTrack, difficulty, sort, cursor, limit, industry, null, null, null);
+            this(
+                    q,
+                    careerTrack,
+                    difficulty,
+                    sort,
+                    cursor,
+                    limit,
+                    industry,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null);
+        }
+
+        public CatalogQuery(
+                String q,
+                String careerTrack,
+                String difficulty,
+                String sort,
+                String cursor,
+                int limit,
+                String industry,
+                String experienceLevel,
+                String workMode,
+                String experienceMode) {
+            this(
+                    q,
+                    careerTrack,
+                    difficulty,
+                    sort,
+                    cursor,
+                    limit,
+                    industry,
+                    experienceLevel,
+                    workMode,
+                    experienceMode,
+                    null,
+                    null,
+                    null);
         }
     }
 
-    public record CatalogPage(List<Summary> items, String nextCursor) {}
+    public record CatalogPage(List<Summary> items, String nextCursor, long totalCount) {
+        public CatalogPage(List<Summary> items, String nextCursor) {
+            this(items, nextCursor, items == null ? 0L : items.size());
+        }
+    }
 
     public record PublicMedia(
             String cardImageUrl,
