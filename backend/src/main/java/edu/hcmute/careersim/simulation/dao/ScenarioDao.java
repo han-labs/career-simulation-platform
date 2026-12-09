@@ -620,25 +620,46 @@ public class ScenarioDao {
                                                 r.getString(10))),
                         args.toArray())
                 .stream()
-                .map(
-                        s -> {
-                            var meta =
-                                    publicMetadata(
-                                            version(CoreValues.id(s.scenarioVersionId()), false)
-                                                    .metadata());
-                            return new Summary(
-                                    s.id(),
-                                    s.slug(),
-                                    s.scenarioVersionId(),
-                                    s.enterpriseId(),
-                                    s.enterpriseName(),
-                                    s.industryCode(),
-                                    meta,
-                                    s.media(),
-                                    List.of(),
-                                    meta.skills());
-                        })
+                .map(s -> publicSummary(s, version(CoreValues.id(s.scenarioVersionId()), false)))
                 .toList();
+    }
+
+    public Summary publicSummary(Summary base, Version version) {
+        var meta = publicMetadata(version.metadata());
+        var mergedSkills = new LinkedHashMap<String, String>();
+        for (String sk : meta.skills()) {
+            if (sk != null && !sk.isBlank()) {
+                mergedSkills.putIfAbsent(sk.strip().toLowerCase(Locale.ROOT), sk.strip());
+            }
+        }
+        for (String sk : publicSkillNames(CoreValues.id(version.id()))) {
+            if (sk != null && !sk.isBlank()) {
+                mergedSkills.putIfAbsent(sk.strip().toLowerCase(Locale.ROOT), sk.strip());
+            }
+        }
+        var outlines =
+                version.tasks().stream()
+                        .map(
+                                t ->
+                                        new TaskOutline(
+                                                t.id(),
+                                                t.position(),
+                                                t.title(),
+                                                t.workplaceContext(),
+                                                t.required(),
+                                                t.taskType()))
+                        .toList();
+        return new Summary(
+                base.id(),
+                base.slug(),
+                base.scenarioVersionId(),
+                base.enterpriseId(),
+                base.enterpriseName(),
+                base.industryCode(),
+                meta,
+                base.media(),
+                outlines,
+                List.copyOf(mergedSkills.values()));
     }
 
     public Optional<Long> bySlug(String slug) {

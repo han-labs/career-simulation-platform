@@ -4,6 +4,7 @@ import edu.hcmute.careersim.common.exception.*;
 import edu.hcmute.careersim.common.value.CoreValues;
 import edu.hcmute.careersim.simulation.dto.ScenarioContracts.*;
 import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -12,35 +13,73 @@ import org.springframework.stereotype.Repository;
 @Repository
 @RequiredArgsConstructor
 public class ScenarioReadDao {
+    private static final String VN_ACCENTED =
+            "àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ";
+    private static final String VN_PLAIN =
+            "aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd";
+    private static final String SALARY_DESC_EXPR =
+            "(CASE "
+                    + "WHEN v.salary_negotiable = true OR (v.salary_max IS NULL AND v.salary_min IS NULL) THEN (-1)::bigint "
+                    + "WHEN upper(COALESCE(v.salary_currency, 'VND')) = 'USD' THEN COALESCE(v.salary_max, v.salary_min, 0)::bigint * 25000::bigint "
+                    + "ELSE COALESCE(v.salary_max, v.salary_min, 0)::bigint "
+                    + "END)";
+
     private final JdbcTemplate jdbc;
     private final ScenarioDao scenarios;
+
+    private static String foldVietnamese(String value) {
+        if (value == null || value.isEmpty()) return "";
+        String decomposed = Normalizer.normalize(value, Normalizer.Form.NFD);
+        String stripped = decomposed.replaceAll("\\p{InCombiningDiacriticalMarks}+", "");
+        return stripped.replace('đ', 'd').replace('Đ', 'd').toLowerCase(Locale.ROOT);
+    }
+
+    private static String pgFold(String sqlExpr) {
+        return "translate(lower(" + sqlExpr + "), '" + VN_ACCENTED + "', '" + VN_PLAIN + "')";
+    }
 
     public CatalogPage search(CatalogQuery q) {
         String text = q.q() == null ? "" : q.q().strip().toLowerCase(Locale.ROOT);
         String track = q.careerTrack() == null ? "" : q.careerTrack().strip();
-        String difficulty = q.difficulty() == null ? "" : q.difficulty();
-        String industry = q.industry() == null ? "" : q.industry();
+        String difficulty = q.difficulty() == null ? "" : q.difficulty().strip();
+        String industry = q.industry() == null ? "" : q.industry().strip();
         String experienceLevel = q.experienceLevel() == null ? "" : q.experienceLevel().strip();
         String workMode = q.workMode() == null ? "" : q.workMode().strip();
         String experienceMode = q.experienceMode() == null ? "" : q.experienceMode().strip();
-        String sort = q.sort() == null ? "ID_ASC" : q.sort();
+        String location = q.location() == null ? "" : q.location().strip();
+        Boolean hasExplore = q.hasExplore();
+        Integer maxMinutes = q.maxMinutes();
+        String sort = q.sort() == null ? "ID_ASC" : q.sort().strip();
         if (text.length() > 200
                 || track.length() > 60
                 || experienceLevel.length() > 60
+                || location.length() > 120
+                || (maxMinutes != null && (maxMinutes < 1 || maxMinutes > 1440))
                 || (!workMode.isEmpty() && !Set.of("ONSITE", "HYBRID", "REMOTE").contains(workMode))
                 || (!experienceMode.isEmpty()
                         && !Set.of("EXPLORATION", "RECRUITMENT", "CV_ONLY")
                                 .contains(experienceMode))
                 || (!difficulty.isEmpty()
                         && !Set.of("INTRODUCTORY", "INTERMEDIATE", "ADVANCED").contains(difficulty))
-                || !Set.of("ID_ASC", "TITLE_ASC", "DURATION_ASC", "NEWEST", "DEADLINE_ASC")
-                        .contains(sort)) CoreValues.invalid("Invalid catalogue query.");
+                || !Set.of(
+                                "ID_ASC",
+                                "TITLE_ASC",
+                                "DURATION_ASC",
+                                "NEWEST",
+                                "DEADLINE_ASC",
+                                "SALARY_DESC")
+                        .contains(sort)) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "Invalid catalogue query.");
+        }
         int limit = Math.max(1, Math.min(q.limit(), 100));
         var fpParts = new ArrayList<>(List.of(text, track, difficulty, sort));
         if (!industry.isEmpty()) fpParts.add(industry);
         if (!experienceLevel.isEmpty()) fpParts.add("lvl:" + experienceLevel);
         if (!workMode.isEmpty()) fpParts.add("mode:" + workMode);
         if (!experienceMode.isEmpty()) fpParts.add("exp:" + experienceMode);
+        if (!location.isEmpty()) fpParts.add("loc:" + location.toLowerCase(Locale.ROOT));
+        if (hasExplore != null) fpParts.add("explore:" + hasExplore);
+        if (maxMinutes != null) fpParts.add("maxMin:" + maxMinutes);
         String fingerprint = CoreValues.hash(fpParts);
         String key = "";
         long lastId = 0;
@@ -68,74 +107,124 @@ public class ScenarioReadDao {
                     case "NEWEST" -> "v.published_at";
                     case "DEADLINE_ASC" ->
                             "COALESCE(v.application_deadline, timestamptz '9999-12-31T23:59:59Z')";
+                    case "SALARY_DESC" -> SALARY_DESC_EXPR;
                     default -> "s.id";
                 };
         String cast =
                 switch (sort) {
-                    case "DURATION_ASC", "ID_ASC" -> "bigint";
+                    case "DURATION_ASC", "ID_ASC", "SALARY_DESC" -> "bigint";
                     case "NEWEST", "DEADLINE_ASC" -> "timestamptz";
                     default -> "text";
                 };
-        boolean descending = "NEWEST".equals(sort);
-        var args = new ArrayList<Object>();
-        String sql =
-                "SELECT s.id,"
-                        + expression
-                        + "::text AS sort_key FROM public.scenario s JOIN public.scenario_version v ON v.id=s.current_version_id JOIN public.enterprise e ON e.id=s.enterprise_id WHERE s.availability_status='AVAILABLE' AND v.status='PUBLISHED'";
+        boolean descending = "NEWEST".equals(sort) || "SALARY_DESC".equals(sort);
+        var filterArgs = new ArrayList<Object>();
+        StringBuilder whereClause =
+                new StringBuilder(
+                        " FROM public.scenario s JOIN public.scenario_version v ON v.id=s.current_version_id JOIN public.enterprise e ON e.id=s.enterprise_id WHERE s.availability_status='AVAILABLE' AND v.status='PUBLISHED'");
         if (!text.isEmpty()) {
-            sql +=
-                    " AND (strpos(lower(v.title),?)>0 OR strpos(lower(v.summary),?)>0 OR strpos(lower(v.target_role),?)>0)";
-            args.add(text);
-            args.add(text);
-            args.add(text);
+            String foldedText = foldVietnamese(text);
+            String searchable =
+                    "concat_ws(' ', v.title, v.target_role, v.career_track, v.summary, e.name, "
+                            + "COALESCE(v.location, ''), COALESCE(v.skills_json::text, ''), "
+                            + "COALESCE(v.translations->'vi'->>'title', ''), "
+                            + "COALESCE(v.translations->'vi'->>'targetRole', ''), "
+                            + "COALESCE(v.translations->'vi'->>'summary', ''), "
+                            + "COALESCE(v.translations->'vi'->>'careerTrack', ''), "
+                            + "COALESCE(v.translations->'vi'->>'location', ''))";
+            whereClause.append(" AND strpos(").append(pgFold(searchable)).append(",?)>0");
+            filterArgs.add(foldedText);
         }
         if (!track.isEmpty()) {
-            sql += " AND v.career_track=?";
-            args.add(track);
+            whereClause.append(" AND v.career_track=?");
+            filterArgs.add(track);
         }
         if (!difficulty.isEmpty()) {
-            sql += " AND v.difficulty=?";
-            args.add(difficulty);
+            whereClause.append(" AND v.difficulty=?");
+            filterArgs.add(difficulty);
         }
         if (!industry.isEmpty()) {
-            sql += " AND s.industry_code=?";
-            args.add(industry);
+            whereClause.append(" AND s.industry_code=?");
+            filterArgs.add(industry);
         }
         if (!experienceLevel.isEmpty()) {
-            sql += " AND lower(COALESCE(v.experience_level,''))=?";
-            args.add(experienceLevel.toLowerCase(Locale.ROOT));
+            whereClause.append(" AND lower(COALESCE(v.experience_level,''))=?");
+            filterArgs.add(experienceLevel.toLowerCase(Locale.ROOT));
         }
         if (!workMode.isEmpty()) {
-            sql += " AND v.work_mode=?";
-            args.add(workMode);
+            whereClause.append(" AND v.work_mode=?");
+            filterArgs.add(workMode);
         }
         if (!experienceMode.isEmpty()) {
-            sql += " AND v.experience_mode=?";
-            args.add(experienceMode);
+            whereClause.append(" AND v.experience_mode=?");
+            filterArgs.add(experienceMode);
         }
+        if (!location.isEmpty()) {
+            String foldedLoc = foldVietnamese(location).replace(".", "").strip();
+            if ("remote".equals(foldedLoc)) {
+                whereClause.append(
+                        " AND (v.work_mode='REMOTE' OR strpos(lower(COALESCE(v.location,'')),'remote')>0)");
+            } else if ("hcm".equals(foldedLoc)
+                    || "hcmc".equals(foldedLoc)
+                    || "tp hcm".equals(foldedLoc)
+                    || "tphcm".equals(foldedLoc)) {
+                whereClause
+                        .append(" AND (strpos(replace(")
+                        .append(pgFold("COALESCE(v.location,'')"))
+                        .append(",'.',''),'ho chi minh')>0 OR strpos(replace(")
+                        .append(pgFold("COALESCE(v.location,'')"))
+                        .append(",'.',''),?)>0)");
+                filterArgs.add(foldedLoc);
+            } else {
+                whereClause
+                        .append(" AND strpos(replace(")
+                        .append(pgFold("COALESCE(v.location,'')"))
+                        .append(",'.',''),?)>0");
+                filterArgs.add(foldedLoc);
+            }
+        }
+        if (hasExplore != null) {
+            if (Boolean.TRUE.equals(hasExplore)) {
+                whereClause.append(" AND COALESCE(v.experience_mode,'EXPLORATION')<>'CV_ONLY'");
+            } else {
+                whereClause.append(" AND v.experience_mode='CV_ONLY'");
+            }
+        }
+        if (maxMinutes != null) {
+            whereClause.append(
+                    " AND COALESCE(v.experience_mode,'EXPLORATION')<>'CV_ONLY' AND v.estimated_minutes<=?");
+            filterArgs.add(maxMinutes);
+        }
+        Long totalCountObj =
+                jdbc.queryForObject(
+                        "SELECT count(*)" + whereClause, Long.class, filterArgs.toArray());
+        long totalCount = totalCountObj == null ? 0L : totalCountObj;
+        var args = new ArrayList<Object>(filterArgs);
+        StringBuilder sql =
+                new StringBuilder("SELECT s.id,")
+                        .append(expression)
+                        .append("::text AS sort_key")
+                        .append(whereClause);
         if (lastId != 0) {
-            sql +=
-                    " AND ("
-                            + expression
-                            + ",s.id)"
-                            + (descending ? "<" : ">")
-                            + "(CAST(? AS "
-                            + cast
-                            + "),?)";
+            sql.append(" AND (")
+                    .append(expression)
+                    .append(",s.id)")
+                    .append(descending ? "<" : ">")
+                    .append("(CAST(? AS ")
+                    .append(cast)
+                    .append("),?)");
             args.add(key);
             args.add(lastId);
         }
-        sql +=
-                " ORDER BY "
-                        + expression
-                        + (descending ? " DESC" : " ASC")
-                        + ",s.id"
-                        + (descending ? " DESC" : " ASC")
-                        + " LIMIT ?";
+        sql.append(" ORDER BY ")
+                .append(expression)
+                .append(descending ? " DESC" : " ASC")
+                .append(",s.id")
+                .append(descending ? " DESC" : " ASC")
+                .append(" LIMIT ?");
         args.add(limit + 1);
         var rows =
                 jdbc.query(
-                        sql,
+                        sql.toString(),
                         (r, n) -> new String[] {r.getString(1), r.getString(2)},
                         args.toArray());
         String next = null;
@@ -161,7 +250,7 @@ public class ScenarioReadDao {
                         .limit(limit)
                         .map(r -> scenarios.catalog(Long.parseLong(r[0]) - 1, 1).get(0))
                         .toList();
-        return new CatalogPage(items, next);
+        return new CatalogPage(items, next, totalCount);
     }
 
     public List<Version> versions(long enterprise) {

@@ -523,7 +523,10 @@ public class ScenarioAuthoringServiceImpl
                         industry(query.industry()),
                         query.experienceLevel(),
                         query.workMode(),
-                        query.experienceMode()));
+                        query.experienceMode(),
+                        query.location(),
+                        query.hasExplore(),
+                        query.maxMinutes()));
     }
 
     @Transactional(readOnly = true)
@@ -567,37 +570,6 @@ public class ScenarioAuthoringServiceImpl
                         .filter(x -> x.slug().equals(slug))
                         .findFirst()
                         .orElseThrow(() -> new NotFoundException("Published scenario not found."));
-        var mergedSkills = new LinkedHashMap<String, String>();
-        for (String sk : s.metadata().skills()) {
-            if (sk != null && !sk.isBlank()) {
-                mergedSkills.putIfAbsent(sk.strip().toLowerCase(Locale.ROOT), sk.strip());
-            }
-        }
-        for (String sk : dao.publicSkillNames(v)) {
-            if (sk != null && !sk.isBlank()) {
-                mergedSkills.putIfAbsent(sk.strip().toLowerCase(Locale.ROOT), sk.strip());
-            }
-        }
-        return new Summary(
-                s.id(),
-                s.slug(),
-                s.scenarioVersionId(),
-                s.enterpriseId(),
-                s.enterpriseName(),
-                s.industryCode(),
-                s.metadata(),
-                s.media(),
-                version.tasks().stream()
-                        .map(
-                                t ->
-                                        new TaskOutline(
-                                                t.id(),
-                                                t.position(),
-                                                t.title(),
-                                                t.workplaceContext(),
-                                                t.required(),
-                                                t.taskType()))
-                        .toList(),
-                List.copyOf(mergedSkills.values()));
+        return dao.publicSummary(s, version);
     }
 }
