@@ -80,7 +80,7 @@ it('keeps job catalogue criteria in the URL, sends IT/workMode/experienceLevel f
   expect(screen.getByLabelText('location').textContent).toContain('industry=IT')
 })
 
-it('renders one semantic job card link with salary, location, and job experience strip', () => {
+it('renders one semantic job card link with salary, location, skills, and restrained Job Explore badge in hours', () => {
   render(
     <I18nProvider initialLocale="en">
       <MemoryRouter>
@@ -100,6 +100,7 @@ it('renders one semantic job card link with salary, location, and job experience
             workMode: 'HYBRID',
             location: 'Ho Chi Minh City',
             experienceLevel: 'Mid-level',
+            skills: ['Java 21', 'Spring Boot'],
             taskOutline: published.taskOutline,
           }]}
         />
@@ -110,9 +111,11 @@ it('renders one semantic job card link with salary, location, and job experience
   expect(card.getAttribute('href')).toBe('/simulations/api-triage')
   expect(card.querySelectorAll('a')).toHaveLength(0)
   expect(screen.getByText('20M–30M VND')).toBeTruthy()
-  expect(screen.getByText('Ho Chi Minh City · Hybrid')).toBeTruthy()
+  expect(screen.getByText('Ho Chi Minh City')).toBeTruthy()
+  expect(screen.getByText('Hybrid')).toBeTruthy()
   expect(screen.getByText('Mid-level')).toBeTruthy()
-  expect(screen.getByText(/Job experience: ~45 min · 1 Task/)).toBeTruthy()
+  expect(screen.getByText('Java 21')).toBeTruthy()
+  expect(screen.getByText(/Job Explore · ~1h/)).toBeTruthy()
 })
 
 it('offers unique API career tracks independently of filtered results and submits the exact selected value', async () => {
@@ -131,13 +134,34 @@ it('offers unique API career tracks independently of filtered results and submit
   await waitFor(() => expect(screen.getByRole('combobox', { name: 'Career track' }).value).toBe(''))
 })
 
-it('renders inline search and filter controls directly on the IT Jobs page', async () => {
-  apiRequest.mockResolvedValue({ items: [], nextCursor: null })
+it('renders inline search, sidebar filters, Job Explore card, and sort controls on IT Jobs page', async () => {
+  apiRequest.mockImplementation(path => Promise.resolve(path.includes('paged=true')
+    ? { items: [published], nextCursor: null, totalCount: 15 }
+    : [published]))
   renderRoute(<CoreCatalogPage />)
   expect(screen.getByRole('searchbox', { name: 'Search jobs' })).toBeTruthy()
+  expect(screen.getByRole('combobox', { name: 'Location' })).toBeTruthy()
   expect(screen.getByRole('combobox', { name: 'Experience level' })).toBeTruthy()
   expect(screen.getByRole('combobox', { name: 'Work mode' })).toBeTruthy()
   expect(screen.getByRole('combobox', { name: 'Sort by' })).toBeTruthy()
+  const countLabel = await screen.findByText(/IT Jobs available/)
+  expect(countLabel.closest('[role="status"]').textContent).toMatch(/15\s*IT Jobs available/)
+
+  // Selecting Job Explore = true & duration <= 1.5h sends hasExplore=true & maxMinutes=90
+  fireEvent.click(screen.getByRole('radio', { name: 'Includes Job Explore' }))
+  await waitFor(() => expect(apiRequest.mock.calls.some(([p]) => p.includes('hasExplore=true'))).toBe(true))
+  fireEvent.click(screen.getByRole('button', { name: '≤ 1.5h' }))
+  await waitFor(() => expect(apiRequest.mock.calls.some(([p]) => p.includes('maxMinutes=90'))).toBe(true))
+
+  // Selecting CV only disables duration and clears maxMinutes
+  fireEvent.click(screen.getByRole('radio', { name: 'CV only' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: '≤ 1.5h' }).disabled).toBe(true))
+  expect(screen.getByLabelText('location').textContent).toContain('hasExplore=false')
+  expect(screen.getByLabelText('location').textContent).not.toContain('maxMinutes=')
+
+  // Selecting Highest salary sends sort=SALARY_DESC
+  fireEvent.change(screen.getByRole('combobox', { name: 'Sort by' }), { target: { value: 'SALARY_DESC' } })
+  await waitFor(() => expect(apiRequest.mock.calls.some(([p]) => p.includes('sort=SALARY_DESC'))).toBe(true))
 })
 
 it('distinguishes loading, no-match, and retryable error states', () => {
@@ -156,7 +180,7 @@ it('distinguishes loading, no-match, and retryable error states', () => {
   expect(screen.getByText('The job catalogue could not be loaded. Please try again.')).toBeTruthy()
 })
 
-it('shows 2-tab public job detail (JD default + Job experience info) without leaking model answers', async () => {
+it('shows 2-tab public job detail (JD default + Job Explore) without leaking model answers', async () => {
   apiRequest.mockResolvedValue({
     ...published,
     metadata: {
@@ -168,13 +192,14 @@ it('shows 2-tab public job detail (JD default + Job experience info) without lea
   renderRoute(<CoreSimulationPage />, '/simulations/api-triage')
   expect(await screen.findByRole('heading', { level: 1, name: 'Backend developer' })).toBeTruthy()
   expect(screen.getByText('CareerSim Studio')).toBeTruthy()
-  expect(screen.getByText('~45 min')).toBeTruthy()
+  expect(screen.queryByText('~45 min')).toBeNull()
   expect(screen.getAllByRole('button', { name: 'Apply now' }).length).toBeGreaterThanOrEqual(1)
   expect(screen.getByText('Build resilient APIs with Java and Spring Boot.')).toBeTruthy()
-  expect(screen.getByText('How applying with JobVibe works')).toBeTruthy()
+  expect(screen.getByText('Interested in this position?')).toBeTruthy()
+  expect(screen.getByRole('button', { name: /Preview Job Explore/ })).toBeTruthy()
 
-  // Switch to Tab 2: Job experience info
-  fireEvent.click(screen.getByRole('tab', { name: /Job experience info/ }))
+  // Switch to Tab 2: Job Explore
+  fireEvent.click(screen.getByRole('tab', { name: /Job Explore/ }))
   expect(screen.getByText('Trace requests & logs')).toBeTruthy()
   expect(screen.getByText('Explain the failure')).toBeTruthy()
   expect(screen.getByText('API debugging')).toBeTruthy()
@@ -435,9 +460,9 @@ it('supports CV_ONLY jobs across C1 card, C2 detail, direct CV submission, and r
     return {}
   })
 
-  // C1 catalog shows CV_ONLY strip
+  // C1 catalog shows CV only badge
   const catalogView = renderRoute(<CoreCatalogPage />, '/simulations')
-  expect(await screen.findByText('CV Application · Direct HR review')).toBeTruthy()
+  expect(await screen.findByText('CV only')).toBeTruthy()
   catalogView.unmount()
 
   // C2 + Apply + Results
@@ -453,9 +478,9 @@ it('supports CV_ONLY jobs across C1 card, C2 detail, direct CV submission, and r
   )
 
   expect(await screen.findByRole('heading', { name: 'HR Specialist' })).toBeTruthy()
-  expect(screen.queryByRole('tab', { name: /Job experience info/i })).toBeNull()
-  expect(screen.queryByText(/Complete a short job experience/)).toBeNull()
-  expect(screen.getByText(/2\. Send full package to HR/)).toBeTruthy()
+  expect(screen.queryByRole('tab', { name: /Job Explore/i })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Preview Job Explore/i })).toBeNull()
+  expect(screen.getAllByText('CV only').length).toBeGreaterThanOrEqual(1)
 
   fireEvent.click(screen.getAllByRole('button', { name: 'Apply now' })[0])
   const dialog = await screen.findByRole('dialog', { name: 'Application details' })
@@ -535,8 +560,8 @@ it('renders structured JD formatting, position sidebar, and full public company 
   expect(screen.getByRole('link', { name: 'technova.example' }).getAttribute('href')).toBe('https://technova.example/careers')
   expect(screen.getByRole('link', { name: 'View company page' })).toBeTruthy()
 
-  // Switch to Job experience info tab -> shows login & CV requirement reminder
-  fireEvent.click(screen.getByRole('tab', { name: /Job experience info/ }))
-  expect(screen.getByText('Sign in and submit your CV required')).toBeTruthy()
-  expect(screen.getByText(/You must sign in and select or upload your CV/)).toBeTruthy()
+  // Switch to Job Explore tab -> shows login & CV requirement reminder
+  fireEvent.click(screen.getByRole('tab', { name: /Job Explore/ }))
+  expect(screen.getByText('Choose your CV before starting Job Explore')).toBeTruthy()
+  expect(screen.getByText(/Sign in and attach or upload your CV/)).toBeTruthy()
 })
