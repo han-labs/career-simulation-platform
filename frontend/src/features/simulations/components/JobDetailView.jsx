@@ -31,6 +31,7 @@ import CompanyAvatar from './CompanyAvatar.jsx'
 import TaskRichText from './TaskRichText.jsx'
 import {
   formatDeadline,
+  formatDifficultyLabel,
   formatExploreHours,
   formatSalary,
   formatWorkMode,
@@ -810,7 +811,7 @@ export default function JobDetailView({
                     <Award size={15} aria-hidden="true" />
                     <span>{t('Level')}</span>
                   </dt>
-                  <dd><strong>{metadata.experienceLevel || t(metadata.difficulty)}</strong></dd>
+                  <dd><strong>{metadata.experienceLevel || formatDifficultyLabel(metadata.difficulty, t)}</strong></dd>
                 </div>
               )}
               {deadlineText && (

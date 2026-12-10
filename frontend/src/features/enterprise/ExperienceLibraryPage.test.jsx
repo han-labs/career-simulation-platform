@@ -51,7 +51,7 @@ const sampleVersions = [
   },
 ]
 
-it('renders Experience library list and Use for new job action in 3-dot menu', async () => {
+it('renders Explore Library list and Use for new job action in 3-dot menu', async () => {
   apiRequest.mockResolvedValue(sampleVersions)
 
   render(
@@ -65,7 +65,8 @@ it('renders Experience library list and Use for new job action in 3-dot menu', a
     </MemoryRouter>,
   )
 
-  expect(await screen.findByText('Handle Duplicate Webhooks')).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'Explore Library' })).toBeTruthy()
+  expect(screen.getByText('Handle Duplicate Webhooks')).toBeTruthy()
   expect(screen.queryByText('Total experiences')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'More actions for Handle Duplicate Webhooks' }))
   expect(screen.getByRole('menuitem', { name: 'Details' })).toBeTruthy()

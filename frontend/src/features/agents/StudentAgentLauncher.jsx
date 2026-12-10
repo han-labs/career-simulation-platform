@@ -8,7 +8,7 @@ import FeedbackPanel from '../../shared/ui/FeedbackPanel.jsx'
 import StudentAgentChat from './StudentAgentChat.jsx'
 import './studentAgent.css'
 
-export default function StudentAgentLauncher({ account, request, hidden = false, onOpen, onClose, onSessionChange }) {
+export default function StudentAgentLauncher({ account, request, hidden = false, onOpen, onClose, onSessionChange, onAgentsLoaded }) {
   const { t } = useI18n(), [agents, setAgents] = useState(null), [error, setError] = useState(''), [expanded, setExpanded] = useState(false), [started, setStarted] = useState(false)
   const trigger = useRef(null), popup = useRef(null)
   const jobSlug = useMatch('/simulations/:slug')?.params.slug
@@ -17,9 +17,19 @@ export default function StudentAgentLauncher({ account, request, hidden = false,
   useEffect(() => {
     if (hidden || agents !== null) return
     let active = true
-    apiRequest('/v2/agents').then(rows => { if (active) setAgents(Array.isArray(rows) ? rows.filter(agent => agent.runtimeAvailable !== false) : []) }).catch(failure => { if (active) setError(failure.message) })
+    apiRequest('/v2/agents').then(rows => {
+      if (!active) return
+      const available = Array.isArray(rows) ? rows.filter(agent => agent.runtimeAvailable !== false) : []
+      setAgents(available)
+      onAgentsLoaded?.(available)
+    }).catch(failure => {
+      if (active) {
+        setError(failure.message)
+        onAgentsLoaded?.([])
+      }
+    })
     return () => { active = false }
-  }, [agents, hidden])
+  }, [agents, hidden, onAgentsLoaded])
   // Closing the popup keeps its chat mounted. Entering a task unmounts it and ends its local stream.
   if (hidden) return null
   const agent = request.agentId ? agents?.find(row => row.id === request.agentId) : agents?.[0]

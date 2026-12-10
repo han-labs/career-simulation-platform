@@ -68,4 +68,13 @@ describe('RIASEC results', () => {
   it('does not display out-of-range scores as a valid result', () => {
     expect(renderResult({ scores: result.scores.map(s => ({ ...s, min: 1, max: 5 })) })).toContain('Your results are unavailable')
   })
+
+  it('renders SVG hexagon radar chart and clickable IT job direction links', () => {
+    const html = renderResult()
+    expect(html).toContain('role="img"')
+    expect(html).toContain('<polygon')
+    expect(html).toContain('RIASEC interest radar chart')
+    expect(html).toContain('/simulations?q=Data')
+    expect(html).toContain('I · A · E')
+  })
 })

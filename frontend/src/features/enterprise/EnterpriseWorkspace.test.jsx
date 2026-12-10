@@ -106,6 +106,9 @@ it('renders JobVibe for Enterprise sidebar, streamlined tabs, and 5-column recru
   renderHub('en')
 
   expect(await screen.findByText('JobVibe for Enterprise')).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Explore Library' }).getAttribute('href')).toBe('/enterprise/experiences')
+  expect(screen.getByRole('link', { name: 'View guide' }).getAttribute('href')).toBe('/enterprise/guide')
+  expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toBeTruthy()
   expect(screen.getByRole('heading', { name: 'Recruitment management' })).toBeTruthy()
   expect(screen.queryByLabelText('Recruitment summary')).toBeNull()
   expect(screen.queryByLabelText('Status filter')).toBeNull()

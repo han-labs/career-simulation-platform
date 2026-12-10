@@ -247,6 +247,7 @@ export function getCompanyAvatarTone(name) {
 
 const DIFFICULTY_LABELS = {
   BEGINNER: 'Beginner',
+  INTRODUCTORY: 'Beginner',
   INTERMEDIATE: 'Intermediate',
   ADVANCED: 'Advanced',
 }
@@ -255,6 +256,28 @@ export function formatDifficultyLabel(value, t) {
   if (!value) return ''
   const normalized = DIFFICULTY_LABELS[String(value).trim().toUpperCase()] || String(value).trim()
   return t ? t(normalized) : normalized
+}
+
+export function formatExperienceRequirement(jobOrMeta, t) {
+  if (!jobOrMeta) return ''
+  const raw = String(jobOrMeta.experienceLevel || '').trim()
+  const diff = String(jobOrMeta.difficulty || '').trim().toUpperCase()
+  const key = (raw || diff).toUpperCase()
+  if (!key) return ''
+
+  if (key === 'INTERN' || key === 'FRESHER' || key === 'INTRODUCTORY' || key === 'BEGINNER') {
+    return t ? t('No experience required') : 'No experience required'
+  }
+
+  let levelLabel = raw
+  if (!levelLabel) {
+    if (diff === 'INTERMEDIATE') levelLabel = 'Junior'
+    else if (diff === 'ADVANCED') levelLabel = 'Senior'
+  }
+  if (!levelLabel) return ''
+
+  const prefix = t ? t('Experience required') : 'Experience required'
+  return `${prefix} · ${levelLabel}`
 }
 
 export function formatWorkMode(mode, t) {

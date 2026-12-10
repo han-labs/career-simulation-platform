@@ -1,5 +1,5 @@
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { Compass, Heart, Lightbulb, Layers, ArrowRight, History, Sparkles } from 'lucide-react'
+import { Compass, Heart, Lightbulb, Layers, ArrowRight, History, Sparkles, Clock3, CheckCircle2, Target } from 'lucide-react'
 import { useState } from 'react'
 import { localized } from '../../../shared/api/coreApi.js'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
@@ -15,10 +15,10 @@ import { assessmentInstructions, assessmentTitle } from '../data/assessmentInstr
 import '../assessment.css'
 
 const quizCards = {
-  RIASEC: [Compass, 'See which of six work styles draws you in, then explore roles that put those interests to use.'],
-  INTERESTS: [Heart, 'Do you enjoy analysing, creating, collaborating, or organising? See which activities you want more of.'],
-  ABILITIES: [Lightbulb, 'Map the skills you feel confident using today and choose one to practise next.'],
-  WORK_ACTIVITIES: [Layers, 'People, information, or hands-on work? Find out which tasks you would choose on a typical workday.'],
+  RIASEC: [Compass, 'See which of six work styles draws you in, then explore roles that put those interests to use.', '~5 min · 6 dimensions'],
+  INTERESTS: [Heart, 'Do you enjoy analysing, creating, collaborating, or organising? See which activities you want more of.', '~4 min · Activity fit'],
+  ABILITIES: [Lightbulb, 'Map the skills you feel confident using today and choose one to practise next.', '~4 min · Skill confidence'],
+  WORK_ACTIVITIES: [Layers, 'People, information, or hands-on work? Find out which tasks you would choose on a typical workday.', '~3 min · Daily focus'],
 }
 
 export default function VersionedAssessmentPage() {
@@ -38,7 +38,7 @@ function AssessmentWorkflow({ assessmentType }) {
   const code = result?.assessmentTypeCode ?? quiz.history.find(row => row.id === attempt?.id)?.assessmentTypeCode ?? type?.code
   const instructions = assessmentInstructions(code)
   const history = quiz.history.filter(row => row.assessmentTypeCode === historyType?.code)
-  const pendingView = quiz.isAuthenticated && requestedId && requestedId !== attempt?.id
+  const pendingView = quiz.canTakeAssessment && requestedId && requestedId !== attempt?.id
   const view = quiz.loading || pendingView ? 'loading' : result ? `result:${result.attemptId}` : attempt ? `questions:${attempt.id}:${attempt.status}` : 'selection'
   const heading = useAssessmentScroll(view)
   const projected = result?.resultData.dimensions && {
@@ -53,11 +53,16 @@ function AssessmentWorkflow({ assessmentType }) {
     setQuery(next)
   }
   async function start(version, draftId) {
-    if (!quiz.isAuthenticated) {
-      setAuthDialog({
-        title: t('Sign in to take Career Quizzes'),
-        description: t('Sign in or create a free candidate account to start this career quiz and save your personalized results.'),
-      })
+    if (!quiz.canTakeAssessment) {
+      setAuthDialog(quiz.isAuthenticated
+        ? {
+            title: t('Sign in as a candidate'),
+            description: t('Career quizzes save results to candidate profiles. Sign in with a candidate account to take this quiz or review saved attempts.'),
+          }
+        : {
+            title: t('Sign in to take Career Quizzes'),
+            description: t('Sign in or create a free candidate account to start this career quiz and save your personalized results.'),
+          })
       return
     }
     if (draftId) { showAttempt(draftId); return }
@@ -66,11 +71,16 @@ function AssessmentWorkflow({ assessmentType }) {
     if (id) showAttempt(id)
   }
   function openHistory(row, title) {
-    if (!quiz.isAuthenticated) {
-      setAuthDialog({
-        title: t('Sign in to view your quiz history'),
-        description: t('Sign in or create a free candidate account to access your saved drafts and past quiz results.'),
-      })
+    if (!quiz.canTakeAssessment) {
+      setAuthDialog(quiz.isAuthenticated
+        ? {
+            title: t('Sign in as a candidate'),
+            description: t('Career quizzes save results to candidate profiles. Sign in with a candidate account to take this quiz or review saved attempts.'),
+          }
+        : {
+            title: t('Sign in to view your quiz history'),
+            description: t('Sign in or create a free candidate account to access your saved drafts and past quiz results.'),
+          })
       return
     }
     setHistoryType({ code: row.code, title })
@@ -84,22 +94,37 @@ function AssessmentWorkflow({ assessmentType }) {
   }
   return (
     <div className="assessment-page-shell">
-      <section className="feature-page section-shell assessment-workflow browse-page cs-ui" aria-busy={quiz.loading || busy}>
-        <header className="assessment-workflow__header browse-heading">
-          {!attempt && (
-            <span className="assessment-header-badge">
+      {!attempt && (
+        <section className="assessment-hero-band" aria-labelledby="assessment-hero-title">
+          <div className="assessment-hero-inner">
+            <span className="assessment-hero-badge">
               <Sparkles size={14} aria-hidden="true" />
               <span>{t('Optional self-discovery')}</span>
             </span>
-          )}
-          <h1 ref={heading} tabIndex={-1}>{t(attempt ? assessmentTitle(code) : 'Career quizzes')}</h1>
-          {!attempt && <p>{t('Find work that fits the way you think, learn, and like to spend your day.')}</p>}
-          {!attempt && quiz.ready && !quiz.isAuthenticated && (
-            <p className="assessment-guest-hint">
-              {t('Browse quiz details freely below — sign in when you are ready to start or view saved results.')}
+            <h1 id="assessment-hero-title" ref={heading} tabIndex={-1}>{t('Career quizzes')}</h1>
+            <p className="assessment-hero-subtitle">
+              {t('Understand your strengths and work preferences in 3–5 minutes to discover fitting IT paths and Job Explore tasks.')}
             </p>
-          )}
-        </header>
+            <div className="assessment-hero-points">
+              <span><Clock3 size={15} aria-hidden="true" />{t('Free · 3–5 min')}</span>
+              <span><Target size={15} aria-hidden="true" />{t('IT direction suggestions')}</span>
+              <span><CheckCircle2 size={15} aria-hidden="true" />{t('Saved to profile')}</span>
+            </div>
+            {quiz.ready && !quiz.isAuthenticated && (
+              <p className="assessment-guest-hint">
+                {t('Browse quiz details freely below — sign in when you are ready to start or view saved results.')}
+              </p>
+            )}
+          </div>
+        </section>
+      )}
+
+      <section className="feature-page section-shell assessment-workflow browse-page cs-ui" aria-busy={quiz.loading || busy}>
+        {attempt && (
+          <header className="assessment-workflow__header browse-heading">
+            <h1 ref={heading} tabIndex={-1}>{t(assessmentTitle(code))}</h1>
+          </header>
+        )}
         {quiz.error && <p className="assessment-api-error" role="alert">{t(quiz.error)}</p>}
         {quiz.storageError && <p role="alert">{t(quiz.storageError)}</p>}
         {quiz.notice && <p className="assessment-workflow__notice" role="status">{t(quiz.notice)}</p>}
@@ -123,14 +148,17 @@ function AssessmentWorkflow({ assessmentType }) {
                     <div className="assessment-choice-grid assessment-library" aria-label={t('Career quizzes')}>
                       {quiz.types.map(row => {
                         const guide = assessmentInstructions(row.code)
-                        const [Icon, description] = quizCards[row.code] ?? [Compass, guide.description]
+                        const [Icon, description, quickMeta] = quizCards[row.code] ?? [Compass, guide.description, '~4 min']
                         const title = assessmentTitle(row.code, row.name)
                         const draft = quiz.history.find(entry => entry.assessmentTypeCode === row.code && entry.status === 'IN_PROGRESS')
                         return (
                           <article key={row.id} className="assessment-choice-card assessment-choice-card--available" data-quiz={row.code}>
                             <header className="quiz-card-heading">
                               <span className="assessment-choice-card__icon"><Icon size={21} aria-hidden="true" /></span>
-                              <h2>{t(title)}</h2>
+                              <div className="quiz-card-heading-copy">
+                                <h2>{t(title)}</h2>
+                                <span className="quiz-card-meta-line">{t(quickMeta)}</span>
+                              </div>
                             </header>
                             <p className="quiz-card-pitch">{t(description)}</p>
                             <p className="quiz-card-guide"><strong>{t('How to answer')}</strong> {t(guide.description)}</p>

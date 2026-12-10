@@ -337,3 +337,16 @@ it.each([
   expect(screen.getByText(description)).toBeTruthy()
   expect(screen.getAllByRole('radio', { name: label })).toHaveLength(6)
 })
+
+it('skips student attempt history requests for enterprise accounts and prompts cleanly on quiz start', async () => {
+  const original = apiRequest.getMockImplementation()
+  apiRequest.mockImplementation((path, ...args) =>
+    path === '/v2/me' ? Promise.resolve({ id: '99', role: 'ENTERPRISE' }) : original(path, ...args))
+  page()
+  const startBtn = await screen.findByRole('button', { name: /^Start quiz/ })
+  expect(apiRequest.mock.calls.some(([path]) => path === '/v2/assessment-attempts')).toBe(false)
+  fireEvent.click(startBtn)
+  const dialog = await screen.findByRole('dialog')
+  expect(dialog.textContent).toContain('Sign in as a candidate')
+  expect(apiRequest.mock.calls.some(([path]) => path.endsWith('/attempts'))).toBe(false)
+})

@@ -4,9 +4,7 @@ import {
   BriefcaseBusiness,
   ChartNoAxesColumnIncreasing,
   ClipboardCheck,
-  ClipboardList,
   Compass,
-  FileUp,
   MessageSquareCheck,
   Sparkles,
   Trophy,
@@ -57,9 +55,6 @@ function JourneySection({ recruitment = false }) {
   const outlet = useOutletContext()
   const role = outlet?.role
   const [authOpen, setAuthOpen] = useState(false)
-
-  const legacyIcons = { UserRound, BriefcaseBusiness, ChartNoAxesColumnIncreasing, Trophy, ClipboardList, FileUp }
-  void legacyIcons
 
   return (
     <section

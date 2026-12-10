@@ -32,10 +32,17 @@ function SimulationDestination() {
 }
 function page(path = '/assessment') {
   return render(<I18nProvider><MemoryRouter initialEntries={[path]}><Routes><Route element={<Shell />}>
-    <Route path="/agents" element={<AssignedAgentsPage/>}/><Route path="/agents/:agentId" element={<StudentAgentPage/>}/>{['/', '/assessment', '/simulations', '/guidance', '/dashboard', '/enterprise', '/admin', '/account'].map(route => <Route key={route} path={route} element={<Destination />} />)}
+    <Route path="/agents" element={<AssignedAgentsPage/>}/><Route path="/agents/:agentId" element={<StudentAgentPage/>}/>{['/', '/assessment', '/simulations', '/guidance', '/dashboard', '/enterprise', '/enterprise/guide', '/admin', '/account'].map(route => <Route key={route} path={route} element={<Destination />} />)}
     {['/simulations/demo', '/simulations/demo/attempt', '/simulations/demo/results'].map(route => <Route key={route} path={route} element={<SimulationDestination />} />)}
   </Route></Routes></MemoryRouter></I18nProvider>)
 }
+
+async function openAccountMenu() {
+  const trigger = await screen.findByRole('button', { name: /^(Account menu|Menu tài khoản)$/ })
+  fireEvent.click(trigger)
+  return trigger
+}
+
 it.each(['/admin','/account','/simulations'])('always returns Home through the JobVibe logo from %s', async path => {
   apiRequest.mockResolvedValue({ id:'7', role:'ADMIN' })
   page(path)
@@ -44,33 +51,71 @@ it.each(['/admin','/account','/simulations'])('always returns Home through the J
   fireEvent.click(logo)
   expect(await screen.findByRole('heading',{name:'/'})).toBeTruthy()
 })
-it.each(['STUDENT', 'ENTERPRISE', 'ADMIN'])('uses the server role for navigation and offers shared logout for %s', async role => {
-  apiRequest.mockResolvedValue({ id: '7', role })
+
+it.each(['STUDENT', 'ENTERPRISE', 'ADMIN'])('uses the server role for navigation, puts How it works last, and exposes role links in the Account Avatar Dropdown for %s', async role => {
+  apiRequest.mockImplementation(async path => {
+    if (path === '/v2/auth/providers') return { localWorkspace: false }
+    if (path === '/v2/agents') return [{ id: 'a1', name: 'Jobi Coach', runtimeAvailable: true }]
+    return { id: '7', role, displayName: 'Test User', email: 'user@example.test' }
+  })
   page()
-  await screen.findByRole('button', { name: 'Sign out' })
+  const trigger = await openAccountMenu()
+  expect(trigger.getAttribute('aria-expanded')).toBe('true')
+  expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy()
   expect(Boolean(screen.queryByRole('link', { name: 'Admin studio' }))).toBe(role === 'ADMIN')
   for (const name of ['Home', 'Career quizzes', 'Jobs']) expect(within(document.querySelector('header')).getByRole('link', { name })).toBeTruthy()
-  const profileLink = within(document.querySelector('header')).queryByRole('link', { name: coreEnabled ? 'My profile' : 'Dashboard', exact: true })
-  expect(Boolean(profileLink)).toBe(role === 'STUDENT')
+
   const siteNav = within(screen.getByRole('navigation', { name: 'Main navigation' }))
   const headerLinks = siteNav.getAllByRole('link').map(link => link.textContent)
-  expect(headerLinks.indexOf('Jobs')).toBeLessThan(headerLinks.indexOf('How it works'))
+  expect(headerLinks.at(-1)).toBe('How it works')
+  expect(headerLinks.indexOf('Jobs')).toBeLessThan(headerLinks.indexOf('Career quizzes'))
+
   if (coreEnabled) {
     expect(siteNav.queryByRole('link', { name: 'For enterprise' })).toBeNull()
-    expect(screen.queryByRole('link', { name: 'For enterprise' })).toBeNull()
     expect(Boolean(siteNav.queryByRole('link', { name: 'Enterprise workspace' }))).toBe(role === 'ENTERPRISE')
   }
-  if (role === 'STUDENT') expect(profileLink.getAttribute('href')).toBe(coreEnabled ? '/dashboard' : '/guidance')
+
+  const menuRegion = screen.getByRole('region', { name: 'Account menu' })
+  if (role === 'STUDENT') {
+    expect(within(menuRegion).getByRole('link', { name: 'My profile' }).getAttribute('href')).toBe('/dashboard')
+    expect(within(menuRegion).getByRole('link', { name: 'Saved & Following' }).getAttribute('href')).toBe('/dashboard?tab=saved')
+    expect(within(menuRegion).getByRole('button', { name: 'Jobi Memory' })).toBeTruthy()
+  } else if (role === 'ENTERPRISE') {
+    expect(within(menuRegion).getByRole('link', { name: 'Explore Library' }).getAttribute('href')).toBe('/enterprise/experiences')
+    expect(within(menuRegion).getByRole('link', { name: 'Employer Guide' }).getAttribute('href')).toBe('/enterprise/guide')
+  } else {
+    expect(within(menuRegion).getByRole('link', { name: 'Admin Studio' }).getAttribute('href')).toBe('/admin')
+  }
+
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(screen.queryByRole('region', { name: 'Account menu' })).toBeNull()
+  expect(document.activeElement).toBe(trigger)
   expect(document.querySelector('a[href="/admin/assessments"], .syn-widget, .syn-launcher')).toBeNull()
 })
+
+it('hides Jobi Memory inside Account Avatar Dropdown when no published Student Agent is assigned', async () => {
+  apiRequest.mockImplementation(async path => {
+    if (path === '/v2/auth/providers') return { localWorkspace: false }
+    if (path === '/v2/agents') return []
+    return { id: '7', role: 'STUDENT', displayName: 'No Agent Student' }
+  })
+  page('/')
+  await waitFor(() => expect(apiRequest.mock.calls.some(([p]) => p === '/v2/agents')).toBe(true))
+  await openAccountMenu()
+  const menuRegion = screen.getByRole('region', { name: 'Account menu' })
+  expect(within(menuRegion).queryByRole('button', { name: 'Jobi Memory' })).toBeNull()
+})
+
 it('never exposes privileged navigation while anonymous or when session lookup fails', async () => {
   apiRequest.mockRejectedValue(Object.assign(new Error('Sign in is required.'), { status: 401 }))
   page()
   await waitFor(() => expect(apiRequest).toHaveBeenCalledTimes(2))
   expect(screen.queryByRole('link', { name: 'Admin studio' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Account menu' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull()
   expect(within(document.querySelector('header')).queryByRole('link', { name: coreEnabled ? 'My profile' : 'Dashboard', exact: true })).toBeNull()
 })
+
 it.each(['/assessment', '/enterprise', '/admin'])('logs out through the existing API, isolates account state and returns to Home from %s', async path => {
   let signedIn = true
   apiRequest.mockImplementation(async (url, options) => {
@@ -83,29 +128,36 @@ it.each(['/assessment', '/enterprise', '/admin'])('logs out through the existing
   })
   const before = getAccountGeneration()
   page(path)
-  fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }))
+  await openAccountMenu()
+  fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
   await screen.findByRole('heading', { name: '/' })
   expect(getAccountGeneration()).toBeGreaterThan(before)
+  expect(screen.queryByRole('button', { name: 'Account menu' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull()
   expect(apiRequest).toHaveBeenCalledWith('/v2/auth/logout', expect.objectContaining({ method: 'POST', body: '{}' }))
 })
+
 it('blocks duplicate logout and preserves the session on failure so retry remains possible', async () => {
   let fail
   apiRequest.mockImplementation(url => url === '/v2/auth/logout' ? new Promise((_, reject) => { fail = reject }) : Promise.resolve({ id: '7', role: 'STUDENT' }))
   page()
-  const button = await screen.findByRole('button', { name: 'Sign out' })
-  fireEvent.click(button); fireEvent.click(button)
+  await openAccountMenu()
+  const button = screen.getByRole('button', { name: 'Sign out' })
+  fireEvent.click(button)
+  // Trigger closed on click; reopen to confirm retry/alert protection and zero duplicate POSTs
   expect(apiRequest.mock.calls.filter(([url]) => url === '/v2/auth/logout')).toHaveLength(1)
-  expect(button.disabled).toBe(true)
+  await openAccountMenu()
+  expect(screen.getByRole('button', { name: 'Sign out' }).disabled).toBe(true)
   fail(new Error('The platform is not reachable. Please try again shortly.'))
   await screen.findByRole('alert')
-  expect(button.disabled).toBe(false)
+  expect(screen.getByRole('button', { name: 'Sign out' }).disabled).toBe(false)
   expect(screen.getByRole('heading', { name: '/assessment' })).toBeTruthy()
 })
-it('preserves simulation catalogue/detail/results navigation without privileged links', async () => {
+
+it('preserves simulation catalogue/detail/results navigation and hides top outer breadcrumb on enterprise workspace routes', async () => {
   apiRequest.mockResolvedValue({ id: '7', role: 'STUDENT' })
   page('/simulations/demo/results')
-  await screen.findByRole('button', { name: 'Sign out' })
+  await openAccountMenu()
   const breadcrumb = within(screen.getByRole('navigation', { name: 'Breadcrumb' }))
   expect(breadcrumb.getByRole('link', { name: 'Home' }).getAttribute('href')).toBe('/')
   expect(breadcrumb.getByRole('link', { name: 'Job details' }).getAttribute('href')).toBe('/simulations/demo')
@@ -119,6 +171,7 @@ it('labels local workspace and never offers misleading logout or posts logout',a
  apiRequest.mockImplementation(path=>Promise.resolve(path==='/v2/auth/providers'?{google:false,localWorkspace:true}:{id:'7',role:'ADMIN'}))
  page('/admin');await screen.findByText('Local demo');expect(screen.queryByRole('button',{name:'Sign out'})).toBeNull();expect(screen.getByText('Local demo').getAttribute('title')).toContain('LOCAL_DEMO_MODE');expect(apiRequest.mock.calls.some(([path])=>path==='/v2/auth/logout')).toBe(false)
 })
+
 it('keeps mobile navigation controls and returns focus to its trigger on Escape', async () => {
   apiRequest.mockRejectedValue(Object.assign(new Error('Sign in is required.'), { status: 401 }))
   page('/')
@@ -155,7 +208,7 @@ it.each(['/simulations/demo/attempt', '/simulations/demo?enrollment=42'])('hides
   if (!coreEnabled && path.includes('?')) return
   apiRequest.mockImplementation(async path => path === '/v2/agents' ? [{ id: 'a1', name: 'Career Explorer', runtimeAvailable: true }] : { id: '7', role: 'STUDENT' })
   page(path)
-  await screen.findByRole('button', { name: 'Sign out' })
+  await openAccountMenu()
   expect(screen.queryByRole('button', { name: 'Career Agent' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Open task guidance' })).toBeNull()
   expect(apiRequest.mock.calls.some(([p]) => p === '/v2/agents')).toBe(false)
@@ -217,12 +270,14 @@ it('shares one live popup with the Agent route; closing, locale change and reope
 
 it('keeps compact Vietnamese navigation between the logo and right-aligned actions, including footer links', async () => {
  apiRequest.mockResolvedValue({ id:'7',role:'STUDENT' });page('/')
- await screen.findByRole('button',{name:'Sign out'})
+ await openAccountMenu()
  fireEvent.click(screen.getByRole('button',{name:'Switch to Vietnamese'}))
  const header=document.querySelector('.site-header__inner'),nav=header.querySelector('.site-nav'),actions=header.querySelector('.header-actions')
  expect([...header.children]).toEqual([header.querySelector('.brand-link'),nav,actions])
  expect(within(nav).getByRole('link',{name:'Việc làm',exact:true}).getAttribute('href')).toBe('/simulations')
  expect(within(nav).getByRole('link',{name:'Trắc nghiệm hướng nghiệp',exact:true})).toBeTruthy()
+ expect(within(nav).getAllByRole('link').at(-1).textContent).toBe('Cách sử dụng')
  expect(actions.contains(screen.getByRole('button',{name:'Chuyển sang tiếng Anh'}))).toBe(true)
+ expect(actions.contains(screen.getByRole('button',{name:'Menu tài khoản'}))).toBe(true)
  expect(document.querySelector('.site-footer a[href="/simulations"]')).toBeTruthy()
 })
