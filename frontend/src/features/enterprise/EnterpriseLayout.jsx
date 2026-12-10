@@ -1,5 +1,5 @@
 import { useRef, useState, useSyncExternalStore } from 'react'
-import { ArrowRight, BookOpen, Briefcase, Building2, Menu, Plus, Users } from 'lucide-react'
+import { ArrowRight, Briefcase, Building2, Menu, Plus, Users } from 'lucide-react'
 import { Link, NavLink, Outlet } from 'react-router-dom'
 import { useI18n } from '../../shared/i18n/useI18n.js'
 import Breadcrumbs from '../../shared/layout/Breadcrumbs.jsx'
@@ -21,7 +21,6 @@ function isMobileViewport() {
 
 const navItems = [
   { to: '/enterprise', label: 'Recruitment management', icon: <Briefcase size={18} />, end: true },
-  { to: '/enterprise/experiences', label: 'Explore Library', icon: <BookOpen size={18} /> },
   { to: '/enterprise/analytics', label: 'Candidates & evaluation', icon: <Users size={18} /> },
   { to: '/enterprise/profile', label: 'Company profile', icon: <Building2 size={18} /> },
 ]

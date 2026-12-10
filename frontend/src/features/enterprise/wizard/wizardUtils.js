@@ -326,11 +326,32 @@ const DELIVERABLE_VALIDATION_CONFIGS = {
     maxBytes: 10485760,
     allowedMimeTypes: ['text/plain', 'application/pdf', 'application/zip'],
   },
+  JSON: {
+    schemaVersion: 1,
+    jsonSchema: {
+      type: 'object',
+      properties: { summary: { type: 'string' } },
+      required: ['summary'],
+      additionalProperties: false,
+    },
+  },
+}
+
+export function isWizardDraftPopulated(state) {
+  if (!state) return false
+  return Boolean(
+    state.targetRole?.trim() ||
+    state.jobDescription?.trim() ||
+    state.experienceTitle?.trim() ||
+    state.summary?.trim() ||
+    state.sampleContext?.trim() ||
+    (state.skills && state.skills.length > 0),
+  )
 }
 
 export function buildScenarioDraftPayload(state, userId, { resetTaskIds = false } = {}) {
   const practicalTasks = (state.tasks || []).map((task, idx) => {
-    const format = ['TEXT', 'URL', 'FILE'].includes(task.deliverableFormat) ? task.deliverableFormat : 'TEXT'
+    const format = ['TEXT', 'URL', 'FILE', 'JSON'].includes(task.deliverableFormat) ? task.deliverableFormat : 'TEXT'
     return {
       id: resetTaskIds ? null : (task.id || null),
       position: idx + 1,

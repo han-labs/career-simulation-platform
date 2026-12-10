@@ -1,0 +1,136 @@
+import { useEffect, useState } from 'react'
+import { ExternalLink, FileText } from 'lucide-react'
+import { apiRequest } from '../../shared/api/httpClient.js'
+import { useI18n } from '../../shared/i18n/useI18n.js'
+import Dialog from '../../shared/ui/Dialog.jsx'
+import Button from '../../shared/ui/Button.jsx'
+
+export function OriginalWorkBlocks({ originalWorkSample = [], quizAnswers = [], showQuiz = false }) {
+  const { t } = useI18n()
+  return (
+    <div style={{ display: 'grid', gap: 14 }}>
+      <div style={{ display: 'grid', gap: 10 }}>
+        <h4 className="evidence-subhead">{t('Candidate Original Job Explore Work')}</h4>
+        {originalWorkSample?.length > 0 ? (
+          originalWorkSample.map((task, idx) => (
+            <article key={`${task.taskPosition || idx}-${task.taskTitle}`} className="evidence-original-task">
+              <strong>
+                {t('Task')} {task.taskPosition || idx + 1}: {task.taskTitle}
+              </strong>
+              {(task.deliverables || []).length === 0 ? (
+                <p className="cs-caption" style={{ margin: 0 }}>{t('No deliverable saved.')}</p>
+              ) : (
+                (task.deliverables || []).map((deliv, dIdx) => (
+                  <div key={`${deliv.name}-${dIdx}`} className="evidence-deliverable-block">
+                    <span className="evidence-deliverable-label">
+                      {deliv.name || t('Submission')} · {deliv.format}
+                    </span>
+                    {deliv.contentText && (
+                      <pre className="evidence-verbatim-text">{deliv.contentText}</pre>
+                    )}
+                    {deliv.contentUrl && (
+                      <a
+                        className="evidence-deliverable-link"
+                        href={deliv.contentUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <ExternalLink size={14} aria-hidden="true" />
+                        <span>{deliv.contentUrl}</span>
+                      </a>
+                    )}
+                    {(deliv.fileName || deliv.fileAssetId) && (
+                      <span className="evidence-deliverable-file">
+                        <FileText size={14} aria-hidden="true" />
+                        <span>{deliv.fileName || `${t('Uploaded file')} #${deliv.fileAssetId}`}</span>
+                      </span>
+                    )}
+                  </div>
+                ))
+              )}
+            </article>
+          ))
+        ) : (
+          <p className="cs-caption" style={{ margin: 0 }}>{t('No practical Explore submission recorded yet.')}</p>
+        )}
+      </div>
+
+      {showQuiz && (
+        <div style={{ display: 'grid', gap: 8 }}>
+          <h4 className="evidence-subhead">{t('Quick screening quiz responses')}</h4>
+          {quizAnswers?.length > 0 ? (
+            <dl className="evidence-quiz-qa">
+              {quizAnswers.map((qa, idx) => (
+                <div key={idx} className="evidence-quiz-qa-row">
+                  <dt>{qa.question}</dt>
+                  <dd>{qa.answer || '—'}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <p className="cs-caption" style={{ margin: 0 }}>{t('No screening quiz answers recorded.')}</p>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default function WorkSampleModal({ candidateRow, candidateName, onClose, onOpenEvaluation }) {
+  const { t } = useI18n()
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [evaluation, setEvaluation] = useState(null)
+
+  useEffect(() => {
+    if (!candidateRow?.reference) return undefined
+    const controller = new AbortController()
+    apiRequest(`/v2/enterprise/applications/${encodeURIComponent(candidateRow.reference)}/evaluation`, {
+      signal: controller.signal,
+    })
+      .then(data => {
+        if (!controller.signal.aborted) setEvaluation(data)
+      })
+      .catch(failure => {
+        if (!controller.signal.aborted) setError(failure.message || t('Could not load submitted work.'))
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false)
+      })
+    return () => controller.abort()
+  }, [candidateRow?.reference, t])
+
+  if (!candidateRow) return null
+
+  return (
+    <Dialog
+      className="enterprise-modal enterprise-modal--md"
+      title={`${t('Submitted work')} — ${candidateName}`}
+      description={[candidateRow.applicantEmail, candidateRow.applicantPhone].filter(Boolean).join(' · ')}
+      closeLabel={t('Close')}
+      onRequestClose={onClose}
+      footer={
+        <>
+          <Button type="button" onClick={onClose}>{t('Close')}</Button>
+          {onOpenEvaluation && (
+            <Button type="button" variant="primary" onClick={() => { onClose(); onOpenEvaluation(candidateRow) }}>
+              {t('Open Fit assessment')}
+            </Button>
+          )}
+        </>
+      }
+    >
+      {loading ? (
+        <p role="status">{t('Loading candidate work sample…')}</p>
+      ) : error ? (
+        <p role="alert" className="enterprise-form-alert">{error}</p>
+      ) : (
+        <OriginalWorkBlocks
+          originalWorkSample={evaluation?.originalWorkSample}
+          quizAnswers={evaluation?.quizAnswers}
+          showQuiz
+        />
+      )}
+    </Dialog>
+  )
+}

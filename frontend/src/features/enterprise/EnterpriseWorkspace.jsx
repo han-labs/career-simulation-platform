@@ -5,11 +5,12 @@ import {
   CheckCircle2,
   CircleDot,
   ExternalLink,
-  MoreHorizontal,
+  EyeOff,
   Pencil,
   Plus,
-  Power,
+  RotateCcw,
   Search,
+  Trash2,
   Users,
   XCircle,
 } from 'lucide-react'
@@ -17,6 +18,7 @@ import { apiRequest } from '../../shared/api/httpClient.js'
 import { command } from '../../shared/api/coreApi.js'
 import { useI18n } from '../../shared/i18n/useI18n.js'
 import Button from '../../shared/ui/Button.jsx'
+import Dialog from '../../shared/ui/Dialog.jsx'
 import './enterpriseHub.css'
 
 const PAGE_SIZE = 10
@@ -95,7 +97,8 @@ export default function EnterpriseWorkspace() {
   const [error, setError] = useState('')
   const [actionError, setActionError] = useState('')
   const [busyId, setBusyId] = useState('')
-  const [openMenu, setOpenMenu] = useState(null)
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [deleteError, setDeleteError] = useState('')
 
   const [tab, setTab] = useState('ALL')
   const [search, setSearch] = useState('')
@@ -149,30 +152,6 @@ export default function EnterpriseWorkspace() {
     return () => controller.abort()
   }, [fetchHubData, reloadTick, t])
 
-  useEffect(() => {
-    if (!openMenu) return
-    const onKey = event => {
-      if (event.key === 'Escape') setOpenMenu(null)
-    }
-    const onMouseDown = event => {
-      if (
-        !event.target.closest?.('.enterprise-menu-wrap') &&
-        !event.target.closest?.('.enterprise-menu-popover')
-      ) {
-        setOpenMenu(null)
-      }
-    }
-    const onScroll = () => setOpenMenu(null)
-    document.addEventListener('keydown', onKey)
-    document.addEventListener('mousedown', onMouseDown)
-    window.addEventListener('scroll', onScroll, true)
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      document.removeEventListener('mousedown', onMouseDown)
-      window.removeEventListener('scroll', onScroll, true)
-    }
-  }, [openMenu])
-
   const jobs = useMemo(() => groupLatestByScenario(versions, stats), [versions, stats])
 
   const counts = useMemo(() => {
@@ -212,7 +191,6 @@ export default function EnterpriseWorkspace() {
     const nextAvailability = job.availabilityStatus === 'AVAILABLE' ? 'ARCHIVED' : 'AVAILABLE'
     setBusyId(job.id)
     setActionError('')
-    setOpenMenu(null)
     try {
       await command(
         `/v2/enterprise/scenarios/${job.scenarioId}/availability`,
@@ -227,37 +205,24 @@ export default function EnterpriseWorkspace() {
     }
   }
 
-  async function createNewVersion(job) {
-    setBusyId(job.id)
+  async function confirmDeleteJob() {
+    if (!deleteTarget) return
+    setBusyId(deleteTarget.id)
+    setDeleteError('')
     setActionError('')
-    setOpenMenu(null)
     try {
-      const created = await command(
-        `/v2/enterprise/scenarios/${job.scenarioId}/versions`,
-        { sourceVersionId: job.id },
-      )
-      navigate(`/enterprise/jobs/${job.scenarioId}/edit?version=${encodeURIComponent(created.id)}`)
+      await apiRequest(`/v2/enterprise/scenarios/${deleteTarget.scenarioId}`, { method: 'DELETE' })
+      setDeleteTarget(null)
+      await loadHub()
     } catch (failure) {
-      setActionError(failure.message || t('Could not create a new version.'))
+      setDeleteError(
+        failure.status === 409
+          ? t('Cannot delete a job that already has applicants. Hide/close it instead.')
+          : (failure.message || t('Could not delete job post.')),
+      )
     } finally {
       setBusyId('')
     }
-  }
-
-  function toggleRowMenu(jobId, event) {
-    if (openMenu?.id === jobId) {
-      setOpenMenu(null)
-      return
-    }
-    const rect = event.currentTarget.getBoundingClientRect()
-    const estimatedHeight = 192
-    const spaceBelow = window.innerHeight - rect.bottom
-    const openUpwards = spaceBelow < estimatedHeight && rect.top > estimatedHeight
-    setOpenMenu({
-      id: jobId,
-      top: openUpwards ? Math.max(8, rect.top - estimatedHeight - 6) : rect.bottom + 6,
-      right: Math.max(8, window.innerWidth - rect.right),
-    })
   }
 
   return (
@@ -356,7 +321,7 @@ export default function EnterpriseWorkspace() {
                   <table className="enterprise-table">
                     <thead>
                       <tr>
-                        <th scope="col">{t('Job & Experience')}</th>
+                        <th scope="col">{t('Jobs')}</th>
                         <th scope="col">{t('Status')}</th>
                         <th scope="col">{t('Applicants')}</th>
                         <th scope="col">{t('Deadline')}</th>
@@ -366,6 +331,7 @@ export default function EnterpriseWorkspace() {
                     <tbody>
                       {pagedJobs.map(job => {
                         const m = job.metadata || {}
+                        const roleName = m.targetRole || m.title
                         const subLine = [
                           m.experienceLevel,
                           formatWorkMode(m.workMode, t),
@@ -377,9 +343,18 @@ export default function EnterpriseWorkspace() {
                         const editTarget = `/enterprise/jobs/${job.scenarioId}/edit?version=${encodeURIComponent(job.id)}`
                         const analyticsTarget = `/enterprise/analytics/${job.scenarioId}`
                         return (
-                          <tr key={job.id}>
+                          <tr
+                            key={job.id}
+                            className="enterprise-job-row"
+                            onClick={event => {
+                              if (event.target.closest?.('a, button, input, select')) return
+                              navigate(editTarget)
+                            }}
+                          >
                             <td>
-                              <span className="enterprise-cell-title">{m.targetRole || m.title}</span>
+                              <Link className="enterprise-cell-title enterprise-cell-title-link" to={editTarget}>
+                                {roleName}
+                              </Link>
                               <span className="enterprise-cell-sub">{subLine}</span>
                               {isCvOnly ? (
                                 <span className="enterprise-exp-tag enterprise-exp-tag--cv">
@@ -418,91 +393,58 @@ export default function EnterpriseWorkspace() {
                                 <Link
                                   className="enterprise-applicant-link"
                                   to={analyticsTarget}
-                                  aria-label={`${job.applicantsCount} ${t('candidates')}`}
+                                  aria-label={`${t('Applicants')} (${job.applicantsCount}) — ${roleName}`}
                                 >
                                   <Users size={14} aria-hidden="true" />
-                                  <span>{job.applicantsCount} {t('candidates')}</span>
+                                  <span>{t('Applicants')} ({job.applicantsCount})</span>
                                 </Link>
                               )}
                             </td>
                             <td className="enterprise-cell-nowrap">{formatDeadline(m.applicationDeadline, locale)}</td>
                             <td className="enterprise-cell-nowrap">
                               <div className="enterprise-actions-cell">
-                                {isDraft ? (
-                                  <Link
-                                    className="enterprise-icon-btn"
-                                    to={editTarget}
-                                    title={t('Continue editing')}
-                                    aria-label={`${t('Continue editing')} (${m.targetRole || m.title})`}
+                                <Link
+                                  className="enterprise-inline-btn"
+                                  to={editTarget}
+                                  aria-label={`${t('Edit')} (${roleName})`}
+                                >
+                                  <Pencil size={14} aria-hidden="true" />
+                                  <span>{t('Edit')}</span>
+                                </Link>
+                                {!isDraft && job.slug && (
+                                  <a
+                                    className="enterprise-inline-btn"
+                                    href={`/simulations/${encodeURIComponent(job.slug)}`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    aria-label={`${t('Preview')} (${roleName})`}
                                   >
-                                    <Pencil size={16} aria-hidden="true" />
-                                  </Link>
-                                ) : (
-                                  <div className="enterprise-menu-wrap">
-                                    <button
-                                      type="button"
-                                      className="enterprise-icon-btn enterprise-menu-trigger"
-                                      aria-label={`${t('More actions for')} ${m.targetRole || m.title}`}
-                                      aria-expanded={openMenu?.id === job.id}
-                                      aria-haspopup="menu"
-                                      disabled={busyId === job.id}
-                                      onClick={event => toggleRowMenu(job.id, event)}
-                                    >
-                                      <MoreHorizontal size={16} aria-hidden="true" />
-                                    </button>
-                                    {openMenu?.id === job.id && (
-                                      <div
-                                        className="enterprise-menu-popover"
-                                        role="menu"
-                                        style={{ top: `${openMenu.top}px`, right: `${openMenu.right}px` }}
-                                      >
-                                        <button
-                                          type="button"
-                                          role="menuitem"
-                                          className="enterprise-menu-item"
-                                          onClick={() => {
-                                            setOpenMenu(null)
-                                            navigate(analyticsTarget)
-                                          }}
-                                        >
-                                          <Users size={15} aria-hidden="true" />
-                                          <span>{t('View applicants')}</span>
-                                        </button>
-                                        <button
-                                          type="button"
-                                          role="menuitem"
-                                          className="enterprise-menu-item"
-                                          disabled={!job.slug}
-                                          onClick={() => {
-                                            setOpenMenu(null)
-                                            if (job.slug) navigate(`/simulations/${encodeURIComponent(job.slug)}`)
-                                          }}
-                                        >
-                                          <ExternalLink size={15} aria-hidden="true" />
-                                          <span>{t('View public post')}</span>
-                                        </button>
-                                        <button
-                                          type="button"
-                                          role="menuitem"
-                                          className="enterprise-menu-item"
-                                          onClick={() => createNewVersion(job)}
-                                        >
-                                          <Pencil size={15} aria-hidden="true" />
-                                          <span>{t('Edit / New version')}</span>
-                                        </button>
-                                        <button
-                                          type="button"
-                                          role="menuitem"
-                                          className="enterprise-menu-item"
-                                          onClick={() => toggleAvailability(job)}
-                                        >
-                                          <Power size={15} aria-hidden="true" />
-                                          <span>{isOpen ? t('Close job') : t('Reopen job')}</span>
-                                        </button>
-                                      </div>
-                                    )}
-                                  </div>
+                                    <ExternalLink size={14} aria-hidden="true" />
+                                    <span>{t('Preview')}</span>
+                                  </a>
                                 )}
+                                {!isDraft && (
+                                  <button
+                                    type="button"
+                                    className="enterprise-inline-btn"
+                                    disabled={busyId === job.id}
+                                    onClick={() => toggleAvailability(job)}
+                                    aria-label={`${t(isOpen ? 'Hide' : 'Reopen')} (${roleName})`}
+                                  >
+                                    {isOpen ? <EyeOff size={14} aria-hidden="true" /> : <RotateCcw size={14} aria-hidden="true" />}
+                                    <span>{t(isOpen ? 'Hide' : 'Reopen')}</span>
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  className="enterprise-inline-btn enterprise-inline-btn--danger"
+                                  disabled={busyId === job.id}
+                                  onClick={() => { setDeleteError(''); setDeleteTarget(job) }}
+                                  aria-label={`${t('Delete')} (${roleName})`}
+                                >
+                                  <Trash2 size={14} aria-hidden="true" />
+                                  <span>{t('Delete')}</span>
+                                </button>
                               </div>
                             </td>
                           </tr>
@@ -531,6 +473,52 @@ export default function EnterpriseWorkspace() {
             )}
           </div>
         </>
+      )}
+      {deleteTarget && (
+        <Dialog
+          title={t('Delete job post?')}
+          description={deleteTarget.metadata?.targetRole || deleteTarget.metadata?.title || ''}
+          closeLabel={t('Close')}
+          busy={busyId === deleteTarget.id}
+          onRequestClose={() => { if (!busyId) setDeleteTarget(null) }}
+          footer={
+            <>
+              <Button type="button" disabled={busyId === deleteTarget.id} onClick={() => setDeleteTarget(null)}>
+                {t('Cancel')}
+              </Button>
+              {deleteError && deleteTarget.jobStatus === 'OPEN' && (
+                <Button
+                  type="button"
+                  disabled={busyId === deleteTarget.id}
+                  onClick={async () => {
+                    const target = deleteTarget
+                    setDeleteTarget(null)
+                    await toggleAvailability(target)
+                  }}
+                >
+                  {t('Hide job instead')}
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="danger"
+                busy={busyId === deleteTarget.id}
+                onClick={confirmDeleteJob}
+              >
+                {t('Delete job')}
+              </Button>
+            </>
+          }
+        >
+          <p style={{ margin: 0, color: '#334155', lineHeight: 1.6 }}>
+            {t('Jobs with zero applicants are permanently removed. If candidates have already applied, hide the job instead so their submission history stays intact.')}
+          </p>
+          {deleteError && (
+            <p role="alert" style={{ margin: '12px 0 0', color: '#991b1b', fontWeight: 600 }}>
+              {deleteError}
+            </p>
+          )}
+        </Dialog>
       )}
     </section>
   )

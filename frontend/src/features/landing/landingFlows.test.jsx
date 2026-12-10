@@ -87,7 +87,7 @@ it('returns guest Start to the exact simulation after account-generation remount
   await screen.findByRole('heading',{name:'IT learner',level:1})
   expect(sessionStorage.getItem('careersim_pending_simulation_path')).toBeNull()
   expect(screen.getAllByRole('button',{name:'Apply now'}).length).toBeGreaterThan(0)
-  expect(apiRequest.mock.calls.some(([path])=>path.includes('/enrollments'))).toBe(false)
+  expect(apiRequest.mock.calls.some(([path, opts])=>path.includes('/enrollments') && opts?.method === 'POST')).toBe(false)
   const menuBtn = screen.getByRole('button', { name: 'Account menu' })
   fireEvent.click(menuBtn)
   expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy()

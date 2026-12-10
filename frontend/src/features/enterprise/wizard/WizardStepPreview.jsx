@@ -3,6 +3,7 @@ import { AlertTriangle, ArrowLeft, CheckCircle2, Copy, ExternalLink } from 'luci
 import { Link } from 'react-router-dom'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
 import Button from '../../../shared/ui/Button.jsx'
+import FormattedJobDescription from '../../simulations/components/FormattedJobDescription.jsx'
 import { normalizeSkills, rubricTotalWeight, sanitizeResourceUrl } from './wizardUtils.js'
 
 export default function WizardStepPreview({
@@ -80,7 +81,9 @@ export default function WizardStepPreview({
         </p>
         <div>
           <strong>{t('Job description (JD)')}</strong>
-          <p style={{ whiteSpace: 'pre-wrap', margin: '6px 0 0', color: '#334155' }}>{state.jobDescription}</p>
+          <div style={{ marginTop: 8 }}>
+            <FormattedJobDescription value={state.jobDescription} />
+          </div>
         </div>
         {normalizeSkills(state.skills).length > 0 && (
           <div>

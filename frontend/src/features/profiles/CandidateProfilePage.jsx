@@ -208,10 +208,11 @@ function SavedAndFollowing({ subTab, onSwitchSubTab }) {
   )
 }
 
-function ContactLine({ location, onOpen }) {
+function ContactLine({ location, phone, onOpen }) {
   const { t } = useI18n()
+  const summary = [location, phone].filter(Boolean).join(' · ')
   return <p className="profile-contact-line">
-    {location && <span>{location}</span>}
+    {summary && <span>{summary}</span>}
     <button type="button" className="profile-contact-action" onClick={onOpen}>{t('Contact info')}</button>
   </p>
 }
@@ -261,8 +262,8 @@ export default function CandidateProfilePage() {
         title={t('Edit profile photo')} onClick={() => setDialog({ mode: 'avatar' })}><Camera aria-hidden="true" /></button>}
       coverAction={!editing && <Button className="profile-round profile-cover-edit" icon={<Pencil />}
         aria-label={t('Edit cover photo')} title={t('Edit cover photo')} onClick={() => setDialog({ mode: 'cover' })} />}
-      metadata={editing ? details.location && <p className="profile-contact-line">{details.location}</p> :
-        <ContactLine location={details.location} onOpen={() => setDialog({ mode: 'contact' })} />}
+      metadata={editing ? (details.location || details.phone) && <p className="profile-contact-line">{[details.location, details.phone].filter(Boolean).join(' · ')}</p> :
+        <ContactLine location={details.location} phone={details.phone} onOpen={() => setDialog({ mode: 'contact' })} />}
       secondaryActions={!editing && <Button className="profile-pill profile-add-section" icon={<Plus />}
         disabled={(details.extraSections?.length ?? 0) >= 6}
         onClick={() => setDialog({ mode: 'section' })}>{t('Add section')}</Button>}

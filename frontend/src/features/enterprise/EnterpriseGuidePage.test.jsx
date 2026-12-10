@@ -15,7 +15,7 @@ function renderGuide(locale = 'en') {
         <Routes>
           <Route path="/enterprise/guide" element={<EnterpriseLayout><EnterpriseGuidePage /></EnterpriseLayout>} />
           <Route path="/enterprise/jobs/new" element={<h1>Job Wizard</h1>} />
-          <Route path="/enterprise/experiences" element={<h1>Explore Library Target</h1>} />
+          <Route path="/enterprise/analytics" element={<h1>Candidates & evaluation Target</h1>} />
           <Route path="/enterprise/profile" element={<h1>Company Profile Target</h1>} />
         </Routes>
       </I18nProvider>
@@ -40,11 +40,12 @@ it('renders Employer Guide with interactive toggles and Expand all / Collapse al
   fireEvent.click(screen.getByRole('button', { name: 'Collapse all' }))
   expect(toggles.every(btn => btn.getAttribute('aria-expanded') === 'false')).toBe(true)
 
-  expect(screen.getByRole('link', { name: /Open Explore Library/ }).getAttribute('href')).toBe('/enterprise/experiences')
+  const analyticsLinks = screen.getAllByRole('link', { name: /Candidates & evaluation/ })
+  expect(analyticsLinks.some(link => link.getAttribute('href') === '/enterprise/analytics')).toBe(true)
   cleanup()
 
   renderGuide('vi')
   expect(screen.getByRole('heading', { name: 'Hướng dẫn Doanh nghiệp' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Mở tất cả' })).toBeTruthy()
-  expect(screen.getByRole('link', { name: /Mở Kho bài Khám phá/ })).toBeTruthy()
+  expect(screen.getAllByRole('link', { name: /Ứng viên & Đánh giá/ }).length).toBeGreaterThanOrEqual(1)
 })

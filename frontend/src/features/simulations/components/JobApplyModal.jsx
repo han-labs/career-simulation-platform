@@ -13,7 +13,10 @@ export default function JobApplyModal({
   catalog,
   metadata,
   user,
+  initialProfile,
   initialCvs,
+  existingEnrollment = null,
+  isResubmit = false,
   busy,
   onClose,
   onStartExperience,
@@ -23,14 +26,54 @@ export default function JobApplyModal({
   const [step, setStep] = useState(1)
   const [cvs, setCvs] = useState(initialCvs || [])
   const [selectedCvId, setSelectedCvId] = useState(() => (initialCvs?.find(c => c.defaultCv) ?? initialCvs?.[0])?.id || '')
-  const [fullName, setFullName] = useState(user?.displayName || user?.fullName || '')
-  const [email, setEmail] = useState(user?.email || '')
-  const [phoneOrPortfolio, setPhoneOrPortfolio] = useState('')
+  const [fullName, setFullName] = useState(
+    existingEnrollment?.applicantName || initialProfile?.displayName || user?.displayName || user?.fullName || '',
+  )
+  const [email, setEmail] = useState(
+    existingEnrollment?.applicantEmail || user?.email || initialProfile?.details?.contactEmail || '',
+  )
+  const [phone, setPhone] = useState(
+    existingEnrollment?.applicantPhone || initialProfile?.details?.phone || '',
+  )
   const [noteToHr, setNoteToHr] = useState('')
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState('')
+  const [fieldError, setFieldError] = useState('')
 
   if (!open) return null
+
+  function buildPayload() {
+    const payload = {
+      cvId: selectedCvId || null,
+      applicantName: fullName.trim(),
+      applicantEmail: email.trim(),
+      applicantPhone: phone.trim(),
+    }
+    if (noteToHr.trim()) payload.applicantNote = noteToHr.trim()
+    if (isResubmit) payload.resubmit = true
+    return payload
+  }
+
+  function validateStepOne() {
+    if (!fullName.trim()) {
+      setFieldError('Please enter your full name.')
+      return false
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setFieldError('Please enter a valid email address.')
+      return false
+    }
+    if (phone.replace(/\D/g, '').length < 7) {
+      setFieldError('Please enter a valid phone number.')
+      return false
+    }
+    if (isCvOnly && !selectedCvId) {
+      setFieldError('Please choose or upload a PDF CV.')
+      return false
+    }
+    setFieldError('')
+    return true
+  }
 
   const practicalCount = (catalog?.taskOutline || []).filter(tk => tk.taskType !== 'SCREENING_QUIZ').length || 1
   const hasQuiz = (catalog?.taskOutline || []).some(tk => tk.taskType === 'SCREENING_QUIZ')
@@ -74,6 +117,21 @@ export default function JobApplyModal({
     >
       {step === 1 ? (
         <div style={{ display: 'grid', gap: 16 }}>
+          {isResubmit && (
+            <div className="wizard-info-box" style={{ background: '#eff6ff', borderColor: '#bfdbfe', color: '#1e3a8a' }}>
+              <strong>{t('Re-applying for this position')}</strong>
+              <p style={{ margin: '4px 0 0', fontSize: '0.88rem' }}>
+                {t('Your previous submission stays recorded. Starting again creates a new attempt marked Re-applied for HR.')}
+              </p>
+            </div>
+          )}
+
+          {fieldError && (
+            <p role="alert" style={{ color: '#991b1b', margin: 0, fontWeight: 600 }}>
+              {t(fieldError)}
+            </p>
+          )}
+
           <div>
             <strong style={{ display: 'block', marginBottom: 8 }}>{t('Choose your CV')}</strong>
             {cvs.length > 0 ? (
@@ -118,16 +176,33 @@ export default function JobApplyModal({
 
           <div style={{ display: 'grid', gap: 10 }}>
             <label className="cs-field">
-              <span>{t('Full name')}</span>
-              <input value={fullName} onChange={e => setFullName(e.target.value)} />
+              <span>{t('Full name')} *</span>
+              <input
+                required
+                value={fullName}
+                onChange={e => { setFullName(e.target.value); setFieldError('') }}
+              />
             </label>
             <label className="cs-field">
-              <span>{t('Email')}</span>
-              <input type="email" value={email} onChange={e => setEmail(e.target.value)} />
+              <span>{t('Email')} *</span>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={e => { setEmail(e.target.value); setFieldError('') }}
+              />
             </label>
             <label className="cs-field">
-              <span>{t('Phone or portfolio link (optional)')}</span>
-              <input value={phoneOrPortfolio} onChange={e => setPhoneOrPortfolio(e.target.value)} />
+              <span>{t('Phone number')} *</span>
+              <input
+                type="tel"
+                required
+                maxLength={40}
+                placeholder="0901 234 567"
+                value={phone}
+                onChange={e => { setPhone(e.target.value); setFieldError('') }}
+              />
+              <span className="cs-field-hint">{t('Pre-filled from your profile when available; shared only with HR for interview contact.')}</span>
             </label>
             <label className="cs-field">
               <span>{t('Short note to HR (optional)')}</span>
@@ -148,8 +223,9 @@ export default function JobApplyModal({
               disabled={busy || (isCvOnly && !selectedCvId)}
               icon={<ArrowRight size={16} />}
               onClick={() => {
+                if (!validateStepOne()) return
                 if (isCvOnly) {
-                  onStartExperience(selectedCvId || null)
+                  onStartExperience(buildPayload())
                 } else {
                   setStep(2)
                 }
@@ -192,7 +268,7 @@ export default function JobApplyModal({
             <Button
               type="button"
               disabled={busy}
-              onClick={() => onSaveForLater(selectedCvId || null)}
+              onClick={() => onSaveForLater(buildPayload())}
             >
               {t('Save for later')}
             </Button>
@@ -200,7 +276,7 @@ export default function JobApplyModal({
               type="button"
               variant="primary"
               busy={busy}
-              onClick={() => onStartExperience(selectedCvId || null)}
+              onClick={() => onStartExperience(buildPayload())}
             >
               {t('Start Job Explore')}
             </Button>

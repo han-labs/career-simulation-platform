@@ -31,6 +31,15 @@ function ApplicationCard({ entry, date, t, locale }) {
   const locationText = localizeLocation(entry.location, locale)
   const workModeText = formatWorkMode(entry.workMode, t)
   const quickMeta = [salaryText, locationText, workModeText].filter(Boolean).join(' · ')
+  const decisionUpper = String(entry.hrDecision || '').toUpperCase()
+  const hrDecisionLabel = (decisionUpper === 'SHORTLISTED' || decisionUpper === 'INVITED')
+    ? 'Invited to interview'
+    : decisionUpper === 'NOT_SUITABLE'
+      ? 'Not suitable'
+      : ''
+  const hrDecisionTone = (decisionUpper === 'SHORTLISTED' || decisionUpper === 'INVITED')
+    ? 'invited'
+    : 'closed'
 
   return (
     <li className="application-card">
@@ -40,7 +49,15 @@ function ApplicationCard({ entry, date, t, locale }) {
             <CompanyAvatar name={entry.company} logoUrl={companyLogo} size="md" />
           </span>
           <span className="application-card-info">
-            <strong>{jobTitle}</strong>
+            <strong className="application-card-title-row">
+              <span>{jobTitle}</span>
+              {(entry.attemptNumber > 1 || entry.resubmittedAfterReview) && (
+                <span className="application-attempt-badge">
+                  {entry.attemptNumber > 1 ? `${t('Attempt')} #${entry.attemptNumber}` : t('Re-applied')}
+                  {entry.resubmittedAfterReview && entry.attemptNumber > 1 ? ` · ${t('Re-applied')}` : ''}
+                </span>
+              )}
+            </strong>
             <span>{entry.company}</span>
             {quickMeta && <span className="application-card-meta">{quickMeta}</span>}
             <span>
@@ -49,6 +66,11 @@ function ApplicationCard({ entry, date, t, locale }) {
           </span>
           <span className="application-card-status">
             <span className="application-status-label">{t(status)}</span>
+            {hrDecisionLabel && (
+              <span className={`application-decision-pill application-decision-pill--${hrDecisionTone}`}>
+                {t(hrDecisionLabel)}
+              </span>
+            )}
             {!entry.sharingActive && <span>{t('Sharing inactive')}</span>}
           </span>
           <span className="application-track-cta">
@@ -72,6 +94,26 @@ function ApplicationCard({ entry, date, t, locale }) {
                 </Link>
               )}
             </div>
+          )}
+
+          {(entry.hrDecision || entry.hrFeedback) && (
+            <section className="application-hr-decision" aria-label={t('HR decision & feedback')}>
+              <div className="application-hr-decision-head">
+                <h3>{t('HR decision & feedback')}</h3>
+                {hrDecisionLabel && (
+                  <span className={`application-decision-pill application-decision-pill--${hrDecisionTone}`}>
+                    {t(hrDecisionLabel)}
+                  </span>
+                )}
+              </div>
+              {entry.hrFeedback ? (
+                <p className="application-hr-feedback">{entry.hrFeedback}</p>
+              ) : (
+                <p className="profile-muted" style={{ margin: 0 }}>
+                  {t('The recruitment team has updated your application status.')}
+                </p>
+              )}
+            </section>
           )}
 
           <h3>{t('Application progress')}</h3>

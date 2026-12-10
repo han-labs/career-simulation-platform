@@ -80,11 +80,15 @@ function renderWizard(initialEntry = '/enterprise/jobs/new', locale = 'en') {
 }
 
 beforeEach(() => {
+  localStorage.clear()
   apiRequest.mockReset()
   command.mockReset()
 })
 
-afterEach(() => cleanup())
+afterEach(() => {
+  localStorage.clear()
+  cleanup()
+})
 
 it('completes 3-step wizard using Gemini draft generation, rubric 100% check, and publish', async () => {
   apiRequest.mockImplementation(async url => {
@@ -488,4 +492,68 @@ it('maps Gemini generated task reference sources into Step 2 editor and strips #
   fireEvent.blur(urlInput)
 
   expect(urlInput.value).toBe('https://www.postgresql.org/docs/current/')
+})
+
+it('restores autosaved wizard draft, supports Step 1 JD template/preview, Step 2 system framework templates, JSON schema, and Step 3 HR presets', async () => {
+  localStorage.setItem(
+    'jobvibe_wizard_draft_v1_7_new',
+    JSON.stringify({
+      savedAt: '2026-12-10T03:00:00Z',
+      step: 1,
+      wizardState: {
+        ...createBlankWizardState(),
+        targetRole: 'Autosaved Platform Engineer',
+        jobDescription: 'Build platform reliability tools.',
+      },
+    }),
+  )
+
+  apiRequest.mockImplementation(async url => {
+    if (url === '/v2/me') return { id: '7', role: 'ENTERPRISE' }
+    if (url === '/v2/enterprise/scenario-versions') return existingVersions
+    return {}
+  })
+
+  renderWizard()
+  expect(await screen.findByDisplayValue('Autosaved Platform Engineer')).toBeTruthy()
+  expect(screen.getByText(/Restored auto-saved draft from/)).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Start fresh / Clear draft' }))
+  expect(screen.getByLabelText(/Position title/i).value).toBe('')
+  expect(localStorage.getItem('jobvibe_wizard_draft_v1_7_new')).toBeNull()
+
+  fireEvent.change(screen.getByLabelText(/Position title/i), { target: { value: 'Backend Java Dev' } })
+  fireEvent.change(screen.getByLabelText(/Application deadline/i), { target: { value: '2026-12-31' } })
+  fireEvent.click(screen.getByLabelText('Negotiable'))
+  fireEvent.click(screen.getByRole('button', { name: 'Insert JD template' }))
+  expect(screen.getByLabelText(/Job description \(JD\)/i).value).toContain('## Key Responsibilities')
+
+  fireEvent.click(screen.getByRole('button', { name: 'Preview JD' }))
+  expect(screen.getByRole('heading', { name: 'Key Responsibilities' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Continue to experience' }))
+
+  fireEvent.click(screen.getByRole('radio', { name: /System explore templates \(5\)/ }))
+  const useButtons = await screen.findAllByRole('button', { name: 'Use template' })
+  expect(useButtons).toHaveLength(5)
+  fireEvent.click(useButtons[0])
+  expect(screen.getByText(/Loaded system framework template/)).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Continue to screening quiz' }))
+  const presetBtn = screen.getByRole('button', { name: /Salary expectation/i })
+  fireEvent.click(presetBtn)
+  expect(screen.getByDisplayValue(/expected compensation/i)).toBeTruthy()
+
+  const jsonState = createBlankWizardState()
+  jsonState.tasks[0].title = 'Inspect event payload'
+  jsonState.tasks[0].deliverableFormat = 'JSON'
+  const built = buildScenarioDraftPayload(jsonState, '7')
+  expect(built.tasks[0].definitions[0].validationConfig).toEqual({
+    schemaVersion: 1,
+    jsonSchema: {
+      type: 'object',
+      properties: { summary: { type: 'string' } },
+      required: ['summary'],
+      additionalProperties: false,
+    },
+  })
 })

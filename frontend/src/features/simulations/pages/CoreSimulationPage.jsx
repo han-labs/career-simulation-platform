@@ -9,7 +9,7 @@ import TaskRichText from '../components/TaskRichText.jsx'
 import JobDetailView from '../components/JobDetailView.jsx'
 import JobApplyModal from '../components/JobApplyModal.jsx'
 import { taskReferenceMaterials } from '../data/referenceMaterials.js'
-import { cvLibrary, savedExperiences } from '../../profiles/profileApi.js'
+import { cvLibrary, ownCandidate, savedExperiences } from '../../profiles/profileApi.js'
 import useProfileRead from '../../profiles/useProfileRead.js'
 import Dialog from '../../../shared/ui/Dialog.jsx'
 import Button from '../../../shared/ui/Button.jsx'
@@ -95,6 +95,7 @@ export default function CoreSimulationPage() {
   const [accessDenied, setAccessDenied] = useState(false)
   const [requiresSignIn, setRequiresSignIn] = useState(false)
   const [applyModal, setApplyModal] = useState(null)
+  const [existingState, setExistingState] = useState({ versionId: null, item: null })
   const [bookmarkAuthOpen, setBookmarkAuthOpen] = useState(false)
   const closeApplyModal = useCallback(() => setApplyModal(null), [])
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
@@ -104,12 +105,34 @@ export default function CoreSimulationPage() {
     return () => clearInterval(timer)
   }, [enrollmentId])
   const savedList = useProfileRead(role === 'STUDENT' && !enrollmentId ? savedExperiences : null)
-  const isSaved = savedList.data?.some(item => item.id === catalog?.id) ?? false
+  const isSaved = Array.isArray(savedList.data) && savedList.data.some(item => item.id === catalog?.id)
   useEffect(() => { let active = true
     const request = enrollmentId ? Promise.all([apiRequest('/v2/me'), apiRequest(`/v2/enrollments/${enrollmentId}`)]) : apiRequest(`/v2/scenarios/${encodeURIComponent(slug)}`).then(c => [null, c])
     request.then(([me, data]) => { if (!active) return; setRequiresSignIn(false); if (me) { setAccessDenied(false); setOwner(me.id); setEnrollment(data); setTaskId(data.progression?.find(p => p.accessible && !p.reviewed)?.taskId ?? data.tasks[0]?.id) } else { setCatalog(data) } }).catch(e => { if (active) { setRequiresSignIn(e.status === 401); setAccessDenied(Boolean(enrollmentId && [403, 404].includes(e.status))); setError(enrollmentId ? [403, 404].includes(e.status) ? 'You do not have permission to view these job experience results.' : e.message : [403, 404].includes(e.status) ? 'This job experience is unavailable.' : 'Job experience details could not be loaded. Please try again.') } })
     return () => { active = false }
   }, [slug, enrollmentId, detailRetry])
+  useEffect(() => {
+    const versionId = catalog?.scenarioVersionId
+    if (role !== 'STUDENT' || enrollmentId || !versionId) {
+      return undefined
+    }
+    let active = true
+    apiRequest(`/v2/enrollments?scenarioVersionId=${encodeURIComponent(versionId)}&limit=5`)
+      .then(data => {
+        if (!active) return
+        const items = Array.isArray(data) ? data : (data?.items ?? [])
+        setExistingState({
+          versionId,
+          item: items.find(item => item.scenarioVersionId === versionId) ?? items[0] ?? null,
+        })
+      })
+      .catch(() => { if (active) setExistingState({ versionId, item: null }) })
+    return () => { active = false }
+  }, [role, enrollmentId, catalog?.scenarioVersionId])
+  const existingEnrollment =
+    role === 'STUDENT' && !enrollmentId && catalog?.scenarioVersionId && existingState.versionId === catalog.scenarioVersionId
+      ? existingState.item
+      : null
   useEffect(() => { if (!owner || !enrollmentId || !taskId) return; let active = true
     apiRequest(`/v2/enrollments/${enrollmentId}/tasks/${taskId}/submission`).then(s => {
       if (!active) return; setSubmission(s); setReleased(null)
@@ -158,8 +181,14 @@ export default function CoreSimulationPage() {
     return <Circle aria-hidden="true" />
   }
   function update(id, value) { const next = { ...values, [id]: { definitionId: id, ...value } }; setValues(next); writeDraft(key, { ...readDraft(key), values: next }); setNotice('Local draft. Save to keep it on the server.') }
-  async function start(version, cvId) {
-    const enrollment = await command(`/v2/scenario-versions/${version}/enrollments`, cvId ? { cvId } : {})
+  function toEnrollBody(submission) {
+    if (!submission) return {}
+    if (typeof submission === 'string') return { cvId: submission }
+    return submission
+  }
+  async function start(version, submission) {
+    const enrollment = await command(`/v2/scenario-versions/${version}/enrollments`, toEnrollBody(submission))
+    setExistingState({ versionId: version, item: enrollment })
     if (metadata?.experienceMode === 'CV_ONLY' || enrollment?.metadata?.experienceMode === 'CV_ONLY') {
       closeApplyModal()
       navigate(`/simulations/${encodeURIComponent(slug)}/results?enrollment=${encodeURIComponent(enrollment.id)}`)
@@ -173,17 +202,23 @@ export default function CoreSimulationPage() {
     setBusy(true)
     setError('')
     try {
-      if (selection) {
+      if (selection?.version) {
         if (selection.version !== catalog.scenarioVersionId) return
-        await start(selection.version, selection.id)
+        await start(selection.version, selection.payload ?? selection.id)
         closeApplyModal()
       } else {
-        const [me, cvs] = await Promise.all([apiRequest('/v2/me'), apiRequest(cvLibrary)])
+        const [me, cvs, profile] = await Promise.all([
+          apiRequest('/v2/me'),
+          apiRequest(cvLibrary),
+          apiRequest(ownCandidate).catch(() => null),
+        ])
         setOwner(me.id)
         setApplyModal({
           version: catalog.scenarioVersionId,
           user: me,
+          profile,
           cvs: Array.isArray(cvs) ? cvs : [],
+          resubmit: Boolean(selection?.resubmit),
         })
       }
     } catch (e) {
@@ -196,11 +231,12 @@ export default function CoreSimulationPage() {
       }
     } finally { setBusy(false) }
   }
-  async function saveForLater(cvId) {
+  async function saveForLater(submission) {
     setBusy(true)
     setError('')
     try {
-      await command(`/v2/scenario-versions/${catalog.scenarioVersionId}/enrollments`, cvId ? { cvId } : {})
+      const saved = await command(`/v2/scenario-versions/${catalog.scenarioVersionId}/enrollments`, toEnrollBody(submission))
+      setExistingState({ versionId: catalog.scenarioVersionId, item: saved })
       closeApplyModal()
       navigate('/dashboard?tab=activity')
     } catch (e) {
@@ -301,13 +337,24 @@ export default function CoreSimulationPage() {
         key={catalog.id}
         catalog={catalog}
         metadata={metadata}
-        existingEnrollment={null}
+        existingEnrollment={existingEnrollment}
         savedList={savedList}
         isSaved={isSaved}
         isAuthenticated={role === 'STUDENT' || Boolean(savedList.data)}
         canBookmark={!role || role === 'STUDENT'}
         busy={busy}
-        onApply={() => enroll()}
+        onApply={() => {
+          if (existingEnrollment?.status === 'COMPLETED') {
+            navigate(`/simulations/${encodeURIComponent(slug)}/results?enrollment=${encodeURIComponent(existingEnrollment.id)}`)
+            return
+          }
+          if (existingEnrollment?.id) {
+            navigate(`/simulations/${encodeURIComponent(slug)}?enrollment=${encodeURIComponent(existingEnrollment.id)}`)
+            return
+          }
+          enroll()
+        }}
+        onReapply={() => enroll({ resubmit: true })}
         onBookmark={bookmark}
       />
     )}
@@ -407,11 +454,14 @@ export default function CoreSimulationPage() {
         catalog={catalog}
         metadata={metadata}
         user={applyModal.user}
+        initialProfile={applyModal.profile}
         initialCvs={applyModal.cvs}
+        existingEnrollment={existingEnrollment}
+        isResubmit={Boolean(applyModal.resubmit)}
         busy={busy}
         onClose={closeApplyModal}
         onSaveForLater={saveForLater}
-        onStartExperience={cvId => enroll({ version: applyModal.version, id: cvId })}
+        onStartExperience={payload => enroll({ version: applyModal.version, payload })}
       />
     )}
     <AuthPromptDialog

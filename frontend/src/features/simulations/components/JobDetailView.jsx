@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import {
   ArrowRight,
   Award,
@@ -19,6 +19,7 @@ import {
   Layers,
   LockKeyhole,
   MapPin,
+  RefreshCw,
   UserCheck,
   Users,
 } from 'lucide-react'
@@ -28,6 +29,7 @@ import { localized } from '../../../shared/api/coreApi.js'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
 import Button from '../../../shared/ui/Button.jsx'
 import CompanyAvatar from './CompanyAvatar.jsx'
+import FormattedJobDescription from './FormattedJobDescription.jsx'
 import TaskRichText from './TaskRichText.jsx'
 import {
   formatDeadline,
@@ -63,267 +65,6 @@ function readableObjectives(value) {
   return items.length ? { items, text: '' } : { items: [], text: doc.body.textContent.trim() }
 }
 
-const KNOWN_JD_HEADINGS = new Set([
-  'about the role',
-  'about this role',
-  'why you will love this role',
-  "why you'll love this role",
-  'role overview',
-  'job description',
-  'job summary',
-  'overview',
-  'key responsibilities',
-  'job responsibilities',
-  'core responsibilities',
-  'main responsibilities',
-  'responsibilities',
-  'what you will do',
-  "what you'll do",
-  'candidate requirements',
-  'job requirements',
-  'requirements',
-  'qualifications',
-  'key qualifications',
-  'minimum qualifications',
-  'preferred qualifications',
-  'knowledge and experience',
-  'skill on',
-  'skills',
-  'technical skills',
-  'soft skills',
-  'must have',
-  'nice to have',
-  'skills & experience',
-  'tech stack',
-  'tech stack & skills',
-  'benefits',
-  'perks & benefits',
-  'compensation & perks',
-  'compensation & benefits',
-  'what we offer',
-  'why join us',
-  'working hours',
-  'working time',
-  'work schedule',
-  'working schedule',
-  'interview process',
-  'how to apply',
-  'mô tả công việc',
-  'tổng quan vị trí',
-  'trách nhiệm chính',
-  'nhiệm vụ chính',
-  'yêu cầu công việc',
-  'yêu cầu ứng viên',
-  'kiến thức & kinh nghiệm',
-  'kiến thức và kinh nghiệm',
-  'kỹ năng chuyên môn',
-  'yêu cầu ưu tiên',
-  'điểm cộng',
-  'quyền lợi',
-  'phúc lợi',
-  'quyền lợi & đãi ngộ',
-  'công nghệ sử dụng',
-  'thời gian làm việc',
-  'thời gian & địa điểm',
-  'địa điểm làm việc',
-  'quy trình ứng tuyển',
-])
-
-const TITLE_CASE_CONNECTORS = new Set(['and', 'or', 'of', 'for', 'in', 'on', 'to', 'with', '&'])
-
-function isTitleCaseShortHeading(trimmed) {
-  if (trimmed.length < 4 || trimmed.length > 55) return false
-  if (/[0-9.,;!?()[\]{}]/.test(trimmed)) return false
-  const words = trimmed.split(/\s+/).filter(Boolean)
-  if (words.length < 2 || words.length > 5) return false
-  return words.every((w, i) => {
-    if (i > 0 && TITLE_CASE_CONNECTORS.has(w.toLowerCase())) return true
-    return /^[A-Z][a-zA-Z&/-]*$/.test(w)
-  })
-}
-
-function isLikelyHeading(trimmed) {
-  if (!trimmed || trimmed.length > 85) return false
-  if (/^#{1,4}\s+/.test(trimmed)) return true
-  const normalized = trimmed.replace(/:$/, '').trim().toLowerCase()
-  if (KNOWN_JD_HEADINGS.has(normalized)) return true
-  if (trimmed.endsWith(':') && trimmed.length <= 65 && !/[.;!?]/.test(trimmed.slice(0, -1))) return true
-  if (isTitleCaseShortHeading(trimmed)) return true
-  if (
-    trimmed.length >= 4 &&
-    trimmed.length <= 55 &&
-    trimmed === trimmed.toUpperCase() &&
-    /[A-ZÀ-Ỹ]/.test(trimmed) &&
-    !/^[0-9\s.,/-]+$/.test(trimmed)
-  ) {
-    return true
-  }
-  return false
-}
-
-function renderBoldInline(text) {
-  const rawText = String(text || '')
-  const parts = rawText.split(/(\*\*[^*]+\*\*)/g)
-  if (parts.length === 1) {
-    if (rawText.endsWith(':') && rawText.length <= 70 && !/[.;!?]/.test(rawText.slice(0, -1))) {
-      return <strong className="jd-inline-strong">{rawText}</strong>
-    }
-    const kvMatch = rawText.match(/^([A-Za-zÀ-ỹ0-9\s/&+()-]{2,36}):\s+(.+)$/)
-    if (kvMatch && !/^https?$/i.test(kvMatch[1])) {
-      return (
-        <>
-          <strong className="jd-inline-strong">{kvMatch[1]}:</strong> {kvMatch[2]}
-        </>
-      )
-    }
-    return rawText
-  }
-  return parts.map((part, idx) =>
-    part.startsWith('**') && part.endsWith('**') && part.length > 4
-      ? <strong key={idx} className="jd-inline-strong">{part.slice(2, -2)}</strong>
-      : <Fragment key={idx}>{part}</Fragment>,
-  )
-}
-
-function parseJdSections(raw) {
-  const lines = raw.replace(/\r\n/g, '\n').split('\n')
-  const sections = []
-  let currentSection = { heading: '', blocks: [] }
-  let listBuffer = null
-  let listType = null
-  let paragraphBuffer = []
-
-  const flushList = () => {
-    if (listBuffer && listBuffer.length) {
-      currentSection.blocks.push({ type: listType, items: listBuffer })
-    }
-    listBuffer = null
-    listType = null
-  }
-
-  const flushParagraph = () => {
-    if (paragraphBuffer.length) {
-      currentSection.blocks.push({ type: 'p', lines: paragraphBuffer })
-      paragraphBuffer = []
-    }
-  }
-
-  const pushCurrentSection = () => {
-    flushList()
-    flushParagraph()
-    if (currentSection.heading || currentSection.blocks.length) {
-      sections.push(currentSection)
-    }
-  }
-
-  for (const line of lines) {
-    const trimmed = line.trim()
-    if (!trimmed) {
-      flushList()
-      flushParagraph()
-      continue
-    }
-
-    const bulletMatch = trimmed.match(/^(?:[-•*+–—✓✔])\s+(.+)$/)
-    if (bulletMatch) {
-      flushParagraph()
-      if (listType !== 'ul') {
-        flushList()
-        listType = 'ul'
-        listBuffer = []
-      }
-      listBuffer.push(bulletMatch[1].trim())
-      continue
-    }
-
-    const orderedMatch = trimmed.match(/^(\d{1,2})[.)]\s+(.+)$/)
-    if (orderedMatch) {
-      flushParagraph()
-      if (listType !== 'ol') {
-        flushList()
-        listType = 'ol'
-        listBuffer = []
-      }
-      listBuffer.push({ num: Number(orderedMatch[1]), text: orderedMatch[2].trim() })
-      continue
-    }
-
-    if (isLikelyHeading(trimmed)) {
-      pushCurrentSection()
-      const cleanHeading = trimmed.replace(/^#{1,4}\s+/, '').replace(/:$/, '').trim()
-      currentSection = { heading: cleanHeading, blocks: [] }
-      continue
-    }
-
-    flushList()
-    paragraphBuffer.push(trimmed)
-  }
-
-  pushCurrentSection()
-  return sections
-}
-
-function FormattedJobDescription({ value }) {
-  const raw = typeof value === 'string' ? value.trim() : ''
-  if (!raw) return null
-  if (/<\/?(?:p|div|br|ul|ol|li|h[1-6]|pre|code|strong|em|b|i|a|blockquote)\b/i.test(raw)) {
-    return <TaskRichText value={raw} className="job-jd-richtext" allowLinks />
-  }
-
-  const sections = parseJdSections(raw)
-
-  return (
-    <div className="job-jd-formatted">
-      {sections.map((section, sIdx) => (
-        <section key={sIdx} className="job-jd-section">
-          {section.heading && <h3 className="job-jd-heading">{section.heading}</h3>}
-          <div className="job-jd-blocks">
-            {section.blocks.map((block, bIdx) => {
-              if (block.type === 'ul') {
-                return (
-                  <ul key={bIdx} className="job-jd-bullet-list">
-                    {block.items.map((item, i) => (
-                      <li key={i}>
-                        <span className="job-jd-dot" aria-hidden="true" />
-                        <span>{renderBoldInline(item)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )
-              }
-              if (block.type === 'ol') {
-                return (
-                  <ol key={bIdx} className="job-jd-ordered-list">
-                    {block.items.map((item, i) => (
-                      <li
-                        key={i}
-                        value={item.num}
-                        className={item.text.endsWith(':') ? 'job-jd-subhead' : undefined}
-                      >
-                        {renderBoldInline(item.text)}
-                      </li>
-                    ))}
-                  </ol>
-                )
-              }
-              return (
-                <p key={bIdx} className="job-jd-paragraph">
-                  {block.lines.map((lineText, lIdx) => (
-                    <Fragment key={lIdx}>
-                      {lIdx > 0 && <br />}
-                      {renderBoldInline(lineText)}
-                    </Fragment>
-                  ))}
-                </p>
-              )
-            })}
-          </div>
-        </section>
-      ))}
-    </div>
-  )
-}
-
 export default function JobDetailView({
   catalog,
   metadata,
@@ -334,6 +75,7 @@ export default function JobDetailView({
   canBookmark = true,
   busy,
   onApply,
+  onReapply,
   onBookmark,
 }) {
   const { t, locale } = useI18n()
@@ -476,6 +218,22 @@ export default function JobDetailView({
             <Button variant="primary" className="job-detail-apply-btn" busy={busy} onClick={onApply}>
               {primaryCtaLabel}
             </Button>
+            {existingEnrollment?.status === 'COMPLETED' && onReapply && (
+              <Button
+                variant="secondary"
+                className="job-detail-reapply-btn"
+                icon={<RefreshCw size={15} />}
+                disabled={busy}
+                onClick={onReapply}
+              >
+                {t('Re-apply / Try again')}
+              </Button>
+            )}
+            {existingEnrollment?.attemptNumber > 1 && (
+              <span className="job-detail-pill">
+                {t('Attempt')} #{existingEnrollment.attemptNumber}
+              </span>
+            )}
             {!isAuthenticated && (
               <small className="job-detail-cta-hint">
                 {t('Sign in is required to save your progress.')}
@@ -579,9 +337,16 @@ export default function JobDetailView({
                     </button>
                   )}
                 </div>
-                <Button variant="primary" busy={busy} onClick={onApply}>
-                  {primaryCtaLabel}
-                </Button>
+                <div className="job-detail-bottom-cta-actions">
+                  <Button variant="primary" busy={busy} onClick={onApply}>
+                    {primaryCtaLabel}
+                  </Button>
+                  {existingEnrollment?.status === 'COMPLETED' && onReapply && (
+                    <Button variant="secondary" icon={<RefreshCw size={15} />} disabled={busy} onClick={onReapply}>
+                      {t('Re-apply / Try again')}
+                    </Button>
+                  )}
+                </div>
               </div>
             </section>
           ) : (
@@ -698,9 +463,16 @@ export default function JobDetailView({
                     {t('Select your CV first, then complete the Job Explore tasks at your own pace.')}
                   </span>
                 </div>
-                <Button variant="primary" busy={busy} onClick={onApply}>
-                  {primaryCtaLabel}
-                </Button>
+                <div className="job-detail-bottom-cta-actions">
+                  <Button variant="primary" busy={busy} onClick={onApply}>
+                    {primaryCtaLabel}
+                  </Button>
+                  {existingEnrollment?.status === 'COMPLETED' && onReapply && (
+                    <Button variant="secondary" icon={<RefreshCw size={15} />} disabled={busy} onClick={onReapply}>
+                      {t('Re-apply / Try again')}
+                    </Button>
+                  )}
+                </div>
               </div>
             </section>
           )}
