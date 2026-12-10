@@ -14,39 +14,90 @@
 |---|---|---|---|
 | Wave 1 | `TASK-01` (DEV1), `TASK-02` (DEV2) | `DONE` | `43433b8` |
 | Wave 2 | `TASK-03` (DEV1), `TASK-04` (DEV2) | `DONE` | `c824594` |
+| Wave 3 | `TASK-05` (DEV1), `TASK-06` (DEV2) | `DONE` | `8a31635` |
 
 ---
 
-## Wave 3 (Pre-Main-Merge Polish: Header Avatar Menu, Job Card Polish, Candidate Profile, Career Quizzes & Enterprise Workspace)
+## Wave 4 — Enterprise Recruitment Overhaul, 3-Pillar Fit Evaluation, Real Email & Templates, Candidate Re-apply & Notifications
 
-### Locked Shared API Contracts (Wave 3 — DEV1 produces, DEV2 consumes)
+### Locked Shared API Contracts (Wave 4 — DEV1 produces, DEV2 consumes)
 
-1. **`V51__enrich_demo_student_and_wave3_polish.sql`** (append-only; `V1–V50` untouched):
-   - Enriches existing local demo student accounts (`student@jobvibe.test`, `student01@gmail.com`) **only when profile fields are currently blank/empty** (`headline`, `about`, `location`, `skills`, `education`, `projects`) + seeds 2 sample saved jobs & 2 sample followed companies if currently 0, so Student Profile showcases full rich data immediately on demo login.
-   - Enriches `JobVibe Demo Company` (`hr@jobvibe.test`'s enterprise) **only when `about`/`industry`/`location`/`company_size`/`website` are currently blank**, so Enterprise Company Profile is populated out of the box.
-   - Fixes remaining EN copy nitpick in `datacom-software-development` (`"Binh Thanh District, TP. Hồ Chí Minh"` → `"Binh Thanh District, Ho Chi Minh City"`).
-2. **`ApplicationTrackingContracts.Entry` (additive optional fields, backward-compatible constructors):**
-   - Add optional `JsonNode translations` (containing public `vi.title` / `vi.targetRole` from `scenario_version.translations`) so Candidate Profile → Applications job titles localize smoothly in EN/VI.
-   - Populate `companyLogoUrl` fallback to `"/v2/public/company-profiles/" + enterpriseId + "/media/logo"` when `company_profile.logo_asset_id IS NOT NULL` and `v.company_logo_url IS NULL` (or expose `boolean companyHasLogo` cleanly — let's keep `companyLogoUrl` consistent with `FollowedCompany`: if `v.company_logo_url` is set use it; else if `cp.logo_asset_id IS NOT NULL` return `null` with `boolean companyHasLogo` OR return existing `companyLogoUrl` + `boolean companyHasLogo` so frontend builds `profileAsset('/v2/public/company-profiles/' + enterpriseId + '/media/logo')` safely!).
-   - **Locked field names on `ApplicationTrackingContracts.Entry`:** existing 19 fields + optional `JsonNode translations` + `boolean companyHasLogo` (with backward-compatible 9-arg & 19-arg constructors!).
-3. **`CompanyFollowDao.followedCount`:**
-   - Count only follows referencing `VERIFIED` + `ENABLED` enterprises so `followedCount` matches `list(student)` 100%.
+#### 1. Enterprise Approval & Job Management
+- `V52__enterprise_recruitment_v4_foundation.sql` (+ `demo-participation.sql`):
+  - Approves `JobVibe Demo Company` (`hr@jobvibe.test`): `verification_status='VERIFIED'`, `publishing_status='ENABLED'`, `publishing_permission=true`.
+  - Seeds 3 complete, realistic, published jobs for `JobVibe Demo Company` (`hr@jobvibe.test`):
+    1. `jobvibe-demo-backend-developer-intern` (`Backend Developer Intern`, `RECRUITMENT`, 2 Explore tasks + Quick Quiz + Rubric)
+    2. `jobvibe-demo-ai-engineer-intern` (`AI Engineer Intern`, `RECRUITMENT`, 2 Explore tasks + Quick Quiz + Rubric, 0 submissions)
+    3. `jobvibe-demo-ai-engineer-senior` (`AI Engineer Senior`, `RECRUITMENT`, 2 Explore tasks + Quick Quiz + Rubric, 0 submissions)
+- **`DELETE /v2/enterprise/scenarios/{scenarioId}`** (`ENTERPRISE` owner only):
+  - Deletes a scenario (and its draft/published versions) if it has **0 enrollments**; returns `409 CONFLICT` with clear message (`"Cannot delete a job that already has applicants. Hide/close it instead."`) if enrollments exist.
+- **`POST /v2/enterprise/scenarios/{scenarioId}/availability`** (existing): toggles `AVAILABLE` (Open/Visible) ↔ `ARCHIVED` (Hidden/Closed).
 
-### Wave 3 Task Status & Strict File Ownership
+#### 2. Candidate Profile Phone + Pre-fill + Re-apply
+- **`CandidateProfileContracts`**: add `String phone` (max 40 chars, default `""`) to `Edit`, `Details`, `Owner` (backward-compatible constructors!). NEVER leaked on public `/v2/public/candidate-profiles/{key}` unless explicitly shared (keep private on public share!).
+- **`POST /v2/enrollments`** (additive optional fields, backward-compatible!):
+  ```json
+  {
+    "scenarioVersionId": "123",
+    "cvSubmissionId": "45",
+    "applicantName": "Nguyen Van A",
+    "applicantEmail": "student@jobvibe.test",
+    "applicantPhone": "0901234567",
+    "applicantNote": "Optional note",
+    "resubmit": false
+  }
+  ```
+  - `resubmit: false` (default): backward-compatible — returns existing enrollment if present.
+  - `resubmit: true`: allowed when existing enrollment is `COMPLETED`; creates a new enrollment (`attempt_number = max + 1`, `resubmitted_after_review = true` if any previous attempt had review/evaluation), persists contact fields + CV, and returns the new enrollment!
+
+#### 3. Enterprise Applicants Table (`GET /v2/enterprises/{id}/analytics/participants`)
+- Query params: existing `scenarioId`, `status`, `from`, `to`, `q`, `sort` (`OLDEST` | `RECENT` | `NAME` | `PROGRESS`), `page`, **NEW `size`** (`10` or `20`, default `20`).
+- **`ScenarioContracts.AnalyticsParticipant`** (additive fields, backward-compatible constructor!):
+  - Existing: `reference` (enrollmentId), `displayName`, `versionNumber`, `status`, `enrolledAt`, `completedAt`, `finalizedTasks`, `requiredTasks`, `cvSubmissionId`, `completionReference`, `canInvite`, `invitation`, `researchAllowed`
+  - **NEW additive fields:** `applicantName`, `applicantEmail`, `applicantPhone`, `applicantNote`, `attemptNumber` (int), `resubmittedAfterReview` (boolean), `reviewStage` (`SHARED` | `REVIEWING` | `REVIEWED` | `INVITED` | `NOT_SUITABLE`), `cvMatchPercent` (Integer nullable), `fitSignal` (`HIGH_FIT` | `MODERATE_FIT` | `NEEDS_REVIEW` | `NOT_EVALUATED`), `hrDecision` (`PENDING` | `SHORTLISTED` | `NOT_SUITABLE`), `hasExploreWork` (boolean), `emailDeliveryStatus` (`SENT` | `IN_APP_ONLY` | `FAILED` | `null`).
+- **`ScenarioContracts.AnalyticsParticipantsPage`**: keep `items`, `hasNext`, add `long totalCount` (backward-compatible 2-arg constructor!).
+
+#### 4. 3-Pillar Fit Evaluation Drawer (`GET /v2/enterprise/applications/{enrollmentId}/evaluation`)
+- **Side effect on open:** Automatically marks `review_started_at = CURRENT_TIMESTAMP` if not yet recorded (syncing candidate's `/dashboard?tab=applications` tracker to `Employer reviewing`!).
+- **`ApplicationEvaluationContracts.ApplicationEvaluation`** (additive fields, backward-compatible!):
+  - Existing: `enrollmentId`, `cvMatchPercent`, `cvMatchBreakdown` (`matchedOnCv`, `missingOnCvOrVerifyInWorkSample`), `objectiveWorkSummary`, `rubricAssessment`, `suggestedInterviewQuestions`, `feedbackDraft`, `hrDecision`, `feedbackSentAt`, `provenance`, `updatedAt`.
+  - **NEW additive fields:**
+    - `fitSignal`: `"HIGH_FIT"` | `"MODERATE_FIT"` | `"NEEDS_REVIEW"`
+    - `fitSummary`: concise 1–2 sentence quick-scan overview combining all 3 pillars (reference-only, NOT pass/fail!)
+    - `workTakeaway`: concise conclusion on Job Explore work sample
+    - `originalWorkSample`: `List<SubmittedTaskEvidence>` (`{ taskPosition, taskTitle, deliverables: [{ name, format, contentText, contentUrl, fileAssetId, fileName }] }`)
+    - `quizTakeaway`: concise conclusion comparing Quick Screening Quiz to JD
+    - `quizAnswers`: `List<QuizAnswerEvidence>` (`{ question, answer }`)
+    - `reviewStage`: `"SHARED"` | `"REVIEWING"` | `"REVIEWED"` | `"INVITED"` | `"NOT_SUITABLE"`
+    - `attemptNumber`: `int`
+    - `resubmittedAfterReview`: `boolean`
+    - `applicantName`, `applicantEmail`, `applicantPhone`, `applicantNote`
+- **`PATCH /v2/enterprise/applications/{enrollmentId}/stage`**: quick manual stage update (`REVIEWING` | `REVIEWED` | `INVITED` | `NOT_SUITABLE`) synced to Candidate tracker!
+
+#### 5. Real Email Config, Reusable Templates, Single & Bulk Decision (`INVITE` / `REJECT`), Candidate In-App Notifications
+- **`GET /v2/enterprise/email-config`** & **`PUT /v2/enterprise/email-config`**:
+  - Supports `provider`: `"NONE"` | `"SMTP"` | `"RESEND"`
+  - Fields on PUT: `provider`, `fromName`, `fromEmail`, `smtpHost`, `smtpPort`, `smtpUsername`, `smtpPassword` (optional on update — blank preserves existing encrypted secret!), `smtpStartTls` (boolean), `resendApiKey` (optional on update — blank preserves existing!).
+  - GET returns masked/safe metadata (`configured`, `provider`, `fromName`, `fromEmail`, `smtpHost`, `smtpPort`, `smtpUsername`, `smtpStartTls`, `hasSecret`, `updatedAt`) — **NEVER returns raw password or API key!**
+- **`POST /v2/enterprise/email-config/test`**: body `{ "toEmail": "real@example.com" }` → sends a real test email via saved config and returns `{ "sent": true/false, "message": "..." }`.
+- **`GET/POST/PUT/DELETE /v2/enterprise/email-templates`**:
+  - Fields: `id`, `kind` (`"INVITE"` | `"REJECT"`), `name`, `subject`, `body`, `isDefault`, `updatedAt`.
+  - Auto-seeded starter EN/VI Invite & Reject templates if enterprise has none.
+- **`POST /v2/enterprise/applications/{enrollmentId}/decision`** & **`POST /v2/enterprise/applications/bulk-decision`**:
+  - Single body: `{ "decision": "INVITE" | "REJECT", "subject": "...", "body": "...", "templateId": null, "sendEmail": true }`
+  - Bulk body: `{ "enrollmentIds": ["1","2"], "decision": "INVITE" | "REJECT", "subject": "...", "body": "...", "templateId": null, "sendEmail": true }` (up to 50 per batch)
+  - Resolves placeholders (`{{candidateName}}`, `{{jobTitle}}`, `{{companyName}}`, `{{feedback}}`), updates `hr_decision` + `reviewed_at` (+ `invited_at` for `INVITE`), creates a **Candidate In-App Notification** (`candidate_notification`), attempts **REAL email delivery** when `sendEmail=true` & email config enabled, and returns exact honest status (`emailStatus: "SENT" | "IN_APP_ONLY" | "FAILED"`, `emailError`, `notifiedInApp: true`).
+- **Candidate In-App Notifications (`STUDENT` only):**
+  - `GET /v2/me/notifications` → `{ "unreadCount": 2, "items": [{ "id", "kind", "title", "message", "companyName", "jobTitle", "jobSlug", "enrollmentId", "emailDelivered", "read", "createdAt" }] }`
+  - `POST /v2/me/notifications/{id}/read` & `POST /v2/me/notifications/read-all` → marks read!
+
+---
+
+## Wave 4 Task Status & Strict File Ownership
 
 | Task ID | Owner | Reviewer | Status | Exclusive File Ownership |
 |---|---|---|---|---|
-| [TASK-05](tasks/TASK-05-backend-demo-enrichment-wave3-polish.md) | DEV1 | DEV2 | `DONE` (merged `aad75da`, rev `f602f4f`) | `backend/**` (`V51__*.sql`, `CompanyFollowDao`, `ApplicationTrackingDao`, `ApplicationTrackingContracts`, `MigrationPreflightService`, backend tests) |
-| [TASK-06](tasks/TASK-06-frontend-header-profile-quizzes-enterprise.md) | DEV2 | DEV1 | `DONE` (merged `05fc7ef`, rev `bcb812b` + Coordinator scroll fix) | `frontend/**` (Header + Account Avatar Dropdown, IT Jobs pagination scroll + card/logo polish, Candidate Profile zoom fix + merged Saved & Following tab + Agent memory cleanup, Career Quizzes & Results redesign, Enterprise Workspace unified navy theme + `Explore Library` rename + `/enterprise/guide` page + Company Profile layout fix, frontend tests & i18n) |
+| [TASK-07](tasks/TASK-07-backend-enterprise-eval-email-reapply.md) | DEV1 | DEV2 | `READY` | `backend/**` (`pom.xml` if adding `spring-boot-starter-mail`, `V52__*.sql`, `demo-participation.sql`, enterprise email/template/approval/delete, enrollment contact+reapply, 3-pillar evaluation+PDFBox, candidate notifications, backend tests) |
+| [TASK-08](tasks/TASK-08-frontend-enterprise-wizard-eval-email-reapply.md) | DEV2 | DEV1 | `READY` | `frontend/**` (Enterprise 3-tab sidebar, Job Wizard autosave+JD toolbar+Explore templates+Quiz presets, Recruitment Management clickable+Delete/Hide, Candidates & Evaluation 2-level table+3-pillar Fit Drawer+Email Settings/Templates+Bulk Invite/Reject, Candidate Profile phone+Apply pre-fill+Re-apply+Notification Bell, frontend tests & i18n) |
 
-### Wave 3 Coordinator Acceptance Summary (2026-12-10)
-- **Integrated Branch:** `jobvibe_refactor_plan` (0-conflict merge of DEV1 `bcb812b` + DEV2 `f602f4f`, plus Coordinator post-render pagination scroll fix in `CoreCatalogPage.jsx`; Flyway `V1–V50` untouched, append-only `V51`).
-- **Automated Gates (Integrated):**
-  - `frontend`: `npm run check` → `PASS` (`eslint --max-warnings=0` 0 warnings, `57/57` test files / `556/556` Vitest tests, `vite build` 1.52s).
-  - `backend`: `.\mvnw.cmd verify` → `BUILD SUCCESS` (`653` tests, `0` failures, `0` errors, `7` opt-in skips; `Wave3DemoAndPolishIntegrationTest` 2/2 including V50→V51 upgrade; `LayerDependencyTest` 10/10; `spotless:check` 451/451 clean).
-- **Live Browser E2E on `http://localhost:18580` (`jobvibe-refactor`, PG17 `V1–V51` + 4 Career Quizzes + Demo Accounts):**
-  - `PASS` across Desktop (`1440×900`), Zoom-out (`1920×1200`), and Mobile (`390×844`), EN & VI, Guest + Student (`student@jobvibe.test`) + Enterprise HR (`hr@jobvibe.test`): `0` console errors, `0` unexpected HTTP `>=400`, `0` horizontal overflow.
-  - Verified Header order (`How it works` last) + circular `AccountAvatarMenu` across roles; IT Jobs vibrant monograms, tight title–company spacing, experience requirement pills, and `Next page` / `First page` auto-scroll (`scrollY = 0px`); Career Quizzes navy hero + 4 cards (plus DEV1 live 42-question RIASEC SVG Radar submission); Student Profile `V51` rich data + zero zoom-out bloat (`tabs = 48px`) + merged `Saved & Following` tab (`2 | 2`) + no `Agent memory` Hero button; Enterprise `Explore Library` / `Kho bài Khám phá`, `/enterprise/guide` 5-section accordion, unified headers, and `/enterprise/profile` layout + `V51` `JobVibe Demo Company`.
-  - `careersimfresh:8080` and `feature/jobvibe-job-discovery` remain completely untouched.
-
-> **ZERO OVERLAP RULE:** DEV1 touches ONLY `backend/**` (+ `.agent/coord/handoffs/TASK-05-dev1.md`). DEV2 touches ONLY `frontend/**` (+ `.agent/coord/handoffs/TASK-06-dev2.md`).
+> **ZERO OVERLAP RULE:** DEV1 touches ONLY `backend/**` (+ `.agent/coord/handoffs/TASK-07-dev1.md`). DEV2 touches ONLY `frontend/**` (+ `.agent/coord/handoffs/TASK-08-dev2.md`).
