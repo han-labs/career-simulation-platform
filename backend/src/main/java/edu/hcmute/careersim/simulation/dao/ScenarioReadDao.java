@@ -159,21 +159,27 @@ public class ScenarioReadDao {
             filterArgs.add(experienceMode);
         }
         if (!location.isEmpty()) {
-            String foldedLoc = foldVietnamese(location).replace(".", "").strip();
+            String foldedLoc =
+                    foldVietnamese(location).replace(".", "").replaceAll("\\s+", " ").strip();
             if ("remote".equals(foldedLoc)) {
                 whereClause.append(
                         " AND (v.work_mode='REMOTE' OR strpos(lower(COALESCE(v.location,'')),'remote')>0)");
-            } else if ("hcm".equals(foldedLoc)
-                    || "hcmc".equals(foldedLoc)
-                    || "tp hcm".equals(foldedLoc)
-                    || "tphcm".equals(foldedLoc)) {
+            } else if (Set.of(
+                            "hcm",
+                            "hcmc",
+                            "tp hcm",
+                            "tphcm",
+                            "ho chi minh",
+                            "tp ho chi minh",
+                            "ho chi minh city")
+                    .contains(foldedLoc)) {
+                String normalizedCol = "replace(" + pgFold("COALESCE(v.location,'')") + ",'.','')";
                 whereClause
-                        .append(" AND (strpos(replace(")
-                        .append(pgFold("COALESCE(v.location,'')"))
-                        .append(",'.',''),'ho chi minh')>0 OR strpos(replace(")
-                        .append(pgFold("COALESCE(v.location,'')"))
-                        .append(",'.',''),?)>0)");
-                filterArgs.add(foldedLoc);
+                        .append(" AND (strpos(")
+                        .append(normalizedCol)
+                        .append(",'ho chi minh')>0 OR strpos(")
+                        .append(normalizedCol)
+                        .append(",'hcm')>0)");
             } else {
                 whereClause
                         .append(" AND strpos(replace(")

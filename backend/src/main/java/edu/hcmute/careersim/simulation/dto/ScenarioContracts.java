@@ -524,7 +524,18 @@ public final class ScenarioContracts {
             String title,
             String description,
             boolean required,
-            String taskType) {}
+            String taskType,
+            JsonNode translations) {
+        public TaskOutline(
+                String id,
+                int position,
+                String title,
+                String description,
+                boolean required,
+                String taskType) {
+            this(id, position, title, description, required, taskType, null);
+        }
+    }
 
     public record ParticipationSummary(
             String scenarioVersionId,

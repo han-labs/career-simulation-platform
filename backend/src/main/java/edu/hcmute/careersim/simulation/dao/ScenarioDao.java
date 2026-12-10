@@ -1,8 +1,11 @@
 package edu.hcmute.careersim.simulation.dao;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import edu.hcmute.careersim.common.exception.NotFoundException;
 import edu.hcmute.careersim.common.value.CoreValues;
 import edu.hcmute.careersim.simulation.dto.ScenarioContracts.*;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -601,27 +604,29 @@ public class ScenarioDao {
             sql +=
                     " AND EXISTS (SELECT 1 FROM public.candidate_saved_scenario b WHERE b.scenario_id=s.id AND b.student_id=?)";
         sql += " ORDER BY s.id LIMIT ?";
-        return jdbc
-                .query(
-                        sql,
-                        (r, n) ->
-                                new Summary(
-                                        Long.toString(r.getLong(1)),
-                                        r.getString(2),
-                                        Long.toString(r.getLong(3)),
-                                        Long.toString(r.getLong(4)),
-                                        r.getString(5),
-                                        r.getString(6),
-                                        null,
-                                        new PublicMedia(
-                                                r.getString(7),
-                                                r.getString(8),
-                                                r.getString(9),
-                                                r.getString(10))),
-                        args.toArray())
-                .stream()
+        return jdbc.query(sql, (r, n) -> mapCatalogBaseSummary(r), args.toArray()).stream()
                 .map(s -> publicSummary(s, version(CoreValues.id(s.scenarioVersionId()), false)))
                 .toList();
+    }
+
+    public Optional<Summary> findPublishedSummaryBySlug(String slug) {
+        String sql =
+                "SELECT s.id,s.slug,v.id AS version_id,s.enterprise_id,e.name,s.industry_code,v.card_image_url,v.hero_image_url,v.company_logo_url,v.overview_video_url FROM public.scenario s JOIN public.scenario_version v ON v.id=s.current_version_id JOIN public.enterprise e ON e.id=s.enterprise_id WHERE s.slug=? AND s.availability_status='AVAILABLE' AND v.status='PUBLISHED' AND s.current_version_id IS NOT NULL";
+        return jdbc.query(sql, (r, n) -> mapCatalogBaseSummary(r), slug).stream()
+                .findFirst()
+                .map(s -> publicSummary(s, version(CoreValues.id(s.scenarioVersionId()), false)));
+    }
+
+    private Summary mapCatalogBaseSummary(ResultSet r) throws SQLException {
+        return new Summary(
+                Long.toString(r.getLong(1)),
+                r.getString(2),
+                Long.toString(r.getLong(3)),
+                Long.toString(r.getLong(4)),
+                r.getString(5),
+                r.getString(6),
+                null,
+                new PublicMedia(r.getString(7), r.getString(8), r.getString(9), r.getString(10)));
     }
 
     public Summary publicSummary(Summary base, Version version) {
@@ -647,7 +652,8 @@ public class ScenarioDao {
                                                 t.title(),
                                                 t.workplaceContext(),
                                                 t.required(),
-                                                t.taskType()))
+                                                t.taskType(),
+                                                publicTaskTranslations(t.translations())))
                         .toList();
         return new Summary(
                 base.id(),
@@ -660,6 +666,33 @@ public class ScenarioDao {
                 base.media(),
                 outlines,
                 List.copyOf(mergedSkills.values()));
+    }
+
+    private JsonNode publicTaskTranslations(JsonNode raw) {
+        if (raw == null || !raw.isObject() || raw.isEmpty()) {
+            return CoreValues.tree(Map.of());
+        }
+        var filteredLocales = new LinkedHashMap<String, Map<String, String>>();
+        var fields = raw.fields();
+        while (fields.hasNext()) {
+            var entry = fields.next();
+            JsonNode localeObj = entry.getValue();
+            if (localeObj == null || !localeObj.isObject()) {
+                continue;
+            }
+            var publicFields = new LinkedHashMap<String, String>();
+            if (localeObj.hasNonNull("title") && localeObj.get("title").isTextual()) {
+                publicFields.put("title", localeObj.get("title").asText());
+            }
+            if (localeObj.hasNonNull("workplaceContext")
+                    && localeObj.get("workplaceContext").isTextual()) {
+                publicFields.put("workplaceContext", localeObj.get("workplaceContext").asText());
+            }
+            if (!publicFields.isEmpty()) {
+                filteredLocales.put(entry.getKey(), publicFields);
+            }
+        }
+        return CoreValues.tree(filteredLocales);
     }
 
     public Optional<Long> bySlug(String slug) {

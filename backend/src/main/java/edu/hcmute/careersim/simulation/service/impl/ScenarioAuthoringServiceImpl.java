@@ -561,15 +561,7 @@ public class ScenarioAuthoringServiceImpl
 
     @Transactional(readOnly = true)
     public Summary find(String slug) {
-        long v =
-                dao.bySlug(slug)
-                        .orElseThrow(() -> new NotFoundException("Published scenario not found."));
-        var version = dao.version(v, false);
-        var s =
-                dao.catalog(CoreValues.id(version.scenarioId()) - 1, 1).stream()
-                        .filter(x -> x.slug().equals(slug))
-                        .findFirst()
-                        .orElseThrow(() -> new NotFoundException("Published scenario not found."));
-        return dao.publicSummary(s, version);
+        return dao.findPublishedSummaryBySlug(slug)
+                .orElseThrow(() -> new NotFoundException("Published scenario not found."));
     }
 }
