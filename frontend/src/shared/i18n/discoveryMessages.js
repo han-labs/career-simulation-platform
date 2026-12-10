@@ -485,4 +485,8 @@ export const discoveryMessages = {
   'Please enter a valid email address.': 'Vui lòng nhập địa chỉ email hợp lệ.',
   'Please enter a valid phone number.': 'Vui lòng nhập số điện thoại hợp lệ.',
   'Please choose or upload a PDF CV.': 'Vui lòng chọn hoặc tải lên một tệp CV PDF.',
+  'Please confirm sharing consent before submitting your application.': 'Vui lòng xác nhận đồng ý chia sẻ hồ sơ trước khi gửi ứng tuyển.',
+  'this company': 'doanh nghiệp này',
+  'All candidates processed successfully.': 'Đã xử lý xong toàn bộ ứng viên.',
+  'Some candidates failed to process.': 'Một số ứng viên chưa xử lý thành công.',
 }

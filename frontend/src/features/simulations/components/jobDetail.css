@@ -597,6 +597,45 @@ button.job-detail-heart-btn:disabled {
   background: #eaf5fd;
 }
 
+.apply-consent-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 44px;
+  padding: 12px 14px;
+  border: 1px solid #bfdbfe;
+  border-radius: 10px;
+  background: #eff6ff;
+  color: #1e3a8a;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+.apply-consent-box:focus-within {
+  outline: 2px solid #0072bd;
+  outline-offset: 2px;
+}
+
+.apply-consent-box.is-unchecked {
+  border-color: #fca5a5;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.apply-consent-box input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  flex-shrink: 0;
+  accent-color: #0072bd;
+}
+
+.apply-consent-icon {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
 @media (max-width: 960px) {
   .job-detail-layout {
     grid-template-columns: 1fr;

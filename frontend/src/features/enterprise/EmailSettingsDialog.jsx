@@ -15,16 +15,18 @@ export default function EmailSettingsDialog({ onClose, onSaved }) {
   const [saveNotice, setSaveNotice] = useState('')
   const [testResult, setTestResult] = useState(null)
 
-  const [provider, setProvider] = useState('NONE')
+  const [provider, setProvider] = useState('DISABLED')
   const [fromName, setFromName] = useState('')
   const [fromEmail, setFromEmail] = useState('')
+  const [replyTo, setReplyTo] = useState('')
   const [smtpHost, setSmtpHost] = useState('smtp.gmail.com')
   const [smtpPort, setSmtpPort] = useState(587)
   const [smtpUsername, setSmtpUsername] = useState('')
   const [smtpPassword, setSmtpPassword] = useState('')
-  const [smtpStartTls, setSmtpStartTls] = useState(true)
+  const [smtpTls, setSmtpTls] = useState(true)
   const [resendApiKey, setResendApiKey] = useState('')
-  const [hasSecret, setHasSecret] = useState(false)
+  const [hasSmtpPassword, setHasSmtpPassword] = useState(false)
+  const [hasResendApiKey, setHasResendApiKey] = useState(false)
   const [testToEmail, setTestToEmail] = useState('')
 
   useEffect(() => {
@@ -32,14 +34,16 @@ export default function EmailSettingsDialog({ onClose, onSaved }) {
     apiRequest('/v2/enterprise/email-config', { signal: controller.signal })
       .then(cfg => {
         if (controller.signal.aborted || !cfg) return
-        setProvider(cfg.provider || 'NONE')
+        setProvider(cfg.provider === 'NONE' || !cfg.provider ? 'DISABLED' : cfg.provider)
         setFromName(cfg.fromName || '')
         setFromEmail(cfg.fromEmail || '')
+        setReplyTo(cfg.replyTo || '')
         setSmtpHost(cfg.smtpHost || 'smtp.gmail.com')
         setSmtpPort(cfg.smtpPort || 587)
         setSmtpUsername(cfg.smtpUsername || '')
-        setSmtpStartTls(cfg.smtpStartTls !== false)
-        setHasSecret(Boolean(cfg.hasSecret))
+        setSmtpTls(cfg.smtpTls !== false)
+        setHasSmtpPassword(Boolean(cfg.hasSmtpPassword))
+        setHasResendApiKey(Boolean(cfg.hasResendApiKey))
       })
       .catch(failure => {
         if (!controller.signal.aborted) {
@@ -65,17 +69,19 @@ export default function EmailSettingsDialog({ onClose, onSaved }) {
           provider,
           fromName: fromName.trim(),
           fromEmail: fromEmail.trim(),
+          replyTo: replyTo.trim(),
           smtpHost: provider === 'SMTP' ? smtpHost.trim() : '',
           smtpPort: provider === 'SMTP' ? (Number(smtpPort) || 587) : 587,
           smtpUsername: provider === 'SMTP' ? smtpUsername.trim() : '',
           smtpPassword: provider === 'SMTP' && smtpPassword ? smtpPassword : '',
-          smtpStartTls: provider === 'SMTP' ? Boolean(smtpStartTls) : true,
+          smtpTls: provider === 'SMTP' ? Boolean(smtpTls) : true,
           resendApiKey: provider === 'RESEND' && resendApiKey ? resendApiKey : '',
         },
         undefined,
         'PUT',
       )
-      setHasSecret(Boolean(saved?.hasSecret))
+      setHasSmtpPassword(Boolean(saved?.hasSmtpPassword))
+      setHasResendApiKey(Boolean(saved?.hasResendApiKey))
       setSmtpPassword('')
       setResendApiKey('')
       setSaveNotice(t('Email configuration saved.'))
@@ -127,7 +133,7 @@ export default function EmailSettingsDialog({ onClose, onSaved }) {
 
           <div className="enterprise-provider-grid" role="radiogroup" aria-label={t('Email delivery provider')}>
             {[
-              { id: 'NONE', label: 'In-app notifications only', desc: 'Deliver updates via candidate bell without external email.' },
+              { id: 'DISABLED', label: 'In-app notifications only', desc: 'Deliver updates via candidate bell without external email.' },
               { id: 'SMTP', label: 'SMTP (Gmail / Custom)', desc: 'Use Gmail App Password or your company SMTP server.' },
               { id: 'RESEND', label: 'Resend API', desc: 'Send transactional HR emails via verified Resend domain.' },
             ].map(item => (
@@ -145,7 +151,7 @@ export default function EmailSettingsDialog({ onClose, onSaved }) {
             ))}
           </div>
 
-          {provider !== 'NONE' && (
+          {provider !== 'DISABLED' && (
             <div className="enterprise-modal-grid2">
               <label className="cs-field">
                 <span>{t('Sender name')}</span>
@@ -191,15 +197,15 @@ export default function EmailSettingsDialog({ onClose, onSaved }) {
                   <input
                     type="password"
                     autoComplete="new-password"
-                    required={!hasSecret}
+                    required={!hasSmtpPassword}
                     value={smtpPassword}
                     onChange={e => setSmtpPassword(e.target.value)}
-                    placeholder={hasSecret ? t('Encrypted secret saved — leave blank to keep') : 'xxxx xxxx xxxx xxxx'}
+                    placeholder={hasSmtpPassword ? t('Encrypted secret saved — leave blank to keep') : 'xxxx xxxx xxxx xxxx'}
                   />
                 </label>
               </div>
               <label className="enterprise-check-inline">
-                <input type="checkbox" checked={smtpStartTls} onChange={e => setSmtpStartTls(e.target.checked)} />
+                <input type="checkbox" checked={smtpTls} onChange={e => setSmtpTls(e.target.checked)} />
                 <span>{t('Use STARTTLS encryption')}</span>
               </label>
             </div>
@@ -212,10 +218,10 @@ export default function EmailSettingsDialog({ onClose, onSaved }) {
                 <input
                   type="password"
                   autoComplete="new-password"
-                  required={!hasSecret}
+                  required={!hasResendApiKey}
                   value={resendApiKey}
                   onChange={e => setResendApiKey(e.target.value)}
-                  placeholder={hasSecret ? t('Encrypted secret saved — leave blank to keep') : 're_...'}
+                  placeholder={hasResendApiKey ? t('Encrypted secret saved — leave blank to keep') : 're_...'}
                 />
               </label>
             </div>
@@ -233,7 +239,7 @@ export default function EmailSettingsDialog({ onClose, onSaved }) {
             </Button>
           </div>
 
-          {provider !== 'NONE' && (
+          {provider !== 'DISABLED' && (
             <div className="enterprise-test-send-box">
               <strong>{t('Send a test email')}</strong>
               <div className="enterprise-test-send-row">

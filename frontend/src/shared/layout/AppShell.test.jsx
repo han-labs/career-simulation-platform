@@ -296,8 +296,8 @@ it('renders NotificationBell for STUDENT with unread badge, marks all read, and 
         items: [
           {
             id: 'n1',
-            type: 'INVITE',
-            title: 'Invited to interview',
+            kind: 'APPLICATION_INVITE',
+            title: 'Round 1 Technical Chat',
             companyName: 'TechNova Corp',
             jobTitle: 'Backend Java Engineer',
             body: 'We would love to invite you for an interview.',
@@ -307,7 +307,7 @@ it('renders NotificationBell for STUDENT with unread badge, marks all read, and 
           },
           {
             id: 'n2',
-            type: 'NOT_SUITABLE',
+            kind: 'APPLICATION_REJECT',
             title: 'Application update',
             companyName: 'FinPulse',
             jobTitle: 'QA Engineer',
@@ -331,6 +331,8 @@ it('renders NotificationBell for STUDENT with unread badge, marks all read, and 
   fireEvent.click(bell)
   const popover = await screen.findByRole('dialog', { name: 'Notifications' })
   expect(within(popover).getByText(/Backend Java Engineer.*TechNova Corp/)).toBeTruthy()
+  expect(within(popover).getByText('Round 1 Technical Chat').className).toContain('notif-bell-pill--invited')
+  expect(within(popover).getByText('Application update').className).toContain('notif-bell-pill--closed')
   expect(within(popover).getByText('Email sent')).toBeTruthy()
 
   fireEvent.click(within(popover).getByRole('button', { name: 'Mark all read' }))

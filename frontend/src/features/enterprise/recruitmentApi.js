@@ -38,3 +38,36 @@ export function parseUploadedTemplateFile(fileName, rawText) {
   }
   return { name: baseName.slice(0, 120), subject: extractedSubject.slice(0, 240), body }
 }
+
+export function sanitizeHttpUrl(raw) {
+  if (!raw || typeof raw !== 'string') return null
+  try {
+    const parsed = new URL(raw.trim())
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.href : null
+  } catch {
+    return null
+  }
+}
+
+export function flattenQuizQuestions(quizAnswers = []) {
+  if (!Array.isArray(quizAnswers)) return []
+  const items = []
+  quizAnswers.forEach(entry => {
+    if (Array.isArray(entry?.questions)) {
+      entry.questions.forEach(q => {
+        items.push({
+          taskTitle: entry.taskTitle || '',
+          question: q?.questionText || q?.question || q?.questionId || '',
+          answer: q?.selectedAnswer || q?.answer || '',
+        })
+      })
+    } else if (entry && (entry.questionText || entry.question || entry.selectedAnswer || entry.answer)) {
+      items.push({
+        taskTitle: entry.taskTitle || '',
+        question: entry.questionText || entry.question || '',
+        answer: entry.selectedAnswer || entry.answer || '',
+      })
+    }
+  })
+  return items
+}

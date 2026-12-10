@@ -69,12 +69,30 @@ it('renders Evidence-First drawer with original work first, AI reference, and fe
     ],
     originalWorkSample: [
       {
-        taskPosition: 1,
+        taskId: '10',
+        position: 1,
         taskTitle: 'API Idempotency',
-        deliverables: [{ name: 'Design summary', format: 'TEXT', contentText: 'Use unique index + idempotency key header.' }],
+        taskType: 'PRACTICAL',
+        deliverables: [
+          { definitionName: 'Design summary', format: 'TEXT', contentText: 'Use unique index + idempotency key header.' },
+          { definitionName: 'Demo repo', format: 'URL', contentUrl: 'https://github.com/example/orders-api' },
+          { definitionName: 'Invalid script link', format: 'URL', contentUrl: 'javascript:alert(1)' },
+        ],
       },
     ],
-    quizAnswers: [{ question: 'Start availability?', answer: 'Immediately' }],
+    quizAnswers: [
+      {
+        taskTitle: 'Screening Quiz',
+        questions: [
+          {
+            questionId: 'q1',
+            questionText: 'Start availability?',
+            options: ['Immediately', 'In 2 weeks'],
+            selectedAnswer: 'Immediately',
+          },
+        ],
+      },
+    ],
     suggestedInterviewQuestions: ['How would you handle key expiration?'],
     hrDecision: 'PENDING',
     reviewStage: 'REVIEWING',
@@ -108,6 +126,10 @@ it('renders Evidence-First drawer with original work first, AI reference, and fe
   expect(await screen.findByText('78%')).toBeTruthy()
   expect(screen.getByText('78 / 100%')).toBeTruthy()
   expect(screen.getByText('Use unique index + idempotency key header.')).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'https://github.com/example/orders-api' }).getAttribute('href')).toBe('https://github.com/example/orders-api')
+  expect(screen.queryByRole('link', { name: 'javascript:alert(1)' })).toBeNull()
+  expect(screen.getByText('javascript:alert(1)')).toBeTruthy()
+  expect(screen.getByText('Start availability?')).toBeTruthy()
   expect(screen.getByText('Immediately')).toBeTruthy()
   expect(screen.getByText('Used unique constraint on request_id')).toBeTruthy()
 

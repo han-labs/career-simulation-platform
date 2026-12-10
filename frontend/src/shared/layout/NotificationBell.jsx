@@ -14,7 +14,7 @@ function normalizePayload(data) {
 }
 
 function decisionTone(item) {
-  const raw = `${item?.type || ''} ${item?.hrDecision || ''} ${item?.title || ''}`.toUpperCase()
+  const raw = `${item?.kind || ''} ${item?.type || ''} ${item?.hrDecision || ''} ${item?.title || ''}`.toUpperCase()
   if (raw.includes('INVIT') || raw.includes('SHORTLIST')) return 'invited'
   if (raw.includes('NOT_SUITABLE') || raw.includes('REJECT')) return 'closed'
   return 'neutral'

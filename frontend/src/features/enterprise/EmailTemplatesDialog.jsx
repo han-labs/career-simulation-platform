@@ -21,11 +21,11 @@ export default function EmailTemplatesDialog({ initialKind = 'INVITE', onClose, 
   const [filterKind, setFilterKind] = useState('ALL')
   const [editingId, setEditingId] = useState(null)
 
-  const [kind, setKind] = useState(initialKind)
+  const [templateType, setTemplateType] = useState(initialKind)
   const [name, setName] = useState('')
-  const [subject, setSubject] = useState('')
-  const [body, setBody] = useState('')
-  const [isDefault, setIsDefault] = useState(false)
+  const [subjectTemplate, setSubjectTemplate] = useState('')
+  const [bodyTemplate, setBodyTemplate] = useState('')
+  const [defaultTemplate, setDefaultTemplate] = useState(false)
 
   async function loadTemplates(signal) {
     const rows = await apiRequest('/v2/enterprise/email-templates', signal ? { signal } : undefined)
@@ -39,7 +39,7 @@ export default function EmailTemplatesDialog({ initialKind = 'INVITE', onClose, 
         if (controller.signal.aborted) return
         setTemplates(list)
         if (list.length > 0) {
-          const preferred = list.find(item => item.kind === initialKind) || list[0]
+          const preferred = list.find(item => item.templateType === initialKind) || list[0]
           selectForEdit(preferred)
         }
       })
@@ -54,33 +54,33 @@ export default function EmailTemplatesDialog({ initialKind = 'INVITE', onClose, 
 
   function selectForEdit(tpl) {
     setEditingId(tpl.id)
-    setKind(tpl.kind || 'INVITE')
+    setTemplateType(tpl.templateType || 'INVITE')
     setName(tpl.name || '')
-    setSubject(tpl.subject || '')
-    setBody(tpl.body || '')
-    setIsDefault(Boolean(tpl.isDefault))
+    setSubjectTemplate(tpl.subjectTemplate || '')
+    setBodyTemplate(tpl.bodyTemplate || '')
+    setDefaultTemplate(Boolean(tpl.defaultTemplate))
     setNotice('')
     setError('')
   }
 
   function startNew() {
     setEditingId(null)
-    setKind(filterKind === 'REJECT' ? 'REJECT' : 'INVITE')
+    setTemplateType(filterKind === 'REJECT' ? 'REJECT' : 'INVITE')
     setName('')
-    setSubject('')
-    setBody('')
-    setIsDefault(false)
+    setSubjectTemplate('')
+    setBodyTemplate('')
+    setDefaultTemplate(false)
     setNotice('')
     setError('')
   }
 
   function insertPlaceholder(token) {
     const el = bodyRef.current
-    const current = body || ''
+    const current = bodyTemplate || ''
     const start = el ? el.selectionStart : current.length
     const end = el ? el.selectionEnd : current.length
     const next = current.slice(0, start) + token + current.slice(end)
-    setBody(next)
+    setBodyTemplate(next)
     window.requestAnimationFrame(() => {
       if (!bodyRef.current) return
       bodyRef.current.focus()
@@ -95,8 +95,8 @@ export default function EmailTemplatesDialog({ initialKind = 'INVITE', onClose, 
       const text = await file.text()
       const parsed = parseUploadedTemplateFile(file.name, text)
       if (!name.trim() && parsed.name) setName(parsed.name)
-      if (parsed.subject) setSubject(parsed.subject)
-      setBody(parsed.body)
+      if (parsed.subject) setSubjectTemplate(parsed.subject)
+      setBodyTemplate(parsed.body)
       setNotice(t('Loaded content from uploaded template file.'))
     } catch {
       setError(t('Could not read the uploaded template file.'))
@@ -109,7 +109,13 @@ export default function EmailTemplatesDialog({ initialKind = 'INVITE', onClose, 
     setError('')
     setNotice('')
     try {
-      const payload = { kind, name: name.trim(), subject: subject.trim(), body: body.trim(), isDefault }
+      const payload = {
+        templateType,
+        name: name.trim(),
+        subjectTemplate: subjectTemplate.trim(),
+        bodyTemplate: bodyTemplate.trim(),
+        defaultTemplate,
+      }
       const saved = editingId
         ? await command(`/v2/enterprise/email-templates/${encodeURIComponent(editingId)}`, payload, undefined, 'PUT')
         : await command('/v2/enterprise/email-templates', payload)
@@ -146,7 +152,7 @@ export default function EmailTemplatesDialog({ initialKind = 'INVITE', onClose, 
     }
   }
 
-  const visible = templates.filter(item => filterKind === 'ALL' || item.kind === filterKind)
+  const visible = templates.filter(item => filterKind === 'ALL' || item.templateType === filterKind)
 
   return (
     <Dialog
@@ -185,11 +191,11 @@ export default function EmailTemplatesDialog({ initialKind = 'INVITE', onClose, 
                     className={`enterprise-tpl-item${editingId === item.id ? ' is-selected' : ''}`}
                   >
                     <button type="button" className="enterprise-tpl-select" onClick={() => selectForEdit(item)}>
-                      <span className={`enterprise-tpl-badge enterprise-tpl-badge--${String(item.kind).toLowerCase()}`}>
-                        {t(item.kind === 'INVITE' ? 'Invite' : 'Reject')}
+                      <span className={`enterprise-tpl-badge enterprise-tpl-badge--${String(item.templateType || '').toLowerCase()}`}>
+                        {t(item.templateType === 'INVITE' ? 'Invite' : 'Reject')}
                       </span>
                       <strong>{item.name}</strong>
-                      {item.isDefault && <small>{t('Default')}</small>}
+                      {item.defaultTemplate && <small>{t('Default')}</small>}
                     </button>
                     <button
                       type="button"
@@ -222,7 +228,7 @@ export default function EmailTemplatesDialog({ initialKind = 'INVITE', onClose, 
               </label>
               <label className="cs-field">
                 <span>{t('Template type')}</span>
-                <select value={kind} onChange={e => setKind(e.target.value)}>
+                <select value={templateType} onChange={e => setTemplateType(e.target.value)}>
                   <option value="INVITE">{t('Interview invitation')}</option>
                   <option value="REJECT">{t('Polite rejection')}</option>
                 </select>
@@ -231,7 +237,7 @@ export default function EmailTemplatesDialog({ initialKind = 'INVITE', onClose, 
 
             <label className="cs-field">
               <span>{t('Email subject')}</span>
-              <input required maxLength={240} value={subject} onChange={e => setSubject(e.target.value)} />
+              <input required maxLength={300} value={subjectTemplate} onChange={e => setSubjectTemplate(e.target.value)} />
             </label>
 
             <div className="enterprise-tpl-tools">
@@ -262,13 +268,13 @@ export default function EmailTemplatesDialog({ initialKind = 'INVITE', onClose, 
                 ref={bodyRef}
                 required
                 rows={8}
-                value={body}
-                onChange={e => setBody(e.target.value)}
+                value={bodyTemplate}
+                onChange={e => setBodyTemplate(e.target.value)}
               />
             </label>
 
             <label className="enterprise-check-inline">
-              <input type="checkbox" checked={isDefault} onChange={e => setIsDefault(e.target.checked)} />
+              <input type="checkbox" checked={defaultTemplate} onChange={e => setDefaultTemplate(e.target.checked)} />
               <span>{t('Use as default template for this type')}</span>
             </label>
 

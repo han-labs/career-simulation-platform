@@ -276,6 +276,7 @@ it('completes the 2-step Apply modal: pre-fills phone & default CV, validates re
         applicantName: 'Minh Anh',
         applicantEmail: 'minh@example.com',
         applicantPhone: '0901 234 567',
+        recruitmentConsentAccepted: true,
       })
       return { id: '44', tasks: [], metadata: published.metadata }
     }
@@ -297,6 +298,13 @@ it('completes the 2-step Apply modal: pre-fills phone & default CV, validates re
   expect(await within(step1Dialog).findByText('Please enter a valid phone number.')).toBeTruthy()
   fireEvent.change(within(step1Dialog).getByLabelText(/Phone number/), { target: { value: '0901 234 567' } })
 
+  const consentCheckbox = within(step1Dialog).getByRole('checkbox', { name: /I consent to share my profile, contact info, CV, and Job Explore work with CareerSim Studio/ })
+  expect(consentCheckbox.checked).toBe(true)
+  fireEvent.click(consentCheckbox)
+  fireEvent.click(within(step1Dialog).getByRole('button', { name: 'Submit profile & continue' }))
+  expect(await within(step1Dialog).findByText('Please confirm sharing consent before submitting your application.')).toBeTruthy()
+  fireEvent.click(consentCheckbox)
+
   fireEvent.click(within(step1Dialog).getByRole('radio', { name: /Backend portfolio/ }))
   fireEvent.click(within(step1Dialog).getByRole('button', { name: 'Submit profile & continue' }))
 
@@ -313,6 +321,7 @@ it('completes the 2-step Apply modal: pre-fills phone & default CV, validates re
         applicantName: 'Minh Anh',
         applicantEmail: 'minh@example.com',
         applicantPhone: '0901 234 567',
+        recruitmentConsentAccepted: true,
       }),
     })))
 })
@@ -512,6 +521,7 @@ it('supports CV_ONLY jobs across C1 card, C2 detail, direct CV submission, and r
         applicantName: 'Minh Anh',
         applicantEmail: 'minh@example.com',
         applicantPhone: '0908887777',
+        recruitmentConsentAccepted: true,
       })
       return { id: '88', tasks: [], status: 'COMPLETED', completionId: '501', metadata: cvOnlyCatalogItem.metadata }
     }
@@ -672,6 +682,7 @@ it('shows View submitted application and Re-apply / Try again for completed job 
       expect(JSON.parse(options.body)).toMatchObject({
         cvId: '101',
         applicantPhone: '0901 234 567',
+        recruitmentConsentAccepted: true,
         resubmit: true,
       })
       return { id: '71', tasks: [], metadata: published.metadata, attemptNumber: 2 }

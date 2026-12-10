@@ -4,6 +4,29 @@ import { apiRequest } from '../../shared/api/httpClient.js'
 import { useI18n } from '../../shared/i18n/useI18n.js'
 import Dialog from '../../shared/ui/Dialog.jsx'
 import Button from '../../shared/ui/Button.jsx'
+import { flattenQuizQuestions, sanitizeHttpUrl } from './recruitmentApi.js'
+
+export function QuizAnswersBlocks({ quizAnswers = [], emptyMessage }) {
+  const { t } = useI18n()
+  const flattened = flattenQuizQuestions(quizAnswers)
+  if (flattened.length === 0) {
+    return (
+      <p className="cs-caption" style={{ margin: 0 }}>
+        {emptyMessage || t('No screening quiz answers recorded.')}
+      </p>
+    )
+  }
+  return (
+    <dl className="evidence-quiz-qa">
+      {flattened.map((qa, idx) => (
+        <div key={`${qa.question}-${idx}`} className="evidence-quiz-qa-row">
+          <dt>{qa.question || '—'}</dt>
+          <dd>{qa.answer || '—'}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
 
 export function OriginalWorkBlocks({ originalWorkSample = [], quizAnswers = [], showQuiz = false }) {
   const { t } = useI18n()
@@ -12,44 +35,53 @@ export function OriginalWorkBlocks({ originalWorkSample = [], quizAnswers = [], 
       <div style={{ display: 'grid', gap: 10 }}>
         <h4 className="evidence-subhead">{t('Candidate Original Job Explore Work')}</h4>
         {originalWorkSample?.length > 0 ? (
-          originalWorkSample.map((task, idx) => (
-            <article key={`${task.taskPosition || idx}-${task.taskTitle}`} className="evidence-original-task">
-              <strong>
-                {t('Task')} {task.taskPosition || idx + 1}: {task.taskTitle}
-              </strong>
-              {(task.deliverables || []).length === 0 ? (
-                <p className="cs-caption" style={{ margin: 0 }}>{t('No deliverable saved.')}</p>
-              ) : (
-                (task.deliverables || []).map((deliv, dIdx) => (
-                  <div key={`${deliv.name}-${dIdx}`} className="evidence-deliverable-block">
-                    <span className="evidence-deliverable-label">
-                      {deliv.name || t('Submission')} · {deliv.format}
-                    </span>
-                    {deliv.contentText && (
-                      <pre className="evidence-verbatim-text">{deliv.contentText}</pre>
-                    )}
-                    {deliv.contentUrl && (
-                      <a
-                        className="evidence-deliverable-link"
-                        href={deliv.contentUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        <ExternalLink size={14} aria-hidden="true" />
-                        <span>{deliv.contentUrl}</span>
-                      </a>
-                    )}
-                    {(deliv.fileName || deliv.fileAssetId) && (
-                      <span className="evidence-deliverable-file">
-                        <FileText size={14} aria-hidden="true" />
-                        <span>{deliv.fileName || `${t('Uploaded file')} #${deliv.fileAssetId}`}</span>
-                      </span>
-                    )}
-                  </div>
-                ))
-              )}
-            </article>
-          ))
+          originalWorkSample.map((task, idx) => {
+            const taskNumber = task.position ?? task.taskPosition ?? idx + 1
+            return (
+              <article key={`${task.taskId || taskNumber}-${task.taskTitle}`} className="evidence-original-task">
+                <strong>
+                  {t('Task')} {taskNumber}: {task.taskTitle}
+                </strong>
+                {(task.deliverables || []).length === 0 ? (
+                  <p className="cs-caption" style={{ margin: 0 }}>{t('No deliverable saved.')}</p>
+                ) : (
+                  (task.deliverables || []).map((deliv, dIdx) => {
+                    const delivName = deliv.definitionName || deliv.name || t('Submission')
+                    const safeHref = sanitizeHttpUrl(deliv.contentUrl)
+                    return (
+                      <div key={`${delivName}-${dIdx}`} className="evidence-deliverable-block">
+                        <span className="evidence-deliverable-label">
+                          {delivName} · {deliv.format}
+                        </span>
+                        {deliv.contentText && (
+                          <pre className="evidence-verbatim-text">{deliv.contentText}</pre>
+                        )}
+                        {safeHref ? (
+                          <a
+                            className="evidence-deliverable-link"
+                            href={safeHref}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            <ExternalLink size={14} aria-hidden="true" />
+                            <span>{deliv.contentUrl}</span>
+                          </a>
+                        ) : deliv.contentUrl ? (
+                          <span className="evidence-deliverable-file">{deliv.contentUrl}</span>
+                        ) : null}
+                        {(deliv.fileName || deliv.fileAssetId) && (
+                          <span className="evidence-deliverable-file">
+                            <FileText size={14} aria-hidden="true" />
+                            <span>{deliv.fileName || `${t('Uploaded file')} #${deliv.fileAssetId}`}</span>
+                          </span>
+                        )}
+                      </div>
+                    )
+                  })
+                )}
+              </article>
+            )
+          })
         ) : (
           <p className="cs-caption" style={{ margin: 0 }}>{t('No practical Explore submission recorded yet.')}</p>
         )}
@@ -58,18 +90,7 @@ export function OriginalWorkBlocks({ originalWorkSample = [], quizAnswers = [], 
       {showQuiz && (
         <div style={{ display: 'grid', gap: 8 }}>
           <h4 className="evidence-subhead">{t('Quick screening quiz responses')}</h4>
-          {quizAnswers?.length > 0 ? (
-            <dl className="evidence-quiz-qa">
-              {quizAnswers.map((qa, idx) => (
-                <div key={idx} className="evidence-quiz-qa-row">
-                  <dt>{qa.question}</dt>
-                  <dd>{qa.answer || '—'}</dd>
-                </div>
-              ))}
-            </dl>
-          ) : (
-            <p className="cs-caption" style={{ margin: 0 }}>{t('No screening quiz answers recorded.')}</p>
-          )}
+          <QuizAnswersBlocks quizAnswers={quizAnswers} />
         </div>
       )}
     </div>

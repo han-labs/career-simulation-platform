@@ -30,13 +30,15 @@ export default function DecisionEmailDialog({
 }) {
   const { t } = useI18n()
   const fileRef = useRef(null)
-  const [decision, setDecision] = useState(initialDecision)
+  const normalizedInitial = initialDecision === 'REJECT' || initialDecision === 'NOT_SUITABLE' ? 'REJECT' : 'INVITE'
+  const [decisionKind, setDecisionKind] = useState(normalizedInitial)
   const [templates, setTemplates] = useState([])
   const [selectedTemplateId, setSelectedTemplateId] = useState('')
   const [emailConfig, setEmailConfig] = useState(null)
-  const [subject, setSubject] = useState(FALLBACK_TEMPLATES[initialDecision].subject)
+  const [feedbackNote, setFeedbackNote] = useState(initialFeedback || '')
+  const [subject, setSubject] = useState(FALLBACK_TEMPLATES[normalizedInitial].subject)
   const [body, setBody] = useState(() =>
-    FALLBACK_TEMPLATES[initialDecision].body.replace('{{feedback}}', initialFeedback || ''),
+    FALLBACK_TEMPLATES[normalizedInitial].body.replace('{{feedback}}', initialFeedback || '').trim(),
   )
   const [sendEmail, setSendEmail] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -45,7 +47,7 @@ export default function DecisionEmailDialog({
   const [result, setResult] = useState(null)
 
   const singleTarget = mode === 'single' ? targets[0] : null
-  const matchingTemplates = templates.filter(tpl => tpl.kind === decision)
+  const matchingTemplates = templates.filter(tpl => tpl.templateType === decisionKind)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -57,29 +59,30 @@ export default function DecisionEmailDialog({
       const rows = Array.isArray(tplList) ? tplList : []
       setTemplates(rows)
       setEmailConfig(cfg)
-      const def = rows.find(item => item.kind === initialDecision && item.isDefault)
-        || rows.find(item => item.kind === initialDecision)
+      const def = rows.find(item => item.templateType === normalizedInitial && item.defaultTemplate)
+        || rows.find(item => item.templateType === normalizedInitial)
       if (def) {
         setSelectedTemplateId(def.id)
-        setSubject(def.subject || '')
-        setBody((def.body || '').replaceAll('{{feedback}}', initialFeedback || ''))
+        setSubject(def.subjectTemplate || '')
+        setBody((def.bodyTemplate || '').replaceAll('{{feedback}}', initialFeedback || '').trim())
       }
     })
     return () => controller.abort()
-  }, [initialDecision, initialFeedback])
+  }, [normalizedInitial, initialFeedback])
 
   function applyDecisionKind(nextDecision) {
-    setDecision(nextDecision)
-    const def = templates.find(item => item.kind === nextDecision && item.isDefault)
-      || templates.find(item => item.kind === nextDecision)
+    setDecisionKind(nextDecision)
+    const note = feedbackNote.trim()
+    const def = templates.find(item => item.templateType === nextDecision && item.defaultTemplate)
+      || templates.find(item => item.templateType === nextDecision)
     if (def) {
       setSelectedTemplateId(def.id)
-      setSubject(def.subject || '')
-      setBody((def.body || '').replaceAll('{{feedback}}', initialFeedback || ''))
+      setSubject(def.subjectTemplate || '')
+      setBody((def.bodyTemplate || '').replaceAll('{{feedback}}', note).trim())
     } else {
       setSelectedTemplateId('')
       setSubject(FALLBACK_TEMPLATES[nextDecision].subject)
-      setBody(FALLBACK_TEMPLATES[nextDecision].body.replaceAll('{{feedback}}', initialFeedback || ''))
+      setBody(FALLBACK_TEMPLATES[nextDecision].body.replaceAll('{{feedback}}', note).trim())
     }
   }
 
@@ -87,8 +90,8 @@ export default function DecisionEmailDialog({
     setSelectedTemplateId(tplId)
     const match = templates.find(item => item.id === tplId)
     if (!match) return
-    setSubject(match.subject || '')
-    setBody((match.body || '').replaceAll('{{feedback}}', initialFeedback || ''))
+    setSubject(match.subjectTemplate || '')
+    setBody((match.bodyTemplate || '').replaceAll('{{feedback}}', feedbackNote.trim()).trim())
   }
 
   async function handleUploadTemplateFile(file) {
@@ -110,11 +113,12 @@ export default function DecisionEmailDialog({
     try {
       const updated = await command(
         `/v2/enterprise/applications/${encodeURIComponent(singleTarget.reference)}/feedback-draft`,
-        { hrDecision: decision === 'INVITE' ? 'SHORTLISTED' : 'NOT_SUITABLE' },
+        { hrDecision: decisionKind === 'INVITE' ? 'SHORTLISTED' : 'NOT_SUITABLE' },
       )
       const draft = updated?.feedbackDraft || ''
+      if (draft) setFeedbackNote(draft)
       if (body.includes('{{feedback}}')) {
-        setBody(body.replaceAll('{{feedback}}', draft))
+        setBody(body.replaceAll('{{feedback}}', draft).trim())
       } else {
         setBody(current => `${current.trimEnd()}\n\n${draft}`.trim())
       }
@@ -131,25 +135,34 @@ export default function DecisionEmailDialog({
     setBusy(true)
     setError('')
     try {
+      const apiDecision = decisionKind === 'INVITE' ? 'SHORTLISTED' : 'NOT_SUITABLE'
+      const cleanSubject = subject.trim().slice(0, 300)
+      const cleanBody = body.trim().slice(0, 10000)
+      const cleanBodyWithoutToken = cleanBody.replaceAll('{{feedback}}', '').trim()
+      const feedbackText = (feedbackNote.trim() || cleanBodyWithoutToken || cleanSubject).slice(0, 5000)
+      const resolvedCustomBody = feedbackNote.trim() ? cleanBody : (cleanBodyWithoutToken || cleanSubject)
+
       if (mode === 'bulk') {
         const res = await command('/v2/enterprise/applications/bulk-decision', {
           enrollmentIds: targets.map(item => item.reference),
-          decision,
-          subject: subject.trim(),
-          body: body.trim(),
-          templateId: selectedTemplateId || null,
+          decision: apiDecision,
+          feedbackText,
           sendEmail,
+          templateId: selectedTemplateId || null,
+          customSubject: cleanSubject,
+          customBody: resolvedCustomBody,
         })
         setResult(res)
       } else {
         const res = await command(
           `/v2/enterprise/applications/${encodeURIComponent(singleTarget.reference)}/decision`,
           {
-            decision,
-            subject: subject.trim(),
-            body: body.trim(),
-            templateId: selectedTemplateId || null,
+            decision: apiDecision,
+            feedbackText,
             sendEmail,
+            templateId: selectedTemplateId || null,
+            customSubject: cleanSubject,
+            customBody: resolvedCustomBody,
           },
         )
         setResult(res)
@@ -162,7 +175,7 @@ export default function DecisionEmailDialog({
     }
   }
 
-  const emailNotConfigured = emailConfig && (!emailConfig.configured || emailConfig.provider === 'NONE')
+  const emailNotConfigured = emailConfig && (!emailConfig.configured || emailConfig.provider === 'DISABLED' || emailConfig.provider === 'NONE')
 
   return (
     <Dialog
@@ -177,7 +190,21 @@ export default function DecisionEmailDialog({
       onRequestClose={onClose}
     >
       {result ? (() => {
-        const effectiveEmailStatus = result.emailStatus || (result.failedCount > 0 && !result.emailSentCount ? 'FAILED' : result.emailSentCount > 0 ? 'SENT' : 'IN_APP_ONLY')
+        const bulkResults = Array.isArray(result.results) ? result.results : []
+        const sentCount = bulkResults.filter(item => item.succeeded && item.emailStatus === 'SENT').length
+        const failedCount = mode === 'bulk'
+          ? (result.failedCount ?? bulkResults.filter(item => !item.succeeded).length)
+          : 0
+        const emailFailedCount = mode === 'bulk'
+          ? bulkResults.filter(item => item.emailStatus === 'FAILED').length
+          : 0
+        const totalCount = mode === 'bulk' ? (result.total ?? bulkResults.length) : 1
+        const succeededCount = mode === 'bulk'
+          ? (result.succeededCount ?? result.processedCount ?? result.processed ?? bulkResults.filter(item => item.succeeded).length)
+          : 1
+        const effectiveEmailStatus = mode === 'bulk'
+          ? (emailFailedCount > 0 || failedCount > 0 ? 'FAILED' : sentCount > 0 ? 'SENT' : 'IN_APP_ONLY')
+          : (result.emailStatus || 'IN_APP_ONLY')
         return (
         <div className="enterprise-modal-form">
           <div className={effectiveEmailStatus === 'FAILED' ? 'wizard-warning-box' : 'enterprise-form-success'}>
@@ -191,9 +218,11 @@ export default function DecisionEmailDialog({
                     : t('Decision saved and in-app notification delivered to candidate.')}
               </strong>
               {result.emailError && <p style={{ margin: '4px 0 0', fontSize: '0.85rem' }}>{result.emailError}</p>}
-              {mode === 'bulk' && Number.isFinite(result.processedCount ?? result.processed) && (
+              {mode === 'bulk' && Number.isFinite(succeededCount) && (
                 <p style={{ margin: '4px 0 0', fontSize: '0.85rem' }}>
-                  {t('Processed')}: {result.processedCount ?? result.processed}
+                  {t('Processed')}: {succeededCount} / {totalCount}
+                  {sentCount > 0 ? ` · ${t('Email sent')}: ${sentCount}` : ''}
+                  {failedCount > 0 ? ` · ${t('Some candidates failed to process.')} (${failedCount})` : ''}
                 </p>
               )}
             </div>
@@ -211,8 +240,8 @@ export default function DecisionEmailDialog({
             <button
               type="button"
               role="radio"
-              aria-checked={decision === 'INVITE'}
-              className={`enterprise-decision-tab${decision === 'INVITE' ? ' is-invite' : ''}`}
+              aria-checked={decisionKind === 'INVITE'}
+              className={`enterprise-decision-tab${decisionKind === 'INVITE' ? ' is-invite' : ''}`}
               onClick={() => applyDecisionKind('INVITE')}
             >
               <Mail size={15} aria-hidden="true" />
@@ -221,8 +250,8 @@ export default function DecisionEmailDialog({
             <button
               type="button"
               role="radio"
-              aria-checked={decision === 'REJECT'}
-              className={`enterprise-decision-tab${decision === 'REJECT' ? ' is-reject' : ''}`}
+              aria-checked={decisionKind === 'REJECT'}
+              className={`enterprise-decision-tab${decisionKind === 'REJECT' ? ' is-reject' : ''}`}
               onClick={() => applyDecisionKind('REJECT')}
             >
               <XCircle size={15} aria-hidden="true" />
@@ -284,7 +313,7 @@ export default function DecisionEmailDialog({
           <div className="enterprise-modal-actions">
             <Button type="button" disabled={busy} onClick={onClose}>{t('Cancel')}</Button>
             <Button type="submit" variant="primary" busy={busy} icon={<Send size={15} />}>
-              {t(decision === 'INVITE' ? 'Send invitation' : 'Send polite response')}
+              {t(decisionKind === 'INVITE' ? 'Send invitation' : 'Send polite response')}
             </Button>
           </div>
         </form>

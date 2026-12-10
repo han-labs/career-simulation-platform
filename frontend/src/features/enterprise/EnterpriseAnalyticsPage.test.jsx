@@ -200,19 +200,27 @@ it('opens an owned job and keeps CV, WorkSample, 3-pillar Fit analysis, and Deci
       items: url.includes('sort=NAME') ? [hidden] : [row, hidden], hasNext: false, totalCount: 2,
     })
     if (url.includes('?scenarioId=4')) return Promise.resolve(result)
-    if (url === '/v2/enterprise/applications/24/work-sample') return Promise.resolve({
-      originalWorkSample: [{ taskPosition: 1, taskTitle: 'Webhook Handler', deliverables: [{ name: 'Design', format: 'TEXT', contentText: 'Idempotent key check' }] }],
-      quizAnswers: [{ question: 'Notice period?', answer: '2 weeks' }],
-    })
     if (url === '/v2/enterprise/applications/24/evaluation') return Promise.resolve({
       hrDecision: 'PENDING', cvMatchPercent: 84, fitSignal: 'HIGH_FIT', provenance: 'FALLBACK',
-      originalWorkSample: [{ taskPosition: 1, taskTitle: 'Webhook Handler', deliverables: [{ name: 'Design', format: 'TEXT', contentText: 'Idempotent key check' }] }],
-      quizAnswers: [{ question: 'Notice period?', answer: '2 weeks' }],
+      originalWorkSample: [{ taskId: '10', position: 1, taskTitle: 'Webhook Handler', taskType: 'PRACTICAL', deliverables: [{ definitionName: 'Design', format: 'TEXT', contentText: 'Idempotent key check' }] }],
+      quizAnswers: [{ taskTitle: 'Screening Quiz', questions: [{ questionId: 'q1', questionText: 'Notice period?', options: ['2 weeks', '1 month'], selectedAnswer: '2 weeks' }] }],
     })
-    if (url === '/v2/enterprise/email-config') return Promise.resolve({ provider: 'RESEND', fromEmail: 'hr@example.com' })
+    if (url === '/v2/enterprise/email-config') return Promise.resolve({ provider: 'RESEND', fromEmail: 'hr@example.com', configured: true, hasResendApiKey: true, smtpTls: true })
     if (url === '/v2/enterprise/email-templates') return Promise.resolve([])
     if (url === '/v2/enterprise/applications/bulk-decision' && options?.method === 'POST') {
-      return Promise.resolve({ processed: 1, emailSentCount: 1, failedCount: 0, results: [{ enrollmentId: '24', emailStatus: 'SENT' }] })
+      const sent = JSON.parse(options.body)
+      expect(sent.decision).toBe('SHORTLISTED')
+      expect(sent.feedbackText).toBeTruthy()
+      expect(sent.customSubject).toBeTruthy()
+      expect(sent.customBody).toBeTruthy()
+      expect(sent.subject).toBeUndefined()
+      expect(sent.body).toBeUndefined()
+      return Promise.resolve({
+        total: 1,
+        succeededCount: 1,
+        failedCount: 0,
+        results: [{ enrollmentId: '24', succeeded: true, status: 'SHORTLISTED', emailStatus: 'SENT', message: 'Decision applied.' }],
+      })
     }
     return defaultRead(url)
   })
@@ -284,13 +292,33 @@ it('opens Email Settings and Email Templates modals cleanly from Candidates & ev
     if (url.includes('/participants?')) return Promise.resolve({ items: [], hasNext: false, totalCount: 0 })
     if (url.includes('?scenarioId=4')) return Promise.resolve(result)
     if (url === '/v2/enterprise/email-config' && !options?.method) {
-      return Promise.resolve({ provider: 'SMTP', fromName: 'HR Team', fromEmail: 'hr@tech.test', smtpHost: 'smtp.gmail.com', smtpPort: 587, smtpUsername: 'hr@tech.test', hasSecret: true })
+      return Promise.resolve({
+        provider: 'SMTP', fromName: 'HR Team', fromEmail: 'hr@tech.test', replyTo: '',
+        smtpHost: 'smtp.gmail.com', smtpPort: 587, smtpUsername: 'hr@tech.test',
+        hasSmtpPassword: true, smtpTls: true, hasResendApiKey: false, configured: true,
+      })
     }
-    if (url === '/v2/enterprise/email-config' && options?.method === 'PUT') return Promise.resolve({ ok: true })
+    if (url === '/v2/enterprise/email-config' && options?.method === 'PUT') {
+      const payload = JSON.parse(options.body)
+      expect(payload.smtpTls).toBe(true)
+      expect(payload.smtpStartTls).toBeUndefined()
+      return Promise.resolve({ ...payload, hasSmtpPassword: true, hasResendApiKey: false, configured: true })
+    }
     if (url === '/v2/enterprise/email-templates' && !options?.method) {
-      return Promise.resolve([{ id: 't1', name: 'Fast-Track Invite', type: 'INVITE', subject: 'Welcome {{candidateName}}', body: 'Hi!', isDefault: true }])
+      return Promise.resolve([{
+        id: 't1', enterpriseId: '11', templateType: 'INVITE', name: 'Fast-Track Invite',
+        subjectTemplate: 'Welcome {{candidateName}}', bodyTemplate: 'Hi!', defaultTemplate: true,
+      }])
     }
-    if (url === '/v2/enterprise/email-templates' && options?.method === 'POST') return Promise.resolve({ id: 't2', name: 'Polite Note', type: 'REJECT', subject: 'Thanks', body: 'Best', isDefault: false })
+    if (url === '/v2/enterprise/email-templates' && options?.method === 'POST') {
+      const payload = JSON.parse(options.body)
+      expect(payload.templateType).toBe('INVITE')
+      expect(payload.subjectTemplate).toBe('Thanks')
+      expect(payload.bodyTemplate).toBe('Best')
+      expect(payload.kind).toBeUndefined()
+      expect(payload.subject).toBeUndefined()
+      return Promise.resolve({ id: 't2', enterpriseId: '11', ...payload })
+    }
     return defaultRead(url)
   })
   openJob()

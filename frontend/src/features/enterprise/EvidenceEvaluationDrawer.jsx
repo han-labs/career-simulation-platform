@@ -5,8 +5,8 @@ import { command } from '../../shared/api/coreApi.js'
 import { useI18n } from '../../shared/i18n/useI18n.js'
 import Dialog from '../../shared/ui/Dialog.jsx'
 import Button from '../../shared/ui/Button.jsx'
-import { OriginalWorkBlocks } from './WorkSampleModal.jsx'
-import { getCandidateCvHref } from './recruitmentApi.js'
+import { OriginalWorkBlocks, QuizAnswersBlocks } from './WorkSampleModal.jsx'
+import { flattenQuizQuestions, getCandidateCvHref } from './recruitmentApi.js'
 import './evidenceDrawer.css'
 
 const FIT_SIGNAL_LABELS = {
@@ -237,7 +237,10 @@ export default function EvidenceEvaluationDrawer({
               </article>
               <article className="evidence-pillar-card">
                 <span className="evidence-pillar-kicker">{t('Pillar 3 · Quick Quiz')}</span>
-                <p>{evaluation.quizTakeaway || (evaluation.quizAnswers?.length ? `${evaluation.quizAnswers.length} ${t('answered questions')}` : t('No screening quiz answers recorded.'))}</p>
+                <p>{evaluation.quizTakeaway || (() => {
+                  const answeredCount = flattenQuizQuestions(evaluation.quizAnswers).length
+                  return answeredCount ? `${answeredCount} ${t('answered questions')}` : t('No screening quiz answers recorded.')
+                })()}</p>
               </article>
             </div>
             {evaluation.fitSummary && (
@@ -324,20 +327,10 @@ export default function EvidenceEvaluationDrawer({
             {evaluation?.quizTakeaway && (
               <p className="evidence-quiz-takeaway">{evaluation.quizTakeaway}</p>
             )}
-            {evaluation?.quizAnswers?.length > 0 ? (
-              <dl className="evidence-quiz-qa">
-                {evaluation.quizAnswers.map((qa, idx) => (
-                  <div key={idx} className="evidence-quiz-qa-row">
-                    <dt>{qa.question}</dt>
-                    <dd>{qa.answer || '—'}</dd>
-                  </div>
-                ))}
-              </dl>
-            ) : (
-              <p className="cs-caption" style={{ margin: 0 }}>
-                {t('Availability, interview schedule preferences, and candidate questions for HR.')}
-              </p>
-            )}
+            <QuizAnswersBlocks
+              quizAnswers={evaluation?.quizAnswers}
+              emptyMessage={t('Availability, interview schedule preferences, and candidate questions for HR.')}
+            />
           </section>
 
           {integritySection}

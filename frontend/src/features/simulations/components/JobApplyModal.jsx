@@ -36,6 +36,7 @@ export default function JobApplyModal({
     existingEnrollment?.applicantPhone || initialProfile?.details?.phone || '',
   )
   const [noteToHr, setNoteToHr] = useState('')
+  const [consentAccepted, setConsentAccepted] = useState(true)
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState('')
   const [fieldError, setFieldError] = useState('')
@@ -48,6 +49,7 @@ export default function JobApplyModal({
       applicantName: fullName.trim(),
       applicantEmail: email.trim(),
       applicantPhone: phone.trim(),
+      recruitmentConsentAccepted: Boolean(consentAccepted),
     }
     if (noteToHr.trim()) payload.applicantNote = noteToHr.trim()
     if (isResubmit) payload.resubmit = true
@@ -69,6 +71,10 @@ export default function JobApplyModal({
     }
     if (isCvOnly && !selectedCvId) {
       setFieldError('Please choose or upload a PDF CV.')
+      return false
+    }
+    if (!consentAccepted) {
+      setFieldError('Please confirm sharing consent before submitting your application.')
       return false
     }
     setFieldError('')
@@ -210,10 +216,23 @@ export default function JobApplyModal({
             </label>
           </div>
 
-          <div className="wizard-info-box" style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
-            <ShieldCheck size={18} aria-hidden="true" />
-            <span>{t('Your selected CV and Job Explore work sample will be shared with this company for this role.')}</span>
-          </div>
+          <label className={`apply-consent-box${consentAccepted ? ' is-checked' : ' is-unchecked'}`}>
+            <input
+              type="checkbox"
+              checked={consentAccepted}
+              aria-invalid={!consentAccepted}
+              onChange={e => {
+                setConsentAccepted(e.target.checked)
+                setFieldError('')
+              }}
+            />
+            <ShieldCheck size={18} aria-hidden="true" className="apply-consent-icon" />
+            <span>
+              {locale === 'vi'
+                ? `Tôi đồng ý chia sẻ hồ sơ, thông tin liên hệ, CV và bài Khám phá công việc với ${companyName || t('this company')} cho đợt ứng tuyển này (có thể thu hồi bất kỳ lúc nào).`
+                : `I consent to share my profile, contact info, CV, and Job Explore work with ${companyName || t('this company')} for this application (revocable anytime).`}
+            </span>
+          </label>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
             <Button type="button" onClick={onClose}>{t('Cancel')}</Button>
