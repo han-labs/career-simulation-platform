@@ -101,3 +101,34 @@
 | [TASK-08](tasks/TASK-08-frontend-enterprise-wizard-eval-email-reapply.md) | DEV2 | DEV1 | `READY` | `frontend/**` (Enterprise 3-tab sidebar, Job Wizard autosave+JD toolbar+Explore templates+Quiz presets, Recruitment Management clickable+Delete/Hide, Candidates & Evaluation 2-level table+3-pillar Fit Drawer+Email Settings/Templates+Bulk Invite/Reject, Candidate Profile phone+Apply pre-fill+Re-apply+Notification Bell, frontend tests & i18n) |
 
 > **ZERO OVERLAP RULE:** DEV1 touches ONLY `backend/**` (+ `.agent/coord/handoffs/TASK-07-dev1.md`). DEV2 touches ONLY `frontend/**` (+ `.agent/coord/handoffs/TASK-08-dev2.md`).
+
+---
+
+## Wave 4 Contract Lock Addendum (Post-Critique Alignment — DEV1 & DEV2)
+
+1. **Apply / Enroll Routes & Payload:**
+   - Backend supports **BOTH** `POST /v2/scenario-versions/{id}/enrollments` AND `POST /v2/enrollments`.
+   - Accepted JSON body fields (all optional except `scenarioVersionId` on `/v2/enrollments`): `{ "scenarioVersionId", "cvId", "cvSubmissionId", "applicantName", "applicantEmail", "applicantPhone", "applicantNote", "resubmit" }`. `cvId` resolves `candidate_cv.id` (falling back to `cvSubmissionId` if `cvId` is null); `resubmit` defaults to `false`.
+   - Frontend calls `POST /v2/scenario-versions/{id}/enrollments` with `{ cvId, applicantName, applicantEmail, applicantPhone, applicantNote, resubmit }`.
+2. **Existing Enrollment Lookup (`GET /v2/enrollments`):**
+   - Accepts optional `@RequestParam(required = false) String scenarioVersionId`. When provided, filters to that version ordered newest first (`ORDER BY attempt_number DESC, id DESC`).
+   - `ScenarioContracts.Enrollment` adds additive fields (keeping legacy constructor): `attemptNumber` (`int`), `resubmittedAfterReview` (`boolean`), `applicantName`, `applicantEmail`, `applicantPhone`.
+3. **Stage Update (`PATCH /v2/enterprise/applications/{enrollmentId}/stage`):**
+   - Exact JSON body: `{ "stage": "REVIEWING" | "REVIEWED" | "INVITED" | "NOT_SUITABLE" }`.
+   - `V52` expands `application_review_event` CHECK to `('REVIEWING', 'REVIEWED', 'INVITED', 'NOT_SUITABLE')`.
+   - Opening `GET /v2/enterprise/applications/{enrollmentId}/evaluation` auto-records `REVIEWING` (`ON CONFLICT DO NOTHING`) if not yet recorded.
+4. **1-Click CV Download for ALL Jobs (`RECRUITMENT` & `CV_ONLY`):**
+   - Add `GET /v2/enterprise/applications/{enrollmentId}/cv` (authorizes enterprise ownership + active student + CV attached / consent) in addition to keeping legacy `/v2/enterprise/submissions/{cvSubmissionId}/cv`.
+   - `AnalyticsParticipant` includes `hasCv` (`boolean`), `cvFileName` (`String`), `applicantName`, `applicantEmail`, `applicantPhone`, `applicantNote`, `attemptNumber`, `resubmittedAfterReview`, `reviewStage`, `hrDecision`, `fitSignal`, `cvMatchPercent`, `appliedAt` (preserving `CASE WHEN e.share_profile THEN ... END` for privacy tests).
+5. **Analytics Level 1 & Level 2 Additive Contracts:**
+   - `AnalyticsProgram` adds additive fields (keeping legacy constructor): `applicantsCount` (`long`), `applicationDeadline` (`Instant`), `companyName` (`String`), `status` (`String`), `createdAt` (`Instant`).
+   - `ScenarioAnalyticsController.participants` defaults `sort = OLDEST`, supports `size` (`10` or `20`, default `20`), and `AnalyticsParticipantsPage` adds `totalCount` (`long`, keeping 2-arg constructor).
+6. **Candidate Applications Tracker (`ApplicationTrackingContracts.Entry`):**
+   - Adds 5 additive fields (keeping 9/19/21-arg legacy constructors): `enrollmentId`, `hrDecision`, `hrFeedback`, `attemptNumber`, `resubmittedAfterReview`.
+   - `invitedAt` uses `COALESCE(invitation.delivered_at, invited_ev.occurred_at)`.
+7. **Backend Technical Decisions Locked (DEV1):**
+   - Mail dependency: `org.eclipse.angus:jakarta.mail` (`2.0.5` from Boot BOM `3.5.14`, cached offline in `~/.m2`) + Java 17 `HttpClient` for Resend API.
+   - Credential encryption: `SecretCipher` in `common.security` (uses `app.email.encryption-key` / `app.agent-model-credential-key` if present, else derives deterministic AES-256 key via `SHA-256("jobvibe:enterprise-email-secret:" + jwtSigningKey)`).
+   - Safe `DELETE /v2/enterprise/scenarios/{scenarioId}`: `V52` updates `core_version_immutable` / `core_guard_scenario_content` to allow `DELETE` only when `current_setting('careersim.allow_empty_delete', true) = 'on'` AND `0` enrollments exist; service locks scenario `FOR UPDATE`, returns `409 CONFLICT` if enrollments `> 0`, else sets `SET LOCAL careersim.allow_empty_delete = 'on'` and deletes children in reverse FK order.
+8. **Frontend Deliverable JSON Schema (DEV2):**
+   - Wizard Step 2 supplies valid default JSON Schema (`{ "type": "object", "properties": { "summary": { "type": "string" } }, "required": ["summary"], "additionalProperties": false }`) when HR selects `JSON` deliverable format.
