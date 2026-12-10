@@ -88,7 +88,10 @@ it('returns guest Start to the exact simulation after account-generation remount
   expect(sessionStorage.getItem('careersim_pending_simulation_path')).toBeNull()
   expect(screen.getAllByRole('button',{name:'Apply now'}).length).toBeGreaterThan(0)
   expect(apiRequest.mock.calls.some(([path])=>path.includes('/enrollments'))).toBe(false)
-  expect(screen.getByRole('button',{name:'Sign out'})).toBeTruthy()
+  const menuBtn = screen.getByRole('button', { name: 'Account menu' })
+  fireEvent.click(menuBtn)
+  expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy()
+  fireEvent.click(menuBtn)
 })
 
 it('retains real assessment selection, required-answer validation, state across VI/EN, server draft and server result flow from the new header',async()=>{
@@ -116,6 +119,7 @@ it('logs out from Dashboard to anonymous Home without restoring privileged state
   actor={id:'student-1',role:'STUDENT',consents:[]}
   view('/dashboard?tab=activity')
   await screen.findByRole('heading',{name:'Assessment results'})
+  fireEvent.click(screen.getByRole('button', { name: 'Account menu' }))
   fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
   await screen.findByRole('heading', { name: 'Find IT Jobs — Explore the Real Work' })
   expect(screen.getByRole('link', { name: 'Sign in / sign up' })).toBeTruthy()

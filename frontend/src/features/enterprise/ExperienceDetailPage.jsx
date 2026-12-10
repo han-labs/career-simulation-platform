@@ -74,7 +74,7 @@ export default function ExperienceDetailPage() {
     return (
       <div className="enterprise-hub-panel enterprise-hub-empty">
         <h2>{t('Experience not found')}</h2>
-        <Link className="cs-button cs-button--secondary" to="/enterprise/experiences">{t('Back to experience library')}</Link>
+        <Link className="cs-button cs-button--secondary" to="/enterprise/experiences">{t('Back to Explore Library')}</Link>
       </div>
     )
   }
@@ -89,7 +89,7 @@ export default function ExperienceDetailPage() {
       <div>
         <Link className="back-link" to="/enterprise/experiences">
           <ArrowLeft size={16} aria-hidden="true" />
-          <span>{t('Experience library')}</span>
+          <span>{t('Explore Library')}</span>
         </Link>
       </div>
 

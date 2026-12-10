@@ -111,9 +111,9 @@ it('renders a read-only public profile and offers only the returned shared CV', 
   const page = screen.getByRole('main')
   expect(await within(page).findByRole('heading', { name: 'Synthetic Candidate' })).toBeTruthy()
   expect(within(page).queryByRole('button', { name: 'Edit profile' })).toBeNull()
-  expect(within(page).queryByRole('link', { name: 'Saved Jobs' })).toBeNull()
-  expect(within(page).queryByRole('link', { name: 'Following' })).toBeNull()
+  expect(within(page).queryByRole('link', { name: 'Saved & Following' })).toBeNull()
   expect(within(page).queryByRole('link', { name: 'Applications' })).toBeNull()
+  expect(within(page).queryByRole('button', { name: 'Agent memory' })).toBeNull()
   expect(apiRequest.mock.calls.map(([path]) => path)).toEqual(['/v2/public/candidate-profiles/key'])
   expect(within(page).getByRole('link', { name: 'Shared CV' }).getAttribute('href')).toBe('/api/v2/public/candidate-profiles/key/cvs/72')
 })
@@ -212,9 +212,18 @@ it('shows the public company map, rich job cards, follower count, and + Follow i
   expect(map.getAttribute('src')).toBe('https://www.google.com/maps?q=58%20Gaunt%20Street%2C%20Auckland&output=embed')
 })
 
-it('shows private Following companies tab on /dashboard?tab=following with unfollow action', async () => {
+it('merges Saved Jobs & Following into Saved & Following with live counts, switches sub-tabs cleanly, and excludes Agent memory button from Hero', async () => {
   apiRequest.mockImplementation(async (path, options) => {
     if (path === '/v2/me/candidate-profile') return profile
+    if (path === '/v2/me/saved-scenarios') {
+      return [{
+        id: '10',
+        slug: 'react-engineer',
+        enterpriseId: '3',
+        enterpriseName: 'VietCloud Systems',
+        metadata: { targetRole: 'Frontend Engineer', location: 'TP. Hồ Chí Minh', workMode: 'HYBRID', experienceLevel: 'Junior' },
+      }]
+    }
     if (path === '/v2/me/followed-companies') {
       return [{
         enterpriseId: '3',
@@ -227,19 +236,69 @@ it('shows private Following companies tab on /dashboard?tab=following with unfol
     if (path === '/v2/me/followed-companies/3' && options?.method === 'DELETE') return true
     throw new Error('Unexpected path: ' + path)
   })
-  view('/dashboard?tab=following', 'en', 'STUDENT')
+  view('/dashboard?tab=saved', 'en', 'STUDENT')
+  expect(await screen.findByRole('heading', { name: 'Saved & Following' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Agent memory' })).toBeNull()
+  expect(await screen.findByRole('link', { name: 'Frontend Engineer' })).toBeTruthy()
+  expect(screen.getByRole('tab', { name: /Saved Jobs.*1/ }).getAttribute('aria-selected')).toBe('true')
+  expect(screen.getByRole('tab', { name: /Followed Companies.*1/ }).getAttribute('aria-selected')).toBe('false')
+
+  fireEvent.click(screen.getByRole('tab', { name: /Followed Companies/ }))
   expect(await screen.findByRole('link', { name: 'VietCloud Systems' })).toBeTruthy()
   expect(screen.getByText(/2\s*open positions/)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Unfollow' }))
   expect(await screen.findByText('No followed companies yet')).toBeTruthy()
 })
 
-it('keeps the unpublished company address out of the map frame until the representative opens it', async () => {
+it('opens Followed Companies sub-tab directly when visiting /dashboard?tab=following', async () => {
+  apiRequest.mockImplementation(async path => {
+    if (path === '/v2/me/candidate-profile') return profile
+    if (path === '/v2/me/saved-scenarios') return []
+    if (path === '/v2/me/followed-companies') {
+      return [{ enterpriseId: '3', name: 'VietCloud Systems', industry: 'IT', location: 'HCMC', openJobCount: 2 }]
+    }
+    throw new Error('Unexpected path: ' + path)
+  })
+  view('/dashboard?tab=following', 'en', 'STUDENT')
+  expect(await screen.findByRole('link', { name: 'VietCloud Systems' })).toBeTruthy()
+  expect(screen.getByRole('tab', { name: /Followed Companies/ }).getAttribute('aria-selected')).toBe('true')
+})
+
+it('localizes Applications job title with translations, renders Negotiable salary, and omits Enterprise workspace back link on CompanyProfilePage', async () => {
+  apiRequest.mockImplementation(async path => {
+    if (path === '/v2/me/candidate-profile') return profile
+    if (path === '/v2/me/applications') {
+      return {
+        items: [{
+          reference: '55',
+          title: 'Product Manager',
+          company: 'FinPulse Tech Vietnam',
+          enterpriseId: '4',
+          versionNumber: 1,
+          sharedAt: '2026-12-01T08:00:00Z',
+          sharingActive: true,
+          salaryNegotiable: true,
+          location: 'Hà Nội',
+          workMode: 'HYBRID',
+          translations: { vi: { title: 'Quản lý sản phẩm Fintech' } },
+        }],
+        nextBefore: null,
+      }
+    }
+    return { name: 'Draft Company', location: 'Fixture Road', published: false, revision: 0 }
+  })
+  view('/dashboard?tab=applications', 'vi', 'STUDENT')
+  expect(await screen.findByText('Quản lý sản phẩm Fintech')).toBeTruthy()
+  expect(screen.getByText(/Thỏa thuận · Hà Nội/)).toBeTruthy()
+})
+
+it('keeps the unpublished company address out of the map frame without back link until the representative opens it', async () => {
   apiRequest.mockImplementation(async path => path.endsWith('/experiences') ? [] : {
     name: 'Draft Company', location: 'Fixture Road', published: false, revision: 0,
   })
   view('/enterprise/profile')
   expect(await screen.findByRole('heading', { name: 'Draft Company' })).toBeTruthy()
+  expect(screen.queryByRole('link', { name: 'Enterprise workspace' })).toBeNull()
   expect(screen.queryByTitle('Company location map')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Load Google Map' }))
   expect(screen.getByTitle('Company location map').getAttribute('src')).toContain('Fixture%20Road')

@@ -43,6 +43,13 @@
   gap: 12px;
 }
 
+.job-listing-card__headline {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: grid;
+  gap: 3px;
+}
+
 .job-listing-card__title {
   margin: 0;
   font-family: inherit;
@@ -93,6 +100,7 @@
 
 .job-listing-card__company-row {
   min-width: 0;
+  line-height: 1.3;
 }
 
 .job-listing-card__company,
@@ -100,7 +108,7 @@
   position: relative;
   z-index: 2;
   display: inline-block;
-  font-size: 0.88rem;
+  font-size: 0.875rem;
   font-weight: 600;
   color: #475569;
   text-decoration: none;
@@ -131,6 +139,12 @@ a.job-listing-card__company:focus-visible {
   font-size: 0.79rem;
   font-weight: 600;
   white-space: nowrap;
+}
+
+.job-listing-card__pill--exp {
+  background: #eff6ff;
+  border-color: #dbeafe;
+  color: #1e40af;
 }
 
 .job-listing-card__footer {

@@ -21,9 +21,12 @@ function trail(pathname, search, role) {
   if (match('/simulations')) return [jobs]
   if (match('/assessment/:assessmentType')) return [quizzes, { label: 'Career quiz' }]
   if (match('/assessment')) return [quizzes]
+  if (match('/enterprise/guide')) return [enterprise, { label: 'Employer Guide' }]
+  if (match('/enterprise/experiences/:experienceId')) return [enterprise, { label: 'Explore Library', to: '/enterprise/experiences' }, { label: 'Explore details' }]
+  if (match('/enterprise/experiences')) return [enterprise, { label: 'Explore Library' }]
   if (match('/enterprise/profile')) return [enterprise, { label: 'Company profile' }]
-  if (match('/enterprise/analytics/:scenarioId')) return [enterprise, { label: 'Enterprise analytics', to: '/enterprise/analytics' }, { label: 'Participants' }]
-  if (match('/enterprise/analytics')) return [enterprise, { label: 'Enterprise analytics' }]
+  if (match('/enterprise/analytics/:scenarioId')) return [enterprise, { label: 'Candidates & evaluation', to: '/enterprise/analytics' }, { label: 'Participants' }]
+  if (match('/enterprise/analytics')) return [enterprise, { label: 'Candidates & evaluation' }]
   if (match('/enterprise')) return [role === 'ENTERPRISE' ? enterprise : { label: 'For enterprise' }]
   if (match('/companies/:id')) return [jobs, { label: 'Company profile' }]
   if (match('/profiles/:key')) return [{ label: 'Candidate profile' }]
@@ -31,8 +34,8 @@ function trail(pathname, search, role) {
     const label = {
       cv: 'My CVs',
       activity: 'Activity',
-      saved: 'Saved Jobs',
-      following: 'Following',
+      saved: 'Saved & Following',
+      following: 'Saved & Following',
       applications: 'Applications',
     }[new URLSearchParams(search).get('tab')]
     return typeof label === 'string' ? [profile, { label }] : [profile]
@@ -48,12 +51,12 @@ function trail(pathname, search, role) {
   return [{ label: 'Page not found' }]
 }
 
-export default function Breadcrumbs({ role }) {
+export default function Breadcrumbs({ role, compact = false }) {
   const { t } = useI18n()
   const { pathname, search } = useLocation()
   if (pathname === '/') return null
   const items = [{ label: 'Home', to: '/' }, ...trail(pathname, search, role)]
-  return <nav aria-label={t('Breadcrumb')} className="site-breadcrumb section-shell">
+  return <nav aria-label={t('Breadcrumb')} className={compact ? 'site-breadcrumb site-breadcrumb--compact' : 'site-breadcrumb section-shell'}>
     <ol>{items.map(({ label, to }, index) => <li key={label}>
       {index > 0 && <ChevronRight size={13} aria-hidden="true" />}
       {index === items.length - 1 ? <span aria-current="page">{t(label)}</span> : <Link to={to}>{t(label)}</Link>}

@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Briefcase, Building2, Check, ChevronDown, ExternalLink, RefreshCw } from 'lucide-react'
+import { localized } from '../../shared/api/coreApi.js'
+import { API_BASE_URL } from '../../shared/api/httpClient.js'
 import { useI18n } from '../../shared/i18n/useI18n.js'
 import Button from '../../shared/ui/Button.jsx'
 import CompanyAvatar from '../simulations/components/CompanyAvatar.jsx'
@@ -19,7 +21,13 @@ function ApplicationCard({ entry, date, t, locale }) {
   const events = milestones.filter(([key]) => entry[key]).reverse()
     .sort(([a], [b]) => Date.parse(entry[b]) - Date.parse(entry[a]))
   const [current, status] = events[0]
-  const salaryText = formatSalary(entry, t, locale, { fallbackToNegotiable: false })
+  const jobTitle = localized({ title: entry.title, translations: entry.translations }, locale, 'title') || entry.title
+  const companyLogo = entry.companyLogoUrl || (
+    entry.companyHasLogo && entry.enterpriseId
+      ? `${API_BASE_URL}/v2/public/company-profiles/${encodeURIComponent(entry.enterpriseId)}/media/logo`
+      : null
+  )
+  const salaryText = formatSalary(entry, t, locale)
   const locationText = localizeLocation(entry.location, locale)
   const workModeText = formatWorkMode(entry.workMode, t)
   const quickMeta = [salaryText, locationText, workModeText].filter(Boolean).join(' · ')
@@ -29,10 +37,10 @@ function ApplicationCard({ entry, date, t, locale }) {
       <details>
         <summary>
           <span className="application-card-avatar">
-            <CompanyAvatar name={entry.company} logoUrl={entry.companyLogoUrl} size="md" />
+            <CompanyAvatar name={entry.company} logoUrl={companyLogo} size="md" />
           </span>
           <span className="application-card-info">
-            <strong>{entry.title}</strong>
+            <strong>{jobTitle}</strong>
             <span>{entry.company}</span>
             {quickMeta && <span className="application-card-meta">{quickMeta}</span>}
             <span>

@@ -9,6 +9,7 @@ const normalize = value => value.toLowerCase().replaceAll('_', '-')
 
 export function useVersionedAssessment(assessmentType, requestedAttemptId = null) {
   const [owner, setOwner] = useState(null)
+  const [actorRole, setActorRole] = useState(null)
   const [types, setTypes] = useState([]), [selected, setSelected] = useState('')
   const [ready, setReady] = useState(false)
   const [history, setHistory] = useState([]), [historyError, setHistoryError] = useState('')
@@ -33,13 +34,15 @@ export function useVersionedAssessment(assessmentType, requestedAttemptId = null
       assessmentApi.catalog(),
     ]).then(async ([me, list]) => {
       if (!live.current) return
+      const canTakeQuizzes = !me?.role || me.role === 'STUDENT'
       setError('')
       setOwner(me?.id ?? null)
+      setActorRole(me?.role ?? null)
       setTypes(list)
       setReady(true)
       const type = assessmentType ? list.find(row => normalize(row.code) === normalize(assessmentType)) : list[0]
       setSelected(type?.activeVersionId ?? '')
-      if (me?.id) {
+      if (me?.id && canTakeQuizzes) {
         await refreshHistory()
       } else {
         setHistory([])
@@ -61,12 +64,13 @@ export function useVersionedAssessment(assessmentType, requestedAttemptId = null
     if (id && id !== attempt?.id) run(action)
     else if (!id && attempt) selection()
   })
+  const canTakeAssessment = owner !== null && (!actorRole || actorRole === 'STUDENT')
   useEffect(() => {
-    if (owner === null) return
+    if (!canTakeAssessment) return
     const changed = previousTarget.current !== requestedAttemptId
     previousTarget.current = requestedAttemptId
     if (requestedAttemptId || changed) syncView(requestedAttemptId)
-  }, [owner, requestedAttemptId])
+  }, [canTakeAssessment, requestedAttemptId])
 
   async function run(action) {
     if (inFlight.current) return
@@ -159,6 +163,6 @@ export function useVersionedAssessment(assessmentType, requestedAttemptId = null
     setAttempt(null); setResult(null); setAnswers({}); setError(''); setNotice(''); setConflict(false)
   }
   return { types, selected, setSelected, attempt, answers, result, history, historyError, error, notice, storageError,
-    ready, isAuthenticated: owner !== null, loading, busy, conflict, initialize: () => { setLoading(true); setError(''); return initialize() }, refreshHistory, start, update, save, resolveConflict, selection,
+    ready, isAuthenticated: owner !== null, canTakeAssessment, loading, busy, conflict, initialize: () => { setLoading(true); setError(''); return initialize() }, refreshHistory, start, update, save, resolveConflict, selection,
     open: id => run(() => load(id)) }
 }

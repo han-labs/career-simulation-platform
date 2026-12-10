@@ -51,9 +51,17 @@
   display: block;
 }
 
-.jv-tone-navy { background: #e8f1fb; color: #0f3564; border-color: #c5dcf5; }
-.jv-tone-teal { background: #e6f7f5; color: #0f5f59; border-color: #b7e5df; }
-.jv-tone-indigo { background: #eef2ff; color: #312e81; border-color: #c7d2fe; }
-.jv-tone-emerald { background: #ecfdf5; color: #065f46; border-color: #a7f3d0; }
-.jv-tone-amber { background: #fef3c7; color: #92400e; border-color: #fde68a; }
-.jv-tone-slate { background: #f1f5f9; color: #1e293b; border-color: #cbd5e1; }
+.jv-company-avatar--monogram {
+  border-color: transparent;
+  color: #ffffff;
+  font-weight: 800;
+  text-shadow: 0 1px 2px rgb(13 36 68 / 18%);
+  box-shadow: 0 4px 10px rgb(13 36 68 / 12%), inset 0 1px 0 rgb(255 255 255 / 22%);
+}
+
+.jv-tone-navy { background: linear-gradient(135deg, #0284c7 0%, #1d4ed8 100%); color: #ffffff; border-color: transparent; }
+.jv-tone-teal { background: linear-gradient(135deg, #0891b2 0%, #0f766e 100%); color: #ffffff; border-color: transparent; }
+.jv-tone-indigo { background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); color: #ffffff; border-color: transparent; }
+.jv-tone-emerald { background: linear-gradient(135deg, #059669 0%, #0d9488 100%); color: #ffffff; border-color: transparent; }
+.jv-tone-amber { background: linear-gradient(135deg, #c2410c 0%, #b45309 100%); color: #ffffff; border-color: transparent; }
+.jv-tone-slate { background: linear-gradient(135deg, #0f294a 0%, #0284c7 100%); color: #ffffff; border-color: transparent; }

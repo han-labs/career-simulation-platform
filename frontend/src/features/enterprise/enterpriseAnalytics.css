@@ -1,13 +1,23 @@
 .enterprise-analytics.section-shell {
   display: grid;
-  gap: 10px;
-  max-width: 1160px;
+  gap: 12px;
+  width: 100%;
+  max-width: 1120px;
+  margin-inline: 0;
   min-width: 0;
-  padding-block: 4px 36px;
+  padding: 0 0 36px;
 }
-.enterprise-analytics .analytics-header { margin: 0 0 2px; }
-.enterprise-analytics .analytics-header h1 { margin-bottom: 3px; font-size: clamp(1.35rem, 2.4vw, 1.85rem); }
-.enterprise-analytics .analytics-header p { margin: 0; font-size: .86rem; }
+.enterprise-analytics .analytics-header { margin: 0 0 4px; }
+.enterprise-shell-content .enterprise-analytics.browse-page .analytics-header.browse-heading h1,
+.enterprise-analytics.section-shell .analytics-header h1 {
+  margin: 0 0 4px;
+  font-size: clamp(1.35rem, 2vw, 1.65rem);
+  font-weight: 600;
+  color: #0d2444;
+  letter-spacing: -0.02em;
+  line-height: 1.24;
+}
+.enterprise-analytics .analytics-header p { margin: 0; font-size: .9rem; color: #475569; }
 .enterprise-analytics.cs-ui .cs-surface { padding: 11px 14px; min-width: 0; }
 .analytics-summary-grid { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; }
 .enterprise-analytics-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; }

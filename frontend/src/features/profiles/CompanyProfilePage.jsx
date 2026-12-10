@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useOutletContext, useParams } from 'react-router-dom'
-import { ArrowLeft, Building2, Check, ExternalLink, Globe2, MapPin, Pencil, Plus, Users } from 'lucide-react'
+import { Building2, Check, ExternalLink, Globe2, Info, MapPin, Pencil, Plus, Users } from 'lucide-react'
 import { command } from '../../shared/api/coreApi.js'
 import { apiRequest } from '../../shared/api/httpClient.js'
 import { useI18n } from '../../shared/i18n/useI18n.js'
@@ -271,7 +271,6 @@ export default function CompanyProfilePage() {
   const ownerFollowers = p?.followerCount ?? 0
   return (
     <div className="cs-ui feature-page section-shell profile-page company-profile-page">
-      <Link className="back-link" to="/enterprise"><ArrowLeft aria-hidden="true" /> {t('Enterprise workspace')}</Link>
       {company.error ? (
         <div role="alert">
           {t('Company profile unavailable.')} {company.error.status === 401
@@ -316,7 +315,12 @@ export default function CompanyProfilePage() {
               </>
             }
           />
-          {!p.published && <p className="profile-status company-verification">{t('Only verified companies have a page that candidates can open.')}</p>}
+          {!p.published && (
+            <div className="company-verification-banner" role="status">
+              <Info size={16} aria-hidden="true" />
+              <span>{t('Only verified companies have a page that candidates can open.')}</span>
+            </div>
+          )}
           {editing ? (
             <CompanyEditor company={p} onCancel={() => setEditing(false)} onSaved={value => { company.update(value); setEditing(false) }} />
           ) : (
@@ -340,7 +344,7 @@ export function PublicCompanyProfilePage() {
   const [studentFollows, setStudentFollows] = useState([])
   const [followBusy, setFollowBusy] = useState(false)
   const [followError, setFollowError] = useState('')
-  const [followerDelta, setFollowerDelta] = useState(0)
+  const [followerAdjust, setFollowerAdjust] = useState({ id: '', delta: 0 })
   const [saveBusyId, setSaveBusyId] = useState('')
   const [authDialog, setAuthDialog] = useState(null)
 
@@ -357,7 +361,7 @@ export function PublicCompanyProfilePage() {
       .then(rows => {
         if (active && Array.isArray(rows)) {
           setStudentFollows(rows)
-          setFollowerDelta(0)
+          setFollowerAdjust({ id: String(id || ''), delta: 0 })
         }
       })
       .catch(() => {
@@ -367,6 +371,7 @@ export function PublicCompanyProfilePage() {
   }, [role, id])
 
   const targetEnterpriseId = String(p?.enterpriseId || id || '')
+  const followerDelta = followerAdjust.id === targetEnterpriseId ? followerAdjust.delta : 0
   const isFollowing = role === 'STUDENT' && studentFollows.some(item => String(item.enterpriseId) === targetEnterpriseId)
   const displayFollowers = Math.max(0, (p?.followerCount ?? 0) + followerDelta)
   const companyLogoUrl = p
@@ -391,7 +396,10 @@ export function PublicCompanyProfilePage() {
           ? [...current.filter(item => String(item.enterpriseId) !== targetEnterpriseId), { enterpriseId: targetEnterpriseId }]
           : current.filter(item => String(item.enterpriseId) !== targetEnterpriseId),
       )
-      setFollowerDelta(delta => delta + (nextFollowing ? 1 : -1))
+      setFollowerAdjust(prev => ({
+        id: targetEnterpriseId,
+        delta: (prev.id === targetEnterpriseId ? prev.delta : 0) + (nextFollowing ? 1 : -1),
+      }))
     } catch (err) {
       if (err?.status === 401) {
         setAuthDialog({
@@ -442,8 +450,6 @@ export function PublicCompanyProfilePage() {
   }
 
   const canInteractAsStudent = !role || role === 'STUDENT'
-
-  void CompanyAvatar
 
   return (
     <div className="cs-ui feature-page section-shell profile-page company-profile-page">

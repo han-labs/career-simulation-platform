@@ -13,7 +13,7 @@ import { useI18n } from '../../../shared/i18n/useI18n.js'
 import CompanyAvatar from './CompanyAvatar.jsx'
 import {
   formatDeadline,
-  formatDifficultyLabel,
+  formatExperienceRequirement,
   formatExploreHours,
   formatSalary,
   formatWorkMode,
@@ -40,6 +40,7 @@ export default function JobListingCard({
   const roleTitle = getJobRoleTitle(card, locale)
   const salaryText = formatSalary(card, t, locale)
   const locText = localizeLocation(localized(card, locale, 'location') || card.location, locale)
+  const expText = formatExperienceRequirement(card, t)
   const workModeText = formatWorkMode(card.workMode, t)
   const deadlineText = formatDeadline(card.applicationDeadline, locale)
   const hasExplore = isExploreJob(card)
@@ -59,28 +60,29 @@ export default function JobListingCard({
 
       <div className="job-listing-card__content">
         <div className="job-listing-card__top">
-          <Heading className="job-listing-card__title">
-            <Link className="job-listing-card__link" to={jobUrl}>
-              {roleTitle}
-            </Link>
-          </Heading>
+          <div className="job-listing-card__headline">
+            <Heading className="job-listing-card__title">
+              <Link className="job-listing-card__link" to={jobUrl}>
+                {roleTitle}
+              </Link>
+            </Heading>
+            <div className="job-listing-card__company-row">
+              {companyUrl && card.enterpriseName ? (
+                <Link
+                  className="job-listing-card__company"
+                  to={companyUrl}
+                  onClick={event => event.stopPropagation()}
+                >
+                  {card.enterpriseName}
+                </Link>
+              ) : (
+                <span className="job-listing-card__company-text">
+                  {card.enterpriseName || t('Verified employer')}
+                </span>
+              )}
+            </div>
+          </div>
           {salaryText && <span className="job-listing-card__salary">{salaryText}</span>}
-        </div>
-
-        <div className="job-listing-card__company-row">
-          {companyUrl && card.enterpriseName ? (
-            <Link
-              className="job-listing-card__company"
-              to={companyUrl}
-              onClick={event => event.stopPropagation()}
-            >
-              {card.enterpriseName}
-            </Link>
-          ) : (
-            <span className="job-listing-card__company-text">
-              {card.enterpriseName || t('Verified employer')}
-            </span>
-          )}
         </div>
 
         <div className="job-listing-card__meta">
@@ -90,10 +92,10 @@ export default function JobListingCard({
               <span>{locText}</span>
             </span>
           )}
-          {(card.experienceLevel || card.difficulty) && (
-            <span className="job-listing-card__pill">
+          {expText && (
+            <span className="job-listing-card__pill job-listing-card__pill--exp">
               <BriefcaseBusiness size={13} aria-hidden="true" />
-              <span>{card.experienceLevel || formatDifficultyLabel(card.difficulty, t)}</span>
+              <span>{expText}</span>
             </span>
           )}
           {workModeText && (

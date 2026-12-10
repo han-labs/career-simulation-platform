@@ -121,7 +121,7 @@ it('renders one decluttered JobListingCard with clickable company link, salary, 
   expect(screen.getByText('20M–30M VND')).toBeTruthy()
   expect(screen.getByText('Ho Chi Minh City')).toBeTruthy()
   expect(screen.getByText('Hybrid')).toBeTruthy()
-  expect(screen.getByText('Mid-level')).toBeTruthy()
+  expect(screen.getByText('Experience required · Mid-level')).toBeTruthy()
   expect(screen.getByText(/Job Explore · ~1h/)).toBeTruthy()
   const saveBtn = screen.getByRole('button', { name: 'Remove from saved jobs' })
   expect(saveBtn.getAttribute('aria-pressed')).toBe('true')
@@ -598,4 +598,26 @@ it('renders structured JD formatting, position sidebar, and full public company 
   fireEvent.click(screen.getByRole('tab', { name: /Job Explore/ }))
   expect(screen.getByText('Choose your CV before starting Job Explore')).toBeTruthy()
   expect(screen.getByText(/Sign in and attach or upload your CV/)).toBeTruthy()
+})
+
+it('displays No experience required on entry-level cards and scrolls to top on Next page pagination', async () => {
+  const scrollSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  apiRequest.mockImplementation(path => {
+    if (path.includes('paged=true')) {
+      return Promise.resolve({
+        items: [{
+          ...published,
+          metadata: { ...published.metadata, experienceLevel: 'Fresher', targetRole: 'Fresher Backend Dev' },
+        }],
+        nextCursor: 'cursor-page-2',
+        totalCount: 25,
+      })
+    }
+    return Promise.resolve([])
+  })
+  renderRoute(<CoreCatalogPage />)
+  expect(await screen.findByText('No experience required')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
+  expect(scrollSpy).toHaveBeenCalledWith(expect.objectContaining({ top: 0 }))
+  scrollSpy.mockRestore()
 })

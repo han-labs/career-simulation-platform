@@ -2,6 +2,10 @@
 
 .profile-page {
   display: grid;
+  align-content: start;
+  align-items: start;
+  height: auto;
+  min-height: 0;
   gap: clamp(14px, 2vw, 24px);
   max-width: 1080px;
 }
@@ -68,14 +72,15 @@
 .profile-actions svg, .profile-tabs svg, .profile-experiences svg, .profile-cv-info svg, .profile-page .back-link svg {
   inline-size: 18px; block-size: 18px; flex-shrink: 0;
 }
-.profile-tabs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); padding: 6px; gap: 4px; }
+.profile-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-self: start; height: auto; padding: 6px; gap: 4px; }
 .profile-tabs a {
   display: flex;
   justify-content: center;
   align-items: center;
   gap: 7px;
-  padding: 8px;
-  min-height: 44px;
+  padding: 10px 12px;
+  min-height: 46px;
+  height: auto;
   min-width: 0;
   color: var(--ink);
   text-decoration: none;
@@ -230,8 +235,34 @@
 
 :is(.candidate-profile-page, .company-profile-page) {
   max-width: 1040px;
+  min-height: 0;
+  align-content: start;
+  align-items: start;
   padding-block-start: clamp(12px, 2vw, 24px);
   gap: 14px;
+}
+.enterprise-shell-content .company-profile-page {
+  width: 100%;
+  max-width: 1120px;
+  margin-inline: 0;
+  padding: 0;
+  min-height: 0;
+}
+.company-verification-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e3a8a;
+  font-size: 0.875rem;
+  font-weight: 560;
+}
+.company-verification-banner svg {
+  flex-shrink: 0;
+  color: #0072bd;
 }
 :is(.candidate-profile-page, .company-profile-page) .profile-panel {
   padding: clamp(14px, 2vw, 22px);
@@ -303,7 +334,98 @@
 .company-profile-page .profile-cover + .profile-hero-body .profile-company-logo { margin-block: 0; }
 .company-profile-page .profile-hero-row { min-width: 0; flex-basis: auto; gap: 8px 18px; }
 
-.candidate-profile-page .profile-cover { height: clamp(110px, 19vw, 192px); }
+.candidate-profile-page .profile-cover {
+  height: clamp(110px, 19vw, 192px);
+  background: linear-gradient(135deg, #0d2444 0%, #103b73 55%, #0072bd 100%);
+}
+.profile-panel--accent-blue { border-top: 3px solid #0072bd; }
+.profile-panel--accent-teal { border-top: 3px solid #0f766e; }
+.profile-panel--accent-indigo { border-top: 3px solid #4f46e5; }
+.profile-section-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.profile-section-head h2 {
+  margin: 0 !important;
+}
+.profile-section-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: #eff6ff;
+  color: #0072bd;
+  flex-shrink: 0;
+}
+.profile-section-icon--teal { background: #f0fdfa; color: #0f766e; }
+.profile-section-icon--indigo { background: #eef2ff; color: #4f46e5; }
+.saved-following-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 18px;
+  margin-bottom: 16px;
+}
+.saved-following-head p {
+  margin: 4px 0 0;
+  font-size: 0.9rem;
+}
+.saved-subtabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #f1f5f9;
+  border: 1px solid #dce5f0;
+}
+.saved-subtab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #475569;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 130ms ease, color 130ms ease, box-shadow 130ms ease;
+}
+.saved-subtab:hover {
+  color: #0d2444;
+}
+.saved-subtab.is-active {
+  background: #ffffff;
+  color: #0072bd;
+  box-shadow: 0 2px 6px rgb(13 36 68 / 8%);
+}
+.saved-subtab-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 20px;
+  padding-inline: 6px;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #005e9f;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+.saved-subtab:not(.is-active) .saved-subtab-count {
+  background: #e2e8f0;
+  color: #334155;
+}
+.saved-subpanel {
+  min-width: 0;
+}
 .candidate-profile-page .profile-hero-body { padding-block-end: 16px; }
 .candidate-profile-page .profile-avatar {
   position: relative;

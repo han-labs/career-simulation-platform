@@ -163,6 +163,14 @@ export default function CoreCatalogPage() {
     next.set('industry', 'IT')
     if (!next.get('sort')) next.set('sort', DEFAULT_SORT)
     setSearchParams(next)
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
+      try {
+        window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' })
+      } catch {
+        window.scrollTo(0, 0)
+      }
+    }
   }
 
   async function handleToggleSave(card) {

@@ -11,6 +11,7 @@
 .site-header.hcmute-header .header-auth { border-radius: 999px; }
 .site-header.hcmute-header .session-signout { border-radius: 999px; }
 .site-breadcrumb { padding-block: 9px; font-size: .8125rem; color: var(--ink-secondary); }
+.site-breadcrumb--compact { width: 100%; max-width: 1120px; padding-block: 0 12px; }
 .site-breadcrumb ol { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 7px; list-style: none; margin: 0; padding: 0; }
 .site-breadcrumb li { display: inline-flex; align-items: center; gap: 7px; overflow-wrap: anywhere; min-width: 0; }
 .site-breadcrumb li svg { flex-shrink: 0; color: var(--muted); }
