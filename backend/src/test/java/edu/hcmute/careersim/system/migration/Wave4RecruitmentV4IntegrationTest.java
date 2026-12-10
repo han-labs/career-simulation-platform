@@ -745,6 +745,454 @@ class Wave4RecruitmentV4IntegrationTest {
         assertThat(filteredArr.get(0).path("attemptNumber").asInt()).isEqualTo(2);
     }
 
+    @Test
+    void applyWithRecruitmentConsentCoversCvOnlyAndRecruitmentAndRevokingContactStopsExternalEmail()
+            throws Exception {
+        SENT_EMAIL_PAYLOADS.clear();
+        String suffix = UUID.randomUUID().toString().substring(0, 6);
+        var hrAcc =
+                identity.register(
+                        new IdentityContracts.Registration(
+                                "hr-consent-" + suffix + "@jobvibe.test",
+                                "JobVibeDemo!2026",
+                                "Consent HR " + suffix,
+                                "ENTERPRISE",
+                                "Consent Corp " + suffix));
+        var studentAcc =
+                identity.register(
+                        new IdentityContracts.Registration(
+                                "student-consent-" + suffix + "@jobvibe.test",
+                                "JobVibeDemo!2026",
+                                "Consent Student " + suffix,
+                                "STUDENT",
+                                null));
+        long hrUserId = Long.parseLong(hrAcc.id());
+        long entId =
+                jdbc.queryForObject(
+                        "SELECT enterprise_id FROM public.enterprise_representative WHERE user_id = ?",
+                        Long.class,
+                        hrUserId);
+        jdbc.update(
+                "UPDATE public.enterprise SET verification_status = 'VERIFIED', publishing_status = 'ENABLED' WHERE id = ?",
+                entId);
+        jdbc.update(
+                "UPDATE public.enterprise_representative SET publishing_permission = true WHERE enterprise_id = ?",
+                entId);
+
+        var hrHttp = client();
+        assertThat(
+                        send(
+                                        hrHttp,
+                                        "POST",
+                                        "/v2/auth/login",
+                                        new IdentityContracts.Login(
+                                                "hr-consent-" + suffix + "@jobvibe.test",
+                                                "JobVibeDemo!2026"))
+                                .statusCode())
+                .isEqualTo(200);
+
+        var studentHttp = client();
+        assertThat(
+                        send(
+                                        studentHttp,
+                                        "POST",
+                                        "/v2/auth/login",
+                                        new IdentityContracts.Login(
+                                                "student-consent-" + suffix + "@jobvibe.test",
+                                                "JobVibeDemo!2026"))
+                                .statusCode())
+                .isEqualTo(200);
+
+        // Configure Resend email on this isolated enterprise
+        assertThat(
+                        send(
+                                        hrHttp,
+                                        "PUT",
+                                        "/v2/enterprise/email-config",
+                                        Map.of(
+                                                "provider",
+                                                "RESEND",
+                                                "fromName",
+                                                "Consent HR",
+                                                "fromEmail",
+                                                "hr-" + suffix + "@jobvibe.test",
+                                                "resendApiKey",
+                                                "re_test_consent_key"))
+                                .statusCode())
+                .isEqualTo(200);
+
+        // HR creates and publishes a 0-task CV_ONLY job
+        var cvOnlyDraft =
+                Map.of(
+                        "slug",
+                        "cv-only-java-" + suffix,
+                        "draft",
+                        Map.of(
+                                "metadata",
+                                Map.ofEntries(
+                                        Map.entry("title", "Senior Java Backend (" + suffix + ")"),
+                                        Map.entry("targetRole", "Senior Java Backend"),
+                                        Map.entry("careerTrack", "Backend"),
+                                        Map.entry("summary", "CV-only Senior Java opening"),
+                                        Map.entry("introduction", "Submit your CV directly."),
+                                        Map.entry("learningObjectives", "Direct CV evaluation."),
+                                        Map.entry("difficulty", "INTERMEDIATE"),
+                                        Map.entry("estimatedMinutes", 15),
+                                        Map.entry("translations", Map.of()),
+                                        Map.entry(
+                                                "provenance",
+                                                Map.of(
+                                                        "schemaVersion", 1,
+                                                        "origin", "ORIGINAL",
+                                                        "sourceUrl", "",
+                                                        "license", "Internal enterprise",
+                                                        "reviewedByUserId", hrAcc.id(),
+                                                        "reviewedAt", "2026-12-01T00:00:00Z",
+                                                        "notes", "CV-only test")),
+                                        Map.entry("researchAllowed", true),
+                                        Map.entry("experienceLevel", "Senior"),
+                                        Map.entry("workMode", "HYBRID"),
+                                        Map.entry("location", "Ho Chi Minh City"),
+                                        Map.entry("salaryNegotiable", true),
+                                        Map.entry(
+                                                "jobDescription",
+                                                "Required skills: Java, Spring Boot, PostgreSQL, Docker."),
+                                        Map.entry("experienceMode", "CV_ONLY"),
+                                        Map.entry(
+                                                "skills",
+                                                List.of("Java", "Spring Boot", "PostgreSQL"))),
+                                "tasks",
+                                List.of()));
+        var createCvOnlyResp = send(hrHttp, "POST", "/v2/enterprise/scenarios", cvOnlyDraft);
+        assertThat(createCvOnlyResp.statusCode())
+                .withFailMessage("Create CV_ONLY failed: %s", createCvOnlyResp.body())
+                .isEqualTo(200);
+        JsonNode createdCvOnly = json.readTree(createCvOnlyResp.body()).path("data");
+        String cvOnlyVersionId = createdCvOnly.path("id").asText();
+        String cvOnlyScenarioId = createdCvOnly.path("scenarioId").asText();
+        long cvOnlyRev = createdCvOnly.path("revision").asLong();
+
+        var pubCvOnly =
+                send(
+                        hrHttp,
+                        "POST",
+                        "/v2/enterprise/scenario-versions/" + cvOnlyVersionId + "/publish",
+                        Map.of(),
+                        Map.of("If-Match", String.valueOf(cvOnlyRev)));
+        assertThat(pubCvOnly.statusCode()).isEqualTo(200);
+        long cvOnlyScenarioRev =
+                json.readTree(pubCvOnly.body()).path("data").path("scenarioRevision").asLong();
+        assertThat(
+                        send(
+                                        hrHttp,
+                                        "POST",
+                                        "/v2/enterprise/scenarios/"
+                                                + cvOnlyScenarioId
+                                                + "/availability",
+                                        Map.of("status", "AVAILABLE"),
+                                        Map.of("If-Match", String.valueOf(cvOnlyScenarioRev)))
+                                .statusCode())
+                .isEqualTo(200);
+
+        // HR creates and publishes a RECRUITMENT job with 1 practical task
+        var recDraft =
+                Map.of(
+                        "slug",
+                        "rec-java-" + suffix,
+                        "draft",
+                        Map.of(
+                                "metadata",
+                                Map.ofEntries(
+                                        Map.entry("title", "Backend Explore (" + suffix + ")"),
+                                        Map.entry("targetRole", "Backend Explore"),
+                                        Map.entry("careerTrack", "Backend"),
+                                        Map.entry("summary", "Explore task role"),
+                                        Map.entry("introduction", "Solve a small REST bug."),
+                                        Map.entry("learningObjectives", "API debugging"),
+                                        Map.entry("difficulty", "INTERMEDIATE"),
+                                        Map.entry("estimatedMinutes", 30),
+                                        Map.entry("translations", Map.of()),
+                                        Map.entry(
+                                                "provenance",
+                                                Map.of(
+                                                        "schemaVersion", 1,
+                                                        "origin", "ORIGINAL",
+                                                        "sourceUrl", "",
+                                                        "license", "Internal enterprise",
+                                                        "reviewedByUserId", hrAcc.id(),
+                                                        "reviewedAt", "2026-12-01T00:00:00Z",
+                                                        "notes", "Explore test")),
+                                        Map.entry("researchAllowed", true),
+                                        Map.entry("experienceLevel", "Junior"),
+                                        Map.entry("workMode", "ONSITE"),
+                                        Map.entry("location", "Ho Chi Minh City"),
+                                        Map.entry("salaryNegotiable", true),
+                                        Map.entry(
+                                                "jobDescription", "Java and PostgreSQL REST role."),
+                                        Map.entry("experienceMode", "RECRUITMENT"),
+                                        Map.entry("skills", List.of("Java", "PostgreSQL"))),
+                                "tasks",
+                                List.of(
+                                        Map.ofEntries(
+                                                Map.entry("position", 1),
+                                                Map.entry("title", "Design idempotent webhook"),
+                                                Map.entry(
+                                                        "workplaceContext",
+                                                        "Webhook retries twice."),
+                                                Map.entry("instructions", "Propose DB lock."),
+                                                Map.entry("required", true),
+                                                Map.entry("taskType", "PRACTICAL"),
+                                                Map.entry("translations", Map.of()),
+                                                Map.entry(
+                                                        "definitions",
+                                                        List.of(
+                                                                Map.of(
+                                                                        "position",
+                                                                        1,
+                                                                        "name",
+                                                                        "Response",
+                                                                        "format",
+                                                                        "TEXT",
+                                                                        "required",
+                                                                        true,
+                                                                        "validationConfig",
+                                                                        Map.of(
+                                                                                "schemaVersion", 1,
+                                                                                "minLength", 1,
+                                                                                "maxLength",
+                                                                                        2000)))),
+                                                Map.entry("resources", List.of()),
+                                                Map.entry("skillIds", List.of())))));
+        var createRecResp = send(hrHttp, "POST", "/v2/enterprise/scenarios", recDraft);
+        assertThat(createRecResp.statusCode()).isEqualTo(200);
+        JsonNode createdRec = json.readTree(createRecResp.body()).path("data");
+        String recVersionId = createdRec.path("id").asText();
+        String recScenarioId = createdRec.path("scenarioId").asText();
+        long recRev = createdRec.path("revision").asLong();
+        var pubRec =
+                send(
+                        hrHttp,
+                        "POST",
+                        "/v2/enterprise/scenario-versions/" + recVersionId + "/publish",
+                        Map.of(),
+                        Map.of("If-Match", String.valueOf(recRev)));
+        assertThat(pubRec.statusCode()).isEqualTo(200);
+        long recScenarioRev =
+                json.readTree(pubRec.body()).path("data").path("scenarioRevision").asLong();
+        assertThat(
+                        send(
+                                        hrHttp,
+                                        "POST",
+                                        "/v2/enterprise/scenarios/"
+                                                + recScenarioId
+                                                + "/availability",
+                                        Map.of("status", "AVAILABLE"),
+                                        Map.of("If-Match", String.valueOf(recScenarioRev)))
+                                .statusCode())
+                .isEqualTo(200);
+
+        // Student uploads CV
+        byte[] cvPdf = buildPdfBytes("Le Minh Hoa", "Java, Spring Boot, PostgreSQL, Docker");
+        var uploadResp = uploadPdf(studentHttp, "minhhoa_cv.pdf", cvPdf);
+        assertThat(uploadResp.statusCode()).isEqualTo(200);
+        String fileId = json.readTree(uploadResp.body()).path("data").path("id").asText();
+        var addCvResp =
+                send(
+                        studentHttp,
+                        "POST",
+                        "/v2/me/cvs",
+                        Map.of(
+                                "title",
+                                "Minh Hoa CV",
+                                "fileId",
+                                fileId,
+                                "visible",
+                                true,
+                                "defaultCv",
+                                true));
+        assertThat(addCvResp.statusCode()).isEqualTo(200);
+        String cvId = json.readTree(addCvResp.body()).path("data").path("id").asText();
+
+        // 1) Student applies to CV_ONLY with recruitmentConsentAccepted=true (NO manual consent
+        // calls!)
+        var cvOnlyApplyResp =
+                send(
+                        studentHttp,
+                        "POST",
+                        "/v2/scenario-versions/" + cvOnlyVersionId + "/enrollments",
+                        Map.of(
+                                "cvId", cvId,
+                                "applicantName", "Le Minh Hoa",
+                                "applicantEmail", "hoa.cvonly@jobvibe.test",
+                                "applicantPhone", "0903 555 888",
+                                "applicantNote", "Ready immediately.",
+                                "recruitmentConsentAccepted", true));
+        assertThat(cvOnlyApplyResp.statusCode()).isEqualTo(200);
+        JsonNode cvOnlyEnrollment = json.readTree(cvOnlyApplyResp.body()).path("data");
+        String cvOnlyEnrollmentId = cvOnlyEnrollment.path("id").asText();
+        String cvOnlyCompletionId = cvOnlyEnrollment.path("completionId").asText();
+        assertThat(cvOnlyEnrollment.path("status").asText()).isEqualTo("COMPLETED");
+
+        // HR immediately sees CV_ONLY applicant in Candidates & evaluation + downloads CV
+        var cvOnlyParts =
+                send(
+                        hrHttp,
+                        "GET",
+                        "/v2/enterprises/"
+                                + entId
+                                + "/analytics/participants?scenarioId="
+                                + cvOnlyScenarioId,
+                        null);
+        assertThat(cvOnlyParts.statusCode()).isEqualTo(200);
+        JsonNode cvOnlyItems = json.readTree(cvOnlyParts.body()).path("data").path("items");
+        assertThat(cvOnlyItems.size()).isEqualTo(1);
+        assertThat(cvOnlyItems.get(0).path("applicantName").asText()).isEqualTo("Le Minh Hoa");
+        assertThat(cvOnlyItems.get(0).path("applicantPhone").asText()).isEqualTo("0903 555 888");
+        assertThat(cvOnlyItems.get(0).path("hasCv").asBoolean()).isTrue();
+        assertThat(cvOnlyItems.get(0).path("hasExploreWork").asBoolean()).isFalse();
+        assertThat(
+                        sendBytes(
+                                        hrHttp,
+                                        "/v2/enterprise/applications/" + cvOnlyEnrollmentId + "/cv")
+                                .body())
+                .isEqualTo(cvPdf);
+
+        // Student immediately sees CV_ONLY in /v2/me/applications
+        var studentAppsResp = send(studentHttp, "GET", "/v2/me/applications", null);
+        assertThat(studentAppsResp.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(studentAppsResp.body()).path("data").path("items").toString())
+                .contains(cvOnlyEnrollmentId);
+
+        // 2) Student applies to RECRUITMENT job with recruitmentConsentAccepted=true and finalizes
+        // task
+        var recApplyResp =
+                send(
+                        studentHttp,
+                        "POST",
+                        "/v2/enrollments",
+                        Map.of(
+                                "scenarioVersionId",
+                                recVersionId,
+                                "cvId",
+                                cvId,
+                                "applicantName",
+                                "Le Minh Hoa",
+                                "applicantEmail",
+                                "hoa.rec@jobvibe.test",
+                                "applicantPhone",
+                                "0903 555 888",
+                                "recruitmentConsentAccepted",
+                                true));
+        assertThat(recApplyResp.statusCode()).isEqualTo(200);
+        JsonNode recEnrollment = json.readTree(recApplyResp.body()).path("data");
+        String recEnrollmentId = recEnrollment.path("id").asText();
+        String taskId = recEnrollment.path("tasks").get(0).path("id").asText();
+        String defId =
+                recEnrollment.path("tasks").get(0).path("definitions").get(0).path("id").asText();
+        var finalizeResp =
+                send(
+                        studentHttp,
+                        "POST",
+                        "/v2/enrollments/"
+                                + recEnrollmentId
+                                + "/tasks/"
+                                + taskId
+                                + "/submission/finalize",
+                        Map.of(
+                                "requestId",
+                                UUID.randomUUID().toString(),
+                                "items",
+                                List.of(
+                                        Map.of(
+                                                "definitionId",
+                                                defId,
+                                                "contentText",
+                                                "Use a unique idempotency_key constraint in PostgreSQL."))),
+                        Map.of("If-Match", "0"));
+        assertThat(finalizeResp.statusCode()).isEqualTo(200);
+
+        // HR sees RECRUITMENT applicant immediately without any extra manual consent grant calls
+        var recParts =
+                send(
+                        hrHttp,
+                        "GET",
+                        "/v2/enterprises/"
+                                + entId
+                                + "/analytics/participants?scenarioId="
+                                + recScenarioId,
+                        null);
+        assertThat(recParts.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(recParts.body()).path("data").path("items").size()).isEqualTo(1);
+        assertThat(
+                        json.readTree(recParts.body())
+                                .path("data")
+                                .path("items")
+                                .get(0)
+                                .path("hasExploreWork")
+                                .asBoolean())
+                .isTrue();
+
+        // 3) Student revokes RECRUITMENT_CONTACT -> HR decision with sendEmail=true MUST NOT send
+        // external email
+        assertThat(
+                        send(
+                                        studentHttp,
+                                        "PUT",
+                                        "/v2/completions/"
+                                                + cvOnlyCompletionId
+                                                + "/recruitment-consent",
+                                        Map.of("purpose", "RECRUITMENT_CONTACT", "enabled", false))
+                                .statusCode())
+                .isEqualTo(200);
+
+        int payloadsBefore = SENT_EMAIL_PAYLOADS.size();
+        var noContactDecision =
+                send(
+                        hrHttp,
+                        "POST",
+                        "/v2/enterprise/applications/" + cvOnlyEnrollmentId + "/decision",
+                        Map.of(
+                                "decision",
+                                "SHORTLISTED",
+                                "feedbackText",
+                                "Strong CV skills match.",
+                                "sendEmail",
+                                true));
+        assertThat(noContactDecision.statusCode()).isEqualTo(200);
+        assertThat(
+                        json.readTree(noContactDecision.body())
+                                .path("data")
+                                .path("emailStatus")
+                                .asText())
+                .isEqualTo("IN_APP_ONLY");
+        assertThat(SENT_EMAIL_PAYLOADS).hasSize(payloadsBefore);
+
+        var bulkNoContact =
+                send(
+                        hrHttp,
+                        "POST",
+                        "/v2/enterprise/applications/bulk-decision",
+                        Map.of(
+                                "enrollmentIds",
+                                List.of(recEnrollmentId),
+                                "decision",
+                                "NOT_SUITABLE",
+                                "feedbackText",
+                                "Keeping profile on file.",
+                                "sendEmail",
+                                true));
+        assertThat(bulkNoContact.statusCode()).isEqualTo(200);
+        assertThat(
+                        json.readTree(bulkNoContact.body())
+                                .path("data")
+                                .path("results")
+                                .get(0)
+                                .path("emailStatus")
+                                .asText())
+                .isEqualTo("IN_APP_ONLY");
+        assertThat(SENT_EMAIL_PAYLOADS).hasSize(payloadsBefore);
+    }
+
     private static byte[] buildPdfBytes(String line1, String line2) throws Exception {
         try (var doc = new PDDocument();
                 var out = new ByteArrayOutputStream()) {

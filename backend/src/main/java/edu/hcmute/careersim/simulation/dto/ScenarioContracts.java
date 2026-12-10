@@ -780,9 +780,31 @@ public final class ScenarioContracts {
             String applicantEmail,
             String applicantPhone,
             String applicantNote,
-            Boolean resubmit) {
+            Boolean resubmit,
+            Boolean recruitmentConsentAccepted) {
         public EnrollRequest(String cvId) {
-            this(null, cvId, null, null, null, null, null, null);
+            this(null, cvId, null, null, null, null, null, null, null);
+        }
+
+        public EnrollRequest(
+                String scenarioVersionId,
+                String cvId,
+                String cvSubmissionId,
+                String applicantName,
+                String applicantEmail,
+                String applicantPhone,
+                String applicantNote,
+                Boolean resubmit) {
+            this(
+                    scenarioVersionId,
+                    cvId,
+                    cvSubmissionId,
+                    applicantName,
+                    applicantEmail,
+                    applicantPhone,
+                    applicantNote,
+                    resubmit,
+                    null);
         }
     }
 

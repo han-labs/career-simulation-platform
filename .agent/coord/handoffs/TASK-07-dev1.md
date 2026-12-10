@@ -57,6 +57,15 @@
 - **`ApplicationTrackingContracts` / `Dao` / `Service`:** Bổ sung `enrollmentId`, `hrDecision`, `hrFeedback` (chỉ lộ khi `feedback_sent_at IS NOT NULL`), `attemptNumber`, `resubmittedAfterReview` và `invitedAt = COALESCE(invitation.delivered_at, invited_ev.occurred_at)` (giữ nguyên constructor 9, 19, 21 tham số).
 - **`GlobalExceptionHandler`:** Ghi log `log.error` đầy đủ khi gặp unexpected 5xx exception để không nuốt stacktrace khi vận hành.
 
+### 2.5 `[FIX-DIRECTIVE][TASK-07]` Post-Cross-Review (`[P0-1]` & `[P1-1]`)
+- **`[P0-1]` Opt-in Apply Consent (`EnrollmentController`, `ScenarioContracts.EnrollRequest`, `EnrollmentServiceImpl`, `ConsentService` / `ConsentServiceImpl`):**
+  - Thêm field tùy chọn `Boolean recruitmentConsentAccepted` vào `EnrollmentController.EnrollInput` và `ScenarioContracts.EnrollRequest` (giữ nguyên constructor 1-arg và 8-arg tương thích ngược).
+  - Bổ sung `ConsentService.grantApplicationConsentsInTransaction(long owner, long enterpriseId)` (`@Transactional(propagation = Propagation.MANDATORY)` trong `ConsentServiceImpl`) để tự động cấp đồng thời 4 quyền (`PROFILE_SHARE`, `COMPLETION_SHARE`, `SUBMISSION_SHARE`, `RECRUITMENT_CONTACT`) **trong cùng transaction** của `EnrollmentServiceImpl.enroll` khi `Boolean.TRUE.equals(request.recruitmentConsentAccepted())`, tránh deadlock khóa `app_users FOR UPDATE` và giữ nguyên hành vi legacy khi field vắng mặt hoặc `false`.
+  - Hỗ trợ cả `POST /v2/scenario-versions/{id}/enrollments` lẫn `POST /v2/enrollments`, bao gồm job 0-task `CV_ONLY` (lập tức `COMPLETED` + hiển thị ở HR `analytics/participants` + tải được CV và hiện ở `/v2/me/applications`).
+- **`[P1-1]` Gate `RECRUITMENT_CONTACT` trong `ApplicationEvaluationDao.loadOwnedContext` & `ApplicationEvaluationServiceImpl.decideSingleInternal`:**
+  - `loadOwnedContext` chỉ trả `candidate_email` khi có `consent_grant` `RECRUITMENT_CONTACT` đang hiệu lực (ngược lại trả `NULL` thay vì fallback sang `u.email`) và chỉ trả `candidate_name` khi có `PROFILE_SHARE` hoặc `RECRUITMENT_CONTACT` (ngược lại trả `'Candidate'`).
+  - `ApplicationEvaluationServiceImpl.decideSingleInternal` kiểm tra `if (invite && context.candidateEmail() != null)` trước khi đồng bộ `recruitment_invitation`; `decide` / `bulkDecide` trả trung thực `emailStatus = "IN_APP_ONLY"` và gửi **0 email ngoài** khi `RECRUITMENT_CONTACT` chưa cấp hoặc đã thu hồi.
+
 ---
 
 ## 3. File thay đổi
@@ -70,7 +79,7 @@
 | Modified | `backend/src/test/resources/jobvibe/demo-participation.sql` | Đồng bộ duyệt Demo Company, 3 Demo IT jobs, email templates & phone demo student khi fresh boot |
 | Modified | `backend/src/main/java/edu/hcmute/careersim/system/migration/MigrationPreflightService.java` | Nâng tập phiên bản hỗ trợ lên `V20–V52` |
 | Modified | `backend/src/test/java/edu/hcmute/careersim/guidance/agent/AgentExperienceUpgradeTest.java` | Cập nhật kỳ vọng upgrade lên `9` migrations, `"52"` |
-| Modified | `backend/src/main/java/edu/hcmute/careersim/identity/dto/CandidateProfileContracts.java`, `CandidateProfileDao.java` | Thêm `phone` tương thích ngược (`Edit`, `Details`) & `to_jsonb` fallback |
+| Modified | `backend/src/main/java/edu/hcmute/careersim/identity/dto/CandidateProfileContracts.java`, `CandidateProfileDao.java`, `service/ConsentService.java`, `service/impl/ConsentServiceImpl.java` | Thêm `phone` (`to_jsonb` fallback) & `grantApplicationConsentsInTransaction` (4 quyền ứng tuyển trong tx) |
 | Added | `backend/src/main/java/edu/hcmute/careersim/enterprise/dto/EnterpriseEmailContracts.java`, `access/EnterpriseEmailDispatchAccess.java`, `dao/EnterpriseEmailDao.java`, `service/EnterpriseEmailService.java`, `service/impl/EnterpriseEmailSender.java`, `service/impl/EnterpriseEmailServiceImpl.java`, `controller/EnterpriseEmailController.java` | Toàn bộ luồng cấu hình SMTP/Resend, template email CRUD & gửi email an toàn |
 | Added | `backend/src/main/java/edu/hcmute/careersim/simulation/dto/CandidateNotificationContracts.java`, `dao/CandidateNotificationDao.java`, `service/CandidateNotificationService.java`, `service/impl/CandidateNotificationServiceImpl.java`, `controller/CandidateNotificationController.java` | API thông báo ứng viên (`/v2/me/notifications*`) |
 | Modified | `backend/src/main/java/edu/hcmute/careersim/simulation/dto/ScenarioContracts.java`, `ApplicationEvaluationContracts.java`, `ApplicationTrackingContracts.java`, `domain/ApplicationReviewStage.java` | Mở rộng DTO & stage tracking tương thích ngược |
@@ -78,7 +87,7 @@
 | Modified | `backend/src/main/java/edu/hcmute/careersim/simulation/adapter/ApplicationEvaluationAiAdapter.java` | Nâng cấp đánh giá 3 trụ Gemini + fallback tất định tính `%` kỹ năng JD |
 | Modified | `backend/src/main/java/edu/hcmute/careersim/simulation/service/ScenarioAuthoringService.java`, `impl/ScenarioAuthoringServiceImpl.java`, `EnrollmentService.java`, `impl/EnrollmentServiceImpl.java`, `ScenarioAnalyticsService.java`, `ApplicationEvaluationService.java`, `impl/ApplicationEvaluationServiceImpl.java`, `ApplicationTrackingService.java` | Nghiệp vụ xóa job 0-enrollment, re-apply giữ CV pinning, PDFBox CV extraction, auto-`REVIEWING`, stage, single/bulk decision |
 | Modified | `backend/src/main/java/edu/hcmute/careersim/simulation/controller/ScenarioAuthoringController.java`, `EnrollmentController.java`, `ScenarioAnalyticsController.java`, `ApplicationEvaluationController.java` | Endpoints Wave 4 (`DELETE /scenarios/{id}`, `POST /enrollments`, `?scenarioVersionId`, `?size`, `PATCH /stage`, `GET /cv`, `POST /decision`, `POST /bulk-decision`) |
-| Added / Modified | `EnterpriseEmailSenderAndCipherTest.java`, `EnterpriseEmailControllerTest.java`, `CandidateNotificationControllerTest.java`, `ApplicationEvaluationControllerTest.java`, `Wave4RecruitmentV4IntegrationTest.java` | Unit tests, `@WebMvcTest` và PG17 end-to-end integration tests cho Wave 4 |
+| Added / Modified | `EnterpriseEmailSenderAndCipherTest.java`, `EnterpriseEmailControllerTest.java`, `CandidateNotificationControllerTest.java`, `ApplicationEvaluationControllerTest.java`, `SimulationWorkflowTest.java`, `Wave4RecruitmentV4IntegrationTest.java` | Unit tests (gồm `recruitmentConsentAccepted` & fallback), `@WebMvcTest` và PG17 end-to-end integration tests (`CV_ONLY` + `RECRUITMENT` opt-in & thu hồi `RECRUITMENT_CONTACT`) |
 
 ---
 
@@ -91,15 +100,16 @@
 | `POST /v2/enrollments` & `resubmit=true` (`attemptNumber`, `resubmittedAfterReview`), `GET /v2/enrollments?scenarioVersionId=`, giữ nguyên bất biến CV đã pin khi `!resubmit` | **PASS** | `Wave4RecruitmentV4IntegrationTest` + `CorePackageAIntegrationTest#selectedCvStaysPinnedOnFinalWorkAndRequiresCurrentEmployerPermission` + `SimulationWorkflowTest` + `SecurityCoreUpgradeIntegrationTest` |
 | Fix P0 `submitted_deliverable`, PDFBox parse PDF CV, 3-pillar evaluation (`cvMatchPercent`, `fitSignal`, `originalWorkSample`, `quizAnswers`), auto-`REVIEWING`, `PATCH /stage`, `GET /applications/{id}/cv` | **PASS** | `Wave4RecruitmentV4IntegrationTest` + `ApplicationEvaluationControllerTest` + `ApplicationEvaluationAiAdapterTest` |
 | `enterprise/email-config` (SecretCipher AES-256-GCM, không lộ secret), `email-templates` CRUD, SMTP & Resend thật, `POST /decision` & `POST /bulk-decision`, `GET/POST /me/notifications*`, tracking `hrDecision` / `hrFeedback` / `invitedAt` | **PASS** | `EnterpriseEmailSenderAndCipherTest` + `EnterpriseEmailControllerTest` + `CandidateNotificationControllerTest` + `Wave4RecruitmentV4IntegrationTest` |
-| `.\mvnw.cmd -o spotless:apply verify`, ArchUnit `LayerDependencyTest`, `docker compose config --quiet` | **PASS** | Maven `665` run (`0` fail, `0` error, `7` skipped), `LayerDependencyTest` `10/10`, `Spotless` `468` clean, Compose exit `0` |
+| `[FIX-DIRECTIVE]` Opt-in `recruitmentConsentAccepted` (`CV_ONLY` & `RECRUITMENT`) + Privacy gate `RECRUITMENT_CONTACT` cho email ngoài (`IN_APP_ONLY` khi thu hồi) | **PASS** | `SimulationWorkflowTest#recruitmentConsentAcceptedGrantsApplicationConsentsOnlyWhenTrue` + `Wave4RecruitmentV4IntegrationTest#applyWithRecruitmentConsentCoversCvOnlyAndRecruitmentAndRevokingContactStopsExternalEmail` |
+| `.\mvnw.cmd -o spotless:apply verify`, ArchUnit `LayerDependencyTest`, `docker compose config --quiet` | **PASS** | Maven `667` run (`0` fail, `0` error, `7` skipped), `LayerDependencyTest` `10/10`, `Spotless` `468` clean, Compose exit `0` |
 
 ---
 
 ## 5. Lệnh & bài test đã chạy
 
-1. `cd backend; .\mvnw.cmd -o spotless:apply verify` → Exit `0` (`07:31 min`): `Tests run: 665, Failures: 0, Errors: 0, Skipped: 7`; `LayerDependencyTest`: `10/10`; `spotless:check`: `468` files clean; `JaCoCo`: `589` classes analyzed; built `career-simulation-platform-0.1.0-SNAPSHOT.jar`.
+1. `cd backend; .\mvnw.cmd -o spotless:apply verify` → Exit `0` (`07:10 min`): `Tests run: 667, Failures: 0, Errors: 0, Skipped: 7`; `LayerDependencyTest`: `10/10`; `CorePackageAIntegrationTest`: `45/45`; `SimulationWorkflowTest`: `17/17`; `Wave4RecruitmentV4IntegrationTest`: `3/3`; `spotless:check`: `468` files clean; `JaCoCo`: `589` classes analyzed; built `career-simulation-platform-0.1.0-SNAPSHOT.jar`.
 2. `$env:JWT_SIGNING_KEY = "..."; docker compose config --quiet` → Exit `0`.
-3. Live packaged JAR boot test (`java -jar backend\target\career-simulation-platform-0.1.0-SNAPSHOT.jar --server.port=18399` kết nối container PG17 tạm `task07-live-check` port `15439`, đã dọn dẹp sạch sau khi đo):
+3. Live packaged JAR boot test (ở lần verify `TASK-07` trước fix-directive; schema `V52` và config khởi động không đổi — `java -jar backend\target\career-simulation-platform-0.1.0-SNAPSHOT.jar --server.port=18399` kết nối container PG17 tạm `task07-live-check` port `15439`, đã dọn dẹp sạch sau khi đo):
    - `/api/health` → `200`, `status: "UP"`, `aiMode: "optional-with-required-fallback"`.
    - `flyway_schema_history` max version → `52`.
    - `/api/v2/scenarios?limit=50` → `200`, `CATALOG_COUNT=15`.
@@ -107,7 +117,7 @@
 ---
 
 ## 6. Kết quả & Evidence
-- **Maven full gate:** `665` tests executed, **0 failures, 0 errors**. **7 tests skipped** là các test `@EnabledIf` tùy chọn môi trường ngoài (`LocalCareerQuizBootstrapTest`: 2, `StudentAgentIntegrationTest`: 1, `GeminiEmbeddingProviderTest`: 1, `GeminiSynGuidanceLiveTest`: 2, `OpenAiSynGuidanceLiveTest`: 1).
+- **Maven full gate:** `667` tests executed, **0 failures, 0 errors**. **7 tests skipped** là các test `@EnabledIf` tùy chọn môi trường ngoài (`LocalCareerQuizBootstrapTest`: 2, `StudentAgentIntegrationTest`: 1, `GeminiEmbeddingProviderTest`: 1, `GeminiSynGuidanceLiveTest`: 2, `OpenAiSynGuidanceLiveTest`: 1).
 - **ArchUnit (`LayerDependencyTest`):** `10/10` pass — bảo đảm `enterprise` không phụ thuộc `simulation` (`EnterpriseEmailDispatchAccess` tách boundary sạch sẽ).
 - **Spotless:** `0` vi phạm format trên toàn bộ `468` file Java.
 
@@ -127,7 +137,7 @@
 
 ## 9. Ảnh hưởng module liên quan
 - `identity` (`CandidateProfile*`, `EnrollmentCvSelector`), `enterprise` (Email config/templates & internal access `EnterpriseEmailDispatchAccess`), `simulation` (Authoring delete, Enrollment/Reapply, Analytics v4, 3-pillar Evaluation/Decision, Candidate Notifications, Application Tracking), `system` (`MigrationPreflightService`, Flyway `V52`).
-- Toàn bộ constructor/endpoint cũ đều được giữ tương thích ngược; toàn bộ `665` test toàn repo đều xanh.
+- Toàn bộ constructor/endpoint cũ đều được giữ tương thích ngược; toàn bộ `667` test được thực thi đều xanh (`7` test môi trường ngoài skip theo điều kiện `@EnabledIf`).
 
 ---
 

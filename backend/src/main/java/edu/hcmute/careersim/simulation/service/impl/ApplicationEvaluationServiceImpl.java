@@ -242,7 +242,7 @@ public class ApplicationEvaluationServiceImpl implements ApplicationEvaluationSe
                 invite ? ApplicationReviewStage.INVITED : ApplicationReviewStage.NOT_SUITABLE;
         dao.recordStageIfAbsent(enrollmentId, decisionStage, actor);
 
-        if (invite) {
+        if (invite && context.candidateEmail() != null) {
             dao.syncInvitationForDecision(
                     enterpriseId,
                     context.studentId(),

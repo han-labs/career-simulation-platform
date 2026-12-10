@@ -5,18 +5,18 @@ import edu.hcmute.careersim.common.exception.*;
 import edu.hcmute.careersim.common.value.CoreValues;
 import edu.hcmute.careersim.identity.access.ActorAccess;
 import edu.hcmute.careersim.identity.access.EnrollmentCvAccess;
+import edu.hcmute.careersim.identity.service.ConsentService;
 import edu.hcmute.careersim.simulation.access.ParticipationEvidenceAccess;
 import edu.hcmute.careersim.simulation.dao.*;
 import edu.hcmute.careersim.simulation.dto.ScenarioContracts.*;
 import edu.hcmute.careersim.simulation.service.CompletionService;
 import edu.hcmute.careersim.simulation.service.EnrollmentService;
 import java.util.*;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-@RequiredArgsConstructor
 public class EnrollmentServiceImpl implements EnrollmentService, ParticipationEvidenceAccess {
     @Transactional(readOnly = true)
     public boolean ownsFinal(long actor, String submission, String version, String skill) {
@@ -32,6 +32,41 @@ public class EnrollmentServiceImpl implements EnrollmentService, ParticipationEv
     private final AuditWriter audit;
     private final EnrollmentCvAccess cvs;
     private final CompletionService completion;
+    private final ConsentService consents;
+
+    public EnrollmentServiceImpl(
+            EnrollmentDao dao,
+            LearningPolicyDao learning,
+            ScenarioDao scenarios,
+            CompletionDao completions,
+            ActorAccess actors,
+            AuditWriter audit,
+            EnrollmentCvAccess cvs,
+            CompletionService completion) {
+        this(dao, learning, scenarios, completions, actors, audit, cvs, completion, null);
+    }
+
+    @Autowired
+    public EnrollmentServiceImpl(
+            EnrollmentDao dao,
+            LearningPolicyDao learning,
+            ScenarioDao scenarios,
+            CompletionDao completions,
+            ActorAccess actors,
+            AuditWriter audit,
+            EnrollmentCvAccess cvs,
+            CompletionService completion,
+            ConsentService consents) {
+        this.dao = dao;
+        this.learning = learning;
+        this.scenarios = scenarios;
+        this.completions = completions;
+        this.actors = actors;
+        this.audit = audit;
+        this.cvs = cvs;
+        this.completion = completion;
+        this.consents = consents;
+    }
 
     @Transactional(readOnly = true)
     public OwnActivity activity(long actor) {
@@ -53,6 +88,8 @@ public class EnrollmentServiceImpl implements EnrollmentService, ParticipationEv
     public Enrollment enroll(long actor, long version, EnrollRequest request) {
         ActorAccess.requireRole(actors.lock(actor), "STUDENT");
         boolean resubmit = request != null && Boolean.TRUE.equals(request.resubmit());
+        boolean recruitmentConsentAccepted =
+                request != null && Boolean.TRUE.equals(request.recruitmentConsentAccepted());
         Long requestedCv = resolveRequestedCv(request);
         String applicantName =
                 sanitizeText(
@@ -99,6 +136,9 @@ public class EnrollmentServiceImpl implements EnrollmentService, ParticipationEv
                     "simulation_enrollment",
                     id,
                     Map.of("status", "REAPPLIED", "count", nextAttempt));
+            if (recruitmentConsentAccepted) {
+                grantApplicationConsents(actor, v);
+            }
             if ("CV_ONLY".equals(v.metadata().experienceMode()) && resolvedCv != null) {
                 completion.completeIfEligible(actor, id);
             }
@@ -120,6 +160,10 @@ public class EnrollmentServiceImpl implements EnrollmentService, ParticipationEv
                             applicantPhone,
                             applicantNote);
                 }
+            }
+            if (recruitmentConsentAccepted) {
+                var v = scenarios.version(version, false);
+                grantApplicationConsents(actor, v);
             }
             return read(actor, existing.get());
         }
@@ -148,10 +192,21 @@ public class EnrollmentServiceImpl implements EnrollmentService, ParticipationEv
                                 false)
                         : dao.enroll(actor, version, resolvedCv);
         audit.record(actor, "ENROLLED", "simulation_enrollment", id, Map.of());
+        if (recruitmentConsentAccepted) {
+            grantApplicationConsents(actor, v);
+        }
         if ("CV_ONLY".equals(v.metadata().experienceMode()) && resolvedCv != null) {
             completion.completeIfEligible(actor, id);
         }
         return read(actor, id);
+    }
+
+    private void grantApplicationConsents(long actor, Version version) {
+        if (consents == null || version == null || version.enterpriseId() == null) {
+            return;
+        }
+        consents.grantApplicationConsentsInTransaction(
+                actor, CoreValues.id(version.enterpriseId()));
     }
 
     private static Long resolveRequestedCv(EnrollRequest request) {

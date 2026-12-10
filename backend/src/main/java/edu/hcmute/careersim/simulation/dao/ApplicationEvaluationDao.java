@@ -54,12 +54,34 @@ public class ApplicationEvaluationDao {
                                COALESCE(r.criteria_json::text, '[]') AS rubric_json,
                                CASE WHEN cv.id IS NOT NULL THEN e.cv_file_id ELSE NULL END AS cv_file_id,
                                cv.original_name AS cv_file_name,
-                               COALESCE(NULLIF(e.applicant_name, ''), u.display_name) AS candidate_name,
-                               COALESCE(
-                                   NULLIF(e.applicant_email, ''),
-                                   CASE WHEN cp.show_contact_email THEN NULLIF(cp.contact_email, '') END,
-                                   u.email
-                               ) AS candidate_email,
+                               CASE
+                                   WHEN EXISTS (
+                                       SELECT 1 FROM public.consent_grant g
+                                       WHERE g.user_id = e.student_id
+                                         AND g.recipient_key = 'enterprise:' || s.enterprise_id::text
+                                         AND g.purpose IN ('PROFILE_SHARE', 'RECRUITMENT_CONTACT')
+                                         AND g.confirmed_at <= CURRENT_TIMESTAMP
+                                         AND g.revoked_at IS NULL
+                                         AND (g.expires_at IS NULL OR g.expires_at > CURRENT_TIMESTAMP)
+                                   ) THEN COALESCE(NULLIF(e.applicant_name, ''), u.display_name)
+                                   ELSE 'Candidate'
+                               END AS candidate_name,
+                               CASE
+                                   WHEN EXISTS (
+                                       SELECT 1 FROM public.consent_grant g
+                                       WHERE g.user_id = e.student_id
+                                         AND g.recipient_key = 'enterprise:' || s.enterprise_id::text
+                                         AND g.purpose = 'RECRUITMENT_CONTACT'
+                                         AND g.confirmed_at <= CURRENT_TIMESTAMP
+                                         AND g.revoked_at IS NULL
+                                         AND (g.expires_at IS NULL OR g.expires_at > CURRENT_TIMESTAMP)
+                                   ) THEN COALESCE(
+                                       NULLIF(e.applicant_email, ''),
+                                       CASE WHEN cp.show_contact_email THEN NULLIF(cp.contact_email, '') END,
+                                       u.email
+                                   )
+                                   ELSE NULL
+                               END AS candidate_email,
                                c.id AS completion_id,
                                COALESCE(cp.headline, '') AS cp_headline,
                                COALESCE(cp.skills::text, '[]') AS cp_skills,
