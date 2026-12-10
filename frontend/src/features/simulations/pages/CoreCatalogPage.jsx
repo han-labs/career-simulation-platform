@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, ChevronUp, Compass, Layers, MapPin, Search, SlidersHorizontal, X } from 'lucide-react'
 import { useOutletContext, useSearchParams } from 'react-router-dom'
 import { apiRequest } from '../../../shared/api/httpClient.js'
@@ -56,6 +56,7 @@ export default function CoreCatalogPage() {
   const [saveBusyId, setSaveBusyId] = useState('')
   const [saveError, setSaveError] = useState('')
   const [authDialogOpen, setAuthDialogOpen] = useState(false)
+  const pendingPageScroll = useRef(false)
 
   const savedList = useProfileRead(role === 'STUDENT' ? savedExperiences : null)
   const savedIds = useMemo(
@@ -156,17 +157,34 @@ export default function CoreCatalogPage() {
     setSearchParams({ industry: 'IT', sort: DEFAULT_SORT })
   }
 
+  useEffect(() => {
+    if (!pendingPageScroll.current || state.requestPath !== requestPath || state.status === 'loading') return
+    pendingPageScroll.current = false
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      try {
+        window.scrollTo({ top: 0, left: 0, behavior: 'auto' })
+      } catch {
+        window.scrollTo(0, 0)
+      }
+    }
+    if (typeof document !== 'undefined') {
+      if (document.documentElement) document.documentElement.scrollTop = 0
+      if (document.body) document.body.scrollTop = 0
+    }
+  }, [state.status, state.requestPath, requestPath])
+
   function moveToCursor(cursor) {
     const next = new URLSearchParams(searchParams)
     if (cursor) next.set('cursor', cursor)
     else next.delete('cursor')
     next.set('industry', 'IT')
     if (!next.get('sort')) next.set('sort', DEFAULT_SORT)
+    pendingPageScroll.current = true
     setSearchParams(next)
     if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
       const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
       try {
-        window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' })
+        window.scrollTo({ top: 0, left: 0, behavior: reduced ? 'auto' : 'smooth' })
       } catch {
         window.scrollTo(0, 0)
       }

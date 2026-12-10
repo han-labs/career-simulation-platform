@@ -36,7 +36,17 @@
 
 | Task ID | Owner | Reviewer | Status | Exclusive File Ownership |
 |---|---|---|---|---|
-| [TASK-05](tasks/TASK-05-backend-demo-enrichment-wave3-polish.md) | DEV1 | DEV2 | `READY` | `backend/**` (`V51__*.sql`, `CompanyFollowDao`, `ApplicationTrackingDao`, `ApplicationTrackingContracts`, `MigrationPreflightService`, backend tests) |
-| [TASK-06](tasks/TASK-06-frontend-header-profile-quizzes-enterprise.md) | DEV2 | DEV1 | `READY` | `frontend/**` (Header + Account Avatar Dropdown, IT Jobs pagination scroll + card/logo polish, Candidate Profile zoom fix + merged Saved & Following tab + Agent memory cleanup, Career Quizzes & Results redesign, Enterprise Workspace unified navy theme + `Explore Library` rename + `/enterprise/guide` page + Company Profile layout fix, frontend tests & i18n) |
+| [TASK-05](tasks/TASK-05-backend-demo-enrichment-wave3-polish.md) | DEV1 | DEV2 | `DONE` (merged `aad75da`, rev `f602f4f`) | `backend/**` (`V51__*.sql`, `CompanyFollowDao`, `ApplicationTrackingDao`, `ApplicationTrackingContracts`, `MigrationPreflightService`, backend tests) |
+| [TASK-06](tasks/TASK-06-frontend-header-profile-quizzes-enterprise.md) | DEV2 | DEV1 | `DONE` (merged `05fc7ef`, rev `bcb812b` + Coordinator scroll fix) | `frontend/**` (Header + Account Avatar Dropdown, IT Jobs pagination scroll + card/logo polish, Candidate Profile zoom fix + merged Saved & Following tab + Agent memory cleanup, Career Quizzes & Results redesign, Enterprise Workspace unified navy theme + `Explore Library` rename + `/enterprise/guide` page + Company Profile layout fix, frontend tests & i18n) |
+
+### Wave 3 Coordinator Acceptance Summary (2026-12-10)
+- **Integrated Branch:** `jobvibe_refactor_plan` (0-conflict merge of DEV1 `bcb812b` + DEV2 `f602f4f`, plus Coordinator post-render pagination scroll fix in `CoreCatalogPage.jsx`; Flyway `V1–V50` untouched, append-only `V51`).
+- **Automated Gates (Integrated):**
+  - `frontend`: `npm run check` → `PASS` (`eslint --max-warnings=0` 0 warnings, `57/57` test files / `556/556` Vitest tests, `vite build` 1.52s).
+  - `backend`: `.\mvnw.cmd verify` → `BUILD SUCCESS` (`653` tests, `0` failures, `0` errors, `7` opt-in skips; `Wave3DemoAndPolishIntegrationTest` 2/2 including V50→V51 upgrade; `LayerDependencyTest` 10/10; `spotless:check` 451/451 clean).
+- **Live Browser E2E on `http://localhost:18580` (`jobvibe-refactor`, PG17 `V1–V51` + 4 Career Quizzes + Demo Accounts):**
+  - `PASS` across Desktop (`1440×900`), Zoom-out (`1920×1200`), and Mobile (`390×844`), EN & VI, Guest + Student (`student@jobvibe.test`) + Enterprise HR (`hr@jobvibe.test`): `0` console errors, `0` unexpected HTTP `>=400`, `0` horizontal overflow.
+  - Verified Header order (`How it works` last) + circular `AccountAvatarMenu` across roles; IT Jobs vibrant monograms, tight title–company spacing, experience requirement pills, and `Next page` / `First page` auto-scroll (`scrollY = 0px`); Career Quizzes navy hero + 4 cards (plus DEV1 live 42-question RIASEC SVG Radar submission); Student Profile `V51` rich data + zero zoom-out bloat (`tabs = 48px`) + merged `Saved & Following` tab (`2 | 2`) + no `Agent memory` Hero button; Enterprise `Explore Library` / `Kho bài Khám phá`, `/enterprise/guide` 5-section accordion, unified headers, and `/enterprise/profile` layout + `V51` `JobVibe Demo Company`.
+  - `careersimfresh:8080` and `feature/jobvibe-job-discovery` remain completely untouched.
 
 > **ZERO OVERLAP RULE:** DEV1 touches ONLY `backend/**` (+ `.agent/coord/handoffs/TASK-05-dev1.md`). DEV2 touches ONLY `frontend/**` (+ `.agent/coord/handoffs/TASK-06-dev2.md`).
