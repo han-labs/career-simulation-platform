@@ -41,25 +41,150 @@ public class EnrollmentServiceImpl implements EnrollmentService, ParticipationEv
 
     @Transactional
     public Enrollment enroll(long actor, long version) {
-        return enroll(actor, version, null);
+        return enroll(actor, version, (EnrollRequest) null);
     }
 
     @Transactional
     public Enrollment enroll(long actor, long version, Long cv) {
+        return enroll(actor, version, cv == null ? null : new EnrollRequest(Long.toString(cv)));
+    }
+
+    @Transactional
+    public Enrollment enroll(long actor, long version, EnrollRequest request) {
         ActorAccess.requireRole(actors.lock(actor), "STUDENT");
+        boolean resubmit = request != null && Boolean.TRUE.equals(request.resubmit());
+        Long requestedCv = resolveRequestedCv(request);
+        String applicantName =
+                sanitizeText(
+                        request == null ? null : request.applicantName(), 160, "applicantName");
+        String applicantEmail = sanitizeEmail(request == null ? null : request.applicantEmail());
+        String applicantPhone =
+                sanitizeText(
+                        request == null ? null : request.applicantPhone(), 40, "applicantPhone");
+        String applicantNote =
+                sanitizeText(
+                        request == null ? null : request.applicantNote(), 2000, "applicantNote");
+
+        if (resubmit) {
+            var active = dao.existingActive(actor, version);
+            if (active.isPresent()) {
+                throw new ApiException(
+                        ErrorCode.CONFLICT,
+                        "Complete or use your active attempt before re-applying.");
+            }
+            var v = scenarios.version(version, false);
+            var root = scenarios.root(CoreValues.id(v.scenarioId()), true);
+            if (!"PUBLISHED".equals(v.status()) || !"AVAILABLE".equals(root.status()))
+                throw new NotFoundException("Scenario version unavailable for enrollment.");
+            Long resolvedCv = cvs.resolve(actor, requestedCv);
+            int nextAttempt = dao.maxAttemptNumber(actor, version) + 1;
+            boolean resubmittedAfterReview =
+                    nextAttempt > 1
+                            && dao.hadPriorReviewOrEvaluation(actor, CoreValues.id(v.scenarioId()));
+            long id =
+                    dao.enroll(
+                            actor,
+                            version,
+                            resolvedCv,
+                            nextAttempt,
+                            resubmittedAfterReview,
+                            applicantName,
+                            applicantEmail,
+                            applicantPhone,
+                            applicantNote,
+                            true);
+            audit.record(
+                    actor,
+                    "REAPPLIED",
+                    "simulation_enrollment",
+                    id,
+                    Map.of("status", "REAPPLIED", "count", nextAttempt));
+            if ("CV_ONLY".equals(v.metadata().experienceMode()) && resolvedCv != null) {
+                completion.completeIfEligible(actor, id);
+            }
+            return read(actor, id);
+        }
+
         var existing = dao.existing(actor, version);
-        if (existing.isPresent()) return read(actor, existing.get());
+        if (existing.isPresent()) {
+            if (applicantName != null
+                    || applicantEmail != null
+                    || applicantPhone != null
+                    || applicantNote != null) {
+                var existingRow = dao.owned(actor, existing.get(), false);
+                if (!"COMPLETED".equals(existingRow.status())) {
+                    dao.fillMissingContact(
+                            existingRow.id(),
+                            applicantName,
+                            applicantEmail,
+                            applicantPhone,
+                            applicantNote);
+                }
+            }
+            return read(actor, existing.get());
+        }
         var v = scenarios.version(version, false);
         var root = scenarios.root(CoreValues.id(v.scenarioId()), true);
         if (!"PUBLISHED".equals(v.status()) || !"AVAILABLE".equals(root.status()))
             throw new NotFoundException("Scenario version unavailable for enrollment.");
-        Long resolvedCv = cvs.resolve(actor, cv);
-        long id = dao.enroll(actor, version, resolvedCv);
+        Long resolvedCv = cvs.resolve(actor, requestedCv);
+        boolean hasContactSnapshot =
+                applicantName != null
+                        || applicantEmail != null
+                        || applicantPhone != null
+                        || applicantNote != null;
+        long id =
+                hasContactSnapshot
+                        ? dao.enroll(
+                                actor,
+                                version,
+                                resolvedCv,
+                                1,
+                                false,
+                                applicantName,
+                                applicantEmail,
+                                applicantPhone,
+                                applicantNote,
+                                false)
+                        : dao.enroll(actor, version, resolvedCv);
         audit.record(actor, "ENROLLED", "simulation_enrollment", id, Map.of());
         if ("CV_ONLY".equals(v.metadata().experienceMode()) && resolvedCv != null) {
             completion.completeIfEligible(actor, id);
         }
         return read(actor, id);
+    }
+
+    private static Long resolveRequestedCv(EnrollRequest request) {
+        if (request == null) return null;
+        if (request.cvId() != null && !request.cvId().isBlank()) {
+            return CoreValues.id(request.cvId());
+        }
+        if (request.cvSubmissionId() != null && !request.cvSubmissionId().isBlank()) {
+            return CoreValues.id(request.cvSubmissionId());
+        }
+        return null;
+    }
+
+    private static String sanitizeText(String raw, int maxLen, String field) {
+        if (raw == null || raw.isBlank()) return null;
+        String clean = raw.strip();
+        if (clean.length() > maxLen) {
+            throw new ApiException(
+                    ErrorCode.DOMAIN_VALIDATION, field + " exceeds " + maxLen + " characters.");
+        }
+        return clean;
+    }
+
+    private static String sanitizeEmail(String raw) {
+        String clean = sanitizeText(raw, 255, "applicantEmail");
+        if (clean == null) return null;
+        if (clean.contains("\r")
+                || clean.contains("\n")
+                || !clean.contains("@")
+                || !clean.contains(".")) {
+            throw new ApiException(ErrorCode.DOMAIN_VALIDATION, "Invalid applicantEmail.");
+        }
+        return clean;
     }
 
     @Transactional(readOnly = true)
@@ -138,7 +263,12 @@ public class EnrollmentServiceImpl implements EnrollmentService, ParticipationEv
                 "RECRUITMENT".equals(v.metadata().experienceMode())
                         ? "RECRUITMENT"
                         : learning.ordered(e.version()) ? "ORDERED_SELF_REVIEW" : "LEGACY",
-                progress);
+                progress,
+                e.attemptNumber(),
+                e.resubmittedAfterReview(),
+                e.applicantName(),
+                e.applicantEmail(),
+                e.applicantPhone());
     }
 
     @Transactional
@@ -221,8 +351,13 @@ public class EnrollmentServiceImpl implements EnrollmentService, ParticipationEv
 
     @Transactional(readOnly = true)
     public List<Enrollment> list(long actor, long after, int limit) {
+        return list(actor, after, limit, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Enrollment> list(long actor, long after, int limit, Long scenarioVersionId) {
         ActorAccess.requireRole(actors.requireId(actor), "STUDENT");
-        return dao.list(actor, after, Math.max(1, Math.min(limit, 100))).stream()
+        return dao.list(actor, after, Math.max(1, Math.min(limit, 100)), scenarioVersionId).stream()
                 .map(id -> read(actor, id))
                 .toList();
     }

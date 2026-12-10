@@ -75,7 +75,27 @@ public class EnrollmentDao {
             long revision,
             Instant enrolled,
             Instant started,
-            Instant completed) {}
+            Instant completed,
+            int attemptNumber,
+            boolean resubmittedAfterReview,
+            String applicantName,
+            String applicantEmail,
+            String applicantPhone,
+            String applicantNote) {
+        public Row(
+                long id,
+                long owner,
+                long version,
+                String status,
+                long revision,
+                Instant enrolled,
+                Instant started,
+                Instant completed) {
+            this(
+                    id, owner, version, status, revision, enrolled, started, completed, 1, false,
+                    null, null, null, null);
+        }
+    }
 
     public record SubmissionRow(
             long id,
@@ -91,7 +111,17 @@ public class EnrollmentDao {
     public Row owned(long actor, long id, boolean lock) {
         return jdbc
                 .query(
-                        "SELECT id,student_id,scenario_version_id,status,row_version,enrolled_at,started_at,completed_at FROM public.simulation_enrollment WHERE id=? AND student_id=?"
+                        """
+                        SELECT e.id, e.student_id, e.scenario_version_id, e.status, e.row_version,
+                               e.enrolled_at, e.started_at, e.completed_at,
+                               COALESCE((to_jsonb(e)->>'attempt_number')::int, 1),
+                               COALESCE((to_jsonb(e)->>'resubmitted_after_review')::boolean, false),
+                               to_jsonb(e)->>'applicant_name',
+                               to_jsonb(e)->>'applicant_email',
+                               to_jsonb(e)->>'applicant_phone',
+                               to_jsonb(e)->>'applicant_note'
+                        FROM public.simulation_enrollment e WHERE e.id=? AND e.student_id=?
+                        """
                                 + (lock ? " FOR UPDATE" : ""),
                         (r, n) ->
                                 new Row(
@@ -106,7 +136,13 @@ public class EnrollmentDao {
                                                 : r.getTimestamp(7).toInstant(),
                                         r.getTimestamp(8) == null
                                                 ? null
-                                                : r.getTimestamp(8).toInstant()),
+                                                : r.getTimestamp(8).toInstant(),
+                                        r.getInt(9),
+                                        r.getBoolean(10),
+                                        r.getString(11),
+                                        r.getString(12),
+                                        r.getString(13),
+                                        r.getString(14)),
                         id,
                         actor)
                 .stream()
@@ -117,7 +153,7 @@ public class EnrollmentDao {
     public Optional<Long> existing(long owner, long version) {
         return jdbc
                 .query(
-                        "SELECT id FROM public.simulation_enrollment WHERE student_id=? AND scenario_version_id=?",
+                        "SELECT id FROM public.simulation_enrollment WHERE student_id=? AND scenario_version_id=? ORDER BY id DESC LIMIT 1",
                         (r, n) -> r.getLong(1),
                         owner,
                         version)
@@ -125,13 +161,143 @@ public class EnrollmentDao {
                 .findFirst();
     }
 
+    public Optional<Long> existingActive(long owner, long version) {
+        return jdbc
+                .query(
+                        "SELECT id FROM public.simulation_enrollment WHERE student_id=? AND scenario_version_id=? AND status <> 'COMPLETED' ORDER BY id DESC LIMIT 1",
+                        (r, n) -> r.getLong(1),
+                        owner,
+                        version)
+                .stream()
+                .findFirst();
+    }
+
+    public int maxAttemptNumber(long owner, long version) {
+        Integer max =
+                jdbc.queryForObject(
+                        "SELECT COALESCE(MAX(attempt_number), 0) FROM public.simulation_enrollment WHERE student_id=? AND scenario_version_id=?",
+                        Integer.class,
+                        owner,
+                        version);
+        return max == null ? 0 : max;
+    }
+
+    public boolean hadPriorReviewOrEvaluation(long owner, long scenarioId) {
+        return Boolean.TRUE.equals(
+                jdbc.queryForObject(
+                        """
+                        SELECT EXISTS (
+                            SELECT 1 FROM public.simulation_enrollment prev
+                            JOIN public.scenario_version pv ON pv.id = prev.scenario_version_id
+                            WHERE prev.student_id = ?
+                              AND pv.scenario_id = ?
+                              AND (
+                                  EXISTS (SELECT 1 FROM public.application_review_event r WHERE r.enrollment_id = prev.id)
+                                  OR EXISTS (SELECT 1 FROM public.application_ai_evaluation ev WHERE ev.enrollment_id = prev.id)
+                              )
+                        )
+                        """,
+                        Boolean.class,
+                        owner,
+                        scenarioId));
+    }
+
+    public void fillMissingContact(
+            long enrollmentId,
+            String applicantName,
+            String applicantEmail,
+            String applicantPhone,
+            String applicantNote) {
+        jdbc.update(
+                """
+                UPDATE public.simulation_enrollment
+                SET applicant_name = COALESCE(NULLIF(applicant_name, ''), ?),
+                    applicant_email = COALESCE(NULLIF(applicant_email, ''), ?),
+                    applicant_phone = COALESCE(NULLIF(applicant_phone, ''), ?),
+                    applicant_note = COALESCE(NULLIF(applicant_note, ''), ?),
+                    row_version = row_version + 1
+                WHERE id = ?
+                """,
+                applicantName,
+                applicantEmail,
+                applicantPhone,
+                applicantNote,
+                enrollmentId);
+    }
+
     public long enroll(long owner, long version, Long cvFile) {
         return jdbc.queryForObject(
-                "INSERT INTO public.simulation_enrollment(student_id,scenario_version_id,cv_file_id) VALUES (?,?,?) ON CONFLICT(student_id,scenario_version_id) DO UPDATE SET student_id=EXCLUDED.student_id RETURNING id",
+                """
+                INSERT INTO public.simulation_enrollment(student_id, scenario_version_id, cv_file_id)
+                VALUES (?, ?, ?)
+                ON CONFLICT(student_id, scenario_version_id) WHERE status <> 'COMPLETED' DO UPDATE
+                SET student_id = EXCLUDED.student_id
+                RETURNING id
+                """,
                 Long.class,
                 owner,
                 version,
                 cvFile);
+    }
+
+    public long enroll(
+            long owner,
+            long version,
+            Long cvFile,
+            int attemptNumber,
+            boolean resubmittedAfterReview,
+            String applicantName,
+            String applicantEmail,
+            String applicantPhone,
+            String applicantNote,
+            boolean resubmit) {
+        if (resubmit) {
+            return jdbc.queryForObject(
+                    """
+                    INSERT INTO public.simulation_enrollment(
+                        student_id, scenario_version_id, cv_file_id,
+                        attempt_number, resubmitted_after_review,
+                        applicant_name, applicant_email, applicant_phone, applicant_note
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    RETURNING id
+                    """,
+                    Long.class,
+                    owner,
+                    version,
+                    cvFile,
+                    attemptNumber,
+                    resubmittedAfterReview,
+                    applicantName,
+                    applicantEmail,
+                    applicantPhone,
+                    applicantNote);
+        }
+        return jdbc.queryForObject(
+                """
+                INSERT INTO public.simulation_enrollment(
+                    student_id, scenario_version_id, cv_file_id,
+                    attempt_number, resubmitted_after_review,
+                    applicant_name, applicant_email, applicant_phone, applicant_note
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(student_id, scenario_version_id) WHERE status <> 'COMPLETED' DO UPDATE
+                SET applicant_name = COALESCE(NULLIF(simulation_enrollment.applicant_name, ''), EXCLUDED.applicant_name),
+                    applicant_email = COALESCE(NULLIF(simulation_enrollment.applicant_email, ''), EXCLUDED.applicant_email),
+                    applicant_phone = COALESCE(NULLIF(simulation_enrollment.applicant_phone, ''), EXCLUDED.applicant_phone),
+                    applicant_note = COALESCE(NULLIF(simulation_enrollment.applicant_note, ''), EXCLUDED.applicant_note)
+                RETURNING id
+                """,
+                Long.class,
+                owner,
+                version,
+                cvFile,
+                attemptNumber,
+                resubmittedAfterReview,
+                applicantName,
+                applicantEmail,
+                applicantPhone,
+                applicantNote);
     }
 
     public Optional<Long> attachedCv(long id) {
@@ -145,6 +311,27 @@ public class EnrollmentDao {
     }
 
     public List<Long> list(long owner, long after, int limit) {
+        return list(owner, after, limit, null);
+    }
+
+    public List<Long> list(long owner, long after, int limit, Long scenarioVersionId) {
+        if (scenarioVersionId != null) {
+            return jdbc.query(
+                    """
+                    SELECT e.id FROM public.simulation_enrollment e
+                    JOIN public.scenario_version v ON v.id=e.scenario_version_id
+                    JOIN public.scenario c ON c.id=v.scenario_id
+                    WHERE e.student_id=? AND e.scenario_version_id=? AND (? = 0 OR e.id>?)
+                      AND c.availability_status<>'SUSPENDED'
+                    ORDER BY e.attempt_number DESC, e.id DESC LIMIT ?
+                    """,
+                    (r, n) -> r.getLong(1),
+                    owner,
+                    scenarioVersionId,
+                    after,
+                    after,
+                    limit);
+        }
         return jdbc.query(
                 "SELECT e.id FROM public.simulation_enrollment e JOIN public.scenario_version v ON v.id=e.scenario_version_id JOIN public.scenario c ON c.id=v.scenario_id WHERE e.student_id=? AND e.id>? AND c.availability_status<>'SUSPENDED' ORDER BY e.id LIMIT ?",
                 (r, n) -> r.getLong(1),

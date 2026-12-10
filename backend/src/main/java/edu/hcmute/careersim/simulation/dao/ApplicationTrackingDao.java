@@ -56,13 +56,18 @@ public class ApplicationTrackingDao {
                 """
                 SELECT e.id::text AS reference, v.title, company.name, v.version_number,
                        access.shared_at, access.sharing_active, reviewing.occurred_at AS started,
-                       reviewed.occurred_at AS reviewed, invitation.delivered_at AS invited,
+                       reviewed.occurred_at AS reviewed,
+                       COALESCE(invitation.delivered_at, invited_ev.occurred_at) AS invited,
                        s.slug, s.enterprise_id::text AS enterprise_id,
                        CASE WHEN cp.logo_id IS NOT NULL THEN NULL ELSE v.company_logo_url END AS company_logo_url,
                        v.location, v.work_mode, v.salary_min, v.salary_max,
                        v.salary_currency, v.salary_negotiable, v.experience_mode,
                        v.translations::text AS translations,
-                       (cp.logo_id IS NOT NULL) AS company_has_logo
+                       (cp.logo_id IS NOT NULL) AS company_has_logo,
+                       eval.hr_decision,
+                       CASE WHEN eval.feedback_sent_at IS NOT NULL THEN eval.feedback_draft ELSE NULL END AS hr_feedback,
+                       e.attempt_number,
+                       e.resubmitted_after_review
                 """
                         + APPLICATION
                         + """
@@ -72,9 +77,13 @@ public class ApplicationTrackingDao {
                     ON reviewing.enrollment_id = e.id AND reviewing.stage = 'REVIEWING'
                 LEFT JOIN public.application_review_event reviewed
                     ON reviewed.enrollment_id = e.id AND reviewed.stage = 'REVIEWED'
+                LEFT JOIN public.application_review_event invited_ev
+                    ON invited_ev.enrollment_id = e.id AND invited_ev.stage = 'INVITED'
                 LEFT JOIN public.recruitment_invitation invitation ON invitation.completion_id = c.id
                     AND invitation.enterprise_id = s.enterprise_id AND invitation.student_id = e.student_id
                     AND invitation.delivery_status = 'DELIVERED'
+                LEFT JOIN public.application_ai_evaluation eval
+                    ON eval.enrollment_id = e.id
                 WHERE e.student_id = :student AND (:before = 0 OR e.id < :before)
                 ORDER BY e.id DESC LIMIT :limit
                 """,
@@ -103,7 +112,12 @@ public class ApplicationTrackingDao {
                                 ScenarioDao.sanitizeLocalizedFields(
                                         CoreValues.json(row.getString("translations")),
                                         PUBLIC_TRANSLATION_FIELDS),
-                                row.getBoolean("company_has_logo")));
+                                row.getBoolean("company_has_logo"),
+                                row.getString("reference"),
+                                row.getString("hr_decision"),
+                                row.getString("hr_feedback"),
+                                row.getInt("attempt_number"),
+                                row.getBoolean("resubmitted_after_review")));
     }
 
     public Optional<Long> sharedStudent(long enterprise, long enrollment) {

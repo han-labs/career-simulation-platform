@@ -16,9 +16,37 @@ public final class ScenarioContracts {
             String careerTrack,
             int versionNumber,
             int estimatedMinutes,
-            String availability) {
+            String availability,
+            long applicantsCount,
+            Instant applicationDeadline,
+            String companyName,
+            String status,
+            Instant createdAt) {
         public AnalyticsProgram(String scenarioId, String title) {
-            this(scenarioId, title, null, null, 0, 0, null);
+            this(scenarioId, title, null, null, 0, 0, null, 0L, null, null, null, null);
+        }
+
+        public AnalyticsProgram(
+                String scenarioId,
+                String title,
+                String targetRole,
+                String careerTrack,
+                int versionNumber,
+                int estimatedMinutes,
+                String availability) {
+            this(
+                    scenarioId,
+                    title,
+                    targetRole,
+                    careerTrack,
+                    versionNumber,
+                    estimatedMinutes,
+                    availability,
+                    0L,
+                    null,
+                    null,
+                    availability,
+                    null);
         }
     }
 
@@ -35,7 +63,67 @@ public final class ScenarioContracts {
             String completionReference,
             boolean canInvite,
             RecruitmentContracts.Status invitation,
-            boolean researchAllowed) {}
+            boolean researchAllowed,
+            String applicantName,
+            String applicantEmail,
+            String applicantPhone,
+            String applicantNote,
+            int attemptNumber,
+            boolean resubmittedAfterReview,
+            String reviewStage,
+            Integer cvMatchPercent,
+            String fitSignal,
+            String hrDecision,
+            boolean hasExploreWork,
+            String emailDeliveryStatus,
+            boolean hasCv,
+            String cvFileName,
+            Instant appliedAt) {
+        public AnalyticsParticipant(
+                String reference,
+                String displayName,
+                int versionNumber,
+                String status,
+                Instant enrolledAt,
+                Instant completedAt,
+                Long finalizedTasks,
+                Long requiredTasks,
+                String cvSubmissionId,
+                String completionReference,
+                boolean canInvite,
+                RecruitmentContracts.Status invitation,
+                boolean researchAllowed) {
+            this(
+                    reference,
+                    displayName,
+                    versionNumber,
+                    status,
+                    enrolledAt,
+                    completedAt,
+                    finalizedTasks,
+                    requiredTasks,
+                    cvSubmissionId,
+                    completionReference,
+                    canInvite,
+                    invitation,
+                    researchAllowed,
+                    null,
+                    null,
+                    null,
+                    null,
+                    1,
+                    false,
+                    null,
+                    null,
+                    null,
+                    null,
+                    false,
+                    null,
+                    false,
+                    null,
+                    enrolledAt);
+        }
+    }
 
     public enum IntegrityEventKind {
         TAB_HIDDEN,
@@ -47,7 +135,12 @@ public final class ScenarioContracts {
 
     public record IntegrityEvent(IntegrityEventKind kind, int taskPosition, Instant recordedAt) {}
 
-    public record AnalyticsParticipantsPage(List<AnalyticsParticipant> items, boolean hasNext) {}
+    public record AnalyticsParticipantsPage(
+            List<AnalyticsParticipant> items, boolean hasNext, long totalCount) {
+        public AnalyticsParticipantsPage(List<AnalyticsParticipant> items, boolean hasNext) {
+            this(items, hasNext, items == null ? 0L : items.size());
+        }
+    }
 
     public record AnalyticsCounts(
             long enrollments, long started, long completed, long participants) {}
@@ -679,6 +772,20 @@ public final class ScenarioContracts {
         }
     }
 
+    public record EnrollRequest(
+            String scenarioVersionId,
+            String cvId,
+            String cvSubmissionId,
+            String applicantName,
+            String applicantEmail,
+            String applicantPhone,
+            String applicantNote,
+            Boolean resubmit) {
+        public EnrollRequest(String cvId) {
+            this(null, cvId, null, null, null, null, null, null);
+        }
+    }
+
     public record Enrollment(
             String id,
             String scenarioVersionId,
@@ -693,7 +800,49 @@ public final class ScenarioContracts {
             int requiredTasks,
             int finalRequiredTasks,
             String progressionMode,
-            List<TaskProgress> progression) {}
+            List<TaskProgress> progression,
+            int attemptNumber,
+            boolean resubmittedAfterReview,
+            String applicantName,
+            String applicantEmail,
+            String applicantPhone) {
+        public Enrollment(
+                String id,
+                String scenarioVersionId,
+                String status,
+                long revision,
+                Instant enrolledAt,
+                Instant startedAt,
+                Instant completedAt,
+                String completionId,
+                Metadata metadata,
+                List<Task> tasks,
+                int requiredTasks,
+                int finalRequiredTasks,
+                String progressionMode,
+                List<TaskProgress> progression) {
+            this(
+                    id,
+                    scenarioVersionId,
+                    status,
+                    revision,
+                    enrolledAt,
+                    startedAt,
+                    completedAt,
+                    completionId,
+                    metadata,
+                    tasks,
+                    requiredTasks,
+                    finalRequiredTasks,
+                    progressionMode,
+                    progression,
+                    1,
+                    false,
+                    null,
+                    null,
+                    null);
+        }
+    }
 
     public record Completion(
             String id,

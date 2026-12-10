@@ -18,8 +18,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 /**
- * Anti-bias candidate evaluation adapter: strips PII before calling Gemini, enforces objective
- * evidence-only summaries without pass/fail verdicts, and falls back deterministically.
+ * Anti-bias 3-pillar evaluation adapter: strips PII before calling Gemini, evaluates CV-vs-JD,
+ * practical work sample, and screening quiz deterministically when AI is unavailable or fails.
  */
 @Component
 public class ApplicationEvaluationAiAdapter {
@@ -90,44 +90,98 @@ public class ApplicationEvaluationAiAdapter {
             String jobDescription,
             String workSampleText,
             String rubricJson) {
+        return evaluateRich(
+                enrollmentId,
+                targetRole,
+                "RECRUITMENT",
+                List.of(),
+                jobDescription,
+                "",
+                workSampleText,
+                rubricJson,
+                List.of(),
+                List.of(),
+                false,
+                null);
+    }
+
+    public ApplicationEvaluation evaluateRich(
+            String enrollmentId,
+            String targetRole,
+            String experienceMode,
+            List<String> jdSkills,
+            String jobDescription,
+            String cvEvidenceText,
+            String workSampleText,
+            String rubricJson,
+            List<QuizAnswerEvidence> quizAnswers,
+            List<SubmittedTaskEvidence> originalWorkSample,
+            boolean hasCv,
+            String cvFileName) {
         if (!"gemini".equalsIgnoreCase(provider) || apiKey.isBlank()) {
-            return fallbackEvaluation(enrollmentId);
+            return deterministicFallback(
+                    enrollmentId,
+                    targetRole,
+                    experienceMode,
+                    jdSkills,
+                    jobDescription,
+                    cvEvidenceText,
+                    workSampleText,
+                    rubricJson,
+                    quizAnswers,
+                    originalWorkSample,
+                    hasCv,
+                    cvFileName);
         }
         try {
+            String safeCv = stripPii(cvEvidenceText);
             String safeWork = stripPii(workSampleText);
+            String safeQuiz = stripPii(formatQuizAnswers(quizAnswers));
             String prompt =
                     """
-                    You are an objective, anti-bias recruitment assistant.
-                    Evaluate ONLY the submitted work sample against the JD and Rubric.
-                    Do NOT make a Pass/Fail or Hire/Reject decision.
-                    Return ONLY a valid JSON object:
+                    You are an objective, anti-bias technical recruitment evaluator.
+                    Synthesize three pillars against the JD & Rubric: (1) CV vs JD, (2) Practical Job Explore deliverables, and (3) HR Screening Quiz answers.
+                    Do NOT make a hiring decision; provide evidence-grounded signals only.
+                    Return ONLY a valid JSON object matching this schema:
                     {
-                      "cvMatchPercent": 75,
-                      "matchedOnCv": ["skill or experience"],
-                      "missingOnCvOrVerifyInWorkSample": ["area to verify"],
-                      "objectiveWorkSummary": ["factual observation from the work sample"],
+                      "cvMatchPercent": 78,
+                      "matchedOnCv": ["Java", "Spring Boot"],
+                      "missingOnCvOrVerifyInWorkSample": ["Distributed tracing"],
+                      "workTakeaway": "2-3 sentence objective takeaway on the practical deliverables.",
+                      "objectiveWorkSummary": ["factual observation 1", "factual observation 2"],
                       "rubricAssessment": [
                         {
                           "criterionName": "criterion",
                           "weightPercent": 40,
                           "suggestedScore": "Strong / Adequate / Needs probe",
-                          "evidenceQuote": "verbatim quote from work sample",
-                          "gapNote": "optional gap to probe"
+                          "evidenceQuote": "verbatim observation or quote",
+                          "gapNote": "gap or follow-up area"
                         }
                       ],
+                      "quizTakeaway": "Brief summary of Screening Quiz responses or note if absent.",
+                      "fitSignal": "HIGH_FIT | MODERATE_FIT | NEEDS_REVIEW",
+                      "fitSummary": "Balanced reference-only synthesis across CV, Explore work, and Quiz.",
                       "suggestedInterviewQuestions": ["question 1", "question 2"]
                     }
 
                     Target role: %s
+                    Experience mode: %s
+                    Required JD skills: %s
                     JD: %s
                     Rubric: %s
-                    Work sample (PII stripped): %s
+                    Candidate CV / Profile excerpt (PII stripped): %s
+                    Practical Work Sample (PII stripped): %s
+                    Screening Quiz answers (PII stripped): %s
                     """
                             .formatted(
-                                    targetRole == null ? "" : targetRole,
-                                    jobDescription == null ? "" : jobDescription,
-                                    rubricJson == null ? "[]" : rubricJson,
-                                    safeWork);
+                                    nonNull(targetRole),
+                                    nonNull(experienceMode),
+                                    jdSkills == null ? "[]" : jdSkills.toString(),
+                                    truncate(nonNull(jobDescription), 5000),
+                                    nonNull(rubricJson).isBlank() ? "[]" : rubricJson,
+                                    truncate(safeCv, 8000),
+                                    truncate(safeWork, 8000),
+                                    truncate(safeQuiz, 3000));
 
             JsonNode response =
                     restClient
@@ -151,7 +205,7 @@ public class ApplicationEvaluationAiAdapter {
                                                     "temperature",
                                                     0.2,
                                                     "maxOutputTokens",
-                                                    1800)))
+                                                    2200)))
                             .retrieve()
                             .body(JsonNode.class);
 
@@ -164,6 +218,9 @@ public class ApplicationEvaluationAiAdapter {
                             .path("text")
                             .asText("");
             JsonNode parsed = objectMapper.readTree(rawText);
+            if (!parsed.isObject()) {
+                throw new IllegalStateException("Malformed AI JSON payload.");
+            }
             int match = Math.max(0, Math.min(100, parsed.path("cvMatchPercent").asInt(0)));
             var breakdown =
                     new CvMatchBreakdown(
@@ -181,6 +238,14 @@ public class ApplicationEvaluationAiAdapter {
                                     r.path("gapNote").asText("")));
                 }
             }
+            String fitSignal = normalizeFitSignal(parsed.path("fitSignal").asText(""), match);
+            String fitSummary = parsed.path("fitSummary").asText("").strip();
+            if (fitSummary.isBlank()) {
+                fitSummary =
+                        "Reference-only evaluation combining CV coverage ("
+                                + match
+                                + "%), submitted deliverables, and screening quiz signals.";
+            }
             return new ApplicationEvaluation(
                     enrollmentId,
                     match,
@@ -192,10 +257,34 @@ public class ApplicationEvaluationAiAdapter {
                     "PENDING",
                     null,
                     "AI",
-                    Instant.now());
+                    Instant.now(),
+                    fitSignal,
+                    fitSummary,
+                    parsed.path("workTakeaway").asText("").strip(),
+                    parsed.path("quizTakeaway").asText("").strip(),
+                    quizAnswers == null ? List.of() : List.copyOf(quizAnswers),
+                    originalWorkSample == null ? List.of() : List.copyOf(originalWorkSample),
+                    hasCv,
+                    cvFileName,
+                    null,
+                    null);
         } catch (Exception ex) {
-            log.warn("AI evaluation unavailable, falling back: {}", ex.getMessage());
-            return fallbackEvaluation(enrollmentId);
+            log.warn(
+                    "AI evaluation unavailable, falling back deterministically: {}",
+                    ex.getMessage());
+            return deterministicFallback(
+                    enrollmentId,
+                    targetRole,
+                    experienceMode,
+                    jdSkills,
+                    jobDescription,
+                    cvEvidenceText,
+                    workSampleText,
+                    rubricJson,
+                    quizAnswers,
+                    originalWorkSample,
+                    hasCv,
+                    cvFileName);
         }
     }
 
@@ -210,20 +299,258 @@ public class ApplicationEvaluationAiAdapter {
                 + ". While we are moving forward with other candidates for this opening, we encourage you to keep practicing system design and clear trade-off documentation for future opportunities.";
     }
 
-    private ApplicationEvaluation fallbackEvaluation(String enrollmentId) {
+    private ApplicationEvaluation deterministicFallback(
+            String enrollmentId,
+            String targetRole,
+            String experienceMode,
+            List<String> jdSkills,
+            String jobDescription,
+            String cvEvidenceText,
+            String workSampleText,
+            String rubricJson,
+            List<QuizAnswerEvidence> quizAnswers,
+            List<SubmittedTaskEvidence> originalWorkSample,
+            boolean hasCv,
+            String cvFileName) {
+        List<String> targetSkills = resolveTargetSkills(jdSkills, jobDescription);
+        String normalizedEvidence =
+                (nonNull(cvEvidenceText) + " " + nonNull(workSampleText)).toLowerCase(Locale.ROOT);
+        String cvOnlyLower = nonNull(cvEvidenceText).toLowerCase(Locale.ROOT);
+
+        List<String> matched = new ArrayList<>();
+        List<String> gaps = new ArrayList<>();
+        for (String skill : targetSkills) {
+            if (containsSkillKeyword(cvOnlyLower, skill)) {
+                matched.add(skill);
+            } else {
+                gaps.add(skill);
+            }
+        }
+        Integer cvMatchPercent = null;
+        if (!targetSkills.isEmpty() && !cvOnlyLower.isBlank()) {
+            cvMatchPercent = (int) Math.round((matched.size() * 100.0) / targetSkills.size());
+        } else if (!targetSkills.isEmpty() && !normalizedEvidence.isBlank()) {
+            int workHits = 0;
+            for (String skill : targetSkills) {
+                if (containsSkillKeyword(normalizedEvidence, skill)) {
+                    matched.add(skill);
+                    workHits++;
+                }
+            }
+            gaps.removeAll(matched);
+            cvMatchPercent = (int) Math.round((workHits * 100.0) / targetSkills.size());
+        }
+
+        List<String> summaryBullets = new ArrayList<>();
+        int practicalTaskCount = originalWorkSample == null ? 0 : originalWorkSample.size();
+        if ("CV_ONLY".equals(experienceMode)) {
+            summaryBullets.add(
+                    "CV-only application submitted"
+                            + (cvFileName != null ? " (" + cvFileName + ")" : "")
+                            + "; no Job Explore task submission was required.");
+        } else if (practicalTaskCount > 0) {
+            for (var task : originalWorkSample) {
+                int deliverableCount = task.deliverables() == null ? 0 : task.deliverables().size();
+                summaryBullets.add(
+                        "Submitted task #"
+                                + task.position()
+                                + " \""
+                                + task.taskTitle()
+                                + "\" with "
+                                + deliverableCount
+                                + " deliverable(s).");
+            }
+        } else if (workSampleText != null && !workSampleText.isBlank()) {
+            summaryBullets.add("Submitted written response for " + nonNull(targetRole) + ".");
+        } else {
+            summaryBullets.add(
+                    "Deterministic fallback summary active. Review candidate deliverables and CV directly.");
+        }
+
+        String workTakeaway =
+                "CV_ONLY".equals(experienceMode)
+                        ? "CV-only role: evaluate CV experience directly."
+                        : practicalTaskCount > 0
+                                ? "Candidate completed "
+                                        + practicalTaskCount
+                                        + " practical task(s); inspect submitted work below alongside rubric weights."
+                                : "No practical work deliverables recorded yet.";
+
+        int totalQuizQuestions =
+                quizAnswers == null
+                        ? 0
+                        : quizAnswers.stream()
+                                .mapToInt(q -> q.questions() == null ? 0 : q.questions().size())
+                                .sum();
+        String quizTakeaway =
+                totalQuizQuestions > 0
+                        ? "Recorded "
+                                + totalQuizQuestions
+                                + " Screening Quiz response(s); review exact answers below."
+                        : "No Screening Quiz attached to this job.";
+
+        List<RubricAssessmentItem> rubricItems = parseRubricItems(rubricJson, workSampleText);
+        int effMatch = cvMatchPercent == null ? 0 : cvMatchPercent;
+        String fitSignal = "NEEDS_REVIEW";
+        if (effMatch >= 65 && (practicalTaskCount > 0 || "CV_ONLY".equals(experienceMode))) {
+            fitSignal = "HIGH_FIT";
+        } else if (effMatch >= 40 || practicalTaskCount > 0) {
+            fitSignal = "MODERATE_FIT";
+        }
+
+        String fitSummary =
+                "Reference-only synthesis (deterministic fallback): "
+                        + (cvMatchPercent != null
+                                ? cvMatchPercent + "% JD skill match"
+                                : "CV excerpt checked")
+                        + (practicalTaskCount > 0
+                                ? ", " + practicalTaskCount + " practical work task(s)"
+                                : "")
+                        + (totalQuizQuestions > 0
+                                ? ", " + totalQuizQuestions + " screening answer(s)"
+                                : "")
+                        + ". HR review governs the final hiring decision.";
+
+        List<String> probes = new ArrayList<>();
+        if (!gaps.isEmpty()) {
+            probes.add(
+                    "Ask the candidate for practical examples or project tradeoffs involving: "
+                            + String.join(", ", gaps.subList(0, Math.min(3, gaps.size())))
+                            + ".");
+        }
+        if (practicalTaskCount > 0) {
+            probes.add(
+                    "Walk through architecture and edge-case tradeoffs in \""
+                            + originalWorkSample.get(0).taskTitle()
+                            + "\".");
+        }
+
         return new ApplicationEvaluation(
                 enrollmentId,
-                null,
-                new CvMatchBreakdown(List.of(), List.of()),
-                List.of(
-                        "AI evaluation is currently unavailable. Review the candidate's original work sample and Quick Quiz responses directly."),
-                List.of(),
-                List.of(),
+                cvMatchPercent,
+                new CvMatchBreakdown(List.copyOf(matched), List.copyOf(gaps)),
+                List.copyOf(summaryBullets),
+                List.copyOf(rubricItems),
+                List.copyOf(probes),
                 null,
                 "PENDING",
                 null,
                 "FALLBACK",
-                Instant.now());
+                Instant.now(),
+                fitSignal,
+                fitSummary,
+                workTakeaway,
+                quizTakeaway,
+                quizAnswers == null ? List.of() : List.copyOf(quizAnswers),
+                originalWorkSample == null ? List.of() : List.copyOf(originalWorkSample),
+                hasCv,
+                cvFileName,
+                null,
+                null);
+    }
+
+    private List<RubricAssessmentItem> parseRubricItems(String rubricJson, String workSampleText) {
+        if (rubricJson == null || rubricJson.isBlank()) {
+            return List.of();
+        }
+        try {
+            JsonNode arr = objectMapper.readTree(rubricJson);
+            if (!arr.isArray()) return List.of();
+            List<RubricAssessmentItem> items = new ArrayList<>();
+            boolean hasWork = workSampleText != null && !workSampleText.isBlank();
+            for (JsonNode n : arr) {
+                String title = n.path("name").asText(n.path("title").asText("Criterion"));
+                int weight = n.path("weightPercent").asInt(n.path("weight").asInt(0));
+                String desc = n.path("description").asText("");
+                items.add(
+                        new RubricAssessmentItem(
+                                title,
+                                weight,
+                                hasWork ? "Verify in work sample" : "No sample",
+                                hasWork ? truncate(workSampleText.strip(), 180) : "",
+                                desc));
+            }
+            return items;
+        } catch (Exception ex) {
+            return List.of();
+        }
+    }
+
+    private static List<String> resolveTargetSkills(List<String> jdSkills, String jdText) {
+        if (jdSkills != null && !jdSkills.isEmpty()) {
+            return jdSkills.stream().filter(s -> s != null && !s.isBlank()).toList();
+        }
+        List<String> common =
+                List.of(
+                        "Java",
+                        "Spring Boot",
+                        "PostgreSQL",
+                        "SQL",
+                        "REST API",
+                        "React",
+                        "TypeScript",
+                        "Python",
+                        "FastAPI",
+                        "Docker",
+                        "Git",
+                        "RAG");
+        String jdLower = nonNull(jdText).toLowerCase(Locale.ROOT);
+        List<String> inferred = new ArrayList<>();
+        for (String skill : common) {
+            if (jdLower.contains(skill.toLowerCase(Locale.ROOT))) {
+                inferred.add(skill);
+            }
+        }
+        return inferred;
+    }
+
+    private static boolean containsSkillKeyword(String haystackLower, String skill) {
+        if (haystackLower.isBlank() || skill == null || skill.isBlank()) return false;
+        String clean = skill.trim().toLowerCase(Locale.ROOT);
+        if (haystackLower.contains(clean)) return true;
+        String[] parts = clean.split("[/&,]");
+        for (String part : parts) {
+            String p = part.trim();
+            if (p.length() >= 3 && haystackLower.contains(p)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String normalizeFitSignal(String raw, int matchPercent) {
+        String clean = raw == null ? "" : raw.trim().toUpperCase(Locale.ROOT);
+        if (Set.of("HIGH_FIT", "MODERATE_FIT", "NEEDS_REVIEW").contains(clean)) {
+            return clean;
+        }
+        if (matchPercent >= 70) return "HIGH_FIT";
+        if (matchPercent >= 45) return "MODERATE_FIT";
+        return "NEEDS_REVIEW";
+    }
+
+    private static String formatQuizAnswers(List<QuizAnswerEvidence> quizAnswers) {
+        if (quizAnswers == null || quizAnswers.isEmpty()) return "";
+        var sb = new StringBuilder();
+        for (var quiz : quizAnswers) {
+            sb.append("Quiz: ").append(quiz.taskTitle()).append('\n');
+            for (var q : quiz.questions()) {
+                sb.append("- ")
+                        .append(q.questionText())
+                        .append(": ")
+                        .append(q.selectedAnswer())
+                        .append('\n');
+            }
+        }
+        return sb.toString();
+    }
+
+    private static String truncate(String s, int max) {
+        if (s == null) return "";
+        return s.length() <= max ? s : s.substring(0, max);
+    }
+
+    private static String nonNull(String s) {
+        return s == null ? "" : s;
     }
 
     private List<String> stringList(JsonNode node) {

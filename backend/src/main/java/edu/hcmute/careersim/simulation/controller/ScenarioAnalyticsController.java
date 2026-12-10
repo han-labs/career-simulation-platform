@@ -52,17 +52,18 @@ public class ScenarioAnalyticsController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
                     LocalDate to,
             @RequestParam(required = false) String status,
-            @RequestParam(defaultValue = "RECENT") String sort,
+            @RequestParam(defaultValue = "OLDEST") String sort,
             @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) String q) {
-        return ApiResponse.success(
-                service.participants(
-                        actors.require(principal).id(),
-                        CoreValues.id(id),
-                        AnalyticsFilter.of(scenarioId, from, to, status),
-                        sort,
-                        page,
-                        q));
+        long actorId = actors.require(principal).id();
+        long enterpriseId = CoreValues.id(id);
+        var filter = AnalyticsFilter.of(scenarioId, from, to, status);
+        var result =
+                size == 20
+                        ? service.participants(actorId, enterpriseId, filter, sort, page, q)
+                        : service.participants(actorId, enterpriseId, filter, sort, page, size, q);
+        return ApiResponse.success(result);
     }
 
     @GetMapping("/participants/{enrollment}/integrity-events")

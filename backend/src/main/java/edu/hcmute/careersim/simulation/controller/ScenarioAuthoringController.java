@@ -8,6 +8,7 @@ import edu.hcmute.careersim.simulation.dto.ScenarioContracts.*;
 import edu.hcmute.careersim.simulation.service.ScenarioAuthoringService;
 import jakarta.validation.Valid;
 import java.security.Principal;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.MediaType;
@@ -82,6 +83,12 @@ public class ScenarioAuthoringController {
         service.availability(
                 actors.require(p).id(), CoreValues.id(id), CoreValues.revision(rev), r.status());
         return ApiResponse.success(true);
+    }
+
+    @DeleteMapping("/enterprise/scenarios/{scenarioId}")
+    public ApiResponse<?> deleteScenario(Principal p, @PathVariable String scenarioId) {
+        service.deleteScenario(actors.require(p).id(), CoreValues.id(scenarioId));
+        return ApiResponse.success(Map.of("deleted", true));
     }
 
     @GetMapping("/enterprise/scenarios/{id}/classification")

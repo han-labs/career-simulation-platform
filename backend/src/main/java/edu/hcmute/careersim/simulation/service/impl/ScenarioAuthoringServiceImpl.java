@@ -257,6 +257,20 @@ public class ScenarioAuthoringServiceImpl
                 Map.of("status", state));
     }
 
+    @Transactional
+    public void deleteScenario(long actor, long scenario) {
+        ActorAccess.requireRole(actors.lock(actor), "ENTERPRISE");
+        var root = dao.root(scenario, true);
+        enterprise.requireMember(actor, root.enterprise());
+        if (dao.hasEnrollments(scenario)) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT,
+                    "Cannot delete a job that already has applicants. Hide/close it instead.");
+        }
+        dao.deleteEmptyScenario(scenario);
+        audit.record(actor, "SCENARIO_DELETED", "scenario", scenario, Map.of("status", "DELETED"));
+    }
+
     @Transactional(readOnly = true)
     public Classification classification(long actor, long scenario) {
         ActorAccess.requireRole(actors.requireId(actor), "ENTERPRISE");

@@ -24,26 +24,74 @@ public class EnrollmentController {
     private final CompletionService completions;
     private final ActorAccess actors;
 
-    public record EnrollInput(String cvId) {}
+    public record EnrollInput(
+            String scenarioVersionId,
+            String cvId,
+            String cvSubmissionId,
+            String applicantName,
+            String applicantEmail,
+            String applicantPhone,
+            String applicantNote,
+            Boolean resubmit) {
+        public EnrollInput(String cvId) {
+            this(null, cvId, null, null, null, null, null, null);
+        }
+    }
 
     @PostMapping("/scenario-versions/{id}/enrollments")
     public ApiResponse<?> enroll(
             Principal p,
             @PathVariable String id,
             @RequestBody(required = false) EnrollInput input) {
-        Long cv = input == null || input.cvId() == null ? null : CoreValues.id(input.cvId());
         return ApiResponse.success(
-                enrollments.enroll(actors.student(p).id(), CoreValues.id(id), cv));
+                enrollments.enroll(
+                        actors.student(p).id(), CoreValues.id(id), toEnrollRequest(input)));
+    }
+
+    @PostMapping("/enrollments")
+    public ApiResponse<?> enrollAlias(
+            Principal p, @RequestBody(required = false) EnrollInput input) {
+        if (input == null
+                || input.scenarioVersionId() == null
+                || input.scenarioVersionId().isBlank()) {
+            CoreValues.invalid("scenarioVersionId is required.");
+        }
+        return ApiResponse.success(
+                enrollments.enroll(
+                        actors.student(p).id(),
+                        CoreValues.id(input.scenarioVersionId()),
+                        toEnrollRequest(input)));
+    }
+
+    private static EnrollRequest toEnrollRequest(EnrollInput input) {
+        if (input == null) return null;
+        return new EnrollRequest(
+                input.scenarioVersionId(),
+                input.cvId(),
+                input.cvSubmissionId(),
+                input.applicantName(),
+                input.applicantEmail(),
+                input.applicantPhone(),
+                input.applicantNote(),
+                input.resubmit());
     }
 
     @GetMapping("/enrollments")
     public ApiResponse<?> list(
             Principal p,
             @RequestParam(required = false) String cursor,
-            @RequestParam(defaultValue = "20") int limit) {
+            @RequestParam(defaultValue = "20") int limit,
+            @RequestParam(required = false) String scenarioVersionId) {
+        Long versionFilter =
+                scenarioVersionId == null || scenarioVersionId.isBlank()
+                        ? null
+                        : CoreValues.id(scenarioVersionId);
         return ApiResponse.success(
                 enrollments.list(
-                        actors.student(p).id(), cursor == null ? 0 : CoreValues.id(cursor), limit));
+                        actors.student(p).id(),
+                        cursor == null ? 0 : CoreValues.id(cursor),
+                        limit,
+                        versionFilter));
     }
 
     @GetMapping("/enrollments/{id}")

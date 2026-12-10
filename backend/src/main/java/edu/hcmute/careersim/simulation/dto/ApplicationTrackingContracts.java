@@ -28,7 +28,12 @@ public final class ApplicationTrackingContracts {
             Boolean salaryNegotiable,
             String experienceMode,
             JsonNode translations,
-            boolean companyHasLogo) {
+            boolean companyHasLogo,
+            String enrollmentId,
+            String hrDecision,
+            String hrFeedback,
+            int attemptNumber,
+            boolean resubmittedAfterReview) {
         public Entry(
                 String reference,
                 String title,
@@ -60,6 +65,11 @@ public final class ApplicationTrackingContracts {
                     null,
                     null,
                     null,
+                    false,
+                    reference,
+                    null,
+                    null,
+                    1,
                     false);
         }
 
@@ -104,6 +114,62 @@ public final class ApplicationTrackingContracts {
                     salaryNegotiable,
                     experienceMode,
                     null,
+                    false,
+                    reference,
+                    null,
+                    null,
+                    1,
+                    false);
+        }
+
+        public Entry(
+                String reference,
+                String title,
+                String company,
+                int versionNumber,
+                Instant sharedAt,
+                boolean sharingActive,
+                Instant reviewStartedAt,
+                Instant reviewedAt,
+                Instant invitedAt,
+                String slug,
+                String enterpriseId,
+                String companyLogoUrl,
+                String location,
+                String workMode,
+                Long salaryMin,
+                Long salaryMax,
+                String salaryCurrency,
+                Boolean salaryNegotiable,
+                String experienceMode,
+                JsonNode translations,
+                boolean companyHasLogo) {
+            this(
+                    reference,
+                    title,
+                    company,
+                    versionNumber,
+                    sharedAt,
+                    sharingActive,
+                    reviewStartedAt,
+                    reviewedAt,
+                    invitedAt,
+                    slug,
+                    enterpriseId,
+                    companyLogoUrl,
+                    location,
+                    workMode,
+                    salaryMin,
+                    salaryMax,
+                    salaryCurrency,
+                    salaryNegotiable,
+                    experienceMode,
+                    translations,
+                    companyHasLogo,
+                    reference,
+                    null,
+                    null,
+                    1,
                     false);
         }
     }
