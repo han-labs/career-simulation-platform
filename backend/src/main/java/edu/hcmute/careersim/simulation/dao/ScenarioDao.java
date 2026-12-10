@@ -653,7 +653,9 @@ public class ScenarioDao {
                                                 t.workplaceContext(),
                                                 t.required(),
                                                 t.taskType(),
-                                                publicTaskTranslations(t.translations())))
+                                                sanitizeLocalizedFields(
+                                                        t.translations(),
+                                                        Set.of("title", "workplaceContext"))))
                         .toList();
         return new Summary(
                 base.id(),
@@ -668,8 +670,12 @@ public class ScenarioDao {
                 List.copyOf(mergedSkills.values()));
     }
 
-    private JsonNode publicTaskTranslations(JsonNode raw) {
-        if (raw == null || !raw.isObject() || raw.isEmpty()) {
+    /**
+     * Retains only whitelisted public textual fields per locale from a stored translations JSON
+     * object.
+     */
+    public static JsonNode sanitizeLocalizedFields(JsonNode raw, Set<String> allowedFields) {
+        if (raw == null || !raw.isObject() || raw.isEmpty() || allowedFields.isEmpty()) {
             return CoreValues.tree(Map.of());
         }
         var filteredLocales = new LinkedHashMap<String, Map<String, String>>();
@@ -681,12 +687,10 @@ public class ScenarioDao {
                 continue;
             }
             var publicFields = new LinkedHashMap<String, String>();
-            if (localeObj.hasNonNull("title") && localeObj.get("title").isTextual()) {
-                publicFields.put("title", localeObj.get("title").asText());
-            }
-            if (localeObj.hasNonNull("workplaceContext")
-                    && localeObj.get("workplaceContext").isTextual()) {
-                publicFields.put("workplaceContext", localeObj.get("workplaceContext").asText());
+            for (String field : allowedFields) {
+                if (localeObj.hasNonNull(field) && localeObj.get(field).isTextual()) {
+                    publicFields.put(field, localeObj.get(field).asText());
+                }
             }
             if (!publicFields.isEmpty()) {
                 filteredLocales.put(entry.getKey(), publicFields);

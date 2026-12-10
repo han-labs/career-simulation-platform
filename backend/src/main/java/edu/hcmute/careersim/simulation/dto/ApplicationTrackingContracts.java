@@ -1,5 +1,6 @@
 package edu.hcmute.careersim.simulation.dto;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import java.time.Instant;
 import java.util.List;
 
@@ -25,7 +26,9 @@ public final class ApplicationTrackingContracts {
             Long salaryMax,
             String salaryCurrency,
             Boolean salaryNegotiable,
-            String experienceMode) {
+            String experienceMode,
+            JsonNode translations,
+            boolean companyHasLogo) {
         public Entry(
                 String reference,
                 String title,
@@ -55,7 +58,53 @@ public final class ApplicationTrackingContracts {
                     null,
                     null,
                     null,
-                    null);
+                    null,
+                    null,
+                    false);
+        }
+
+        public Entry(
+                String reference,
+                String title,
+                String company,
+                int versionNumber,
+                Instant sharedAt,
+                boolean sharingActive,
+                Instant reviewStartedAt,
+                Instant reviewedAt,
+                Instant invitedAt,
+                String slug,
+                String enterpriseId,
+                String companyLogoUrl,
+                String location,
+                String workMode,
+                Long salaryMin,
+                Long salaryMax,
+                String salaryCurrency,
+                Boolean salaryNegotiable,
+                String experienceMode) {
+            this(
+                    reference,
+                    title,
+                    company,
+                    versionNumber,
+                    sharedAt,
+                    sharingActive,
+                    reviewStartedAt,
+                    reviewedAt,
+                    invitedAt,
+                    slug,
+                    enterpriseId,
+                    companyLogoUrl,
+                    location,
+                    workMode,
+                    salaryMin,
+                    salaryMax,
+                    salaryCurrency,
+                    salaryNegotiable,
+                    experienceMode,
+                    null,
+                    false);
         }
     }
 
