@@ -48,6 +48,8 @@ public class ApplicationTrackingService {
                 switch (value == null ? "" : value) {
                     case "REVIEWING" -> ApplicationReviewStage.REVIEWING;
                     case "REVIEWED" -> ApplicationReviewStage.REVIEWED;
+                    case "INVITED" -> ApplicationReviewStage.INVITED;
+                    case "NOT_SUITABLE" -> ApplicationReviewStage.NOT_SUITABLE;
                     default ->
                             throw new ApiException(
                                     ErrorCode.DOMAIN_VALIDATION, "Invalid review stage.");

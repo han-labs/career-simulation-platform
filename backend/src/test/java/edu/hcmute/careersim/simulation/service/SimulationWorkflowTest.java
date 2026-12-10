@@ -316,4 +316,67 @@ class SimulationWorkflowTest {
         service.enroll(7, 3, 55L);
         verify(completion).completeIfEligible(7, 2);
     }
+
+    @Test
+    void recruitmentConsentAcceptedGrantsApplicationConsentsOnlyWhenTrue() {
+        var cvAccess = mock(edu.hcmute.careersim.identity.access.EnrollmentCvAccess.class);
+        var consentService = mock(edu.hcmute.careersim.identity.service.ConsentService.class);
+        var service =
+                new EnrollmentServiceImpl(
+                        enrollments,
+                        learning,
+                        scenarios,
+                        records,
+                        actors,
+                        audit,
+                        cvAccess,
+                        completion,
+                        consentService);
+        var root = mock(ScenarioDao.Root.class);
+        when(root.status()).thenReturn("AVAILABLE");
+        when(scenarios.root(10L, true)).thenReturn(root);
+        when(version.status()).thenReturn("PUBLISHED");
+        when(version.scenarioId()).thenReturn("10");
+        when(version.enterpriseId()).thenReturn("5");
+        when(version.availabilityStatus()).thenReturn("AVAILABLE");
+        when(metadata.experienceMode()).thenReturn("CV_ONLY");
+        when(enrollments.existing(7, 3)).thenReturn(Optional.empty());
+        when(cvAccess.resolve(7, 55L)).thenReturn(55L);
+        when(enrollments.enroll(
+                        eq(7L), eq(3L), eq(55L), eq(1), eq(false), any(), any(), any(), any(),
+                        eq(false)))
+                .thenReturn(2L);
+        when(learning.progress(2, 3)).thenReturn(List.of());
+        when(version.tasks()).thenReturn(List.of());
+
+        service.enroll(
+                7,
+                3,
+                new EnrollRequest(
+                        null,
+                        "55",
+                        null,
+                        "Candidate",
+                        "c@example.test",
+                        "0901234567",
+                        null,
+                        false,
+                        false));
+        verifyNoInteractions(consentService);
+
+        service.enroll(
+                7,
+                3,
+                new EnrollRequest(
+                        null,
+                        "55",
+                        null,
+                        "Candidate",
+                        "c@example.test",
+                        "0901234567",
+                        null,
+                        false,
+                        true));
+        verify(consentService).grantApplicationConsentsInTransaction(7L, 5L);
+    }
 }

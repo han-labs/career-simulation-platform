@@ -24,6 +24,8 @@ public interface ScenarioAuthoringService {
 
     void availability(long actor, long scenario, long revision, String state);
 
+    void deleteScenario(long actor, long scenario);
+
     Classification classification(long actor, long scenario);
 
     Classification classify(long actor, long scenario, long revision, String industryCode);

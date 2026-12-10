@@ -573,6 +573,106 @@ public class ScenarioDao {
                 scenario);
     }
 
+    public boolean hasEnrollments(long scenario) {
+        return Boolean.TRUE.equals(
+                jdbc.queryForObject(
+                        """
+                        SELECT EXISTS(
+                            SELECT 1 FROM public.simulation_enrollment e
+                            JOIN public.scenario_version v ON v.id = e.scenario_version_id
+                            WHERE v.scenario_id = ?
+                        )
+                        """,
+                        Boolean.class,
+                        scenario));
+    }
+
+    public void deleteEmptyScenario(long scenario) {
+        jdbc.execute("SET LOCAL careersim.allow_empty_delete = 'on'");
+        jdbc.update("DELETE FROM public.candidate_saved_scenario WHERE scenario_id=?", scenario);
+        jdbc.update(
+                """
+                DELETE FROM public.scenario_experience_rubric
+                WHERE scenario_version_id IN (SELECT id FROM public.scenario_version WHERE scenario_id=?)
+                """,
+                scenario);
+        jdbc.update(
+                """
+                DELETE FROM public.task_rubric
+                WHERE task_id IN (
+                    SELECT t.id FROM public.simulation_task t
+                    JOIN public.scenario_version v ON v.id = t.scenario_version_id
+                    WHERE v.scenario_id=?
+                )
+                """,
+                scenario);
+        jdbc.update(
+                """
+                DELETE FROM public.task_learning_policy
+                WHERE task_id IN (
+                    SELECT t.id FROM public.simulation_task t
+                    JOIN public.scenario_version v ON v.id = t.scenario_version_id
+                    WHERE v.scenario_id=?
+                )
+                """,
+                scenario);
+        jdbc.update(
+                """
+                DELETE FROM public.model_answer
+                WHERE task_id IN (
+                    SELECT t.id FROM public.simulation_task t
+                    JOIN public.scenario_version v ON v.id = t.scenario_version_id
+                    WHERE v.scenario_id=?
+                )
+                """,
+                scenario);
+        jdbc.update(
+                """
+                DELETE FROM public.task_skill
+                WHERE task_id IN (
+                    SELECT t.id FROM public.simulation_task t
+                    JOIN public.scenario_version v ON v.id = t.scenario_version_id
+                    WHERE v.scenario_id=?
+                )
+                """,
+                scenario);
+        jdbc.update(
+                """
+                DELETE FROM public.task_resource
+                WHERE task_id IN (
+                    SELECT t.id FROM public.simulation_task t
+                    JOIN public.scenario_version v ON v.id = t.scenario_version_id
+                    WHERE v.scenario_id=?
+                )
+                """,
+                scenario);
+        jdbc.update(
+                """
+                DELETE FROM public.task_deliverable_definition
+                WHERE task_id IN (
+                    SELECT t.id FROM public.simulation_task t
+                    JOIN public.scenario_version v ON v.id = t.scenario_version_id
+                    WHERE v.scenario_id=?
+                )
+                """,
+                scenario);
+        jdbc.update(
+                """
+                DELETE FROM public.simulation_task
+                WHERE scenario_version_id IN (SELECT id FROM public.scenario_version WHERE scenario_id=?)
+                """,
+                scenario);
+        jdbc.update(
+                """
+                DELETE FROM public.scenario_learning_policy
+                WHERE scenario_version_id IN (SELECT id FROM public.scenario_version WHERE scenario_id=?)
+                """,
+                scenario);
+        jdbc.update("UPDATE public.scenario SET current_version_id=NULL WHERE id=?", scenario);
+        jdbc.update("DELETE FROM public.scenario_version WHERE scenario_id=?", scenario);
+        jdbc.update("DELETE FROM public.scenario WHERE id=?", scenario);
+    }
+
     public void classification(long scenario, String industryCode) {
         jdbc.update(
                 "UPDATE public.scenario SET industry_code=?,row_version=row_version+1,updated_at=CURRENT_TIMESTAMP WHERE id=?",

@@ -25,7 +25,7 @@ public class CandidateProfileDao {
                 .query(
                         """
                 SELECT headline,about,skills,projects,avatar_id,cover_id,public_key,show_activity,show_quizzes,revision,
-                       location,contact_email,show_contact_email,extra_sections
+                       location,contact_email,show_contact_email,extra_sections,COALESCE(to_jsonb(candidate_profile)->>'phone','')
                 FROM public.candidate_profile WHERE student_id=?
                 """,
                         (r, n) -> details(r),
@@ -36,7 +36,7 @@ public class CandidateProfileDao {
                         () ->
                                 new Details(
                                         "", "", List.of(), List.of(), null, null, null, false,
-                                        false, 0, "", "", false, List.of()));
+                                        false, 0, "", "", false, List.of(), ""));
     }
 
     private Details details(ResultSet r) throws SQLException {
@@ -55,7 +55,8 @@ public class CandidateProfileDao {
                     r.getString(11),
                     r.getString(12),
                     r.getBoolean(13),
-                    json.readValue(r.getString(14), new TypeReference<List<Section>>() {}));
+                    json.readValue(r.getString(14), new TypeReference<List<Section>>() {}),
+                    r.getString(15) == null ? "" : r.getString(15));
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
             throw new IllegalStateException("Stored profile is invalid", e);
         }
@@ -85,17 +86,21 @@ public class CandidateProfileDao {
                 edit.displayName().strip(),
                 student,
                 edit.displayName().strip());
+        String phone =
+                edit.phone() == null
+                        ? (current.phone() == null ? "" : current.phone())
+                        : edit.phone().strip();
         jdbc.update(
                 """
                 INSERT INTO public.candidate_profile
                 (student_id,headline,about,skills,projects,avatar_id,cover_id,public_key,show_activity,show_quizzes,
-                 location,contact_email,show_contact_email,extra_sections,revision)
-                VALUES (?,?,?,CAST(? AS jsonb),CAST(? AS jsonb),?,?,?,?,?,?,?,?,CAST(? AS jsonb),1)
+                 location,contact_email,show_contact_email,extra_sections,phone,revision)
+                VALUES (?,?,?,CAST(? AS jsonb),CAST(? AS jsonb),?,?,?,?,?,?,?,?,CAST(? AS jsonb),?,1)
                 ON CONFLICT(student_id) DO UPDATE SET headline=excluded.headline,about=excluded.about,
                 skills=excluded.skills,projects=excluded.projects,avatar_id=excluded.avatar_id,cover_id=excluded.cover_id,
                 public_key=excluded.public_key,show_activity=excluded.show_activity,show_quizzes=excluded.show_quizzes,
                 location=excluded.location,contact_email=excluded.contact_email,show_contact_email=excluded.show_contact_email,
-                extra_sections=excluded.extra_sections,revision=candidate_profile.revision+1
+                extra_sections=excluded.extra_sections,phone=excluded.phone,revision=candidate_profile.revision+1
                 """,
                 student,
                 edit.headline(),
@@ -115,7 +120,8 @@ public class CandidateProfileDao {
                 CoreValues.write(
                         edit.extraSections() == null
                                 ? current.extraSections()
-                                : edit.extraSections()));
+                                : edit.extraSections()),
+                phone);
     }
 
     private static StoredCv cv(ResultSet r, int n) throws SQLException {

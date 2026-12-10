@@ -32,7 +32,8 @@ public final class CandidateProfileContracts {
             @Size(max = 160) String location,
             @Email @Size(max = 254) String contactEmail,
             Boolean showContactEmail,
-            @Size(max = 6) List<@NotNull @Valid Section> extraSections) {
+            @Size(max = 6) List<@NotNull @Valid Section> extraSections,
+            @Size(max = 40) String phone) {
         public Edit(
                 String displayName,
                 String headline,
@@ -60,6 +61,42 @@ public final class CandidateProfileContracts {
                     null,
                     null,
                     null,
+                    null,
+                    null);
+        }
+
+        public Edit(
+                String displayName,
+                String headline,
+                String about,
+                List<String> skills,
+                List<Project> projects,
+                Profile education,
+                String avatarId,
+                String coverId,
+                boolean shared,
+                boolean showActivity,
+                boolean showQuizzes,
+                String location,
+                String contactEmail,
+                Boolean showContactEmail,
+                List<Section> extraSections) {
+            this(
+                    displayName,
+                    headline,
+                    about,
+                    skills,
+                    projects,
+                    education,
+                    avatarId,
+                    coverId,
+                    shared,
+                    showActivity,
+                    showQuizzes,
+                    location,
+                    contactEmail,
+                    showContactEmail,
+                    extraSections,
                     null);
         }
     }
@@ -78,7 +115,41 @@ public final class CandidateProfileContracts {
             String location,
             String contactEmail,
             boolean showContactEmail,
-            List<Section> extraSections) {}
+            List<Section> extraSections,
+            String phone) {
+        public Details(
+                String headline,
+                String about,
+                List<String> skills,
+                List<Project> projects,
+                String avatarId,
+                String coverId,
+                UUID publicKey,
+                boolean showActivity,
+                boolean showQuizzes,
+                long revision,
+                String location,
+                String contactEmail,
+                boolean showContactEmail,
+                List<Section> extraSections) {
+            this(
+                    headline,
+                    about,
+                    skills,
+                    projects,
+                    avatarId,
+                    coverId,
+                    publicKey,
+                    showActivity,
+                    showQuizzes,
+                    revision,
+                    location,
+                    contactEmail,
+                    showContactEmail,
+                    extraSections,
+                    "");
+        }
+    }
 
     public record Owner(String displayName, JsonNode education, Details details, List<Cv> cvs) {}
 
