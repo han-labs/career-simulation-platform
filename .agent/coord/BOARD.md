@@ -1,95 +1,78 @@
-# JobVibe Revision Wave 1 — Coordination Board
+# JobVibe Revision — Coordination Board
 
 - **Branch:** `jobvibe_refactor_plan` (base: `main@70c35ed`, PR #39)
 - **Coordinator:** Gemini 4 Neon (High)
-- **DEV1:** Hydrogen XHigh — Backend Catalog API, Search/Filter/Sort & V49 VN IT Recruitment Data Enrichment
-- **DEV2:** Hydrogen XHigh — Frontend Redesign (Landing Page, IT Jobs, Job Detail) with UI/UX Pro Max & EN/VI i18n
-- **Reference branch (DO NOT TOUCH):** `feature/jobvibe-job-discovery` (separate worktree, kept as reference only)
+- **DEV1:** Hydrogen XHigh (`b4db6a6c-7e11-4023-9db3-a55516af2c07`, branch `jobvibe_dev1_initialization`)
+- **DEV2:** Hydrogen XHigh (`5bea377b-3036-4fb5-94e9-0e99b48c5218`, branch `dev2_initialization_ready`)
+- **Reference branch (DO NOT TOUCH):** `feature/jobvibe-job-discovery`
 
 ---
 
-## Product Direction (Approved by Product Owner — 2026-12-10)
+## Wave 1 Status (COMPLETED & ACCEPTED — commit `43433b8`)
 
-JobVibe is an **IT Recruitment platform with optional/attached practical Job Explore** (*"Beyond the CV. Experience the role."*).
-- **Primary identity:** Professional IT recruitment platform (comparable in clarity, visual hierarchy, and scannability to TopCV, LinkedIn, Indeed).
-- **Secondary differentiator:** Practical **Job Explore / Khám phá công việc** (short representative work tasks built from the JD) so candidates experience real work and HR receives concrete work evidence beyond CV screening.
-- **Canonical terminology (STRICT across UI, EN & VI):**
-  - **NEVER** use `"simulation"` / `"simulations"` / `"Forage"` in candidate-facing recruitment copy.
-  - **NEVER** use `"experience"` / `"kinh nghiệm"` to mean the practical job preview task (causes confusion with years of experience!). Use:
-    - EN: **`Job Explore`** / **`Explore task`** / **`CV + Job Explore`** / **`CV only`**
-    - VI: **`Khám phá công việc`** / **`Bài khám phá`** / **`CV + Khám phá công việc`** / **`Chỉ nộp CV`**
-  - **Duration formatting:** Always display Job Explore duration in **hours** (e.g., `~1h`, `~1.5h`, `~2h` / `~1 giờ`, `~1,5 giờ`, `~2 giờ`), NEVER raw minutes like `390 minutes`.
-  - **Landing Page card rule:** Keep Landing Page featured job cards strictly recruitment-focused (**NO** Job Explore duration / task count badges on Landing Page cards, so candidates are not intimidated before clicking).
-  - **IT Jobs card rule:** Show a tasteful, restrained Explore tag (e.g., `Có bài Khám phá · ~1.5h` vs `Chỉ nộp CV`) that adds value without overshadowing recruitment essentials (title, company, salary, location, level, skills).
-  - **Job Detail rule:** Compact, balanced title (fix oversized H1 bug), NO course-style summary blurb under H1, NO cropped logos (`object-fit: contain`), and **strict tab separation**:
-    - Tab 1 (`Mô tả công việc (JD)` / `Job Description (JD)`): clean editorial text layout (NOT choppy inner cards!), NO task outline mixed into JD.
-    - Tab 2 (`Khám phá công việc` / `Job Explore`): dedicated preview of practical tasks, duration in hours, open/closed book, skills practiced, and CV-first Apply flow.
+| Task ID | Owner | Reviewer | Status | Summary |
+|---|---|---|---|---|
+| [TASK-01](tasks/TASK-01-backend-catalog-seed.md) | DEV1 | DEV2 | `DONE` (`308f8ff`, rev `5e8bb4f`) | Backend catalog filters/sort/`totalCount` + `V49` 15 VN IT jobs |
+| [TASK-02](tasks/TASK-02-frontend-discovery-jobs-detail.md) | DEV2 | DEV1 | `DONE` (`e56435f`, rev `cd57598`) | Landing, IT Jobs, Job Detail redesign + UI/UX Pro Max + EN/VI |
 
 ---
 
-## Locked Shared API Contract (DEV1 produces, DEV2 consumes)
+## Wave 2 (Round 2 — Strict PO UAT Fixes + Company Follow + Quizzes + Candidate Profile)
 
-### 1. `GET /v2/scenarios?paged=true`
-Existing params preserved: `q`, `careerTrack`, `difficulty`, `industry`, `experienceLevel`, `workMode`, `experienceMode`, `sort`, `cursor`, `limit`.
+### Locked Shared API Contracts (Wave 2 — DEV1 produces, DEV2 consumes)
 
-**Additive params (all optional, backward-compatible):**
-- `location` (`string`, max 120): case-insensitive substring match against `scenario_version.location` (and `"Remote"` matches `work_mode = 'REMOTE'` OR `location ILIKE '%remote%'`).
-- `hasExplore` (`boolean`, optional):
-  - `true` → `experience_mode <> 'CV_ONLY'` (jobs that include Job Explore)
-  - `false` → `experience_mode = 'CV_ONLY'` (CV-only jobs)
-- `maxMinutes` (`integer`, optional, range `1..1440`): filters `estimated_minutes <= maxMinutes` (applied to Explore jobs, i.e. `experience_mode <> 'CV_ONLY' AND estimated_minutes <= maxMinutes`).
-- `sort` allowed values: `ID_ASC`, `TITLE_ASC`, `DURATION_ASC`, `NEWEST`, `DEADLINE_ASC`, **`SALARY_DESC`** (new: highest normalized salary first, `USD * 25000` vs `VND`, negotiable/unspecified last).
-- `q` search scope expanded: case-insensitive match across `v.title`, `v.target_role`, `v.summary`, `e.name` (company name), `v.location`, and `v.skills_json::text`.
-
-**Response (`CatalogPage`):**
-```json
-{
-  "success": true,
-  "data": {
-    "items": [ /* ScenarioContracts.Summary[] */ ],
-    "nextCursor": "opaque-or-null",
-    "totalCount": 15
+#### 1. Follow Company API (Student-only private + Public follower count)
+- **`GET /v2/me/followed-companies`** (`STUDENT` only, 401/403 otherwise):
+  ```json
+  {
+    "success": true,
+    "data": [
+      {
+        "enterpriseId": "3",
+        "name": "VietCloud Systems",
+        "industry": "Cloud Infrastructure & SaaS",
+        "companySize": "180–250 employees",
+        "location": "District 7, Ho Chi Minh City",
+        "website": "https://vietcloud.example.vn",
+        "logo": false,
+        "companyLogoUrl": null,
+        "openJobCount": 2,
+        "followedAt": "2026-12-10T11:30:00Z"
+      }
+    ]
   }
-}
-```
-Note: `totalCount` is additive; frontend gracefully falls back to `items.length` if absent.
+  ```
+- **`PUT /v2/me/followed-companies/{enterpriseId}`** (`STUDENT` only): idempotent follow. Returns `ApiResponse<Boolean>` (`true`). 404 if enterprise does not exist or is not verified/published. Max 100 follows per student (422/400 if exceeded).
+- **`DELETE /v2/me/followed-companies/{enterpriseId}`** (`STUDENT` only): idempotent unfollow. Returns `ApiResponse<Boolean>` (`true`).
+- **`GET /v2/public/company-profiles/{id}` (`CompanyProfileContracts.Published`):**
+  - Keep all existing fields (`name`, `about`, `industry`, `location`, `website`, `logo`, `cover`, `experiences`, `companySize`) AND add:
+    - `long followerCount` (total students currently following this enterprise).
+    - `String enterpriseId` (convenience string ID).
+    - Enriched `experiences` (`CompanyProfileContracts.Experience`): extend `ExperienceMetadata` (or `Experience`) with full recruitment fields matching `ScenarioContracts.Metadata` so Company Profile renders the exact same rich `JobListingCard` as IT Jobs:
+      - `title`, `careerTrack`, `difficulty`, `estimatedMinutes`, `translations`, `targetRole` (existing)
+      - **NEW additive fields on `ExperienceMetadata`:** `experienceLevel`, `workMode`, `location`, `salaryMin`, `salaryMax`, `salaryCurrency`, `salaryNegotiable`, `applicationDeadline`, `experienceMode`, `skills` (List<String>)
+      - **NEW additive fields on `Experience`:** `enterpriseId`, `enterpriseName`, `taskOutline` (List<ScenarioContracts.TaskOutline>)
+- **`GET /v2/enterprises/me/profile` (`CompanyProfileContracts.Owner`):** add `long followerCount` (backward-compatible constructor preserved).
+- **STRICT PRIVACY GUARANTEE:** `GET /v2/public/candidate-profiles/{key}` MUST NEVER include saved jobs or followed companies!
 
-### 2. `GET /v2/scenarios` (non-paged, used by Landing Page)
-- Keep existing route & response shape (`Summary[]`), default `limit=20` (enough to return all ~15 enriched IT jobs for Landing Page location quick-filtering + slideshow).
-- `Summary` already includes: `id`, `slug`, `scenarioVersionId`, `enterpriseId`, `enterpriseName`, `industryCode`, `metadata` (with `title`, `targetRole`, `careerTrack`, `summary`, `introduction`, `learningObjectives`, `difficulty`, `estimatedMinutes`, `translations`, `researchAllowed`, `experienceLevel`, `workMode`, `location`, `salaryMin`, `salaryMax`, `salaryCurrency`, `salaryNegotiable`, `applicationDeadline`, `jobDescription`, `experienceMode`, `skills`), `media`, `taskOutline`, `skills`.
+#### 2. Enriched Candidate Applications Tracking (`GET /v2/me/applications`)
+Extend `ApplicationTrackingContracts.Entry` additively (preserving 9-arg constructor):
+- Existing: `reference`, `title`, `company`, `versionNumber`, `sharedAt`, `sharingActive`, `reviewStartedAt`, `reviewedAt`, `invitedAt`
+- **NEW optional fields:** `slug`, `enterpriseId`, `companyLogoUrl`, `location`, `workMode`, `salaryMin`, `salaryMax`, `salaryCurrency`, `salaryNegotiable`, `experienceMode`
+- Frontend gracefully handles null/missing additive fields if backend hasn't populated them on legacy rows.
 
-### 3. Bilingual JD Support in `metadata.translations`
-- `metadata.jobDescription` holds English structured JD text (Markdown headings + bullet lists).
-- `metadata.translations.vi.jobDescription` holds Vietnamese structured JD text.
-- `metadata.translations.vi.title`, `targetRole`, `summary`, `introduction`, `careerTrack`, `location` hold Vietnamese localizations where applicable.
-- Frontend uses `localized(metadata, locale, 'jobDescription') || metadata.jobDescription` so switching EN/VI updates the JD cleanly!
+#### 3. Wave 1 P2 Backend Upgrades Included in Wave 2
+- `ScenarioReadDao.search`: symmetric HCM alias matching (`tp ho chi minh`, `ho chi minh`, `ho chi minh city`, `hcm`, `hcmc`, `tphcm`) so all HCM variants match cleanly.
+- `ScenarioContracts.TaskOutline`: additive `JsonNode translations` containing ONLY public localized keys (`title`, `workplaceContext` under `vi` — NEVER `instructions`, `modelAnswer`, or `rubric`).
+- `V50__company_follows_and_enriched_companies.sql`: append-only migration creating `student_company_follow`, enriching all 6 seeded companies (`about`, `industry`, `company_size`, `location`, `website`), and fixing `"in TP. Hồ Chí Minh"` → `"in Ho Chi Minh City"` in EN JD for `datacom-software-development`.
 
 ---
 
-## Task Status & Strict File Ownership
+## Wave 2 Task Status & Strict File Ownership
 
 | Task ID | Owner | Reviewer | Status | Exclusive File Ownership |
 |---|---|---|---|---|
-| [TASK-01](tasks/TASK-01-backend-catalog-seed.md) | DEV1 | DEV2 | `DONE` (merged `308f8ff`, reviewed `5e8bb4f`) | `backend/**` (catalog controller, simulation DAO/DTO, Flyway `V49__*.sql`, backend tests) |
-| [TASK-02](tasks/TASK-02-frontend-discovery-jobs-detail.md) | DEV2 | DEV1 | `DONE` (merged `e56435f`, reviewed `cd57598`) | `frontend/src/features/landing/**`, `frontend/src/features/simulations/**`, `frontend/src/shared/i18n/discoveryMessages.js` |
+| [TASK-03](tasks/TASK-03-backend-follow-company-projections.md) | DEV1 | DEV2 | `READY` | `backend/**` (`V50__*.sql`, company follow API, enriched company & application projections, P2 backend polish, backend tests) |
+| [TASK-04](tasks/TASK-04-frontend-ux-polish-company-quizzes-profile.md) | DEV2 | DEV1 | `READY` | `frontend/**` (Landing hero + How It Works, IT Jobs banner/filters/cards, Job Detail layout/bullets/heart, Company Profile + Follow, Career Quizzes guest-friendly redesign, Candidate Profile Saved/Following/Applications, Breadcrumbs, AuthPromptDialog, JobApplyModal copy, frontend tests & i18n) |
 
-### Wave 1 Coordinator Acceptance Summary (2026-12-10)
-- **Integrated Branch:** `jobvibe_refactor_plan` (clean 0-conflict merge of DEV1 + DEV2 over `main@70c35ed`).
-- **Automated Gates (Integrated):**
-  - `frontend`: `npm ci && npm run check` → `PASS` (`eslint --max-warnings=0` 0 warnings, `56/56` test files / `546/546` Vitest tests, `vite build` 1.04s).
-  - `backend`: `.\mvnw.cmd verify` → `BUILD SUCCESS` (`642` tests, `0` failures, `0` errors, `7` opt-in skips; `VnItRecruitmentCatalogV49IntegrationTest` 3/3 including V48→V49 upgrade; `LayerDependencyTest` 10/10; `spotless:check` 442/442 clean).
-  - `docker compose config --quiet` (with `JWT_SIGNING_KEY`): exit `0`.
-- **Live Browser E2E Verification:** Verified on isolated PG17 (`V1–V49`) + integrated backend + integrated frontend across Desktop (`1440×900`) & Mobile (`390×844`), EN & VI (`0` console errors, `0` unexpected HTTP `>=400`, `0` horizontal overflow). Existing `careersimfresh` (`:8080`) volumes untouched.
-
-> **ZERO OVERLAP RULE:** DEV1 touches ONLY `backend/**` (and API docs if needed). DEV2 touches ONLY `frontend/**`. Neither DEV edits files owned by the other!
-
----
-
-## Lifecycle Gate
-
-`READY` → `IN_PROGRESS` → `SELF_TESTED` (automated + real browser/API evidence) → `CROSS_REVIEW` → `FIX_RETEST` (if needed) → `INTEGRATED` → `WHOLE_BRANCH_REVIEW` (Coordinator) → `DONE`.
-
-## Coordination Artifacts
-- Task specs: `.agent/coord/tasks/`
-- Developer handoffs: `.agent/coord/handoffs/`
-- Cross-review reports: `.agent/coord/reviews/`
+> **ZERO OVERLAP RULE:** DEV1 touches ONLY `backend/**` (+ `.agent/coord/handoffs/TASK-03-dev1.md`). DEV2 touches ONLY `frontend/**` (+ `.agent/coord/handoffs/TASK-04-dev2.md`). Neither DEV modifies files owned by the other!
