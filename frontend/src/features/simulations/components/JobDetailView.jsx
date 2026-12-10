@@ -1,10 +1,8 @@
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import {
-  ArrowLeft,
   ArrowRight,
   Award,
   BadgeCheck,
-  Bookmark,
   BookOpen,
   Building2,
   CalendarClock,
@@ -17,6 +15,7 @@ import {
   ExternalLink,
   FileText,
   Globe2,
+  Heart,
   Layers,
   LockKeyhole,
   MapPin,
@@ -281,10 +280,10 @@ function FormattedJobDescription({ value }) {
             {section.blocks.map((block, bIdx) => {
               if (block.type === 'ul') {
                 return (
-                  <ul key={bIdx} className="job-jd-check-list">
+                  <ul key={bIdx} className="job-jd-bullet-list">
                     {block.items.map((item, i) => (
                       <li key={i}>
-                        <Check size={15} className="job-jd-check-icon" aria-hidden="true" />
+                        <span className="job-jd-dot" aria-hidden="true" />
                         <span>{renderBoldInline(item)}</span>
                       </li>
                     ))}
@@ -330,6 +329,8 @@ export default function JobDetailView({
   existingEnrollment,
   savedList,
   isSaved,
+  isAuthenticated = Boolean(savedList?.data),
+  canBookmark = true,
   busy,
   onApply,
   onBookmark,
@@ -379,6 +380,7 @@ export default function JobDetailView({
   const isCvOnly = !isExploreJob({
     experienceMode: metadata?.experienceMode || catalog?.metadata?.experienceMode || catalog?.experienceMode,
   })
+  const currentTab = !isCvOnly && activeTab === 'explore' ? 'explore' : 'jd'
   const exploreHours = formatExploreHours(metadata.estimatedMinutes || 60, t, locale)
 
   const translatedJd = localized(metadata, locale, 'jobDescription')?.trim()
@@ -428,39 +430,8 @@ export default function JobDetailView({
 
   return (
     <div className="cs-ui job-detail-page">
-      <div>
-        <Link className="back-link" to="/simulations">
-          <ArrowLeft size={16} aria-hidden="true" />
-          <span>{t('Back to jobs')}</span>
-        </Link>
-      </div>
-
       <header className="job-detail-hero">
         <div className="job-detail-hero-main">
-          <div className="job-detail-company">
-            <CompanyAvatar name={companyNameDisplay} logoUrl={companyLogoSrc} size="lg" />
-            <div className="job-detail-company-top">
-              {catalog.enterpriseId && catalog.enterpriseName ? (
-                <Link className="job-detail-company-name" to={`/companies/${catalog.enterpriseId}`}>
-                  {catalog.enterpriseName}
-                </Link>
-              ) : (
-                <span className="job-detail-company-name">{companyNameDisplay}</span>
-              )}
-              {company && (
-                <span className="job-verified-pill">
-                  <BadgeCheck size={14} aria-hidden="true" />
-                  <span>{t('Verified employer')}</span>
-                </span>
-              )}
-              {localized(metadata, locale, 'careerTrack') && (
-                <span className="job-detail-track-badge">
-                  {t(catalog.industryCode || 'IT')} · {localized(metadata, locale, 'careerTrack')}
-                </span>
-              )}
-            </div>
-          </div>
-
           <div className="job-detail-title-row">
             <h1>{roleTitle}</h1>
           </div>
@@ -500,23 +471,31 @@ export default function JobDetailView({
         </div>
 
         <div className="job-detail-hero-actions">
-          <Button variant="primary" className="job-detail-apply-btn" busy={busy} onClick={onApply}>
-            {primaryCtaLabel}
-          </Button>
-          {savedList.data && (
-            <Button
-              variant="secondary"
-              disabled={busy}
-              aria-pressed={isSaved}
-              icon={<Bookmark size={16} />}
-              onClick={onBookmark}
-            >
-              {t(isSaved ? 'Saved job' : 'Save job')}
+          <div className="job-detail-cta-center">
+            <Button variant="primary" className="job-detail-apply-btn" busy={busy} onClick={onApply}>
+              {primaryCtaLabel}
             </Button>
+            {!isAuthenticated && (
+              <small className="job-detail-cta-hint">
+                {t('Sign in is required to save your progress.')}
+              </small>
+            )}
+          </div>
+
+          {canBookmark && onBookmark && (
+            <div className="job-detail-heart-row">
+              <button
+                type="button"
+                className={`job-detail-heart-btn${isSaved ? ' is-saved' : ''}`}
+                disabled={busy}
+                aria-pressed={Boolean(isSaved)}
+                aria-label={t(isSaved ? 'Remove from saved jobs' : 'Save job')}
+                onClick={onBookmark}
+              >
+                <Heart size={18} fill={isSaved ? 'currentColor' : 'none'} aria-hidden="true" />
+              </button>
+            </div>
           )}
-          <small className="job-detail-cta-hint">
-            {t('Sign in is required to save your progress.')}
-          </small>
         </div>
       </header>
 
@@ -529,8 +508,8 @@ export default function JobDetailView({
               type="button"
               role="tab"
               aria-controls={`${tabIdBase}-panel-jd`}
-              aria-selected={activeTab === 'jd'}
-              tabIndex={activeTab === 'jd' ? 0 : -1}
+              aria-selected={currentTab === 'jd'}
+              tabIndex={currentTab === 'jd' ? 0 : -1}
               className="job-detail-tab"
               onKeyDown={handleTabKeyDown}
               onClick={() => setActiveTab('jd')}
@@ -544,8 +523,8 @@ export default function JobDetailView({
                 type="button"
                 role="tab"
                 aria-controls={`${tabIdBase}-panel-explore`}
-                aria-selected={activeTab === 'explore'}
-                tabIndex={activeTab === 'explore' ? 0 : -1}
+                aria-selected={currentTab === 'explore'}
+                tabIndex={currentTab === 'explore' ? 0 : -1}
                 className="job-detail-tab"
                 onKeyDown={handleTabKeyDown}
                 onClick={() => setActiveTab('explore')}
@@ -556,7 +535,7 @@ export default function JobDetailView({
             )}
           </div>
 
-          {activeTab === 'jd' ? (
+          {currentTab === 'jd' ? (
             <section
               id={`${tabIdBase}-panel-jd`}
               className="job-detail-panel"
@@ -655,15 +634,22 @@ export default function JobDetailView({
                 <div className="job-detail-subcard">
                   <h3>{t('Included Explore tasks')}</h3>
                   <div className="job-task-preview-grid">
-                    {practicalTasks.map((tk, idx) => (
-                      <div key={tk.id || idx} className="job-task-preview-item">
-                        <span className="job-task-num">{idx + 1}</span>
-                        <div className="job-task-preview-copy">
-                          <strong>{localized(tk, locale, 'title')}</strong>
-                          {tk.description && <p>{localized(tk, locale, 'description')}</p>}
+                    {practicalTasks.map((tk, idx) => {
+                      const taskDesc =
+                        localized(tk, locale, 'description') ||
+                        localized(tk, locale, 'workplaceContext') ||
+                        tk.description ||
+                        ''
+                      return (
+                        <div key={tk.id || idx} className="job-task-preview-item">
+                          <span className="job-task-num">{idx + 1}</span>
+                          <div className="job-task-preview-copy">
+                            <strong>{localized(tk, locale, 'title')}</strong>
+                            {taskDesc && <p>{taskDesc}</p>}
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      )
+                    })}
                   </div>
                 </div>
               )}
@@ -720,6 +706,83 @@ export default function JobDetailView({
         </div>
 
         <aside className="job-detail-sidebar" aria-label={t('Position and company information')}>
+          <section className="job-sidebar-card job-company-summary-card">
+            <div className="job-company-card-head">
+              <CompanyAvatar name={companyNameDisplay} logoUrl={companyLogoSrc} size="lg" />
+              <div className="job-company-card-titles">
+                <h2>
+                  {catalog.enterpriseId ? (
+                    <Link className="job-detail-company-name" to={`/companies/${catalog.enterpriseId}`}>
+                      {companyNameDisplay}
+                    </Link>
+                  ) : (
+                    companyNameDisplay
+                  )}
+                </h2>
+                {company && (
+                  <span className="job-verified-pill">
+                    <BadgeCheck size={13} aria-hidden="true" />
+                    <span>{t('Verified employer')}</span>
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <dl className="job-spec-table">
+              <div className="job-spec-line">
+                <dt>
+                  <Building2 size={15} aria-hidden="true" />
+                  <span>{t('Industry')}</span>
+                </dt>
+                <dd><strong>{company?.industry ? t(company.industry) : t(catalog.industryCode || 'IT')}</strong></dd>
+              </div>
+              {company?.companySize && (
+                <div className="job-spec-line">
+                  <dt>
+                    <Users size={15} aria-hidden="true" />
+                    <span>{t('Company size')}</span>
+                  </dt>
+                  <dd><strong>{company.companySize}</strong></dd>
+                </div>
+              )}
+              {company?.location && (
+                <div className="job-spec-line">
+                  <dt>
+                    <MapPin size={15} aria-hidden="true" />
+                    <span>{t('Headquarters')}</span>
+                  </dt>
+                  <dd><strong>{company.location}</strong></dd>
+                </div>
+              )}
+              {companyWebsite && (
+                <div className="job-spec-line">
+                  <dt>
+                    <Globe2 size={15} aria-hidden="true" />
+                    <span>{t('Website')}</span>
+                  </dt>
+                  <dd>
+                    <a
+                      className="job-company-link"
+                      href={companyWebsite.href}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <span>{companyWebsite.hostname}</span>
+                      <ExternalLink size={13} aria-hidden="true" />
+                    </a>
+                  </dd>
+                </div>
+              )}
+            </dl>
+
+            {catalog.enterpriseId && company && (
+              <Link className="cs-button cs-button--secondary job-company-profile-btn" to={`/companies/${catalog.enterpriseId}`}>
+                <span>{t('View company page')}</span>
+                <ExternalLink size={15} aria-hidden="true" />
+              </Link>
+            )}
+          </section>
+
           <section className="job-sidebar-card">
             <h2>{t('Position highlights')}</h2>
             <dl className="job-spec-table">
@@ -782,83 +845,6 @@ export default function JobDetailView({
                 </div>
               )}
             </dl>
-          </section>
-
-          <section className="job-sidebar-card">
-            <div className="job-company-card-head">
-              <CompanyAvatar name={companyNameDisplay} logoUrl={companyLogoSrc} size="md" />
-              <div>
-                <h2>{`${t('About')} ${companyNameDisplay}`}</h2>
-                {company && (
-                  <span className="job-verified-pill" style={{ marginTop: 4 }}>
-                    <BadgeCheck size={13} aria-hidden="true" />
-                    <span>{t('Verified employer')}</span>
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {company?.about ? (
-              <p className="job-company-about">{company.about}</p>
-            ) : (
-              <p className="job-company-about job-company-about--muted">
-                {t('Verified employer recruiting via JobVibe.')}
-              </p>
-            )}
-
-            <dl className="job-spec-table">
-              <div className="job-spec-line">
-                <dt>
-                  <Building2 size={15} aria-hidden="true" />
-                  <span>{t('Industry')}</span>
-                </dt>
-                <dd><strong>{company?.industry ? t(company.industry) : t(catalog.industryCode || 'IT')}</strong></dd>
-              </div>
-              {company?.companySize && (
-                <div className="job-spec-line">
-                  <dt>
-                    <Users size={15} aria-hidden="true" />
-                    <span>{t('Company size')}</span>
-                  </dt>
-                  <dd><strong>{company.companySize}</strong></dd>
-                </div>
-              )}
-              {company?.location && (
-                <div className="job-spec-line">
-                  <dt>
-                    <MapPin size={15} aria-hidden="true" />
-                    <span>{t('Headquarters')}</span>
-                  </dt>
-                  <dd><strong>{company.location}</strong></dd>
-                </div>
-              )}
-              {companyWebsite && (
-                <div className="job-spec-line">
-                  <dt>
-                    <Globe2 size={15} aria-hidden="true" />
-                    <span>{t('Website')}</span>
-                  </dt>
-                  <dd>
-                    <a
-                      className="job-company-link"
-                      href={companyWebsite.href}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      <span>{companyWebsite.hostname}</span>
-                      <ExternalLink size={13} aria-hidden="true" />
-                    </a>
-                  </dd>
-                </div>
-              )}
-            </dl>
-
-            {catalog.enterpriseId && company && (
-              <Link className="cs-button cs-button--secondary job-company-profile-btn" to={`/companies/${catalog.enterpriseId}`}>
-                <span>{t('View company page')}</span>
-                <ExternalLink size={15} aria-hidden="true" />
-              </Link>
-            )}
           </section>
         </aside>
       </div>

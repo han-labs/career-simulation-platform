@@ -245,6 +245,18 @@ export function getCompanyAvatarTone(name) {
   return AVATAR_TONES[hash % AVATAR_TONES.length]
 }
 
+const DIFFICULTY_LABELS = {
+  BEGINNER: 'Beginner',
+  INTERMEDIATE: 'Intermediate',
+  ADVANCED: 'Advanced',
+}
+
+export function formatDifficultyLabel(value, t) {
+  if (!value) return ''
+  const normalized = DIFFICULTY_LABELS[String(value).trim().toUpperCase()] || String(value).trim()
+  return t ? t(normalized) : normalized
+}
+
 export function formatWorkMode(mode, t) {
   if (mode === 'ONSITE') return t ? t('Onsite') : 'Onsite'
   if (mode === 'HYBRID') return t ? t('Hybrid') : 'Hybrid'
@@ -275,4 +287,44 @@ export function getNormalizedMonthlySalaryVnd(job) {
   if (base <= 0) return -1
   const currency = String(job.salaryCurrency || 'VND').toUpperCase()
   return currency === 'USD' ? base * 25_000 : base
+}
+
+export function normalizeJobCardItem(item, defaults = {}) {
+  if (!item) return null
+  const meta = item.metadata && typeof item.metadata === 'object' ? item.metadata : item
+  const slug = item.slug || item.id || defaults.slug || ''
+  const scenarioId = String(item.scenarioId ?? item.id ?? slug)
+  const mediaLogo = item.media?.companyLogoUrl || item.companyLogoUrl || defaults.companyLogoUrl || null
+
+  return {
+    ...meta,
+    id: scenarioId,
+    scenarioId,
+    slug,
+    title: meta.title ?? item.title ?? '',
+    targetRole: meta.targetRole ?? item.targetRole ?? '',
+    careerTrack: meta.careerTrack ?? item.careerTrack ?? '',
+    summary: meta.summary ?? item.summary ?? '',
+    difficulty: meta.difficulty ?? item.difficulty ?? '',
+    estimatedMinutes: meta.estimatedMinutes ?? item.estimatedMinutes,
+    experienceLevel: meta.experienceLevel ?? item.experienceLevel ?? '',
+    workMode: meta.workMode ?? item.workMode ?? '',
+    location: meta.location ?? item.location ?? '',
+    salaryMin: meta.salaryMin ?? item.salaryMin,
+    salaryMax: meta.salaryMax ?? item.salaryMax,
+    salaryCurrency: meta.salaryCurrency ?? item.salaryCurrency ?? 'VND',
+    salaryNegotiable: meta.salaryNegotiable ?? item.salaryNegotiable,
+    applicationDeadline: meta.applicationDeadline ?? item.applicationDeadline,
+    experienceMode: meta.experienceMode ?? item.experienceMode ?? '',
+    translations: meta.translations ?? item.translations,
+    skills: item.skills?.length ? item.skills : (meta.skills || []),
+    taskOutline: item.taskOutline || [],
+    enterpriseId: item.enterpriseId ?? defaults.enterpriseId ?? null,
+    enterpriseName: item.enterpriseName || defaults.enterpriseName || '',
+    industryCode: item.industryCode || defaults.industryCode || 'IT',
+    media: {
+      ...(item.media || {}),
+      companyLogoUrl: mediaLogo,
+    },
+  }
 }

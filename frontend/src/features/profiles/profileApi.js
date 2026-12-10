@@ -4,6 +4,8 @@ export const ownCandidate = '/v2/me/candidate-profile'
 export const ownCompany = '/v2/enterprises/me/profile'
 export const cvLibrary = '/v2/me/cvs'
 export const savedExperiences = '/v2/me/saved-scenarios'
+export const followedCompanies = '/v2/me/followed-companies'
+export const followedCompany = id => followedCompanies + '/' + encodeURIComponent(id)
 export const sharedCandidate = key => '/v2/public/candidate-profiles/' + encodeURIComponent(key)
 export const sharedCompany = id => '/v2/public/company-profiles/' + encodeURIComponent(id)
 

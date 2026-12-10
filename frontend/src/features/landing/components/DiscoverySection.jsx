@@ -14,6 +14,7 @@ import { localized } from '../../../shared/api/coreApi.js'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
 import CompanyAvatar from '../../simulations/components/CompanyAvatar.jsx'
 import {
+  canonicalLocationKey,
   extractLocationOptions,
   formatSalary,
   formatWorkMode,
@@ -219,8 +220,8 @@ export default function DiscoverySection({ simulations, catalogStatus, onRetry }
       <section className="home-discovery">
         <div className="section-shell home-discovery-inner">
           <div className="home-discovery-heading">
-            <h1>{t('Find Your Next IT Role — Explore the Real Work')}</h1>
-            <p>{t('Apply to curated IT positions, preview real day-to-day tasks before you commit, and show employers skills beyond a CV.')}</p>
+            <h1>{t('Find IT Jobs — Explore the Real Work')}</h1>
+            <p>{t('Apply to verified IT roles, preview real tasks, and stand out beyond a CV.')}</p>
           </div>
 
           <form className="home-discovery-search" role="search" aria-label={t('Find IT jobs')} onSubmit={search}>
@@ -311,17 +312,20 @@ export default function DiscoverySection({ simulations, catalogStatus, onRetry }
               >
                 {t('All')}
               </button>
-              {quickLocationChips.map(loc => (
-                <button
-                  key={loc.key}
-                  type="button"
-                  className={`home-loc-pill${locationFilter === loc.value ? ' is-active' : ''}`}
-                  aria-pressed={locationFilter === loc.value}
-                  onClick={() => setLocationFilter(loc.value)}
-                >
-                  {loc.label}
-                </button>
-              ))}
+              {quickLocationChips.map(loc => {
+                const active = canonicalLocationKey(locationFilter) === loc.key
+                return (
+                  <button
+                    key={loc.key}
+                    type="button"
+                    className={`home-loc-pill${active ? ' is-active' : ''}`}
+                    aria-pressed={active}
+                    onClick={() => setLocationFilter(loc.value)}
+                  >
+                    {loc.label}
+                  </button>
+                )
+              })}
             </div>
 
             <label className="home-featured-sort">

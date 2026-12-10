@@ -1,24 +1,31 @@
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { Bookmark, Briefcase, Camera, FileText, LayoutDashboard, Link2, Pencil, Plus, UserRound } from 'lucide-react'
+import { Bookmark, Briefcase, Building2, Camera, FileText, LayoutDashboard, Link2, MapPin, Pencil, Plus, UserRound } from 'lucide-react'
 import Button from '../../shared/ui/Button.jsx'
-import { apiRequest } from '../../shared/api/httpClient.js'
+import { apiRequest, API_BASE_URL } from '../../shared/api/httpClient.js'
 import { useI18n } from '../../shared/i18n/useI18n.js'
 import CoreDashboardPage from '../guidance/pages/CoreDashboardPage.jsx'
+import CompanyAvatar from '../simulations/components/CompanyAvatar.jsx'
+import JobListingCard from '../simulations/components/JobListingCard.jsx'
 import CandidateProfileDialog from './CandidateProfileDialog.jsx'
 import CandidateEditor from './CandidateEditor.jsx'
 import CandidateSummary from './CandidateSummary.jsx'
 import Applications from './Applications.jsx'
 import CvLibrary from './CvLibrary.jsx'
-import ProfileExperienceList from './ProfileExperienceList.jsx'
 import ProfileHero from './ProfileHero.jsx'
-import { ownCandidate, profileAsset, savedExperiences, sharedCandidate } from './profileApi.js'
+import { followedCompanies, followedCompany, ownCandidate, profileAsset, savedExperiences, sharedCandidate } from './profileApi.js'
 import useProfileRead from './useProfileRead.js'
 import { agentPlatformEnabled } from '../admin/agentPlatform/platformApi.js'
 import ApplicantMemoryDialog from '../agents/ApplicantMemoryDialog.jsx'
 
-const tabs = [['overview', 'Overview', UserRound], ['cv', 'My CVs', FileText],
-  ['activity', 'Activity', LayoutDashboard], ['saved', 'Saved', Bookmark], ['applications', 'Applications', Briefcase]]
+const tabs = [
+  ['overview', 'Overview', UserRound],
+  ['cv', 'My CVs', FileText],
+  ['activity', 'Activity', LayoutDashboard],
+  ['saved', 'Saved Jobs', Bookmark],
+  ['following', 'Following', Building2],
+  ['applications', 'Applications', Briefcase],
+]
 
 function SavedExperiences() {
   const { t } = useI18n()
@@ -26,19 +33,146 @@ function SavedExperiences() {
   const [pending, setPending] = useState('')
   const [error, setError] = useState('')
   async function remove(id) {
-    setPending(id)
+    const targetId = String(id)
+    setPending(targetId)
     setError('')
     try {
-      await apiRequest(savedExperiences + '/' + id, { method: 'DELETE' })
-      list.update(list.data.filter(item => item.id !== id))
+      await apiRequest(savedExperiences + '/' + encodeURIComponent(targetId), { method: 'DELETE' })
+      list.update(list.data.filter(item => String(item.id) !== targetId))
     } catch (err) { setError(err.message) }
     finally { setPending('') }
   }
-  if (list.error) return <div role="alert">{t('Saved experiences could not be loaded.')} <Button onClick={list.reload}>{t('Try again')}</Button></div>
-  if (!list.data) return <p role="status">{t('Loading saved experiences…')}</p>
-  return <>{error && <p role="alert">{t(error)}</p>}
-    <ProfileExperienceList title={t('Saved')} experiences={list.data} pending={pending}
-      empty={t('Save an experience from its details page to find it here.')} onRemove={remove} /></>
+  if (list.error) return <div role="alert">{t('Saved jobs could not be loaded.')} <Button onClick={list.reload}>{t('Try again')}</Button></div>
+  if (!list.data) return <p role="status">{t('Loading saved jobs…')}</p>
+  return (
+    <section className="profile-panel" aria-labelledby="saved-jobs-heading">
+      <div className="company-positions-head">
+        <h2 id="saved-jobs-heading">{t('Saved Jobs')}</h2>
+        <span className="company-positions-badge">{list.data.length}</span>
+      </div>
+      {error && <p role="alert">{t(error)}</p>}
+      {list.data.length === 0 ? (
+        <div className="applications-empty">
+          <Bookmark size={22} aria-hidden="true" />
+          <h3>{t('No saved jobs yet')}</h3>
+          <p>{t('Save an IT job from the catalog or job details page to revisit it here.')}</p>
+          <Link className="cs-button cs-button--secondary" to="/simulations">{t('Browse IT Jobs')}</Link>
+        </div>
+      ) : (
+        <div className="job-card-list">
+          {list.data.map(item => (
+            <JobListingCard
+              key={item.slug || item.id}
+              job={item}
+              isSaved
+              saveBusy={pending === String(item.id)}
+              onToggleSave={card => remove(card.scenarioId ?? card.id)}
+              headingAs="h3"
+            />
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function FollowedCompanies() {
+  const { t } = useI18n()
+  const list = useProfileRead(followedCompanies)
+  const [pending, setPending] = useState('')
+  const [error, setError] = useState('')
+
+  async function unfollow(enterpriseId) {
+    const targetId = String(enterpriseId)
+    setPending(targetId)
+    setError('')
+    try {
+      await apiRequest(followedCompany(targetId), { method: 'DELETE' })
+      list.update(list.data.filter(item => String(item.enterpriseId) !== targetId))
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setPending('')
+    }
+  }
+
+  if (list.error && list.error.status !== 404) {
+    return (
+      <div className="profile-panel" role="alert">
+        {t('Followed companies could not be loaded.')} <Button onClick={list.reload}>{t('Try again')}</Button>
+      </div>
+    )
+  }
+
+  const items = list.error?.status === 404 ? [] : list.data
+  if (!items) return <p role="status">{t('Loading followed companies…')}</p>
+
+  return (
+    <section className="profile-panel" aria-labelledby="followed-companies-heading">
+      <div className="company-positions-head">
+        <h2 id="followed-companies-heading">{t('Followed Companies')}</h2>
+        <span className="company-positions-badge">{items.length}</span>
+      </div>
+      {error && <p role="alert" className="profile-error">{t(error)}</p>}
+      {items.length === 0 ? (
+        <div className="applications-empty">
+          <Building2 size={22} aria-hidden="true" />
+          <h3>{t('No followed companies yet')}</h3>
+          <p>{t('Follow employers from their company page to keep track of their IT openings.')}</p>
+          <Link className="cs-button cs-button--secondary" to="/simulations">{t('Browse IT Jobs')}</Link>
+        </div>
+      ) : (
+        <ul className="followed-company-list">
+          {items.map(company => {
+            const logoUrl = company.logo
+              ? `${API_BASE_URL}/v2/public/company-profiles/${encodeURIComponent(company.enterpriseId)}/media/logo`
+              : company.companyLogoUrl || null
+            const openCount = Number(company.openJobCount ?? 0)
+            return (
+              <li key={company.enterpriseId} className="followed-company-card">
+                <div className="followed-company-main">
+                  <CompanyAvatar name={company.name} logoUrl={logoUrl} size="lg" />
+                  <div className="followed-company-info">
+                    <Link className="followed-company-name" to={`/companies/${encodeURIComponent(company.enterpriseId)}`}>
+                      {company.name}
+                    </Link>
+                    <div className="followed-company-meta">
+                      {company.industry && <span>{t(company.industry)}</span>}
+                      {company.location && (
+                        <span>
+                          <MapPin size={13} aria-hidden="true" />
+                          <span>{company.location}</span>
+                        </span>
+                      )}
+                      {company.openJobCount != null && (
+                        <span>
+                          <Briefcase size={13} aria-hidden="true" />
+                          <span>
+                            {openCount} {t(openCount === 1 ? 'open position' : 'open positions')}
+                          </span>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <div className="followed-company-actions">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={pending === String(company.enterpriseId)}
+                    busy={pending === String(company.enterpriseId)}
+                    onClick={() => unfollow(company.enterpriseId)}
+                  >
+                    {t('Unfollow')}
+                  </Button>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </section>
+  )
 }
 
 function ContactLine({ location, onOpen }) {
@@ -123,8 +257,9 @@ export default function CandidateProfilePage() {
       </>}
       {tab === 'cv' && <CvLibrary cvs={cvs} shared={Boolean(sharedPath)} onUpdated={data.update} />}
       {tab === 'activity' && <CoreDashboardPage embedded />}
-      {tab === 'applications' && <Applications />}
-      {tab === 'saved' && <SavedExperiences />}</>}
+      {tab === 'saved' && <SavedExperiences />}
+      {tab === 'following' && <FollowedCompanies />}
+      {tab === 'applications' && <Applications />}</>}
   </div>
 }
 

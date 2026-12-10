@@ -116,11 +116,21 @@ it('logs out from Dashboard to anonymous Home without restoring privileged state
   actor={id:'student-1',role:'STUDENT',consents:[]}
   view('/dashboard?tab=activity')
   await screen.findByRole('heading',{name:'Assessment results'})
-  fireEvent.click(await screen.findByRole('button',{name:'Sign out'}))
-  await screen.findByRole('heading',{name:'Find Your Next IT Role — Explore the Real Work'})
-  expect(screen.getByRole('link',{name:'Sign in / sign up'})).toBeTruthy()
-  expect(apiRequest).toHaveBeenCalledWith('/v2/auth/logout',expect.objectContaining({method:'POST',body:'{}'}))
-  expect(screen.queryByRole('heading',{name:'Assessment results'})).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+  await screen.findByRole('heading', { name: 'Find IT Jobs — Explore the Real Work' })
+  expect(screen.getByRole('link', { name: 'Sign in / sign up' })).toBeTruthy()
+  expect(apiRequest).toHaveBeenCalledWith('/v2/auth/logout', expect.objectContaining({ method: 'POST', body: '{}' }))
+  expect(screen.queryByRole('heading', { name: 'Assessment results' })).toBeNull()
+})
+
+it('opens an AuthPromptDialog instead of a raw error when a guest clicks Track applications in How It Works', async () => {
+  view()
+  const trackBtn = await screen.findByRole('button', { name: /Track applications/ })
+  fireEvent.click(trackBtn)
+  const dialog = await screen.findByRole('dialog', { name: 'Sign in to track your applications' })
+  expect(dialog).toBeTruthy()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Not now' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
 })
 
 it('sends the homepage search with keyword, location, and track to the actual catalogue', async () => {

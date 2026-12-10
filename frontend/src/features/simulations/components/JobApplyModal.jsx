@@ -3,6 +3,7 @@ import { ArrowRight, Clock3, ShieldCheck, Sparkles, Upload } from 'lucide-react'
 import { apiRequest } from '../../../shared/api/httpClient.js'
 import { command } from '../../../shared/api/coreApi.js'
 import { cvLibrary } from '../../profiles/profileApi.js'
+import { formatExploreHours } from '../utils/jobPresentation.js'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
 import Dialog from '../../../shared/ui/Dialog.jsx'
 import Button from '../../../shared/ui/Button.jsx'
@@ -67,7 +68,7 @@ export default function JobApplyModal({
 
   return (
     <Dialog
-      title={step === 1 ? t('Application details') : t('Ready for the job experience')}
+      title={step === 1 ? t('Application details') : t('Ready for Job Explore')}
       closeLabel={t('Close')}
       onRequestClose={onClose}
     >
@@ -136,7 +137,7 @@ export default function JobApplyModal({
 
           <div className="wizard-info-box" style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
             <ShieldCheck size={18} aria-hidden="true" />
-            <span>{t('Your selected CV and job experience submission will be shared with this company for this recruitment post.')}</span>
+            <span>{t('Your selected CV and Job Explore work sample will be shared with this company for this role.')}</span>
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
@@ -170,12 +171,17 @@ export default function JobApplyModal({
           </div>
 
           <div className="job-detail-pills">
+            {formatExploreHours(metadata?.estimatedMinutes || 60, t, locale) && (
+              <span className="job-detail-pill">
+                <Clock3 size={14} aria-hidden="true" />
+                <span>{formatExploreHours(metadata?.estimatedMinutes || 60, t, locale)}</span>
+              </span>
+            )}
             <span className="job-detail-pill">
-              <Clock3 size={14} aria-hidden="true" />
-              <span>~{metadata?.estimatedMinutes || 30} {t('min')}</span>
-            </span>
-            <span className="job-detail-pill">
-              <span>{practicalCount} {t('Task')}{hasQuiz ? ` + ${t('Quick Quiz')}` : ''}</span>
+              <span>
+                {practicalCount} {t(practicalCount === 1 ? 'Explore task' : 'Explore tasks')}
+                {hasQuiz ? ` + ${t('Quick Quiz')}` : ''}
+              </span>
             </span>
             <span className="job-detail-pill">
               <span>{restricted ? t('Closed-book') : t('Open-book')}</span>
@@ -196,7 +202,7 @@ export default function JobApplyModal({
               busy={busy}
               onClick={() => onStartExperience(selectedCvId || null)}
             >
-              {t('Start job experience')}
+              {t('Start Job Explore')}
             </Button>
           </div>
         </div>

@@ -28,7 +28,13 @@ function trail(pathname, search, role) {
   if (match('/companies/:id')) return [jobs, { label: 'Company profile' }]
   if (match('/profiles/:key')) return [{ label: 'Candidate profile' }]
   if (match('/dashboard')) {
-    const label = { cv: 'My CVs', activity: 'Activity', saved: 'Saved', applications: 'Applications' }[new URLSearchParams(search).get('tab')]
+    const label = {
+      cv: 'My CVs',
+      activity: 'Activity',
+      saved: 'Saved Jobs',
+      following: 'Following',
+      applications: 'Applications',
+    }[new URLSearchParams(search).get('tab')]
     return typeof label === 'string' ? [profile, { label }] : [profile]
   }
   if (match('/guidance')) return [{ label: 'Dashboard' }]
