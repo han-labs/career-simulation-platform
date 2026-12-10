@@ -1,5 +1,6 @@
 package edu.hcmute.careersim.simulation.dao;
 
+import edu.hcmute.careersim.common.value.CoreValues;
 import edu.hcmute.careersim.simulation.domain.ApplicationReviewStage;
 import edu.hcmute.careersim.simulation.dto.ApplicationTrackingContracts.Entry;
 import edu.hcmute.careersim.simulation.dto.ApplicationTrackingContracts.Review;
@@ -9,6 +10,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -16,6 +18,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 @RequiredArgsConstructor
 public class ApplicationTrackingDao {
+    private static final Set<String> PUBLIC_TRANSLATION_FIELDS = Set.of("title", "targetRole");
     private final NamedParameterJdbcTemplate jdbc;
 
     private static final String APPLICATION =
@@ -54,12 +57,17 @@ public class ApplicationTrackingDao {
                 SELECT e.id::text AS reference, v.title, company.name, v.version_number,
                        access.shared_at, access.sharing_active, reviewing.occurred_at AS started,
                        reviewed.occurred_at AS reviewed, invitation.delivered_at AS invited,
-                       s.slug, s.enterprise_id::text AS enterprise_id, v.company_logo_url,
+                       s.slug, s.enterprise_id::text AS enterprise_id,
+                       CASE WHEN cp.logo_id IS NOT NULL THEN NULL ELSE v.company_logo_url END AS company_logo_url,
                        v.location, v.work_mode, v.salary_min, v.salary_max,
-                       v.salary_currency, v.salary_negotiable, v.experience_mode
+                       v.salary_currency, v.salary_negotiable, v.experience_mode,
+                       v.translations::text AS translations,
+                       (cp.logo_id IS NOT NULL) AS company_has_logo
                 """
                         + APPLICATION
                         + """
+                LEFT JOIN public.company_profile cp
+                    ON cp.enterprise_id = s.enterprise_id
                 LEFT JOIN public.application_review_event reviewing
                     ON reviewing.enrollment_id = e.id AND reviewing.stage = 'REVIEWING'
                 LEFT JOIN public.application_review_event reviewed
@@ -91,7 +99,11 @@ public class ApplicationTrackingDao {
                                 row.getObject("salary_max", Long.class),
                                 row.getString("salary_currency"),
                                 row.getObject("salary_negotiable", Boolean.class),
-                                row.getString("experience_mode")));
+                                row.getString("experience_mode"),
+                                ScenarioDao.sanitizeLocalizedFields(
+                                        CoreValues.json(row.getString("translations")),
+                                        PUBLIC_TRANSLATION_FIELDS),
+                                row.getBoolean("company_has_logo")));
     }
 
     public Optional<Long> sharedStudent(long enterprise, long enrollment) {

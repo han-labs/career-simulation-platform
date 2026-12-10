@@ -80,7 +80,14 @@ public class CompanyFollowDao {
     public int followedCount(long student) {
         Integer count =
                 jdbc.queryForObject(
-                        "SELECT count(*) FROM public.student_company_follow WHERE student_id=?",
+                        """
+                        SELECT count(*)
+                        FROM public.student_company_follow f
+                        JOIN public.enterprise e ON e.id = f.enterprise_id
+                        WHERE f.student_id = ?
+                          AND e.verification_status = 'VERIFIED'
+                          AND e.publishing_status = 'ENABLED'
+                        """,
                         Integer.class,
                         student);
         return count == null ? 0 : count;
