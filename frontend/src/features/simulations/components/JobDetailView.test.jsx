@@ -47,7 +47,7 @@ const bilingualCatalog = {
       translations: {
         vi: {
           title: 'Tối ưu khả năng tiếp cận thẻ việc làm',
-          description: 'Kiểm tra độ tương phản và trạng thái focus bàn phím.',
+          workplaceContext: 'Kiểm tra độ tương phản và trạng thái focus bàn phím.',
         },
       },
     },
@@ -104,10 +104,15 @@ it('renders editorial JD without task outline mixed in Tab 1 and switches cleanl
     </I18nProvider>,
   )
 
-  expect(await screen.findByText('Cloud engineering studio in HCMC.')).toBeTruthy()
+  expect(await screen.findByText('Cloud & SaaS')).toBeTruthy()
+  expect(screen.queryByText('Cloud engineering studio in HCMC.')).toBeNull()
+  const companyHeading = screen.getByRole('heading', { level: 2, name: 'VietCloud Systems' })
+  const highlightsHeading = screen.getByRole('heading', { level: 2, name: 'Position highlights' })
+  expect(Boolean(companyHeading.compareDocumentPosition(highlightsHeading) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
   expect(screen.getByRole('heading', { level: 1, name: 'Frontend React Engineer' })).toBeTruthy()
   expect(screen.getAllByText('18M–28M VND').length).toBeGreaterThanOrEqual(2)
   expect(screen.getByText('Build responsive React interfaces')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Save job' })).toBeTruthy()
   // Strict tab separation: Explore task card is NOT mixed into Tab 1 JD
   expect(screen.queryByText('Optimize Job Card Accessibility')).toBeNull()
   // Company monogram rendered when logo URL is absent

@@ -13,6 +13,7 @@ import { cvLibrary, savedExperiences } from '../../profiles/profileApi.js'
 import useProfileRead from '../../profiles/useProfileRead.js'
 import Dialog from '../../../shared/ui/Dialog.jsx'
 import Button from '../../../shared/ui/Button.jsx'
+import AuthPromptDialog from '../../../shared/ui/AuthPromptDialog.jsx'
 import useAttemptIntegrity from './useAttemptIntegrity.js'
 
 function choiceDefinition(task, d) { const properties = d.validationConfig?.jsonSchema?.properties; return task.taskType === 'QUIZ' && properties && Object.keys(properties).length > 0 && Object.values(properties).every(p => p.type === 'string' && Array.isArray(p.enum)) }
@@ -94,6 +95,7 @@ export default function CoreSimulationPage() {
   const [accessDenied, setAccessDenied] = useState(false)
   const [requiresSignIn, setRequiresSignIn] = useState(false)
   const [applyModal, setApplyModal] = useState(null)
+  const [bookmarkAuthOpen, setBookmarkAuthOpen] = useState(false)
   const closeApplyModal = useCallback(() => setApplyModal(null), [])
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
   useEffect(() => {
@@ -207,13 +209,20 @@ export default function CoreSimulationPage() {
     } finally { setBusy(false) }
   }
   async function bookmark() {
+    if (role !== 'STUDENT') {
+      setBookmarkAuthOpen(true)
+      return
+    }
     setBusy(true)
     setError('')
     try {
       await apiRequest(savedExperiences + '/' + catalog.id, { method: isSaved ? 'DELETE' : 'PUT' })
-      savedList.update(isSaved ? savedList.data.filter(item => item.id !== catalog.id) : [...savedList.data, catalog])
-    } catch (err) { setError(err.message) }
-    finally { setBusy(false) }
+      const current = Array.isArray(savedList.data) ? savedList.data : []
+      savedList.update(isSaved ? current.filter(item => item.id !== catalog.id) : [...current, catalog])
+    } catch (err) {
+      if (err?.status === 401) setBookmarkAuthOpen(true)
+      else setError(err.message)
+    } finally { setBusy(false) }
   }
   async function upload(id, file, maxBytes) {
     if (!file || !integrity.canEdit()) return
@@ -289,11 +298,14 @@ export default function CoreSimulationPage() {
     {!metadata && !error && <p>{t('Loading job experience...')}</p>}
     {!enrollment && catalog && (
       <JobDetailView
+        key={catalog.id}
         catalog={catalog}
         metadata={metadata}
         existingEnrollment={null}
         savedList={savedList}
         isSaved={isSaved}
+        isAuthenticated={role === 'STUDENT' || Boolean(savedList.data)}
+        canBookmark={!role || role === 'STUDENT'}
         busy={busy}
         onApply={() => enroll()}
         onBookmark={bookmark}
@@ -402,5 +414,12 @@ export default function CoreSimulationPage() {
         onStartExperience={cvId => enroll({ version: applyModal.version, id: cvId })}
       />
     )}
+    <AuthPromptDialog
+      open={bookmarkAuthOpen}
+      title={t('Sign in to save jobs')}
+      description={t('Sign in or create a free candidate account to save this IT job and revisit it later.')}
+      returnToPath={`/simulations/${encodeURIComponent(slug)}`}
+      onClose={() => setBookmarkAuthOpen(false)}
+    />
   </main>
 }

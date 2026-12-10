@@ -1,10 +1,19 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Compass, MapPin, Search, SlidersHorizontal, X } from 'lucide-react'
-import { useSearchParams } from 'react-router-dom'
+import { ChevronDown, ChevronUp, Compass, Layers, MapPin, Search, SlidersHorizontal, X } from 'lucide-react'
+import { useOutletContext, useSearchParams } from 'react-router-dom'
 import { apiRequest } from '../../../shared/api/httpClient.js'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
+import AuthPromptDialog from '../../../shared/ui/AuthPromptDialog.jsx'
+import { savedExperiences } from '../../profiles/profileApi.js'
+import useProfileRead from '../../profiles/useProfileRead.js'
 import SimulationCatalog from '../components/SimulationCatalog.jsx'
-import { extractLocationOptions, formatExploreHours, localizeLocation } from '../utils/jobPresentation.js'
+import {
+  canonicalLocationKey,
+  extractLocationOptions,
+  formatExploreHours,
+  localizeLocation,
+  normalizeJobCardItem,
+} from '../utils/jobPresentation.js'
 import './jobCatalog.css'
 
 const DEFAULT_SORT = 'NEWEST'
@@ -34,6 +43,8 @@ function supportedQuery(searchParams) {
 
 export default function CoreCatalogPage() {
   const { t, locale } = useI18n()
+  const outlet = useOutletContext()
+  const role = outlet?.role
   const [searchParams, setSearchParams] = useSearchParams()
   const queryString = searchParams.toString()
   const query = supportedQuery(searchParams)
@@ -41,6 +52,16 @@ export default function CoreCatalogPage() {
   const [retry, setRetry] = useState(0)
   const [catalogMeta, setCatalogMeta] = useState({ status: 'ready', tracks: [], jobs: [] })
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
+  const [showAllTracks, setShowAllTracks] = useState(false)
+  const [saveBusyId, setSaveBusyId] = useState('')
+  const [saveError, setSaveError] = useState('')
+  const [authDialogOpen, setAuthDialogOpen] = useState(false)
+
+  const savedList = useProfileRead(role === 'STUDENT' ? savedExperiences : null)
+  const savedIds = useMemo(
+    () => new Set((savedList.data || []).map(item => String(item.id))),
+    [savedList.data],
+  )
 
   const requestPath = useMemo(() => {
     const current = supportedQuery(new URLSearchParams(queryString))
@@ -92,6 +113,16 @@ export default function CoreCatalogPage() {
     () => extractLocationOptions(catalogMeta.jobs, locale),
     [catalogMeta.jobs, locale],
   )
+  const activeLocationKey = canonicalLocationKey(query.location)
+
+  const visibleTracks = useMemo(() => {
+    if (showAllTracks || catalogMeta.tracks.length <= 5) return catalogMeta.tracks
+    const top = catalogMeta.tracks.slice(0, 5)
+    if (query.careerTrack && catalogMeta.tracks.includes(query.careerTrack) && !top.includes(query.careerTrack)) {
+      return [query.careerTrack, ...top.slice(0, 4)]
+    }
+    return top
+  }, [catalogMeta.tracks, showAllTracks, query.careerTrack])
 
   function updateFilters(patch) {
     const next = new URLSearchParams(searchParams)
@@ -134,37 +165,43 @@ export default function CoreCatalogPage() {
     setSearchParams(next)
   }
 
+  async function handleToggleSave(card) {
+    if (role !== 'STUDENT') {
+      setAuthDialogOpen(true)
+      return
+    }
+    const targetId = String(card.scenarioId ?? card.id)
+    const currentlySaved = savedIds.has(targetId)
+    setSaveBusyId(targetId)
+    setSaveError('')
+    try {
+      await apiRequest(`${savedExperiences}/${encodeURIComponent(targetId)}`, {
+        method: currentlySaved ? 'DELETE' : 'PUT',
+      })
+      const current = Array.isArray(savedList.data) ? savedList.data : []
+      savedList.update(
+        currentlySaved
+          ? current.filter(item => String(item.id) !== targetId)
+          : [...current, { id: targetId, slug: card.slug, metadata: card, media: card.media }],
+      )
+    } catch (err) {
+      if (err?.status === 401) {
+        setAuthDialogOpen(true)
+      } else {
+        setSaveError(err?.message || t('Could not update saved job.'))
+      }
+    } finally {
+      setSaveBusyId('')
+    }
+  }
+
   const currentState = state.requestPath === requestPath ? state : { status: 'loading', page: null }
-  const jobs = currentState.page?.items?.map(item => ({
-    id: item.slug,
-    slug: item.slug,
-    enterpriseId: item.enterpriseId,
-    title: item.metadata.title,
-    description: item.metadata.summary,
-    targetRole: item.metadata.targetRole,
-    careerTrack: item.metadata.careerTrack,
-    estimatedMinutes: item.metadata.estimatedMinutes,
-    difficulty: item.metadata.difficulty,
-    experienceLevel: item.metadata.experienceLevel,
-    workMode: item.metadata.workMode,
-    location: item.metadata.location,
-    salaryMin: item.metadata.salaryMin,
-    salaryMax: item.metadata.salaryMax,
-    salaryCurrency: item.metadata.salaryCurrency,
-    salaryNegotiable: item.metadata.salaryNegotiable,
-    applicationDeadline: item.metadata.applicationDeadline,
-    experienceMode: item.metadata.experienceMode,
-    skills: item.skills?.length ? item.skills : (item.metadata.skills || []),
-    taskOutline: item.taskOutline || [],
-    translations: item.metadata.translations,
-    enterpriseName: item.enterpriseName,
-    industryCode: item.industryCode,
-    media: item.media,
-  })) ?? []
+  const jobs = (currentState.page?.items ?? []).map(item => normalizeJobCardItem(item)).filter(Boolean)
 
   const totalCount = currentState.page?.totalCount ?? jobs.length
   const hasMoreWithoutTotal = currentState.page?.totalCount == null && Boolean(currentState.page?.nextCursor)
   const totalDisplay = hasMoreWithoutTotal ? `${totalCount}+` : String(totalCount)
+  const isSingleJob = !hasMoreWithoutTotal && totalCount === 1
 
   const activeFilterChips = []
   if (query.q) activeFilterChips.push({ key: 'q', label: `${t('Keyword')}: "${query.q}"` })
@@ -202,66 +239,72 @@ export default function CoreCatalogPage() {
     query.maxMinutes,
   ].filter(Boolean).length
 
+  const locationSelectValue = activeLocationKey
+    ? (locationOptions.find(opt => opt.key === activeLocationKey)?.value || query.location)
+    : query.location
+
+  const canSaveJobs = !role || role === 'STUDENT'
+
   return (
     <div className="job-catalog-shell">
-      <section className="catalog-page section-shell core-flow core-catalog browse-page">
-        <header className="core-catalog__header browse-heading">
-          <h1>{t('IT Jobs')}</h1>
-          <p>{t('Explore verified IT openings with transparent salary, location, and optional Job Explore previews.')}</p>
-        </header>
+      <header className="job-catalog-banner">
+        <div className="section-shell job-catalog-banner-inner">
+          <h1 className="sr-only">{t('IT Jobs')}</h1>
+          <form
+            id="core-catalog-filters"
+            className="job-catalog-searchbar"
+            role="search"
+            aria-label={t('Find IT jobs')}
+            key={queryString}
+            onSubmit={search}
+          >
+            <label className="job-search-slot job-search-slot--track">
+              <Layers size={17} aria-hidden="true" />
+              <span className="sr-only">{t('Career track')}</span>
+              <select name="careerTrack" aria-label={t('Career track')} defaultValue={query.careerTrack}>
+                <option value="">{t('All specialties')}</option>
+                {query.careerTrack && !catalogMeta.tracks.includes(query.careerTrack) && (
+                  <option value={query.careerTrack}>{t(query.careerTrack)}</option>
+                )}
+                {catalogMeta.tracks.map(track => (
+                  <option key={track} value={track}>{t(track)}</option>
+                ))}
+              </select>
+            </label>
 
-        <form
-          id="core-catalog-filters"
-          className="job-catalog-searchbar"
-          role="search"
-          aria-label={t('Find IT jobs')}
-          key={queryString}
-          onSubmit={search}
-        >
-          <label className="job-search-input">
-            <Search size={18} aria-hidden="true" />
-            <span className="sr-only">{t('Search jobs')}</span>
-            <input
-              name="q"
-              maxLength={200}
-              type="search"
-              aria-label={t('Search jobs')}
-              defaultValue={query.q}
-              placeholder={t('Search by job title, company, or skill')}
-            />
-          </label>
+            <label className="job-search-slot job-search-slot--keyword">
+              <Search size={18} aria-hidden="true" />
+              <span className="sr-only">{t('Search jobs')}</span>
+              <input
+                name="q"
+                maxLength={200}
+                type="search"
+                aria-label={t('Search jobs')}
+                defaultValue={query.q}
+                placeholder={t('Search by job title, company, or skill')}
+              />
+            </label>
 
-          <label className="job-search-select">
-            <MapPin size={17} aria-hidden="true" />
-            <span className="sr-only">{t('Location')}</span>
-            <select name="location" aria-label={t('Location')} defaultValue={query.location}>
-              <option value="">{t('All locations')}</option>
-              {query.location && !locationOptions.some(opt => opt.value === query.location) && (
-                <option value={query.location}>{localizeLocation(query.location, locale)}</option>
-              )}
-              {locationOptions.map(opt => (
-                <option key={opt.key} value={opt.value}>{opt.label}</option>
-              ))}
-            </select>
-          </label>
+            <label className="job-search-slot job-search-slot--location">
+              <MapPin size={17} aria-hidden="true" />
+              <span className="sr-only">{t('Location')}</span>
+              <select name="location" aria-label={t('Location')} defaultValue={locationSelectValue}>
+                <option value="">{t('All locations')}</option>
+                {query.location && !locationOptions.some(opt => opt.value === locationSelectValue) && (
+                  <option value={query.location}>{localizeLocation(query.location, locale)}</option>
+                )}
+                {locationOptions.map(opt => (
+                  <option key={opt.key} value={opt.value}>{opt.label}</option>
+                ))}
+              </select>
+            </label>
 
-          <label className="job-search-select">
-            <Compass size={17} aria-hidden="true" />
-            <span className="sr-only">{t('Career track')}</span>
-            <select name="careerTrack" aria-label={t('Career track')} defaultValue={query.careerTrack}>
-              <option value="">{t('All career tracks')}</option>
-              {query.careerTrack && !catalogMeta.tracks.includes(query.careerTrack) && (
-                <option value={query.careerTrack}>{t(query.careerTrack)}</option>
-              )}
-              {catalogMeta.tracks.map(track => (
-                <option key={track} value={track}>{t(track)}</option>
-              ))}
-            </select>
-          </label>
+            <button className="job-search-submit" type="submit">{t('Search')}</button>
+          </form>
+        </div>
+      </header>
 
-          <button className="job-search-submit" type="submit">{t('Search')}</button>
-        </form>
-
+      <section className="catalog-page section-shell core-catalog browse-page">
         <div className="job-catalog-mobile-toggle">
           <button
             type="button"
@@ -294,42 +337,87 @@ export default function CoreCatalogPage() {
 
               <div className="job-filter-group">
                 <span className="job-filter-label">{t('Location')}</span>
-                <div className="job-filter-pills" role="group" aria-label={t('Filter by location')}>
-                  <button
-                    type="button"
-                    className={`job-filter-pill${query.location === '' ? ' is-active' : ''}`}
-                    aria-pressed={query.location === ''}
-                    onClick={() => updateFilters({ location: '' })}
-                  >
-                    {t('All')}
-                  </button>
-                  {locationOptions.slice(0, 5).map(opt => (
-                    <button
-                      key={opt.key}
-                      type="button"
-                      className={`job-filter-pill${query.location === opt.value ? ' is-active' : ''}`}
-                      aria-pressed={query.location === opt.value}
-                      onClick={() => updateFilters({ location: opt.value })}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
+                <div className="job-filter-radio-list" role="radiogroup" aria-label={t('Filter by location')}>
+                  <label className={`job-compact-option${query.location === '' ? ' is-active' : ''}`}>
+                    <input
+                      type="radio"
+                      name="sidebarLocation"
+                      value=""
+                      checked={query.location === ''}
+                      onChange={() => updateFilters({ location: '' })}
+                    />
+                    <span>{t('All')}</span>
+                  </label>
+                  {locationOptions.slice(0, 5).map(opt => {
+                    const checked = activeLocationKey
+                      ? activeLocationKey === opt.key
+                      : query.location === opt.value
+                    return (
+                      <label key={opt.key} className={`job-compact-option${checked ? ' is-active' : ''}`}>
+                        <input
+                          type="radio"
+                          name="sidebarLocation"
+                          value={opt.value}
+                          checked={checked}
+                          onChange={() => updateFilters({ location: opt.value })}
+                        />
+                        <span>{opt.label}</span>
+                      </label>
+                    )
+                  })}
                 </div>
               </div>
 
-              <label className="job-filter-field">
-                <span>{t('Experience level')}</span>
-                <select
-                  aria-label={t('Experience level')}
-                  value={query.experienceLevel}
-                  onChange={e => updateFilters({ experienceLevel: e.target.value })}
-                >
-                  <option value="">{t('All levels')}</option>
-                  {EXPERIENCE_LEVELS.map(level => (
-                    <option key={level} value={level}>{level}</option>
-                  ))}
-                </select>
-              </label>
+              {catalogMeta.tracks.length > 0 && (
+                <div className="job-filter-group">
+                  <span className="job-filter-label">{t('By specialty')}</span>
+                  <div className="job-filter-check-list" role="group" aria-label={t('Filter by specialty')}>
+                    {visibleTracks.map(track => {
+                      const checked = query.careerTrack === track
+                      return (
+                        <label key={track} className={`job-compact-option${checked ? ' is-active' : ''}`}>
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => updateFilters({ careerTrack: checked ? '' : track })}
+                          />
+                          <span>{t(track)}</span>
+                        </label>
+                      )
+                    })}
+                  </div>
+                  {catalogMeta.tracks.length > 5 && (
+                    <button
+                      type="button"
+                      className="job-filter-more-btn"
+                      aria-expanded={showAllTracks}
+                      onClick={() => setShowAllTracks(value => !value)}
+                    >
+                      <span>{t(showAllTracks ? 'Show less' : 'Show more')}</span>
+                      {showAllTracks ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <div className="job-filter-group">
+                <span className="job-filter-label">{t('Experience level')}</span>
+                <div className="job-filter-check-grid" role="group" aria-label={t('Experience level')}>
+                  {EXPERIENCE_LEVELS.map(level => {
+                    const checked = query.experienceLevel === level
+                    return (
+                      <label key={level} className={`job-compact-option${checked ? ' is-active' : ''}`}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => updateFilters({ experienceLevel: checked ? '' : level })}
+                        />
+                        <span>{level}</span>
+                      </label>
+                    )
+                  })}
+                </div>
+              </div>
 
               <label className="job-filter-field">
                 <span>{t('Work mode')}</span>
@@ -344,33 +432,6 @@ export default function CoreCatalogPage() {
                   <option value="REMOTE">{t('Remote')}</option>
                 </select>
               </label>
-
-              {catalogMeta.tracks.length > 0 && (
-                <div className="job-filter-group">
-                  <span className="job-filter-label">{t('Specialty')}</span>
-                  <div className="job-filter-pills" role="group" aria-label={t('Filter by specialty')}>
-                    <button
-                      type="button"
-                      className={`job-filter-pill${query.careerTrack === '' ? ' is-active' : ''}`}
-                      aria-pressed={query.careerTrack === ''}
-                      onClick={() => updateFilters({ careerTrack: '' })}
-                    >
-                      {t('All')}
-                    </button>
-                    {catalogMeta.tracks.map(track => (
-                      <button
-                        key={track}
-                        type="button"
-                        className={`job-filter-pill${query.careerTrack === track ? ' is-active' : ''}`}
-                        aria-pressed={query.careerTrack === track}
-                        onClick={() => updateFilters({ careerTrack: track })}
-                      >
-                        {t(track)}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
             </section>
 
             <section className="job-filter-card job-filter-card--explore">
@@ -394,7 +455,7 @@ export default function CoreCatalogPage() {
                   ].map(option => (
                     <label
                       key={option.value || 'all'}
-                      className={`job-explore-radio${query.hasExplore === option.value ? ' is-active' : ''}`}
+                      className={`job-compact-option job-explore-radio${query.hasExplore === option.value ? ' is-active' : ''}`}
                     >
                       <input
                         type="radio"
@@ -449,7 +510,7 @@ export default function CoreCatalogPage() {
                   <span>
                     {locale === 'vi'
                       ? <>Tuyển dụng <strong>{totalDisplay}</strong> việc làm IT</>
-                      : <><strong>{totalDisplay}</strong> IT Jobs available</>}
+                      : <><strong>{totalDisplay}</strong> {t(isSingleJob ? 'IT Job available' : 'IT Jobs available')}</>}
                   </span>
                 )}
               </div>
@@ -468,6 +529,12 @@ export default function CoreCatalogPage() {
                 </select>
               </label>
             </div>
+
+            {saveError && (
+              <p className="job-catalog-save-error" role="alert">
+                {saveError}
+              </p>
+            )}
 
             {hasSearchCriteria && (
               <div className="job-active-chips" aria-label={t('Active filters')}>
@@ -494,6 +561,9 @@ export default function CoreCatalogPage() {
               status={currentState.status}
               simulations={jobs}
               emptyState={hasSearchCriteria ? 'no-match' : 'empty'}
+              savedIds={savedIds}
+              saveBusyId={saveBusyId}
+              onToggleSave={canSaveJobs ? handleToggleSave : undefined}
               onClear={clearFilters}
               onRetry={() => {
                 setState({ requestPath, status: 'loading', page: null })
@@ -518,6 +588,13 @@ export default function CoreCatalogPage() {
           </div>
         </div>
       </section>
+
+      <AuthPromptDialog
+        open={authDialogOpen}
+        title={t('Sign in to save jobs')}
+        description={t('Sign in or create a free candidate account to save your favorite IT positions and revisit them anytime.')}
+        onClose={() => setAuthDialogOpen(false)}
+      />
     </div>
   )
 }

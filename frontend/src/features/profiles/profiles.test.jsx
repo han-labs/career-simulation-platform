@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom'
 import I18nProvider from '../../shared/i18n/I18nProvider.jsx'
 import { apiRequest } from '../../shared/api/httpClient.js'
 import CandidateProfilePage, { SharedCandidateProfilePage } from './CandidateProfilePage.jsx'
@@ -16,12 +16,15 @@ const profile = {
   cvs: [{ id: '11', title: 'Backend CV', defaultCv: true, visible: false, revision: 0 }],
 }
 
-function view(path, locale = 'en') {
+function view(path, locale = 'en', role = undefined) {
   return render(<I18nProvider initialLocale={locale}><MemoryRouter initialEntries={[path]}><main><Routes>
-    <Route path="/dashboard" element={<CandidateProfilePage />} />
-    <Route path="/profiles/:key" element={<SharedCandidateProfilePage />} />
-    <Route path="/companies/:id" element={<PublicCompanyProfilePage />} />
-    <Route path="/enterprise/profile" element={<CompanyProfilePage />} />
+    <Route element={<Outlet context={{ role }} />}>
+      <Route path="/dashboard" element={<CandidateProfilePage />} />
+      <Route path="/profiles/:key" element={<SharedCandidateProfilePage />} />
+      <Route path="/companies/:id" element={<PublicCompanyProfilePage />} />
+      <Route path="/enterprise/profile" element={<CompanyProfilePage />} />
+      <Route path="/account" element={<p>Account sign in page</p>} />
+    </Route>
   </Routes></main></MemoryRouter></I18nProvider>)
 }
 beforeEach(() => { localStorage.clear(); vi.resetAllMocks() })
@@ -108,7 +111,8 @@ it('renders a read-only public profile and offers only the returned shared CV', 
   const page = screen.getByRole('main')
   expect(await within(page).findByRole('heading', { name: 'Synthetic Candidate' })).toBeTruthy()
   expect(within(page).queryByRole('button', { name: 'Edit profile' })).toBeNull()
-  expect(within(page).queryByRole('link', { name: 'Saved' })).toBeNull()
+  expect(within(page).queryByRole('link', { name: 'Saved Jobs' })).toBeNull()
+  expect(within(page).queryByRole('link', { name: 'Following' })).toBeNull()
   expect(within(page).queryByRole('link', { name: 'Applications' })).toBeNull()
   expect(apiRequest.mock.calls.map(([path]) => path)).toEqual(['/v2/public/candidate-profiles/key'])
   expect(within(page).getByRole('link', { name: 'Shared CV' }).getAttribute('href')).toBe('/api/v2/public/candidate-profiles/key/cvs/72')
@@ -147,22 +151,87 @@ it('opens independent timelines for multiple owned applications and refreshes re
   expect(await screen.findByText('API review')).toBeTruthy()
 })
 
-it('shows the public company map and links to its published experiences', async () => {
-  apiRequest.mockResolvedValue({ name: 'Fixture Company', about: 'Practice', industry: 'IT',
-    location: '58 Gaunt Street, Auckland', website: 'https://example.test/', companySize: '1,000 employees', logo: false, cover: false, experiences: [{
-      id: '9', slug: 'practice', metadata: { title: 'API practice', difficulty: 'INTRODUCTORY',
-        careerTrack: 'Backend', estimatedMinutes: 30 },
-    }] })
-  view('/companies/3')
+it('shows the public company map, rich job cards, follower count, and + Follow interaction cleanly', async () => {
+  apiRequest.mockImplementation(async (path, options) => {
+    if (path === '/v2/public/company-profiles/3') {
+      return {
+        enterpriseId: '3',
+        name: 'Fixture Company',
+        about: 'First mission paragraph.\n\nSecond engineering culture paragraph.',
+        industry: 'IT',
+        location: '58 Gaunt Street, Auckland',
+        website: 'https://example.test/',
+        companySize: '1,000 employees',
+        followerCount: 12,
+        logo: false,
+        cover: false,
+        experiences: [{
+          id: '9',
+          slug: 'practice',
+          enterpriseId: '3',
+          enterpriseName: 'Fixture Company',
+          metadata: {
+            title: 'API practice',
+            targetRole: 'API Engineer',
+            difficulty: 'INTRODUCTORY',
+            careerTrack: 'Backend',
+            estimatedMinutes: 60,
+            salaryMin: 20000000,
+            salaryMax: 30000000,
+            salaryCurrency: 'VND',
+            location: 'TP. Hồ Chí Minh',
+            workMode: 'HYBRID',
+            experienceLevel: 'Junior',
+            experienceMode: 'RECRUITMENT',
+          },
+        }],
+      }
+    }
+    if (path === '/v2/me/followed-companies') return []
+    if (path === '/v2/me/saved-scenarios') return []
+    if (path === '/v2/me/followed-companies/3' && options?.method === 'PUT') return true
+    if (path === '/v2/me/followed-companies/3' && options?.method === 'DELETE') return true
+    throw new Error('Unexpected path ' + path)
+  })
+  view('/companies/3', 'en', 'STUDENT')
   expect(await screen.findByRole('heading', { name: 'Fixture Company' })).toBeTruthy()
-  expect(screen.getByRole('link', { name: /API practice/ }).getAttribute('href')).toBe('/simulations/practice')
+  expect(screen.getByRole('link', { name: 'API Engineer' }).getAttribute('href')).toBe('/simulations/practice')
+  expect(screen.getByText('20M–30M VND')).toBeTruthy()
+  expect(screen.getByText('First mission paragraph.')).toBeTruthy()
+  expect(screen.getByText('Second engineering culture paragraph.')).toBeTruthy()
   expect(screen.getByText('1,000 employees')).toBeTruthy()
-  expect(screen.queryByRole('link', { name: 'Overview' })).toBeNull()
-  expect(screen.getByText('Published experiences', { selector: '.company-experience-count' }).textContent).toBe('Published experiences 1')
+  expect(screen.getByText('Open positions', { selector: '.company-experience-count' }).textContent).toBe('Open positions 1')
+  expect(screen.getByText('followers', { selector: '.company-follower-count' }).textContent).toBe('12 followers')
+  const followBtn = screen.getByRole('button', { name: 'Follow' })
+  fireEvent.click(followBtn)
+  expect(await screen.findByRole('button', { name: 'Following' })).toBeTruthy()
+  expect(screen.getByText('followers', { selector: '.company-follower-count' }).textContent).toBe('13 followers')
   const map = screen.getByTitle('Company location map')
   expect(map.getAttribute('loading')).toBe('lazy')
   expect(map.getAttribute('referrerpolicy')).toBe('no-referrer')
   expect(map.getAttribute('src')).toBe('https://www.google.com/maps?q=58%20Gaunt%20Street%2C%20Auckland&output=embed')
+})
+
+it('shows private Following companies tab on /dashboard?tab=following with unfollow action', async () => {
+  apiRequest.mockImplementation(async (path, options) => {
+    if (path === '/v2/me/candidate-profile') return profile
+    if (path === '/v2/me/followed-companies') {
+      return [{
+        enterpriseId: '3',
+        name: 'VietCloud Systems',
+        industry: 'Cloud Infrastructure & SaaS',
+        location: 'District 7, TP. Hồ Chí Minh',
+        openJobCount: 2,
+      }]
+    }
+    if (path === '/v2/me/followed-companies/3' && options?.method === 'DELETE') return true
+    throw new Error('Unexpected path: ' + path)
+  })
+  view('/dashboard?tab=following', 'en', 'STUDENT')
+  expect(await screen.findByRole('link', { name: 'VietCloud Systems' })).toBeTruthy()
+  expect(screen.getByText(/2\s*open positions/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Unfollow' }))
+  expect(await screen.findByText('No followed companies yet')).toBeTruthy()
 })
 
 it('keeps the unpublished company address out of the map frame until the representative opens it', async () => {

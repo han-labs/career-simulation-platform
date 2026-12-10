@@ -80,17 +80,22 @@ it('keeps job catalogue criteria in the URL, sends IT/workMode/experienceLevel f
   expect(screen.getByLabelText('location').textContent).toContain('industry=IT')
 })
 
-it('renders one semantic job card link with salary, location, skills, and restrained Job Explore badge in hours', () => {
+it('renders one decluttered JobListingCard with clickable company link, salary, location, heart save button, and Job Explore hours', () => {
+  const toggleSave = vi.fn()
   render(
     <I18nProvider initialLocale="en">
       <MemoryRouter>
         <SimulationCatalog
           variant="core"
           status="ready"
+          savedIds={new Set(['10'])}
+          onToggleSave={toggleSave}
           simulations={[{
-            id: published.slug,
+            id: '10',
+            slug: published.slug,
             ...published.metadata,
             description: published.metadata.summary,
+            enterpriseId: '4',
             enterpriseName: published.enterpriseName,
             industryCode: 'IT',
             media: published.media,
@@ -107,15 +112,21 @@ it('renders one semantic job card link with salary, location, skills, and restra
       </MemoryRouter>
     </I18nProvider>,
   )
-  const card = screen.getByRole('link', { name: /Backend developer/ })
-  expect(card.getAttribute('href')).toBe('/simulations/api-triage')
-  expect(card.querySelectorAll('a')).toHaveLength(0)
+  const link = screen.getByRole('link', { name: 'Backend developer' })
+  expect(link.getAttribute('href')).toBe('/simulations/api-triage')
+  const companyLink = screen.getByRole('link', { name: 'CareerSim Studio' })
+  expect(companyLink.getAttribute('href')).toBe('/companies/4')
+  expect(screen.queryByText('View job')).toBeNull()
+  expect(screen.queryByText('Java 21')).toBeNull()
   expect(screen.getByText('20M–30M VND')).toBeTruthy()
   expect(screen.getByText('Ho Chi Minh City')).toBeTruthy()
   expect(screen.getByText('Hybrid')).toBeTruthy()
   expect(screen.getByText('Mid-level')).toBeTruthy()
-  expect(screen.getByText('Java 21')).toBeTruthy()
   expect(screen.getByText(/Job Explore · ~1h/)).toBeTruthy()
+  const saveBtn = screen.getByRole('button', { name: 'Remove from saved jobs' })
+  expect(saveBtn.getAttribute('aria-pressed')).toBe('true')
+  fireEvent.click(saveBtn)
+  expect(toggleSave).toHaveBeenCalledOnce()
 })
 
 it('offers unique API career tracks independently of filtered results and submits the exact selected value', async () => {
@@ -134,18 +145,29 @@ it('offers unique API career tracks independently of filtered results and submit
   await waitFor(() => expect(screen.getByRole('combobox', { name: 'Career track' }).value).toBe(''))
 })
 
-it('renders inline search, sidebar filters, Job Explore card, and sort controls on IT Jobs page', async () => {
-  apiRequest.mockImplementation(path => Promise.resolve(path.includes('paged=true')
-    ? { items: [published], nextCursor: null, totalCount: 15 }
-    : [published]))
+it('renders inline search, compact sidebar checkboxes, Job Explore card, singular/plural job count, and guest Heart AuthPromptDialog on IT Jobs page', async () => {
+  const manyTracks = ['Frontend Engineering', 'Backend Engineering', 'Cloud & DevOps', 'Cybersecurity', 'Data Analytics', 'Quality Assurance']
+    .map((careerTrack, i) => ({ ...published, id: String(i + 1), slug: `role-${i}`, metadata: { ...published.metadata, careerTrack } }))
+  apiRequest.mockImplementation(path => {
+    if (path.includes('paged=true')) {
+      return Promise.resolve({ items: [published], nextCursor: null, totalCount: path.includes('q=singular') ? 1 : 15 })
+    }
+    return Promise.resolve(manyTracks)
+  })
   renderRoute(<CoreCatalogPage />)
   expect(screen.getByRole('searchbox', { name: 'Search jobs' })).toBeTruthy()
   expect(screen.getByRole('combobox', { name: 'Location' })).toBeTruthy()
-  expect(screen.getByRole('combobox', { name: 'Experience level' })).toBeTruthy()
+  expect(screen.getByRole('checkbox', { name: 'Junior' })).toBeTruthy()
   expect(screen.getByRole('combobox', { name: 'Work mode' })).toBeTruthy()
   expect(screen.getByRole('combobox', { name: 'Sort by' })).toBeTruthy()
   const countLabel = await screen.findByText(/IT Jobs available/)
   expect(countLabel.closest('[role="status"]').textContent).toMatch(/15\s*IT Jobs available/)
+
+  // Top 5 specialty checkboxes visible + Show more expands remaining
+  expect(screen.getByRole('button', { name: 'Show more' })).toBeTruthy()
+  expect(screen.queryByRole('checkbox', { name: 'Quality Assurance' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Show more' }))
+  expect(screen.getByRole('checkbox', { name: 'Quality Assurance' })).toBeTruthy()
 
   // Selecting Job Explore = true & duration <= 1.5h sends hasExplore=true & maxMinutes=90
   fireEvent.click(screen.getByRole('radio', { name: 'Includes Job Explore' }))
@@ -159,9 +181,20 @@ it('renders inline search, sidebar filters, Job Explore card, and sort controls 
   expect(screen.getByLabelText('location').textContent).toContain('hasExplore=false')
   expect(screen.getByLabelText('location').textContent).not.toContain('maxMinutes=')
 
+  // Guest clicking Save heart opens AuthPromptDialog
+  fireEvent.click(screen.getByRole('button', { name: 'Save job' }))
+  expect(await screen.findByRole('dialog', { name: 'Sign in to save jobs' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Not now' }))
+
   // Selecting Highest salary sends sort=SALARY_DESC
   fireEvent.change(screen.getByRole('combobox', { name: 'Sort by' }), { target: { value: 'SALARY_DESC' } })
   await waitFor(() => expect(apiRequest.mock.calls.some(([p]) => p.includes('sort=SALARY_DESC'))).toBe(true))
+
+  // Singular 1 IT Job available
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search jobs' }), { target: { value: 'singular' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+  const singularCount = await screen.findByText(/IT Job available/)
+  expect(singularCount.closest('[role="status"]').textContent).toMatch(/1\s*IT Job available/)
 })
 
 it('distinguishes loading, no-match, and retryable error states', () => {
@@ -255,9 +288,10 @@ it('completes the 2-step Apply modal: selects default CV, advances to Ready gate
   fireEvent.click(within(step1Dialog).getByRole('radio', { name: /Backend portfolio/ }))
   fireEvent.click(within(step1Dialog).getByRole('button', { name: 'Submit profile & continue' }))
 
-  const step2Dialog = await screen.findByRole('dialog', { name: 'Ready for the job experience' })
+  const step2Dialog = await screen.findByRole('dialog', { name: 'Ready for Job Explore' })
   expect(within(step2Dialog).getByText(/Your application details are saved!/)).toBeTruthy()
-  fireEvent.click(within(step2Dialog).getByRole('button', { name: 'Start job experience' }))
+  expect(within(step2Dialog).getByText('~1h')).toBeTruthy()
+  fireEvent.click(within(step2Dialog).getByRole('button', { name: 'Start Job Explore' }))
 
   await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/v2/scenario-versions/20/enrollments',
     expect.objectContaining({ method: 'POST', body: '{"cvId":"102"}' })))
@@ -552,8 +586,8 @@ it('renders structured JD formatting, position sidebar, and full public company 
   expect(screen.getByText('Java 21')).toBeTruthy()
   expect(screen.getByText('Spring Boot')).toBeTruthy()
   expect(screen.getByText('Design scalable Java Spring Boot microservices')).toBeTruthy()
-  expect(await screen.findByText('Leading fintech engineering firm.')).toBeTruthy()
-  expect(screen.getAllByText('Verified employer').length).toBeGreaterThanOrEqual(1)
+  expect(screen.queryByText('Leading fintech engineering firm.')).toBeNull()
+  expect((await screen.findAllByText('Verified employer')).length).toBeGreaterThanOrEqual(1)
   expect(screen.getByText('FinTech & SaaS')).toBeTruthy()
   expect(screen.getByText('250-500 employees')).toBeTruthy()
   expect(screen.getByText('123 Le Loi, District 1, HCMC')).toBeTruthy()
