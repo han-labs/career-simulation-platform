@@ -17,7 +17,8 @@ public class CompanyProfileDao {
                         """
                 SELECT e.id,e.name,coalesce(p.about,e.description,''),coalesce(p.industry,''),
                        coalesce(p.location,''),coalesce(p.website,''),p.logo_id,p.cover_id,
-                       e.verification_status='VERIFIED',coalesce(p.revision,0),coalesce(p.company_size,'')
+                       e.verification_status='VERIFIED',coalesce(p.revision,0),coalesce(p.company_size,''),
+                       (SELECT count(*) FROM public.student_company_follow f WHERE f.enterprise_id=e.id)
                 FROM public.enterprise e LEFT JOIN public.company_profile p ON p.enterprise_id=e.id
                 WHERE e.id=?
                 """,
@@ -33,7 +34,8 @@ public class CompanyProfileDao {
                                         r.getString(8),
                                         r.getBoolean(9),
                                         r.getLong(10),
-                                        r.getString(11)),
+                                        r.getString(11),
+                                        r.getLong(12)),
                         enterprise)
                 .stream()
                 .findFirst()

@@ -53,7 +53,10 @@ public class ApplicationTrackingDao {
                 """
                 SELECT e.id::text AS reference, v.title, company.name, v.version_number,
                        access.shared_at, access.sharing_active, reviewing.occurred_at AS started,
-                       reviewed.occurred_at AS reviewed, invitation.delivered_at AS invited
+                       reviewed.occurred_at AS reviewed, invitation.delivered_at AS invited,
+                       s.slug, s.enterprise_id::text AS enterprise_id, v.company_logo_url,
+                       v.location, v.work_mode, v.salary_min, v.salary_max,
+                       v.salary_currency, v.salary_negotiable, v.experience_mode
                 """
                         + APPLICATION
                         + """
@@ -78,7 +81,17 @@ public class ApplicationTrackingDao {
                                 row.getBoolean("sharing_active"),
                                 instant(row, "started"),
                                 instant(row, "reviewed"),
-                                instant(row, "invited")));
+                                instant(row, "invited"),
+                                row.getString("slug"),
+                                row.getString("enterprise_id"),
+                                row.getString("company_logo_url"),
+                                row.getString("location"),
+                                row.getString("work_mode"),
+                                row.getObject("salary_min", Long.class),
+                                row.getObject("salary_max", Long.class),
+                                row.getString("salary_currency"),
+                                row.getObject("salary_negotiable", Boolean.class),
+                                row.getString("experience_mode")));
     }
 
     public Optional<Long> sharedStudent(long enterprise, long enrollment) {

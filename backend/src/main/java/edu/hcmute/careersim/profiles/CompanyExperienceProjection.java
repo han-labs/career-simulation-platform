@@ -15,22 +15,51 @@ public class CompanyExperienceProjection implements CompanyExperiencesAccess {
     public List<Experience> list(long enterprise) {
         return catalogue.companyExperiences(enterprise).stream()
                 .map(
-                        s ->
-                                new Experience(
-                                        s.id(),
-                                        s.slug(),
-                                        new ExperienceMetadata(
-                                                s.metadata().title(),
-                                                s.metadata().careerTrack(),
-                                                s.metadata().difficulty(),
-                                                s.metadata().estimatedMinutes(),
-                                                s.metadata().translations(),
-                                                s.metadata().targetRole()),
-                                        s.media() == null
-                                                ? null
-                                                : new ExperienceMedia(
-                                                        s.media().cardImageUrl(),
-                                                        s.media().companyLogoUrl())))
+                        s -> {
+                            var m = s.metadata();
+                            var skills = s.skills().isEmpty() ? m.skills() : s.skills();
+                            var outline =
+                                    s.taskOutline().stream()
+                                            .map(
+                                                    t ->
+                                                            new ExperienceTaskOutline(
+                                                                    t.id(),
+                                                                    t.position(),
+                                                                    t.title(),
+                                                                    t.description(),
+                                                                    t.required(),
+                                                                    t.taskType(),
+                                                                    t.translations()))
+                                            .toList();
+                            return new Experience(
+                                    s.id(),
+                                    s.slug(),
+                                    new ExperienceMetadata(
+                                            m.title(),
+                                            m.careerTrack(),
+                                            m.difficulty(),
+                                            m.estimatedMinutes(),
+                                            m.translations(),
+                                            m.targetRole(),
+                                            m.experienceLevel(),
+                                            m.workMode(),
+                                            m.location(),
+                                            m.salaryMin(),
+                                            m.salaryMax(),
+                                            m.salaryCurrency(),
+                                            m.salaryNegotiable(),
+                                            m.applicationDeadline(),
+                                            m.experienceMode(),
+                                            skills),
+                                    s.media() == null
+                                            ? null
+                                            : new ExperienceMedia(
+                                                    s.media().cardImageUrl(),
+                                                    s.media().companyLogoUrl()),
+                                    s.enterpriseId(),
+                                    s.enterpriseName(),
+                                    outline);
+                        })
                 .toList();
     }
 }

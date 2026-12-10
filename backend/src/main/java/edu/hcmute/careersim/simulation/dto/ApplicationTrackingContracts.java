@@ -15,7 +15,49 @@ public final class ApplicationTrackingContracts {
             boolean sharingActive,
             Instant reviewStartedAt,
             Instant reviewedAt,
-            Instant invitedAt) {}
+            Instant invitedAt,
+            String slug,
+            String enterpriseId,
+            String companyLogoUrl,
+            String location,
+            String workMode,
+            Long salaryMin,
+            Long salaryMax,
+            String salaryCurrency,
+            Boolean salaryNegotiable,
+            String experienceMode) {
+        public Entry(
+                String reference,
+                String title,
+                String company,
+                int versionNumber,
+                Instant sharedAt,
+                boolean sharingActive,
+                Instant reviewStartedAt,
+                Instant reviewedAt,
+                Instant invitedAt) {
+            this(
+                    reference,
+                    title,
+                    company,
+                    versionNumber,
+                    sharedAt,
+                    sharingActive,
+                    reviewStartedAt,
+                    reviewedAt,
+                    invitedAt,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null);
+        }
+    }
 
     public record Page(List<Entry> items, String nextBefore) {}
 

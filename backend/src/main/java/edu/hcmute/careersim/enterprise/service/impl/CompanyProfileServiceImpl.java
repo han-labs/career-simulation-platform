@@ -96,7 +96,9 @@ public class CompanyProfileServiceImpl implements CompanyProfileService {
                 p.logoId() != null,
                 p.coverId() != null,
                 catalogue.list(enterprise),
-                p.companySize());
+                p.companySize(),
+                p.followerCount(),
+                p.enterpriseId());
     }
 
     public List<Experience> ownExperiences(long actor) {
