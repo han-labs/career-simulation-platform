@@ -303,3 +303,74 @@ it('keeps the unpublished company address out of the map frame without back link
   fireEvent.click(screen.getByRole('button', { name: 'Load Google Map' }))
   expect(screen.getByTitle('Company location map').getAttribute('src')).toContain('Fixture%20Road')
 })
+
+it('saves private candidate phone on own profile without exposing it on public shared profile links', async () => {
+  apiRequest.mockImplementation(async (path, options) => {
+    if (path === '/v2/me/candidate-profile' && options?.method === 'PUT') {
+      const body = JSON.parse(options.body)
+      expect(body.phone).toBe('0909 111 222')
+      return { ...profile, details: { ...profile.details, phone: body.phone, location: 'TP. Hồ Chí Minh', publicKey: 'shared-1' } }
+    }
+    if (path === '/v2/me/candidate-profile') return profile
+    if (path === '/v2/public/candidate-profiles/shared-1') {
+      return {
+        displayName: 'Synthetic Candidate',
+        headline: 'Backend learner',
+        about: 'Building a sample app.',
+        skills: ['Java'],
+        projects: [],
+        completedExperiences: [],
+        practicedSkills: [],
+        completedQuizzes: [],
+        cvs: [],
+        location: 'TP. Hồ Chí Minh',
+      }
+    }
+    return {}
+  })
+
+  view('/dashboard', 'en', 'STUDENT')
+  fireEvent.click(await screen.findByRole('button', { name: 'Contact info' }))
+  const contactDialog = screen.getByRole('dialog', { name: 'Contact info' })
+  fireEvent.change(within(contactDialog).getByLabelText('Phone number'), { target: { value: '0909 111 222' } })
+  fireEvent.click(within(contactDialog).getByRole('button', { name: 'Save' }))
+  expect(await screen.findByText(/0909 111 222/)).toBeTruthy()
+  cleanup()
+
+  view('/profiles/shared-1', 'en', 'STUDENT')
+  expect(await screen.findByRole('heading', { name: 'Synthetic Candidate' })).toBeTruthy()
+  expect(screen.queryByText(/0909 111 222/)).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Contact info' }))
+  expect(within(screen.getByRole('dialog', { name: 'Contact info' })).queryByText('Phone number')).toBeNull()
+})
+
+it('displays Re-applied attempt badge and HR decision & feedback inside Applications tab', async () => {
+  apiRequest.mockImplementation(async path => {
+    if (path === '/v2/me/candidate-profile') return profile
+    if (path === '/v2/me/applications') {
+      return {
+        items: [{
+          reference: '99',
+          title: 'Backend Engineer',
+          company: 'TechNova Corp',
+          enterpriseId: '4',
+          versionNumber: 2,
+          attemptNumber: 2,
+          resubmittedAfterReview: true,
+          hrDecision: 'SHORTLISTED',
+          hrFeedback: 'Great system design write-up! Please pick a time slot this week.',
+          sharedAt: '2026-12-09T08:00:00Z',
+          reviewedAt: '2026-12-09T10:00:00Z',
+          invitedAt: '2026-12-09T11:00:00Z',
+          sharingActive: true,
+        }],
+        nextBefore: null,
+      }
+    }
+    return {}
+  })
+  view('/dashboard?tab=applications', 'en', 'STUDENT')
+  expect(await screen.findByText(/Attempt #2.*Re-applied/)).toBeTruthy()
+  expect(screen.getAllByText('Invited to interview').length).toBeGreaterThanOrEqual(1)
+  expect(screen.getByText('Great system design write-up! Please pick a time slot this week.')).toBeTruthy()
+})

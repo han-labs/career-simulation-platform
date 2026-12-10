@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import {
   Activity,
-  BookOpen,
   Bookmark,
   BrainCircuit,
   Briefcase,
@@ -34,7 +33,6 @@ const ROLE_LINKS = {
   ],
   ENTERPRISE: [
     { label: 'Recruitment management', to: '/enterprise', Icon: Briefcase },
-    { label: 'Explore Library', to: '/enterprise/experiences', Icon: BookOpen },
     { label: 'Candidates & evaluation', to: '/enterprise/analytics', Icon: Users },
     { label: 'Company profile', to: '/enterprise/profile', Icon: Building2 },
     { label: 'Employer Guide', to: '/enterprise/guide', Icon: HelpCircle },

@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { AlertTriangle, ArrowLeft } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Clock3, RotateCcw } from 'lucide-react'
 import { apiRequest } from '../../../shared/api/httpClient.js'
 import { command } from '../../../shared/api/coreApi.js'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
+import Button from '../../../shared/ui/Button.jsx'
 import WizardStepDetails from './WizardStepDetails.jsx'
 import WizardStepExperience from './WizardStepExperience.jsx'
 import WizardStepQuiz from './WizardStepQuiz.jsx'
@@ -11,6 +12,7 @@ import WizardStepPreview from './WizardStepPreview.jsx'
 import {
   buildScenarioDraftPayload,
   createBlankWizardState,
+  isWizardDraftPopulated,
   slugify,
   validateStep1,
   validateStep2,
@@ -19,8 +21,32 @@ import {
 } from './wizardUtils.js'
 import './jobWizard.css'
 
+const AUTOSAVE_PREFIX = 'jobvibe_wizard_draft_v1'
+
+function readAutosavedDraft(storageKey) {
+  if (!storageKey) return null
+  try {
+    const raw = localStorage.getItem(storageKey)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object' || !parsed.wizardState) return null
+    return parsed
+  } catch {
+    return null
+  }
+}
+
+function clearAutosavedDraft(storageKey) {
+  if (!storageKey) return
+  try {
+    localStorage.removeItem(storageKey)
+  } catch {
+    /* Storage disabled cleanly. */
+  }
+}
+
 export default function JobWizardPage() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { scenarioId } = useParams()
   const [searchParams] = useSearchParams()
   const requestedVersionId = searchParams.get('version')
@@ -35,9 +61,16 @@ export default function JobWizardPage() {
   const [editingVersion, setEditingVersion] = useState(null)
   const [wizardState, setWizardState] = useState(() => createBlankWizardState())
   const [publishedInfo, setPublishedInfo] = useState(null)
+  const [restoredDraftAt, setRestoredDraftAt] = useState(null)
+  const [lastAutosavedAt, setLastAutosavedAt] = useState(null)
+  const hasUserEditedRef = useRef(false)
+  const serverResetRef = useRef(null)
+
+  const storageKey = me?.id ? `${AUTOSAVE_PREFIX}_${me.id}_${scenarioId || 'new'}` : null
 
   useEffect(() => {
     const controller = new AbortController()
+    hasUserEditedRef.current = false
     Promise.all([
       apiRequest('/v2/me', { signal: controller.signal }),
       apiRequest('/v2/enterprise/scenario-versions', { signal: controller.signal }),
@@ -47,6 +80,7 @@ export default function JobWizardPage() {
         setMe(user)
         const list = Array.isArray(versions) ? versions : []
         setLibraryVersions(list)
+        let baseState = createBlankWizardState()
         if (requestedVersionId || scenarioId) {
           const match =
             (requestedVersionId && list.find(v => v.id === requestedVersionId)) ||
@@ -54,8 +88,20 @@ export default function JobWizardPage() {
             list.find(v => v.scenarioId === scenarioId)
           if (match) {
             setEditingVersion(match)
-            setWizardState(versionToWizardState(match))
+            baseState = versionToWizardState(match)
           }
+        }
+        serverResetRef.current = baseState
+        const key = user?.id ? `${AUTOSAVE_PREFIX}_${user.id}_${scenarioId || 'new'}` : null
+        const saved = readAutosavedDraft(key)
+        const sameVersion = !scenarioId || !requestedVersionId || saved?.versionId === requestedVersionId
+        if (saved && sameVersion && isWizardDraftPopulated(saved.wizardState)) {
+          setWizardState({ ...createBlankWizardState(), ...saved.wizardState })
+          if ([1, 2, 3, 4].includes(saved.step)) setStep(saved.step)
+          setRestoredDraftAt(saved.savedAt || new Date().toISOString())
+        } else {
+          setWizardState(baseState)
+          setRestoredDraftAt(null)
         }
       })
       .catch(failure => {
@@ -68,6 +114,40 @@ export default function JobWizardPage() {
       })
     return () => controller.abort()
   }, [requestedVersionId, scenarioId, t])
+
+  useEffect(() => {
+    if (loading || publishedInfo || !storageKey || !hasUserEditedRef.current) return undefined
+    const timer = window.setTimeout(() => {
+      if (!isWizardDraftPopulated(wizardState)) return
+      const nowIso = new Date().toISOString()
+      try {
+        localStorage.setItem(storageKey, JSON.stringify({
+          step,
+          wizardState,
+          savedAt: nowIso,
+          versionId: editingVersion?.id || requestedVersionId || null,
+        }))
+        setLastAutosavedAt(nowIso)
+      } catch {
+        /* Ignore quota / private browsing errors cleanly. */
+      }
+    }, 400)
+    return () => window.clearTimeout(timer)
+  }, [editingVersion?.id, loading, publishedInfo, requestedVersionId, step, storageKey, wizardState])
+
+  function updateWizardState(updater) {
+    hasUserEditedRef.current = true
+    setWizardState(updater)
+  }
+
+  function discardAutosavedDraft() {
+    clearAutosavedDraft(storageKey)
+    hasUserEditedRef.current = false
+    setRestoredDraftAt(null)
+    setLastAutosavedAt(null)
+    setStep(1)
+    setWizardState(serverResetRef.current || createBlankWizardState())
+  }
 
   async function persistDraft(forPublish = false) {
     setBusy(true)
@@ -108,6 +188,10 @@ export default function JobWizardPage() {
       }
       setEditingVersion(saved)
       setSaveNotice(t('Draft saved.'))
+      clearAutosavedDraft(storageKey)
+      setRestoredDraftAt(null)
+      setLastAutosavedAt(null)
+      hasUserEditedRef.current = false
       return saved
     } catch (failure) {
       setError(failure.message || t('Could not save draft.'))
@@ -139,6 +223,9 @@ export default function JobWizardPage() {
         scenarioId: published.scenarioId,
         slug: published.slug || saved.slug || editingVersion?.slug || wizardState.slug?.trim() || slugify(wizardState.targetRole),
       })
+      clearAutosavedDraft(storageKey)
+      setRestoredDraftAt(null)
+      setLastAutosavedAt(null)
     } catch (failure) {
       setError(failure.message || t('Could not publish job post.'))
     } finally {
@@ -162,6 +249,8 @@ export default function JobWizardPage() {
         { id: 1, badge: 1, label: t('1. Job details (JD)') },
         { id: 4, badge: 2, label: t('Preview & publish') },
       ]
+
+  const effectiveStep = !includeExp && (step === 2 || step === 3) ? 4 : step
 
   function canAccessStep(targetStep) {
     if (publishedInfo) return false
@@ -187,8 +276,8 @@ export default function JobWizardPage() {
 
       <nav className="wizard-stepper" aria-label={t('Wizard steps')}>
         {visibleSteps.map(item => {
-          const isActive = step === item.id
-          const isDone = step > item.id || Boolean(publishedInfo)
+          const isActive = effectiveStep === item.id
+          const isDone = effectiveStep > item.id || Boolean(publishedInfo)
           const accessible = canAccessStep(item.id)
           return (
             <button
@@ -212,33 +301,66 @@ export default function JobWizardPage() {
         </div>
       )}
 
+      {restoredDraftAt && !publishedInfo && (
+        <div role="status" className="wizard-autosave-banner">
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            <Clock3 size={16} aria-hidden="true" />
+            <span>
+              {t('Restored auto-saved draft from')}{' '}
+              <strong>
+                {new Intl.DateTimeFormat(locale === 'vi' ? 'vi-VN' : 'en-US', {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                }).format(new Date(restoredDraftAt))}
+              </strong>
+            </span>
+          </div>
+          <Button type="button" variant="quiet" icon={<RotateCcw size={14} />} onClick={discardAutosavedDraft}>
+            {t('Start fresh / Clear draft')}
+          </Button>
+        </div>
+      )}
+
       {saveNotice && !error && (
         <div role="status" className="wizard-info-box">{saveNotice}</div>
+      )}
+
+      {!saveNotice && lastAutosavedAt && !publishedInfo && (
+        <div className="wizard-autosave-meta" aria-live="polite">
+          <Clock3 size={13} aria-hidden="true" />
+          <span>
+            {t('Auto-saved locally at')}{' '}
+            {new Intl.DateTimeFormat(locale === 'vi' ? 'vi-VN' : 'en-US', {
+              hour: '2-digit',
+              minute: '2-digit',
+            }).format(new Date(lastAutosavedAt))}
+          </span>
+        </div>
       )}
 
       {loading ? (
         <div className="wizard-card" role="status">{t('Loading job wizard...')}</div>
       ) : (
         <>
-          {step === 1 && (
+          {effectiveStep === 1 && (
             <WizardStepDetails
               state={wizardState}
               validation={step1Check}
               busy={busy}
-              onChange={setWizardState}
+              onChange={updateWizardState}
               onSaveDraft={() => persistDraft(false)}
               onContinue={() => {
                 if (step1Check.valid) setStep(includeExp ? 2 : 4)
               }}
             />
           )}
-          {step === 2 && includeExp && (
+          {effectiveStep === 2 && includeExp && (
             <WizardStepExperience
               state={wizardState}
               validation={step2Check}
               libraryVersions={libraryVersions}
               busy={busy}
-              onChange={setWizardState}
+              onChange={updateWizardState}
               onEditJd={() => setStep(1)}
               onBack={() => setStep(1)}
               onSaveDraft={() => persistDraft(false)}
@@ -247,10 +369,10 @@ export default function JobWizardPage() {
               }}
             />
           )}
-          {step === 3 && includeExp && (
+          {effectiveStep === 3 && includeExp && (
             <WizardStepQuiz
               state={wizardState}
-              onChange={patch => setWizardState(prev => ({ ...prev, ...patch }))}
+              onChange={patch => updateWizardState(prev => ({ ...prev, ...patch }))}
               stepError={!step3Check.valid ? step3Check.errors[0] : ''}
               onBack={() => setStep(2)}
               onNext={() => {
@@ -258,12 +380,12 @@ export default function JobWizardPage() {
               }}
             />
           )}
-          {step === 4 && (
+          {effectiveStep === 4 && (
             <WizardStepPreview
               state={wizardState}
               publishedInfo={publishedInfo}
               busy={busy}
-              onChange={setWizardState}
+              onChange={updateWizardState}
               onBack={() => setStep(includeExp ? 3 : 1)}
               onPublish={handlePublish}
             />

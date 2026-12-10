@@ -261,16 +261,23 @@ it('stores the selected detail path and opens account when Apply now is unauthen
   expect(apiRequest.mock.calls.some(([path]) => path.includes('/enrollments'))).toBe(false)
 })
 
-it('completes the 2-step Apply modal: selects default CV, advances to Ready gate, and enrolls on Start job experience', async () => {
+it('completes the 2-step Apply modal: pre-fills phone & default CV, validates required fields, advances to Ready gate, and enrolls on Start job experience', async () => {
   apiRequest.mockImplementation(async (path, options) => {
     if (path === '/v2/scenarios/api-triage') return published
     if (path === '/v2/me') return { id: '7', role: 'STUDENT', displayName: 'Minh Anh', email: 'minh@example.com' }
+    if (path === '/v2/me/candidate-profile') return { displayName: 'Minh Anh', details: { phone: '0901 234 567' } }
     if (path === '/v2/me/cvs') return [
       { id: '101', title: 'Default portfolio', defaultCv: true },
       { id: '102', title: 'Backend portfolio', defaultCv: false },
     ]
     if (path === '/v2/scenario-versions/20/enrollments') {
-      expect(JSON.parse(options.body)).toEqual({ cvId: '102' })
+      expect(JSON.parse(options.body)).toEqual({
+        cvId: '102',
+        applicantName: 'Minh Anh',
+        applicantEmail: 'minh@example.com',
+        applicantPhone: '0901 234 567',
+        recruitmentConsentAccepted: true,
+      })
       return { id: '44', tasks: [], metadata: published.metadata }
     }
     if (path === '/v2/enrollments/44') return { id: '44', tasks: [], metadata: published.metadata }
@@ -283,7 +290,20 @@ it('completes the 2-step Apply modal: selects default CV, advances to Ready gate
 
   const step1Dialog = await screen.findByRole('dialog', { name: 'Application details' })
   expect(within(step1Dialog).getByRole('radio', { name: /Default portfolio/ }).checked).toBe(true)
+  expect(within(step1Dialog).getByLabelText(/Phone number/).value).toBe('0901 234 567')
   expect(apiRequest.mock.calls.some(([path]) => path.endsWith('/enrollments'))).toBe(false)
+
+  fireEvent.change(within(step1Dialog).getByLabelText(/Phone number/), { target: { value: '' } })
+  fireEvent.click(within(step1Dialog).getByRole('button', { name: 'Submit profile & continue' }))
+  expect(await within(step1Dialog).findByText('Please enter a valid phone number.')).toBeTruthy()
+  fireEvent.change(within(step1Dialog).getByLabelText(/Phone number/), { target: { value: '0901 234 567' } })
+
+  const consentCheckbox = within(step1Dialog).getByRole('checkbox', { name: /I consent to share my profile, contact info, CV, and Job Explore work with CareerSim Studio/ })
+  expect(consentCheckbox.checked).toBe(true)
+  fireEvent.click(consentCheckbox)
+  fireEvent.click(within(step1Dialog).getByRole('button', { name: 'Submit profile & continue' }))
+  expect(await within(step1Dialog).findByText('Please confirm sharing consent before submitting your application.')).toBeTruthy()
+  fireEvent.click(consentCheckbox)
 
   fireEvent.click(within(step1Dialog).getByRole('radio', { name: /Backend portfolio/ }))
   fireEvent.click(within(step1Dialog).getByRole('button', { name: 'Submit profile & continue' }))
@@ -294,7 +314,16 @@ it('completes the 2-step Apply modal: selects default CV, advances to Ready gate
   fireEvent.click(within(step2Dialog).getByRole('button', { name: 'Start Job Explore' }))
 
   await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/v2/scenario-versions/20/enrollments',
-    expect.objectContaining({ method: 'POST', body: '{"cvId":"102"}' })))
+    expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({
+        cvId: '102',
+        applicantName: 'Minh Anh',
+        applicantEmail: 'minh@example.com',
+        applicantPhone: '0901 234 567',
+        recruitmentConsentAccepted: true,
+      }),
+    })))
 })
 
 it('returns to the selected detail after successful regular login without enrolling', async () => {
@@ -484,9 +513,16 @@ it('supports CV_ONLY jobs across C1 card, C2 detail, direct CV submission, and r
     if (path.startsWith('/v2/scenarios?industry=IT')) return [cvOnlyCatalogItem]
     if (path === '/v2/scenarios/hr-specialist-cv-only') return cvOnlyCatalogItem
     if (path === '/v2/me') return { id: '7', role: 'STUDENT', displayName: 'Minh Anh', email: 'minh@example.com' }
+    if (path === '/v2/me/candidate-profile') return { displayName: 'Minh Anh', details: { phone: '0908887777' } }
     if (path === '/v2/me/cvs') return [{ id: '101', title: 'Default portfolio', defaultCv: true }]
     if (path === '/v2/scenario-versions/990/enrollments') {
-      expect(JSON.parse(options.body)).toEqual({ cvId: '101' })
+      expect(JSON.parse(options.body)).toEqual({
+        cvId: '101',
+        applicantName: 'Minh Anh',
+        applicantEmail: 'minh@example.com',
+        applicantPhone: '0908887777',
+        recruitmentConsentAccepted: true,
+      })
       return { id: '88', tasks: [], status: 'COMPLETED', completionId: '501', metadata: cvOnlyCatalogItem.metadata }
     }
     if (path === '/v2/enrollments/88') return { id: '88', tasks: [], status: 'COMPLETED', completionId: '501', metadata: cvOnlyCatalogItem.metadata }
@@ -620,4 +656,72 @@ it('displays No experience required on entry-level cards and scrolls to top on N
   fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
   expect(scrollSpy).toHaveBeenCalledWith(expect.objectContaining({ top: 0 }))
   scrollSpy.mockRestore()
+})
+
+it('shows View submitted application and Re-apply / Try again for completed job and submits resubmit=true', async () => {
+  apiRequest.mockImplementation(async (path, options) => {
+    if (path === '/v2/scenarios/api-triage') return published
+    if (path === '/v2/enrollments?scenarioVersionId=20&limit=5') {
+      return {
+        items: [{
+          id: '70',
+          scenarioVersionId: '20',
+          status: 'COMPLETED',
+          attemptNumber: 1,
+          applicantName: 'Minh Anh',
+          applicantEmail: 'minh@example.com',
+          applicantPhone: '0901 234 567',
+        }],
+      }
+    }
+    if (path === '/v2/me/saved-scenarios') return []
+    if (path === '/v2/me') return { id: '7', role: 'STUDENT', displayName: 'Minh Anh', email: 'minh@example.com' }
+    if (path === '/v2/me/candidate-profile') return { displayName: 'Minh Anh', details: { phone: '0901 234 567' } }
+    if (path === '/v2/me/cvs') return [{ id: '101', title: 'Default portfolio', defaultCv: true }]
+    if (path === '/v2/scenario-versions/20/enrollments' && options?.method === 'POST') {
+      expect(JSON.parse(options.body)).toMatchObject({
+        cvId: '101',
+        applicantPhone: '0901 234 567',
+        recruitmentConsentAccepted: true,
+        resubmit: true,
+      })
+      return { id: '71', tasks: [], metadata: published.metadata, attemptNumber: 2 }
+    }
+    if (path === '/v2/enrollments/71') return { id: '71', tasks: [], metadata: published.metadata }
+    if (path === '/v2/enrollments/71/results') return {}
+    return []
+  })
+
+  const { Outlet } = await import('react-router-dom')
+  render(
+    <I18nProvider initialLocale="en">
+      <MemoryRouter initialEntries={['/simulations/api-triage']}>
+        <Routes>
+          <Route element={<Outlet context={{ role: 'STUDENT' }} />}>
+            <Route path="/simulations/:slug" element={<CoreSimulationPage />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    </I18nProvider>,
+  )
+
+  expect(await screen.findAllByRole('button', { name: 'View submitted application' })).toBeTruthy()
+  const reapplyButtons = await screen.findAllByRole('button', { name: 'Re-apply / Try again' })
+  fireEvent.click(reapplyButtons[0])
+
+  const modal = await screen.findByRole('dialog', { name: 'Application details' })
+  expect(within(modal).getByText('Re-applying for this position')).toBeTruthy()
+  fireEvent.click(within(modal).getByRole('button', { name: 'Submit profile & continue' }))
+  const ready = await screen.findByRole('dialog', { name: 'Ready for Job Explore' })
+  fireEvent.click(within(ready).getByRole('button', { name: 'Start Job Explore' }))
+
+  await waitFor(() =>
+    expect(apiRequest).toHaveBeenCalledWith(
+      '/v2/scenario-versions/20/enrollments',
+      expect.objectContaining({
+        method: 'POST',
+        body: expect.stringContaining('"resubmit":true'),
+      }),
+    ),
+  )
 })

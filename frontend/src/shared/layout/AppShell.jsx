@@ -6,6 +6,7 @@ import StudentAgentLauncher from '../../features/agents/StudentAgentLauncher.jsx
 import ApplicantMemoryDialog from '../../features/agents/ApplicantMemoryDialog.jsx'
 import { agentPlatformEnabled } from '../../features/admin/agentPlatform/platformApi.js'
 import AccountAvatarMenu from './AccountAvatarMenu.jsx'
+import NotificationBell from './NotificationBell.jsx'
 import Breadcrumbs from './Breadcrumbs.jsx'
 import BrandMark from '../ui/BrandMark.jsx'
 import LanguageSwitcher from '../i18n/LanguageSwitcher.jsx'
@@ -119,6 +120,9 @@ function AppShell() {
               <span className="header-auth-short">{t('Sign in')}</span>
             </Link>}
             <LanguageSwitcher />
+            {account?.role === 'STUDENT' && localWorkspace === false && pathname !== '/account' && (
+              <NotificationBell accountId={account.id} />
+            )}
             {account && localWorkspace === true && <span className="session-local-workspace" role="status" title={t('Developer auto-admin is explicitly enabled. Disable LOCAL_DEMO_MODE to use real authentication.')}>{t('Local demo')}</span>}
             {account && localWorkspace === false && pathname !== '/account' && (
               <AccountAvatarMenu

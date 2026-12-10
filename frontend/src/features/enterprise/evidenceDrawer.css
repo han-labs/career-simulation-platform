@@ -81,3 +81,232 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Wave 4 3-Pillar Fit Snapshot, Original Work Verbatim, Quiz Q&A & Modals */
+.evidence-attempt-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #ede9fe;
+  color: #5b21b6;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.evidence-applicant-note {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #334155;
+  font-size: 0.875rem;
+}
+
+.evidence-snapshot {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #0d2444 0%, #153566 100%);
+  color: #ffffff;
+}
+
+.evidence-snapshot-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.evidence-pillar-card {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 10%);
+  border: 1px solid rgb(255 255 255 / 16%);
+}
+
+.evidence-pillar-kicker {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #bfdbfe;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.evidence-pillar-card strong {
+  font-size: 1.25rem;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+
+.evidence-pillar-card p {
+  margin: 0;
+  font-size: 0.82rem;
+  color: #e2e8f0;
+  line-height: 1.45;
+}
+
+.evidence-signal-pill {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.evidence-signal-pill--high_fit {
+  background: #bbf7d0;
+  color: #14532d;
+}
+
+.evidence-signal-pill--moderate_fit {
+  background: #fde68a;
+  color: #78350f;
+}
+
+.evidence-signal-pill--needs_review {
+  background: #e2e8f0;
+  color: #1e293b;
+}
+
+.evidence-fit-summary {
+  margin: 0;
+  font-size: 0.875rem;
+  color: #eff6ff;
+  line-height: 1.5;
+}
+
+.evidence-drawer-pillars {
+  display: grid;
+  gap: 14px;
+}
+
+.evidence-skills-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.evidence-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.evidence-chip {
+  display: inline-flex;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.evidence-chip--match {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.evidence-chip--gap {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.evidence-subhead {
+  margin: 4px 0 0;
+  font-size: 0.9rem;
+  color: #0d2444;
+}
+
+.evidence-original-task {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+.evidence-deliverable-block {
+  display: grid;
+  gap: 6px;
+}
+
+.evidence-deliverable-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #475569;
+}
+
+.evidence-verbatim-text {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  color: #0f172a;
+  font-family: inherit;
+  font-size: 0.875rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.evidence-deliverable-link,
+.evidence-deliverable-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  color: #0072bd;
+  word-break: break-all;
+}
+
+.evidence-quiz-takeaway {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #f0f7ff;
+  color: #0d2444;
+  font-size: 0.875rem;
+}
+
+.evidence-quiz-qa {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.evidence-quiz-qa-row {
+  display: grid;
+  gap: 3px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.evidence-quiz-qa-row dt {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #475569;
+}
+
+.evidence-quiz-qa-row dd {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+@media (max-width: 780px) {
+  .evidence-snapshot-cards,
+  .evidence-skills-split {
+    grid-template-columns: 1fr;
+  }
+}

@@ -125,10 +125,12 @@
 .enterprise-table-wrap {
   width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .enterprise-table {
   width: 100%;
+  min-width: 780px;
   border-collapse: collapse;
   text-align: left;
 }
@@ -390,3 +392,63 @@
 }
 
 /* Responsive layout handled by table wrapper */
+
+/* Wave 4 clickable rows & inline action buttons */
+.enterprise-job-row {
+  cursor: pointer;
+  transition: background-color 0.14s ease;
+}
+
+.enterprise-job-row:hover {
+  background: #f8fbff;
+}
+
+.enterprise-cell-title-link {
+  text-decoration: none;
+  color: #0d2444;
+}
+
+.enterprise-cell-title-link:hover {
+  color: #0072bd;
+  text-decoration: underline;
+}
+
+.enterprise-inline-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #1e293b;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.enterprise-inline-btn:hover:not(:disabled) {
+  background: #f0f7ff;
+  border-color: #93c5fd;
+  color: #0d2444;
+}
+
+.enterprise-inline-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.enterprise-inline-btn--danger {
+  color: #b91c1c;
+  border-color: #fecaca;
+  background: #fff5f5;
+}
+
+.enterprise-inline-btn--danger:hover:not(:disabled) {
+  background: #fee2e2;
+  border-color: #f87171;
+  color: #991b1b;
+}

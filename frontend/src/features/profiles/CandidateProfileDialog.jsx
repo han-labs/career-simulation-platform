@@ -34,6 +34,7 @@ export default function CandidateProfileDialog({ mode, profile, sharedPath, sect
     if (media) return save(async () => ({ [mode + 'Id']: await profileImageId(form.get('image'), null, uploadProfileAsset) }))
     if (mode === 'contact') return save({
       location: form.get('location').trim(),
+      phone: String(form.get('phone') || '').trim(),
       contactEmail: form.get('contactEmail').trim(),
       showContactEmail: form.has('showContactEmail') && Boolean(form.get('contactEmail').trim()),
     })
@@ -47,6 +48,7 @@ export default function CandidateProfileDialog({ mode, profile, sharedPath, sect
     {error && <p className="profile-error" role="alert">{t(error)}</p>}
     {mode === 'contact' && <dl className="profile-dialog-links">
       {sharedPath && <div><dt>{t('Profile link')}</dt><dd><a href={sharedPath}>{new URL(sharedPath, window.location.origin).href}</a></dd></div>}
+      {details?.phone && <div><dt>{t('Phone number')}</dt><dd>{details.phone}</dd></div>}
       {!details && !profile?.contactEmail &&
         <div><dt>{t('Contact email')}</dt><dd>{t('No contact email shared.')}</dd></div>}
       {!details && profile?.contactEmail && <div><dt>{t('Contact email')}</dt><dd><a href={'mailto:' + profile.contactEmail}>{profile.contactEmail}</a></dd></div>}
@@ -59,6 +61,8 @@ export default function CandidateProfileDialog({ mode, profile, sharedPath, sect
         </label>}
         {mode === 'contact' && <>
           <label className="cs-field">{t('Location')}<input name="location" maxLength={160} defaultValue={details.location} /></label>
+          <label className="cs-field">{t('Phone number')}<input name="phone" type="tel" maxLength={40} placeholder="0901 234 567" defaultValue={details.phone || ''} /></label>
+          <p className="profile-muted">{t('Used only to pre-fill job applications for HR; never shown on public profile links.')}</p>
           <label className="cs-field">{t('Contact email')}<input name="contactEmail" type="email" maxLength={254} defaultValue={details.contactEmail} /></label>
           <label className="profile-check"><input name="showContactEmail" type="checkbox" defaultChecked={details.showContactEmail} />{t('Show contact email on shared profile')}</label>
           <p className="profile-muted">{t('This email is separate from your sign-in email.')}</p>

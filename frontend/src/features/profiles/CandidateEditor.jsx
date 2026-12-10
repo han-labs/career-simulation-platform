@@ -20,6 +20,7 @@ export default function CandidateEditor({ profile, onSaved, onCancel }) {
   const [draft, setDraft] = useState({
     displayName: profile.displayName,
     headline: details.headline,
+    phone: details.phone ?? '',
     about: details.about,
     skills: details.skills.join(', '),
     projects: details.projects,
@@ -76,7 +77,19 @@ export default function CandidateEditor({ profile, onSaved, onCancel }) {
     {error && <p role="alert" className="profile-error">{t(error)}</p>}
     <form onSubmit={save} className="profile-form">
       <fieldset disabled={busy}>
-        <div className="profile-form-grid">{textFields(basicFields)}</div>
+        <div className="profile-form-grid">
+          {textFields(basicFields)}
+          <label className="cs-field">
+            {t('Phone number')}
+            <input
+              type="tel"
+              maxLength={40}
+              placeholder="0901 234 567"
+              value={draft.phone}
+              onChange={e => change('phone', e.target.value)}
+            />
+          </label>
+        </div>
         <label className="cs-field">{t('About me')}<textarea maxLength={2000} rows={4} value={draft.about} onChange={e => change('about', e.target.value)} /></label>
         <ProfileImageFields images={images} setImages={setImages} fields={[
           { key: 'avatar', label: 'Profile photo', saved: details.avatarId },

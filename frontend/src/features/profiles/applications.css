@@ -231,3 +231,71 @@
     border-color: #0072bd;
   }
 }
+
+.application-card-title-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.application-attempt-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e0f2fe;
+  color: #0369a1;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.application-decision-pill {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.application-decision-pill--invited {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.application-decision-pill--closed {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.application-hr-decision {
+  margin-bottom: 18px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid #dce5f0;
+  background: #f8fbff;
+  display: grid;
+  gap: 6px;
+}
+
+.application-hr-decision-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.application-hr-decision-head h3 {
+  margin: 0;
+}
+
+.application-hr-feedback {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: #0f172a;
+  white-space: pre-wrap;
+}

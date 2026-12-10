@@ -1,14 +1,14 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  BookOpen,
   Building2,
   ChevronDown,
   ClipboardCheck,
-  FileText,
   HelpCircle,
+  Mail,
   Plus,
   Sparkles,
+  Users,
 } from 'lucide-react'
 import { useI18n } from '../../shared/i18n/useI18n.js'
 import Button from '../../shared/ui/Button.jsx'
@@ -21,55 +21,55 @@ const GUIDE_SECTIONS = [
     title: '1. Create a Job Post & Job Explore from a JD (4 steps)',
     summary: 'Turn any existing IT job description into a structured job post with an optional hands-on role preview.',
     steps: [
-      'Step 1 — Job Info & Mode: Paste or upload your JD, choose Recruitment + Job Explore (CV + practical task) or CV-only, and set salary range, location, work mode, and deadline.',
-      'Step 2 — Explore Task & AI Draft: Use Gemini to generate a practical task and optional quick screening questions directly from the JD, or reuse an approved task from Explore Library.',
-      'Step 3 — Evaluation Rubric: Set clear criteria totaling 100% weight so reviewers and AI feedback drafts share an objective standard.',
+      'Step 1 — Job Info & Mode: Format or upload your JD with the Markdown toolbar, choose Recruitment + Job Explore (CV + practical task) or CV-only, and auto-save drafts across tab switches.',
+      'Step 2 — Explore Task & AI Draft: Start from 5 built-in Explore Frameworks, upload brief materials + generate with Gemini, or choose Open-book vs Closed-book exam integrity.',
+      'Step 3 — Screening Quiz & Rubric: Add 1-click HR screening presets (start date, expected salary, work mode) alongside your 100% evaluation rubric.',
       'Step 4 — Preview & Publish: Inspect the candidate-facing job detail card, JD sections, and task preview before publishing to IT Jobs.',
     ],
   },
   {
-    id: 'explore-library',
-    icon: BookOpen,
-    title: '2. Manage Reusable Tasks in Explore Library',
-    summary: 'Build once, inspect versions, and attach proven Job Explore challenges across multiple hiring campaigns.',
+    id: 'explore-frameworks',
+    icon: ClipboardCheck,
+    title: '2. Manage Recruitment Posts & Job Lifecycle',
+    summary: 'Organize active openings, preview candidate-facing pages, hide seasonal posts, or delete unused drafts.',
     steps: [
-      'Filter your library by Approved, Draft, or Archived status and search by role title or career track.',
-      'Open any Explore item to review its tasks, screening questions, and rubric breakdown without leaving the workspace.',
-      'Select Use for new job to launch a new campaign pre-filled with that task while preserving historical candidate submissions.',
+      'Click any job row on Recruitment management to reopen the 4-step editor with your existing tasks and rubric.',
+      'Use inline actions right on each row to jump straight to Applicants (N), Edit, Preview, Hide/Reopen, or Delete jobs with 0 applicants.',
+      'Previously published versions stay protected when candidates have applied—hide closed openings cleanly without losing submission history.',
     ],
   },
   {
     id: 'evaluation',
-    icon: ClipboardCheck,
-    title: '3. Evidence-First Candidate Evaluation & AI Feedback',
-    summary: 'Review practical candidate submissions alongside attached CVs before sending invitations or transparent feedback.',
+    icon: Users,
+    title: '3. 3-Pillar Fit Evaluation & Evidence-First Review',
+    summary: 'Review CV–JD match, practical Explore work samples verbatim, and screening quiz answers side by side.',
     steps: [
-      'Open Candidates & evaluation to track enrollment and completion metrics per role and filter by date or status.',
-      'In the candidate drawer, inspect the candidate profile summary, attached CV, and submitted work samples first.',
-      'Generate an AI feedback draft aligned with your rubric, edit it to match your tone, and send it clearly for either interview invitations or polite rejections.',
+      'Open Candidates & evaluation to view all jobs with live applicant counts, then click a job row to inspect its paginated applicants table.',
+      'Open Fit assessment on any candidate row to see all 3 pillars: (1) CV–JD Match %, (2) AI summary + verbatim candidate Explore work, and (3) Screening quiz answers vs JD.',
+      'Select candidates individually or in bulk (up to 50) to send interview invitations or polite rejections using your saved email templates.',
     ],
   },
   {
-    id: 'company-profile',
-    icon: Building2,
-    title: '4. Optimize Your Company Profile & Grow Followers',
-    summary: 'Complete company storytelling, headquarters, industry, size, and logo so candidates trust and follow your brand.',
+    id: 'email-config',
+    icon: Mail,
+    title: '4. Real Email Delivery, Templates & Company Brand',
+    summary: 'Connect Gmail/SMTP or Resend, maintain reusable Invite/Reject templates, and keep your Company profile complete.',
     steps: [
-      'Click Edit company profile on the Company profile tab to add a two-paragraph overview, website, headquarters, team size, and company logo/cover.',
-      'Candidates browsing any job post can open your public company page, inspect all open positions in one place, and click + Follow.',
-      'Track your live follower count directly on your Company profile header card.',
+      'Open Email Settings from Candidates & evaluation to configure Gmail/SMTP or Resend API and verify delivery with a real test email.',
+      'Customize or upload .txt/.html Invite and Reject templates with dynamic placeholders such as {{candidateName}}, {{jobTitle}}, {{companyName}}, and {{feedback}}.',
+      'Even before SMTP/Resend is configured, candidates still receive every HR decision and message immediately via their in-app notification bell.',
     ],
   },
   {
     id: 'faq',
     icon: HelpCircle,
     title: '5. Employer Frequently Asked Questions (FAQ)',
-    summary: 'Quick answers on hiring modes, consent privacy, publishing permissions, and versioning.',
+    summary: 'Quick answers on hiring modes, Open vs Closed-book integrity, consent privacy, and deleting posts.',
     steps: [
-      'When should we pick CV-only vs CV + Job Explore? Use CV-only for rapid senior pipeline collection; use CV + Job Explore (1–2h) when evaluating problem-solving beyond a CV matters most.',
-      'When can HR see a candidate name and CV? Candidate details appear only after the candidate grants explicit sharing consent on completion or CV-only submission.',
-      'Why do edits create a new draft version? Keeping published versions immutable guarantees fair, consistent scoring for candidates already evaluated under an earlier version.',
-      'Why is Publish disabled on a new account? Newly registered enterprise accounts require administrator verification before live postings appear in the public IT Jobs catalog.',
+      'When should we pick CV-only vs CV + Job Explore? Use CV-only for rapid pipeline collection; use CV + Job Explore (1–2h) when evaluating real problem-solving matters most.',
+      'What happens in Closed-book mode? AI Jobi assistant and external reference links stay hidden during the attempt, and tab switches or fullscreen exits are logged for HR review.',
+      'Can a candidate re-apply after feedback? Yes—candidates who finish a role can submit a fresh attempt, labeled cleanly for HR alongside previous attempts.',
+      'When can we delete vs hide a job? Jobs with 0 applicants can be deleted cleanly; jobs with existing applications should be hidden or closed to preserve evaluation records.',
     ],
   },
 ]
@@ -113,11 +113,11 @@ export default function EnterpriseGuidePage() {
             <small>{t('Start the 4-step AI job wizard')}</small>
           </div>
         </Link>
-        <Link className="enterprise-guide-shortcut" to="/enterprise/experiences">
-          <span className="enterprise-guide-shortcut-icon"><FileText size={18} aria-hidden="true" /></span>
+        <Link className="enterprise-guide-shortcut" to="/enterprise/analytics">
+          <span className="enterprise-guide-shortcut-icon"><Users size={18} aria-hidden="true" /></span>
           <div>
-            <strong>{t('Open Explore Library')}</strong>
-            <small>{t('Browse or reuse practical tasks')}</small>
+            <strong>{t('Candidates & evaluation')}</strong>
+            <small>{t('Review Fit assessment & send decisions')}</small>
           </div>
         </Link>
         <Link className="enterprise-guide-shortcut" to="/enterprise/profile">

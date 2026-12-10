@@ -81,7 +81,8 @@ it.each(['STUDENT', 'ENTERPRISE', 'ADMIN'])('uses the server role for navigation
     expect(within(menuRegion).getByRole('link', { name: 'Saved & Following' }).getAttribute('href')).toBe('/dashboard?tab=saved')
     expect(within(menuRegion).getByRole('button', { name: 'Jobi Memory' })).toBeTruthy()
   } else if (role === 'ENTERPRISE') {
-    expect(within(menuRegion).getByRole('link', { name: 'Explore Library' }).getAttribute('href')).toBe('/enterprise/experiences')
+    expect(within(menuRegion).getByRole('link', { name: 'Candidates & evaluation' }).getAttribute('href')).toBe('/enterprise/analytics')
+    expect(within(menuRegion).queryByRole('link', { name: 'Explore Library' })).toBeNull()
     expect(within(menuRegion).getByRole('link', { name: 'Employer Guide' }).getAttribute('href')).toBe('/enterprise/guide')
   } else {
     expect(within(menuRegion).getByRole('link', { name: 'Admin Studio' }).getAttribute('href')).toBe('/admin')
@@ -195,6 +196,7 @@ it.each(['STUDENT','ADMIN','ENTERPRISE',null])('renders the global Agent launche
   if(path==='/v2/auth/providers')return {localWorkspace:false}
   if(path==='/v2/me'){if(!role)throw new Error('Unauthorized');return {id:'7',role}}
   if(path==='/v2/agents')return [{id:'a1',name:'Career Explorer',runtimeAvailable:true}]
+  if(path==='/v2/me/notifications')return { items: [], unreadCount: 0 }
   throw new Error('Unexpected route')
  });page('/');await waitFor(()=>expect(apiRequest.mock.calls.some(([p])=>p==='/v2/me')).toBe(true))
  if(role==='STUDENT'){const launcher=await screen.findByRole('button',{name:'Career Agent'});expect(launcher.textContent).toBe('');expect(launcher.querySelectorAll('svg')).toHaveLength(2)}
@@ -245,6 +247,7 @@ it('shares one live popup with the Agent route; closing, locale change and reope
   if(path.endsWith('/interactions'))return []
   if(path.endsWith('/messages')){expect(options.method).toBe('POST');return run}
   if(path.endsWith('/active-run'))return run
+  if(path==='/v2/me/notifications')return { items: [], unreadCount: 0 }
   throw new Error('Unexpected route '+path)
  })
  streamExecution.mockImplementation(()=>new Promise(resolve=>{release=resolve}))
@@ -280,4 +283,62 @@ it('keeps compact Vietnamese navigation between the logo and right-aligned actio
  expect(actions.contains(screen.getByRole('button',{name:'Chuyển sang tiếng Anh'}))).toBe(true)
  expect(actions.contains(screen.getByRole('button',{name:'Menu tài khoản'}))).toBe(true)
  expect(document.querySelector('.site-footer a[href="/simulations"]')).toBeTruthy()
+})
+
+it('renders NotificationBell for STUDENT with unread badge, marks all read, and closes on Escape', async () => {
+  apiRequest.mockImplementation(async (path, options = {}) => {
+    if (path === '/v2/auth/providers') return { localWorkspace: false }
+    if (path === '/v2/me') return { id: '7', role: 'STUDENT', displayName: 'Minh Anh' }
+    if (path === '/v2/agents') return []
+    if (path === '/v2/me/notifications' && !options?.method) {
+      return {
+        unreadCount: 2,
+        items: [
+          {
+            id: 'n1',
+            kind: 'APPLICATION_INVITE',
+            title: 'Round 1 Technical Chat',
+            companyName: 'TechNova Corp',
+            jobTitle: 'Backend Java Engineer',
+            body: 'We would love to invite you for an interview.',
+            emailDeliveryStatus: 'SENT',
+            createdAt: '2026-12-09T09:00:00Z',
+            readAt: null,
+          },
+          {
+            id: 'n2',
+            kind: 'APPLICATION_REJECT',
+            title: 'Application update',
+            companyName: 'FinPulse',
+            jobTitle: 'QA Engineer',
+            body: 'Thank you for applying.',
+            emailDeliveryStatus: 'IN_APP_ONLY',
+            createdAt: '2026-12-08T09:00:00Z',
+            readAt: null,
+          },
+        ],
+      }
+    }
+    if (path === '/v2/me/notifications/n1/read' && options?.method === 'POST') return { ok: true }
+    if (path === '/v2/me/notifications/read-all' && options?.method === 'POST') return { ok: true }
+    return {}
+  })
+
+  page('/')
+  const bell = await screen.findByRole('button', { name: 'Notifications' })
+  await waitFor(() => expect(within(bell).getByText('2')).toBeTruthy())
+
+  fireEvent.click(bell)
+  const popover = await screen.findByRole('dialog', { name: 'Notifications' })
+  expect(within(popover).getByText(/Backend Java Engineer.*TechNova Corp/)).toBeTruthy()
+  expect(within(popover).getByText('Round 1 Technical Chat').className).toContain('notif-bell-pill--invited')
+  expect(within(popover).getByText('Application update').className).toContain('notif-bell-pill--closed')
+  expect(within(popover).getByText('Email sent')).toBeTruthy()
+
+  fireEvent.click(within(popover).getByRole('button', { name: 'Mark all read' }))
+  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/v2/me/notifications/read-all', { method: 'POST' }))
+  expect(within(bell).queryByText('2')).toBeNull()
+
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(screen.queryByRole('dialog', { name: 'Notifications' })).toBeNull()
 })
