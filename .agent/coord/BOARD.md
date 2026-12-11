@@ -155,3 +155,34 @@
 | [TASK-10](tasks/TASK-10-frontend-enterprise-admin-overhaul.md) | DEV2 | Coordinator Fast Review (PO Wave 5 directive) | `DONE` | `frontend/**` (`Job Posts` table & icon actions, Wizard 4-step stepper + persistent CV/Explore toggle + rubric polish + Save vs Publish, Level 1 table + Level 2 2-row toolbar + `CvPreviewModal`, 3-pillar circular SVG & `<details>` toggles + separate AI feedback box, Email Templates default/formatting + Live-Preview Decision Dialog, Admin Studio header/breadcrumb/black titles/icon reload + Jobi Preview auto-start fix + AI Usage full-width responsive & AI Functional Regions UI — merged via `335ee46` + Coordinator nginx same-origin CV CSP fix) |
 
 > **ZERO OVERLAP RULE:** DEV1 touches ONLY `backend/**` (+ `.agent/coord/handoffs/TASK-09-dev1.md`). DEV2 touches ONLY `frontend/**` (+ `.agent/coord/handoffs/TASK-10-dev2.md`). `V1–V52` immutable!
+
+---
+
+# Wave 6 — Student Quiz/Completion UX, Weighted ATS & Real Rubric/Quiz AI, HR Guardrails (Bulk/Re-send/Expired/Archive) & Enterprise AI Metering
+
+- **Process Mode:** Full standard process restored (Independent Cross-Review `DEV1 ↔ DEV2` after `[REVIEW_READY]`).
+- **Locked Wave 6 API Contracts (Jackson `fail-on-unknown-properties: true`, `V54__ai_usage_enterprise_metering_and_wave6.sql`, `V1–V53` immutable):**
+  1. **`ApplicationEvaluation` (additive fields):**
+     - `cvMatchDetails`: `{ overallScore, requiredSkillsScore, secondaryToolsScore, roleAlignmentScore, evidenceDepthScore, matchedKeywords, partialKeywords, missingKeywords, jdHighlights: [{ text, matchedTerms }], cvHighlights: [{ text, matchedTerms }], methodologyNote }`
+     - `rubricAssessment[]`: adds `scoreOutOf10` (`Integer`), `rating` (`STRONG|ADEQUATE|PARTIAL|MISSING`), `strengthNote` (`String`)
+     - `rubricWeightedScore` (`Integer`), `workExecutiveSummary` (`String`)
+     - `quizSummary`: `{ quickFacts: [{ label, value }], knowledgeTotal, knowledgePassed, knowledgeNotes: [{ question, selectedAnswer, verdict, note }], summary }`
+  2. **Student Submission Summary (`STUDENT` owner only):**
+     - `GET /v2/enrollments/{id}/submission-summary` → `{ enrollmentId, jobTitle, jobSlug, companyName, status, attemptNumber, submittedAt, cvFileName, tasks: [{ position, taskTitle, taskType, deliverables: [{ name, format, contentText, contentUrl, fileName }], quizAnswers: [{ question, answer }] }] }`
+  3. **Bulk Safe-Skip & Single Decision History:**
+     - `POST /v2/enterprise/applications/bulk-decision`: adds optional `skipAlreadyDecided` (`Boolean`, default `true`) to request; adds `skippedCount` (`int`) to `BulkDecisionResponse` (skipped item status: `"SKIPPED_ALREADY_DECIDED"`, emailStatus: `"SKIPPED"`).
+     - `AnalyticsParticipant`: adds `decisionAt` (`Instant`).
+  4. **Expired Deadline & Archive Preservation:**
+     - `EnrollmentServiceImpl.enroll`: rejects new apply / re-apply with `409 CONFLICT` when `applicationDeadline < today (Asia/Ho_Chi_Minh)`.
+     - `ApplicationTrackingContracts.Entry`: adds `jobAvailability` (`AVAILABLE | SUSPENDED | ARCHIVED`).
+  5. **Enterprise AI Metering (`GET /v2/admin/ai-regions?range=...`):**
+     - Adds `enterpriseUsage`: `[{ enterpriseId, enterpriseName, regionKey, totalRequests, aiRequests, fallbackRequests, totalTokens, estimatedCostUsd }]`.
+
+## Wave 6 Task Status & Strict File Ownership
+
+| Task ID | Owner | Reviewer | Status | Exclusive File Ownership |
+|---|---|---|---|---|
+| [TASK-11](tasks/TASK-11-backend-ai-ats-rubric-guards-archive.md) | DEV1 | DEV2 | `READY` | `backend/**` (`V54__*.sql`, weighted 4-factor ATS + highlights, sentence-level & LLM rubric scoring, quiz logistics vs knowledge summary, student `submission-summary`, bulk `skipAlreadyDecided`, expired deadline 409, archive tracking `jobAvailability`, enterprise AI metering + tests) |
+| [TASK-12](tasks/TASK-12-frontend-student-hr-ai-guards-polish.md) | DEV2 | DEV1 | `READY` | `frontend/**` (Quick Quiz radio cards, Completion screen redesign + in-app Submission Summary modal + Activity link + tucked sharing disclosure, `CvJdCompareModal` + 4-bar ATS + Rubric score/rating cards + Quiz Quick Facts + hide generic AI feedback draft, Bulk safe-skip & Single reversal guard, Expired job UI, Archive tab & friendly Delete-with-applicants modal, Admin Enterprise AI Metering table + i18n & tests) |
+
+> **ZERO OVERLAP RULE:** DEV1 touches ONLY `backend/**` (+ `.agent/coord/handoffs/TASK-11-dev1.md`). DEV2 touches ONLY `frontend/**` (+ `.agent/coord/handoffs/TASK-12-dev2.md`). `V1–V53` immutable!
