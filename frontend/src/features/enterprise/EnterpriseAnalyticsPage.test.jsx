@@ -417,7 +417,7 @@ it('enforces Wave 6 bulk conflict safe-skip, single reversal confirmation, and h
         results: [
           { enrollmentId: '24', succeeded: true, status: 'SHORTLISTED', emailStatus: 'SENT' },
           payload.skipAlreadyDecided
-            ? { enrollmentId: '25', succeeded: false, status: 'SKIPPED_ALREADY_DECIDED', emailStatus: 'SKIPPED' }
+            ? { enrollmentId: '25', succeeded: true, status: 'SKIPPED_ALREADY_DECIDED', emailStatus: 'SKIPPED' }
             : { enrollmentId: '25', succeeded: true, status: 'SHORTLISTED', emailStatus: 'SENT' },
         ],
       })

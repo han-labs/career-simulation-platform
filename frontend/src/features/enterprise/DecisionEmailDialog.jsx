@@ -284,7 +284,7 @@ export default function DecisionEmailDialog({
           : 0
         const totalCount = mode === 'bulk' ? (result.total ?? bulkResults.length) : 1
         const succeededCount = mode === 'bulk'
-          ? (result.succeededCount ?? result.processedCount ?? result.processed ?? bulkResults.filter(item => item.succeeded).length)
+          ? (result.succeededCount ?? result.processedCount ?? result.processed ?? bulkResults.filter(item => item.succeeded && item.status !== 'SKIPPED_ALREADY_DECIDED').length)
           : 1
         const allSkipped = mode === 'bulk' && succeededCount === 0 && skippedCount > 0 && failedCount === 0
         const effectiveEmailStatus = mode === 'bulk'

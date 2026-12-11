@@ -287,27 +287,36 @@ export function formatWorkMode(mode, t) {
   return ''
 }
 
-function toHoChiMinhDateKey(value) {
-  const raw = typeof value === 'string' ? value.trim() : ''
-  if (raw && /^\d{4}-\d{2}-\d{2}(?:$|[T\s]00:00:00(?:\.0+)?Z?$)/.test(raw)) {
-    return raw.slice(0, 10)
-  }
-  const date = value instanceof Date ? value : new Date(value)
-  if (Number.isNaN(date.getTime())) return ''
+function toTimeZoneDateKey(date, timeZone) {
   return new Intl.DateTimeFormat('en-CA', {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
-    timeZone: 'Asia/Ho_Chi_Minh',
+    timeZone,
   }).format(date)
 }
 
 export function isDeadlineExpired(isoString, now = new Date()) {
   if (!isoString) return false
-  const deadlineKey = toHoChiMinhDateKey(isoString)
-  const todayKey = toHoChiMinhDateKey(now)
-  if (!deadlineKey || !todayKey) return false
-  return deadlineKey < todayKey
+  const raw = typeof isoString === 'string' ? isoString.trim() : ''
+  const todayDate = now instanceof Date ? now : new Date(now)
+  if (Number.isNaN(todayDate.getTime())) return false
+  const todayVn = toTimeZoneDateKey(todayDate, 'Asia/Ho_Chi_Minh')
+
+  // wizardUtils encodes date-only deadlines as YYYY-MM-DDT23:59:59(.000)?Z; keep parity with backend LocalDate VN check.
+  if (raw && /^\d{4}-\d{2}-\d{2}(?:$|[T\s](?:00:00:00|23:59:59)(?:\.\d+)?Z?$)/.test(raw)) {
+    return raw.slice(0, 10) < todayVn
+  }
+
+  const deadlineDate = isoString instanceof Date ? isoString : new Date(raw)
+  if (Number.isNaN(deadlineDate.getTime())) return false
+  const deadlineVn = toTimeZoneDateKey(deadlineDate, 'Asia/Ho_Chi_Minh')
+  if (deadlineVn < todayVn) return true
+  const deadlineUtc = toTimeZoneDateKey(deadlineDate, 'UTC')
+  if (deadlineUtc < todayVn) {
+    return deadlineDate.getTime() < todayDate.getTime() || deadlineDate.getUTCHours() >= 22
+  }
+  return false
 }
 
 export function formatDeadline(isoString, locale = 'en') {

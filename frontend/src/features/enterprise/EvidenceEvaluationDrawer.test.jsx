@@ -55,7 +55,7 @@ it('renders Evidence-First drawer with original work first, AI reference, and fe
     workTakeaway: 'Implemented unique constraint and clear rollback notes.',
     quizTakeaway: 'Available immediately for onsite interviews in HCMC.',
     cvMatchDetails: {
-      overallPercent: 78,
+      overallScore: 78,
       requiredSkillsScore: 85,
       secondaryToolsScore: 72,
       roleAlignmentScore: 80,
