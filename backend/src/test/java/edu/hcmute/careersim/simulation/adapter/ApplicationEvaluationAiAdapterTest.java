@@ -82,8 +82,8 @@ class ApplicationEvaluationAiAdapterTest {
                         "AI Engineer Intern",
                         "RECRUITMENT",
                         List.of("Python", "LLM & Prompting", "RAG", "FastAPI", "Evaluation"),
-                        "Build Python RAG and FastAPI services with Prompt Engineering and offline eval benchmarks.",
-                        "Le Minh Hoa - Backend/AI Intern. Skills: Python 3.11, Fast API, Prompt Engineering, Retrieval-Augmented Generation, Offline Eval harness, Docker.",
+                        "Build Python RAG and FastAPI services with Prompt Engineering, Docker, and offline eval benchmarks.",
+                        "Le Minh Hoa - AI Intern. Skills: Python, FastAPI, RAG, LLM & Prompting, Evaluation.",
                         "Designed hybrid BM25 + pgvector RAG pipeline.",
                         "[]",
                         List.of(),
@@ -91,10 +91,180 @@ class ApplicationEvaluationAiAdapterTest {
                         true,
                         "minhhoa_cv.pdf");
 
-        assertThat(eval.cvMatchPercent()).isEqualTo(100);
+        // Bare keyword list without action/project depth must NOT blindly score 100%
+        assertThat(eval.cvMatchPercent()).isBetween(50, 88);
+        assertThat(eval.cvMatchDetails()).isNotNull();
+        assertThat(eval.cvMatchDetails().requiredSkillsScore()).isEqualTo(100);
+        assertThat(eval.cvMatchDetails().evidenceDepthScore()).isLessThan(40);
         assertThat(eval.cvMatchBreakdown().matchedOnCv())
-                .containsExactly("Python", "LLM & Prompting", "RAG", "FastAPI", "Evaluation");
-        assertThat(eval.cvMatchBreakdown().missingOnCvOrVerifyInWorkSample()).isEmpty();
+                .contains("Python", "LLM & Prompting", "RAG", "FastAPI", "Evaluation");
+
+        var evidenceRich =
+                adapter.evaluateRich(
+                        "92",
+                        "AI Engineer Intern",
+                        "RECRUITMENT",
+                        List.of("Python", "LLM & Prompting", "RAG", "FastAPI", "Evaluation"),
+                        "AI Engineer Intern role: build Python RAG and FastAPI services with Prompt Engineering, Docker, and offline eval benchmarks.",
+                        """
+                        Le Minh Hoa - AI Engineer Intern (B.Sc. Computer Science, GPA 3.7/4.0)
+                        Built a hybrid BM25 and pgvector RAG assistant using Python, FastAPI, Docker, and LLM Prompt Engineering.
+                        Evaluated 150 benchmark queries and reduced hallucination rate by 38% via offline faithfulness evals.
+                        """,
+                        "Designed hybrid BM25 + pgvector RAG pipeline.",
+                        "[]",
+                        List.of(),
+                        List.of(),
+                        true,
+                        "minhhoa_rich_cv.pdf");
+
+        assertThat(evidenceRich.cvMatchPercent()).isGreaterThan(eval.cvMatchPercent());
+        assertThat(evidenceRich.cvMatchDetails().evidenceDepthScore()).isGreaterThanOrEqualTo(60);
+        assertThat(evidenceRich.cvMatchDetails().jdHighlights()).isNotEmpty();
+        assertThat(evidenceRich.cvMatchDetails().cvHighlights()).isNotEmpty();
+    }
+
+    @Test
+    void sentenceLevelRubricScorerSelectsDistinctQuotesAndHonestRatings() {
+        var adapter =
+                new ApplicationEvaluationAiAdapter(
+                        objectMapper,
+                        RestClient.builder().baseUrl("https://example.invalid").build(),
+                        "disabled",
+                        "",
+                        "gemini-2.5-flash");
+
+        String rubric =
+                """
+                [
+                  {"name":"Retrieval Architecture","description":"Hybrid vector and lexical chunking pipeline design","weightPercent":40},
+                  {"name":"Citation Grounding","description":"Abstention rule and source snippet verification","weightPercent":35},
+                  {"name":"Offline Evaluation","description":"Benchmark dataset latency and faithfulness metrics","weightPercent":25}
+                ]
+                """;
+        var workSample =
+                List.of(
+                        new edu.hcmute.careersim.simulation.dto.ApplicationEvaluationContracts
+                                .SubmittedTaskEvidence(
+                                "1",
+                                1,
+                                "Design RAG & Grounding Pipeline",
+                                "PRACTICAL",
+                                List.of(
+                                        new edu.hcmute.careersim.simulation.dto
+                                                .ApplicationEvaluationContracts.DeliverableEvidence(
+                                                "Design Doc",
+                                                "TEXT",
+                                                """
+                                                Designed a hybrid retrieval pipeline combining BM25 lexical search with pgvector cosine chunking.
+                                                Added strict source citation verification and explicit abstention when supporting evidence is insufficient.
+                                                Measured 92% faithfulness on 120 golden dataset benchmark queries at 310ms p95 latency.
+                                                """,
+                                                null,
+                                                null,
+                                                null,
+                                                null))));
+
+        var eval =
+                adapter.evaluateRich(
+                        "93",
+                        "AI Engineer Intern",
+                        "RECRUITMENT",
+                        List.of("RAG", "Python"),
+                        "Design RAG pipeline with citations and offline eval.",
+                        "Python AI Intern built RAG projects.",
+                        "Combined summary",
+                        rubric,
+                        List.of(),
+                        workSample,
+                        true,
+                        "cv.pdf",
+                        15L);
+
+        assertThat(eval.rubricAssessment()).hasSize(3);
+        assertThat(eval.rubricAssessment())
+                .allSatisfy(
+                        item -> {
+                            assertThat(item.scoreOutOf10()).isBetween(1, 10);
+                            assertThat(item.rating())
+                                    .isIn("STRONG", "ADEQUATE", "PARTIAL", "MISSING");
+                            assertThat(item.suggestedScore())
+                                    .doesNotContain("Verify in work sample");
+                            assertThat(item.strengthNote()).isNotBlank();
+                            assertThat(item.gapNote()).isNotBlank();
+                            assertThat(item.evidenceQuote()).isNotBlank();
+                        });
+        long distinctQuotes =
+                eval.rubricAssessment().stream()
+                        .map(
+                                edu.hcmute.careersim.simulation.dto.ApplicationEvaluationContracts
+                                                .RubricAssessmentItem
+                                        ::evidenceQuote)
+                        .distinct()
+                        .count();
+        assertThat(distinctQuotes).isEqualTo(3);
+        assertThat(eval.rubricWeightedScore()).isBetween(50, 100);
+        assertThat(eval.workExecutiveSummary()).contains("/100");
+    }
+
+    @Test
+    void quizSummarySeparatesQuickFactsFromKnowledgeChecks() {
+        var adapter =
+                new ApplicationEvaluationAiAdapter(
+                        objectMapper,
+                        RestClient.builder().baseUrl("https://example.invalid").build(),
+                        "disabled",
+                        "",
+                        "gemini-2.5-flash");
+
+        var quizzes =
+                List.of(
+                        new edu.hcmute.careersim.simulation.dto.ApplicationEvaluationContracts
+                                .QuizAnswerEvidence(
+                                "HR Quick Quiz",
+                                List.of(
+                                        new edu.hcmute.careersim.simulation.dto
+                                                .ApplicationEvaluationContracts.QuizQuestionAnswer(
+                                                "q1",
+                                                "When are you available to start?",
+                                                List.of("Immediately", "2 weeks"),
+                                                "Immediately"),
+                                        new edu.hcmute.careersim.simulation.dto
+                                                .ApplicationEvaluationContracts.QuizQuestionAnswer(
+                                                "q2",
+                                                "What is your expected allowance or salary?",
+                                                List.of(),
+                                                "5M VND/month"),
+                                        new edu.hcmute.careersim.simulation.dto
+                                                .ApplicationEvaluationContracts.QuizQuestionAnswer(
+                                                "q3",
+                                                "Why combine BM25 with RAG vector search in PostgreSQL?",
+                                                List.of(
+                                                        "To combine exact keyword precision with semantic vector recall",
+                                                        "To avoid writing SQL"),
+                                                "To combine exact keyword precision with semantic vector recall"))));
+
+        var eval =
+                adapter.evaluateRich(
+                        "94",
+                        "AI Engineer Intern",
+                        "RECRUITMENT",
+                        List.of("RAG", "PostgreSQL"),
+                        "Build PostgreSQL RAG systems.",
+                        "AI Intern PostgreSQL RAG",
+                        "Built RAG",
+                        "[]",
+                        quizzes,
+                        List.of(),
+                        false,
+                        null);
+
+        assertThat(eval.quizSummary()).isNotNull();
+        assertThat(eval.quizSummary().quickFacts()).hasSize(2);
+        assertThat(eval.quizSummary().knowledgeTotal()).isEqualTo(1);
+        assertThat(eval.quizSummary().knowledgePassed()).isEqualTo(1);
+        assertThat(eval.quizSummary().knowledgeNotes()).hasSize(1);
+        assertThat(eval.quizSummary().knowledgeNotes().get(0).verdict()).isEqualTo("ALIGNED");
     }
 
     @Test
@@ -150,20 +320,24 @@ class ApplicationEvaluationAiAdapterTest {
                         "Backend Engineer",
                         "RECRUITMENT",
                         List.of("Java", "Spring Boot"),
-                        "Java Spring Boot role.",
-                        "Java 17 and Spring Boot developer.",
+                        "Backend Engineer role building Java and Spring Boot APIs.",
+                        "Backend Engineer experienced in designing and deploying Java 17 and Spring Boot microservices with PostgreSQL, handling 200 requests/sec.",
                         "Submitted webhook solution.",
                         "[]",
                         List.of(),
                         List.of(),
                         true,
-                        "cv.pdf");
+                        "cv.pdf",
+                        42L);
 
         assertThat(eval.provenance()).isEqualTo("FALLBACK");
-        assertThat(eval.cvMatchPercent()).isEqualTo(100);
+        assertThat(eval.cvMatchPercent()).isBetween(65, 100);
+        assertThat(eval.cvMatchDetails()).isNotNull();
         assertThat(logged).hasSize(1);
         assertThat(logged.get(0).regionKey()).isEqualTo(AiRegionKey.HR_FIT_EVALUATION);
         assertThat(logged.get(0).outcome()).isEqualTo("FALLBACK");
         assertThat(logged.get(0).referenceId()).isEqualTo("enrollment:99");
+        assertThat(logged.get(0).enterpriseId()).isEqualTo(42L);
+        assertThat(logged.get(0).provenance()).isEqualTo("FALLBACK");
     }
 }

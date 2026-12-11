@@ -11,6 +11,10 @@ import edu.hcmute.careersim.simulation.dao.*;
 import edu.hcmute.careersim.simulation.dto.ScenarioContracts.*;
 import edu.hcmute.careersim.simulation.service.CompletionService;
 import edu.hcmute.careersim.simulation.service.EnrollmentService;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -74,6 +78,24 @@ public class EnrollmentServiceImpl implements EnrollmentService, ParticipationEv
         return dao.activity(actor);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public SubmissionSummary submissionSummary(long actor, long enrollmentId) {
+        ActorAccess.requireRole(actors.requireId(actor), "STUDENT");
+        return dao.submissionSummary(actor, enrollmentId)
+                .orElseThrow(
+                        () ->
+                                new NotFoundException(
+                                        "Submission summary not found for this student."));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public StudentActivityResponse activityOverview(long actor, int limit) {
+        ActorAccess.requireRole(actors.requireId(actor), "STUDENT");
+        return new StudentActivityResponse(dao.activity(actor), dao.activityEntries(actor, limit));
+    }
+
     @Transactional
     public Enrollment enroll(long actor, long version) {
         return enroll(actor, version, (EnrollRequest) null);
@@ -113,6 +135,11 @@ public class EnrollmentServiceImpl implements EnrollmentService, ParticipationEv
             var root = scenarios.root(CoreValues.id(v.scenarioId()), true);
             if (!"PUBLISHED".equals(v.status()) || !"AVAILABLE".equals(root.status()))
                 throw new NotFoundException("Scenario version unavailable for enrollment.");
+            if (isDeadlineExpired(v.metadata().applicationDeadline())) {
+                throw new ApiException(
+                        ErrorCode.CONFLICT,
+                        "This job posting has passed its application deadline.");
+            }
             Long resolvedCv = cvs.resolve(actor, requestedCv);
             int nextAttempt = dao.maxAttemptNumber(actor, version) + 1;
             boolean resubmittedAfterReview =
@@ -171,6 +198,10 @@ public class EnrollmentServiceImpl implements EnrollmentService, ParticipationEv
         var root = scenarios.root(CoreValues.id(v.scenarioId()), true);
         if (!"PUBLISHED".equals(v.status()) || !"AVAILABLE".equals(root.status()))
             throw new NotFoundException("Scenario version unavailable for enrollment.");
+        if (isDeadlineExpired(v.metadata().applicationDeadline())) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT, "This job posting has passed its application deadline.");
+        }
         Long resolvedCv = cvs.resolve(actor, requestedCv);
         boolean hasContactSnapshot =
                 applicantName != null
@@ -199,6 +230,24 @@ public class EnrollmentServiceImpl implements EnrollmentService, ParticipationEv
             completion.completeIfEligible(actor, id);
         }
         return read(actor, id);
+    }
+
+    private static boolean isDeadlineExpired(Instant deadline) {
+        if (deadline == null) {
+            return false;
+        }
+        ZoneId vnZone = ZoneId.of("Asia/Ho_Chi_Minh");
+        LocalDate todayVn = LocalDate.now(vnZone);
+        LocalDate deadlineVn = deadline.atZone(vnZone).toLocalDate();
+        LocalDate deadlineUtc = deadline.atZone(ZoneOffset.UTC).toLocalDate();
+        if (deadlineVn.isBefore(todayVn)) {
+            return true;
+        }
+        if (deadlineUtc.isBefore(todayVn)) {
+            int utcHour = deadline.atZone(ZoneOffset.UTC).getHour();
+            return deadline.isBefore(Instant.now()) || utcHour >= 22;
+        }
+        return false;
     }
 
     private void grantApplicationConsents(long actor, Version version) {

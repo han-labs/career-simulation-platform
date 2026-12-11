@@ -1,8 +1,10 @@
 package edu.hcmute.careersim.simulation.dao;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import edu.hcmute.careersim.common.exception.NotFoundException;
 import edu.hcmute.careersim.common.value.CoreValues;
 import edu.hcmute.careersim.simulation.dto.ScenarioContracts.*;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
@@ -338,6 +340,270 @@ public class EnrollmentDao {
                 owner,
                 after,
                 limit);
+    }
+
+    public List<StudentActivityEntry> activityEntries(long owner, int limit) {
+        return jdbc.query(
+                """
+                SELECT e.id::text AS enrollment_id,
+                       c.slug,
+                       v.title,
+                       ent.name AS company,
+                       e.status,
+                       v.experience_mode,
+                       e.attempt_number,
+                       e.enrolled_at,
+                       cmp.completed_at,
+                       cmp.id::text AS completion_id,
+                       fa.original_name AS cv_file_name
+                FROM public.simulation_enrollment e
+                JOIN public.scenario_version v ON v.id = e.scenario_version_id
+                JOIN public.scenario c ON c.id = v.scenario_id
+                JOIN public.enterprise ent ON ent.id = c.enterprise_id
+                LEFT JOIN public.simulation_completion cmp ON cmp.enrollment_id = e.id
+                LEFT JOIN public.file_asset fa ON fa.id = e.cv_file_id AND fa.state = 'READY'
+                WHERE e.student_id = ?
+                  AND c.availability_status <> 'SUSPENDED'
+                ORDER BY (e.status = 'COMPLETED') DESC,
+                         COALESCE(cmp.completed_at, e.enrolled_at) DESC,
+                         e.id DESC
+                LIMIT ?
+                """,
+                (r, n) -> {
+                    Timestamp enrolledTs = r.getTimestamp("enrolled_at");
+                    Timestamp completedTs = r.getTimestamp("completed_at");
+                    return new StudentActivityEntry(
+                            r.getString("enrollment_id"),
+                            r.getString("slug"),
+                            r.getString("title"),
+                            r.getString("company"),
+                            r.getString("status"),
+                            r.getString("experience_mode"),
+                            r.getInt("attempt_number"),
+                            enrolledTs == null ? null : enrolledTs.toInstant(),
+                            completedTs == null ? null : completedTs.toInstant(),
+                            r.getString("completion_id"),
+                            r.getString("cv_file_name"));
+                },
+                owner,
+                Math.max(1, Math.min(limit, 100)));
+    }
+
+    public Optional<SubmissionSummary> submissionSummary(long owner, long enrollmentId) {
+        record HeaderRow(
+                String enrollmentId,
+                String jobTitle,
+                String jobSlug,
+                String companyName,
+                String status,
+                int attemptNumber,
+                Instant submittedAt,
+                String cvFileName,
+                String availabilityStatus) {}
+
+        Optional<HeaderRow> headerOpt =
+                jdbc
+                        .query(
+                                """
+                                SELECT e.id::text AS enrollment_id,
+                                       v.title AS job_title,
+                                       s.slug AS job_slug,
+                                       ent.name AS company_name,
+                                       e.status,
+                                       e.attempt_number,
+                                       COALESCE(c.completed_at, max_sub.submitted_at, e.enrolled_at) AS submitted_at,
+                                       fa.original_name AS cv_file_name,
+                                       s.availability_status
+                                FROM public.simulation_enrollment e
+                                JOIN public.scenario_version v ON v.id = e.scenario_version_id
+                                JOIN public.scenario s ON s.id = v.scenario_id
+                                JOIN public.enterprise ent ON ent.id = s.enterprise_id
+                                LEFT JOIN public.simulation_completion c ON c.enrollment_id = e.id
+                                LEFT JOIN public.file_asset fa ON fa.id = e.cv_file_id AND fa.state = 'READY'
+                                LEFT JOIN LATERAL (
+                                    SELECT max(sub.submitted_at) AS submitted_at
+                                    FROM public.task_submission sub
+                                    WHERE sub.enrollment_id = e.id AND sub.status = 'FINAL'
+                                ) max_sub ON true
+                                WHERE e.id = ? AND e.student_id = ?
+                                """,
+                                (rs, n) -> {
+                                    Timestamp ts = rs.getTimestamp("submitted_at");
+                                    return new HeaderRow(
+                                            rs.getString("enrollment_id"),
+                                            rs.getString("job_title"),
+                                            rs.getString("job_slug"),
+                                            rs.getString("company_name"),
+                                            rs.getString("status"),
+                                            rs.getInt("attempt_number"),
+                                            ts == null ? null : ts.toInstant(),
+                                            rs.getString("cv_file_name"),
+                                            rs.getString("availability_status"));
+                                },
+                                enrollmentId,
+                                owner)
+                        .stream()
+                        .findFirst();
+
+        if (headerOpt.isEmpty()) {
+            return Optional.empty();
+        }
+        HeaderRow header = headerOpt.get();
+        if ("SUSPENDED".equals(header.availabilityStatus())) {
+            return Optional.empty();
+        }
+
+        record RawTaskRow(
+                long taskId,
+                int position,
+                String taskTitle,
+                String taskType,
+                String instructions,
+                String defName,
+                String defFormat,
+                String contentText,
+                String contentUrl,
+                String contentJson,
+                String fileName) {}
+
+        List<RawTaskRow> rows =
+                jdbc.query(
+                        """
+                        SELECT t.id AS task_id,
+                               t.position,
+                               t.title AS task_title,
+                               COALESCE(tlp.task_type, 'PRACTICAL') AS task_type,
+                               t.instructions,
+                               d.name AS def_name,
+                               d.format AS def_format,
+                               sd.content_text,
+                               sd.content_url,
+                               sd.content_json::text AS content_json,
+                               fa.original_name AS file_name
+                        FROM public.task_submission sub
+                        JOIN public.simulation_task t ON t.id = sub.task_id
+                        LEFT JOIN public.task_learning_policy tlp ON tlp.task_id = t.id
+                        LEFT JOIN public.submitted_deliverable sd ON sd.submission_id = sub.id
+                        LEFT JOIN public.task_deliverable_definition d ON d.id = sd.definition_id
+                        LEFT JOIN public.file_asset fa ON fa.id = sd.file_asset_id AND fa.state = 'READY'
+                        WHERE sub.enrollment_id = ?
+                        ORDER BY t.position ASC, d.position ASC, sd.definition_id ASC
+                        """,
+                        (rs, n) ->
+                                new RawTaskRow(
+                                        rs.getLong("task_id"),
+                                        rs.getInt("position"),
+                                        rs.getString("task_title"),
+                                        rs.getString("task_type"),
+                                        rs.getString("instructions"),
+                                        rs.getString("def_name"),
+                                        rs.getString("def_format"),
+                                        rs.getString("content_text"),
+                                        rs.getString("content_url"),
+                                        rs.getString("content_json"),
+                                        rs.getString("file_name")),
+                        enrollmentId);
+
+        record MutableTask(
+                int position,
+                String taskTitle,
+                String taskType,
+                List<SubmissionSummaryDeliverable> deliverables,
+                List<SubmissionSummaryQuizAnswer> quizAnswers) {}
+
+        Map<Long, MutableTask> byTask = new LinkedHashMap<>();
+        Set<Long> parsedQuizTasks = new HashSet<>();
+        for (RawTaskRow row : rows) {
+            MutableTask task =
+                    byTask.computeIfAbsent(
+                            row.taskId(),
+                            id ->
+                                    new MutableTask(
+                                            row.position(),
+                                            row.taskTitle(),
+                                            row.taskType(),
+                                            new ArrayList<>(),
+                                            new ArrayList<>()));
+            if ("SCREENING_QUIZ".equals(row.taskType())) {
+                if (parsedQuizTasks.add(row.taskId())) {
+                    task.quizAnswers()
+                            .addAll(extractQuizAnswers(row.instructions(), row.contentJson()));
+                }
+            } else if (row.defName() != null) {
+                String text =
+                        row.contentText() != null
+                                ? row.contentText()
+                                : ("JSON".equals(row.defFormat()) ? row.contentJson() : null);
+                task.deliverables()
+                        .add(
+                                new SubmissionSummaryDeliverable(
+                                        row.defName(),
+                                        row.defFormat(),
+                                        text,
+                                        row.contentUrl(),
+                                        row.fileName()));
+            }
+        }
+
+        List<SubmissionSummaryTask> summaryTasks =
+                byTask.values().stream()
+                        .map(
+                                m ->
+                                        new SubmissionSummaryTask(
+                                                m.position(),
+                                                m.taskTitle(),
+                                                m.taskType(),
+                                                List.copyOf(m.deliverables()),
+                                                List.copyOf(m.quizAnswers())))
+                        .toList();
+
+        return Optional.of(
+                new SubmissionSummary(
+                        header.enrollmentId(),
+                        header.jobTitle(),
+                        header.jobSlug(),
+                        header.companyName(),
+                        header.status(),
+                        header.attemptNumber(),
+                        header.submittedAt(),
+                        header.cvFileName(),
+                        summaryTasks));
+    }
+
+    private static List<SubmissionSummaryQuizAnswer> extractQuizAnswers(
+            String instructions, String contentJson) {
+        JsonNode answerNode =
+                contentJson == null || contentJson.isBlank() ? null : CoreValues.json(contentJson);
+        List<SubmissionSummaryQuizAnswer> result = new ArrayList<>();
+        try {
+            JsonNode instr =
+                    instructions == null || instructions.isBlank()
+                            ? null
+                            : CoreValues.json(instructions);
+            if (instr != null && instr.isArray()) {
+                for (JsonNode q : instr) {
+                    String qId = q.path("id").asText("");
+                    String qText = q.path("question").asText(q.path("prompt").asText(qId));
+                    String answer =
+                            answerNode != null && !qId.isBlank() && answerNode.has(qId)
+                                    ? answerNode.get(qId).asText("")
+                                    : "";
+                    result.add(new SubmissionSummaryQuizAnswer(qText, answer));
+                }
+            }
+        } catch (Exception ignored) {
+            // Instructions was plain text; fall back cleanly below.
+        }
+        if (result.isEmpty() && answerNode != null && answerNode.isObject()) {
+            answerNode
+                    .fields()
+                    .forEachRemaining(
+                            e ->
+                                    result.add(
+                                            new SubmissionSummaryQuizAnswer(
+                                                    e.getKey(), e.getValue().asText(""))));
+        }
+        return result;
     }
 
     public OwnActivity activity(long owner) {

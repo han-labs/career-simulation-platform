@@ -78,7 +78,8 @@ public final class ScenarioContracts {
             String emailDeliveryStatus,
             boolean hasCv,
             String cvFileName,
-            Instant appliedAt) {
+            Instant appliedAt,
+            Instant decisionAt) {
         public AnalyticsParticipant(
                 String reference,
                 String displayName,
@@ -121,7 +122,69 @@ public final class ScenarioContracts {
                     null,
                     false,
                     null,
-                    enrolledAt);
+                    enrolledAt,
+                    null);
+        }
+
+        public AnalyticsParticipant(
+                String reference,
+                String displayName,
+                int versionNumber,
+                String status,
+                Instant enrolledAt,
+                Instant completedAt,
+                Long finalizedTasks,
+                Long requiredTasks,
+                String cvSubmissionId,
+                String completionReference,
+                boolean canInvite,
+                RecruitmentContracts.Status invitation,
+                boolean researchAllowed,
+                String applicantName,
+                String applicantEmail,
+                String applicantPhone,
+                String applicantNote,
+                int attemptNumber,
+                boolean resubmittedAfterReview,
+                String reviewStage,
+                Integer cvMatchPercent,
+                String fitSignal,
+                String hrDecision,
+                boolean hasExploreWork,
+                String emailDeliveryStatus,
+                boolean hasCv,
+                String cvFileName,
+                Instant appliedAt) {
+            this(
+                    reference,
+                    displayName,
+                    versionNumber,
+                    status,
+                    enrolledAt,
+                    completedAt,
+                    finalizedTasks,
+                    requiredTasks,
+                    cvSubmissionId,
+                    completionReference,
+                    canInvite,
+                    invitation,
+                    researchAllowed,
+                    applicantName,
+                    applicantEmail,
+                    applicantPhone,
+                    applicantNote,
+                    attemptNumber,
+                    resubmittedAfterReview,
+                    reviewStage,
+                    cvMatchPercent,
+                    fitSignal,
+                    hrDecision,
+                    hasExploreWork,
+                    emailDeliveryStatus,
+                    hasCv,
+                    cvFileName,
+                    appliedAt,
+                    null);
         }
     }
 
@@ -896,4 +959,42 @@ public final class ScenarioContracts {
             String skillCode,
             String skillNameSnapshot,
             Instant submittedAt) {}
+
+    public record SubmissionSummaryDeliverable(
+            String name, String format, String contentText, String contentUrl, String fileName) {}
+
+    public record SubmissionSummaryQuizAnswer(String question, String answer) {}
+
+    public record SubmissionSummaryTask(
+            int position,
+            String taskTitle,
+            String taskType,
+            List<SubmissionSummaryDeliverable> deliverables,
+            List<SubmissionSummaryQuizAnswer> quizAnswers) {}
+
+    public record SubmissionSummary(
+            String enrollmentId,
+            String jobTitle,
+            String jobSlug,
+            String companyName,
+            String status,
+            int attemptNumber,
+            Instant submittedAt,
+            String cvFileName,
+            List<SubmissionSummaryTask> tasks) {}
+
+    public record StudentActivityEntry(
+            String enrollmentId,
+            String slug,
+            String title,
+            String company,
+            String status,
+            String experienceMode,
+            int attemptNumber,
+            Instant enrolledAt,
+            Instant completedAt,
+            String completionId,
+            String cvFileName) {}
+
+    public record StudentActivityResponse(OwnActivity summary, List<StudentActivityEntry> items) {}
 }

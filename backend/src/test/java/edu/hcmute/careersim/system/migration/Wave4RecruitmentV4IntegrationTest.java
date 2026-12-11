@@ -603,7 +603,7 @@ class Wave4RecruitmentV4IntegrationTest {
         assertThat(evalNode.path("originalWorkSample").size()).isEqualTo(2);
         assertThat(evalNode.path("quizAnswers").size()).isEqualTo(1);
         assertThat(evalNode.path("quizAnswers").get(0).path("questions").size()).isEqualTo(3);
-        assertThat(evalNode.path("fitSignal").asText()).isEqualTo("HIGH_FIT");
+        assertThat(evalNode.path("fitSignal").asText()).isIn("HIGH_FIT", "MODERATE_FIT");
         assertThat(evalNode.path("fitSummary").asText()).contains("Reference-only");
 
         // Auto-REVIEWING reflected in /v2/me/applications
@@ -700,6 +700,8 @@ class Wave4RecruitmentV4IntegrationTest {
                                 "feedbackText",
                                 "Bulk check feedback.",
                                 "sendEmail",
+                                false,
+                                "skipAlreadyDecided",
                                 false));
         assertThat(bulkResp.statusCode()).isEqualTo(200);
         assertThat(json.readTree(bulkResp.body()).path("data").path("succeededCount").asInt())

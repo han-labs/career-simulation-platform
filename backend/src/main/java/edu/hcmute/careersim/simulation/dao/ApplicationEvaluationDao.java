@@ -379,6 +379,36 @@ public class ApplicationEvaluationDao {
         return findByEnrollment(enrollmentId, null);
     }
 
+    public record DecisionStatus(String hrDecision, boolean resubmittedAfterReview) {}
+
+    private record EvaluationDetailsPayload(
+            CvMatchDetails cvMatchDetails,
+            Integer rubricWeightedScore,
+            String workExecutiveSummary,
+            QuizEvaluationSummary quizSummary) {}
+
+    public Optional<DecisionStatus> findDecisionStatus(long enrollmentId, long enterpriseId) {
+        return jdbc
+                .query(
+                        """
+                        SELECT eval.hr_decision,
+                               COALESCE(e.resubmitted_after_review, false) AS resubmitted_after_review
+                        FROM public.simulation_enrollment e
+                        JOIN public.scenario_version v ON v.id = e.scenario_version_id
+                        JOIN public.scenario s ON s.id = v.scenario_id
+                        LEFT JOIN public.application_ai_evaluation eval ON eval.enrollment_id = e.id
+                        WHERE e.id = ? AND s.enterprise_id = ?
+                        """,
+                        (r, n) ->
+                                new DecisionStatus(
+                                        r.getString("hr_decision"),
+                                        r.getBoolean("resubmitted_after_review")),
+                        enrollmentId,
+                        enterpriseId)
+                .stream()
+                .findFirst();
+    }
+
     public Optional<ApplicationEvaluation> findByEnrollment(
             long enrollmentId, EnrollmentContext context) {
         return jdbc
@@ -389,7 +419,8 @@ public class ApplicationEvaluationDao {
                                interview_probes_json::text, feedback_draft, hr_decision,
                                feedback_sent_at, provenance, updated_at,
                                fit_signal, fit_summary, work_takeaway, quiz_takeaway,
-                               quiz_summary_json::text, email_delivery_status, email_delivery_error
+                               quiz_summary_json::text, email_delivery_status, email_delivery_error,
+                               evaluation_details_json::text
                         FROM public.application_ai_evaluation
                         WHERE enrollment_id = ?
                         """,
@@ -404,6 +435,13 @@ public class ApplicationEvaluationDao {
                                     context != null && !context.quizAnswers().isEmpty()
                                             ? context.quizAnswers()
                                             : storedQuiz;
+                            String rawDetails = rs.getString("evaluation_details_json");
+                            EvaluationDetailsPayload details =
+                                    rawDetails == null || rawDetails.isBlank()
+                                            ? new EvaluationDetailsPayload(null, null, null, null)
+                                            : CoreValues.convert(
+                                                    CoreValues.json(rawDetails),
+                                                    EvaluationDetailsPayload.class);
                             return new ApplicationEvaluation(
                                     Long.toString(rs.getLong("enrollment_id")),
                                     rs.getObject("cv_match_percent", Integer.class),
@@ -427,7 +465,11 @@ public class ApplicationEvaluationDao {
                                     context != null && context.cvFileId() != null,
                                     context == null ? null : context.cvFileName(),
                                     rs.getString("email_delivery_status"),
-                                    rs.getString("email_delivery_error"));
+                                    rs.getString("email_delivery_error"),
+                                    details.cvMatchDetails(),
+                                    details.rubricWeightedScore(),
+                                    details.workExecutiveSummary(),
+                                    details.quizSummary());
                         },
                         enrollmentId)
                 .stream()
@@ -440,6 +482,13 @@ public class ApplicationEvaluationDao {
 
     public ApplicationEvaluation upsert(ApplicationEvaluation eval, EnrollmentContext context) {
         long enrollmentId = CoreValues.id(eval.enrollmentId());
+        String detailsJson =
+                CoreValues.write(
+                        new EvaluationDetailsPayload(
+                                eval.cvMatchDetails(),
+                                eval.rubricWeightedScore(),
+                                eval.workExecutiveSummary(),
+                                eval.quizSummary()));
         jdbc.update(
                 """
                 INSERT INTO public.application_ai_evaluation(
@@ -447,10 +496,11 @@ public class ApplicationEvaluationDao {
                     work_summary_json, rubric_evidence_json, interview_probes_json,
                     feedback_draft, hr_decision, feedback_sent_at, provenance,
                     fit_signal, fit_summary, work_takeaway, quiz_takeaway,
-                    quiz_summary_json, email_delivery_status, email_delivery_error, updated_at
+                    quiz_summary_json, email_delivery_status, email_delivery_error,
+                    evaluation_details_json, updated_at
                 ) VALUES (
                     ?, ?, CAST(? AS jsonb), CAST(? AS jsonb), CAST(? AS jsonb), CAST(? AS jsonb),
-                    ?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS jsonb), ?, ?, CURRENT_TIMESTAMP
+                    ?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS jsonb), ?, ?, CAST(? AS jsonb), CURRENT_TIMESTAMP
                 )
                 ON CONFLICT (enrollment_id) DO UPDATE SET
                     cv_match_percent = EXCLUDED.cv_match_percent,
@@ -474,6 +524,7 @@ public class ApplicationEvaluationDao {
                     quiz_summary_json = EXCLUDED.quiz_summary_json,
                     email_delivery_status = COALESCE(EXCLUDED.email_delivery_status, public.application_ai_evaluation.email_delivery_status),
                     email_delivery_error = COALESCE(EXCLUDED.email_delivery_error, public.application_ai_evaluation.email_delivery_error),
+                    evaluation_details_json = EXCLUDED.evaluation_details_json,
                     updated_at = CURRENT_TIMESTAMP
                 """,
                 enrollmentId,
@@ -502,7 +553,8 @@ public class ApplicationEvaluationDao {
                 eval.quizTakeaway(),
                 CoreValues.write(eval.quizAnswers() == null ? List.of() : eval.quizAnswers()),
                 eval.emailDeliveryStatus(),
-                eval.emailDeliveryError());
+                eval.emailDeliveryError(),
+                detailsJson);
         return findByEnrollment(enrollmentId, context).orElse(eval);
     }
 
@@ -537,6 +589,11 @@ public class ApplicationEvaluationDao {
                 emailStatus,
                 emailError,
                 enrollmentId);
+        if ("SHORTLISTED".equals(hrDecision) || "NOT_SUITABLE".equals(hrDecision)) {
+            jdbc.update(
+                    "UPDATE public.simulation_enrollment SET resubmitted_after_review = false WHERE id = ? AND resubmitted_after_review = true",
+                    enrollmentId);
+        }
         return findByEnrollment(enrollmentId, context)
                 .orElseThrow(() -> new NotFoundException("Evaluation record not found."));
     }

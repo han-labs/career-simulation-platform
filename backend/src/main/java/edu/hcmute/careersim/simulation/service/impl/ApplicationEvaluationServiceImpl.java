@@ -77,6 +77,20 @@ public class ApplicationEvaluationServiceImpl implements ApplicationEvaluationSe
                 || cached.fitSummary().isBlank()) {
             return true;
         }
+        if (cached.cvMatchDetails() == null) {
+            return true;
+        }
+        if (cached.rubricWeightedScore() == null
+                && context.rubricJson() != null
+                && !context.rubricJson().isBlank()
+                && !"[]".equals(context.rubricJson().strip())) {
+            return true;
+        }
+        if (cached.quizSummary() == null
+                && context.quizAnswers() != null
+                && !context.quizAnswers().isEmpty()) {
+            return true;
+        }
         if (context.cvFileId() == null) {
             return false;
         }
@@ -167,8 +181,11 @@ public class ApplicationEvaluationServiceImpl implements ApplicationEvaluationSe
     @Override
     public BulkDecisionResponse bulkDecide(long actor, BulkDecisionRequest request) {
         long enterpriseId = requireEnterpriseActor(actor, false);
+        boolean skipAlreadyDecided =
+                request.skipAlreadyDecided() == null || request.skipAlreadyDecided();
         var results = new ArrayList<BulkDecisionItemResult>(request.enrollmentIds().size());
         int succeeded = 0;
+        int skipped = 0;
         int failed = 0;
 
         var txTemplate = new TransactionTemplate(transactionManager);
@@ -177,6 +194,26 @@ public class ApplicationEvaluationServiceImpl implements ApplicationEvaluationSe
         for (String rawId : request.enrollmentIds()) {
             try {
                 long enrollmentId = CoreValues.id(rawId);
+                if (skipAlreadyDecided) {
+                    var existingStatus = dao.findDecisionStatus(enrollmentId, enterpriseId);
+                    if (existingStatus.isPresent()) {
+                        var status = existingStatus.get();
+                        boolean decided =
+                                "SHORTLISTED".equals(status.hrDecision())
+                                        || "NOT_SUITABLE".equals(status.hrDecision());
+                        if (decided && !status.resubmittedAfterReview()) {
+                            skipped++;
+                            results.add(
+                                    new BulkDecisionItemResult(
+                                            rawId,
+                                            true,
+                                            "SKIPPED_ALREADY_DECIDED",
+                                            "SKIPPED",
+                                            "Already decided earlier (skipped by safe mode)"));
+                            continue;
+                        }
+                    }
+                }
                 var itemDecision =
                         new ApplicationDecisionRequest(
                                 request.decision(),
@@ -212,6 +249,7 @@ public class ApplicationEvaluationServiceImpl implements ApplicationEvaluationSe
             }
         }
         final int finalSucceeded = succeeded;
+        final int finalSkipped = skipped;
         txTemplate.executeWithoutResult(
                 status ->
                         audit.record(
@@ -219,9 +257,18 @@ public class ApplicationEvaluationServiceImpl implements ApplicationEvaluationSe
                                 "APPLICATION_BULK_DECISION",
                                 "enterprise",
                                 enterpriseId,
-                                Map.of("status", request.decision(), "count", finalSucceeded)));
+                                Map.of(
+                                        "status",
+                                        request.decision(),
+                                        "count",
+                                        finalSucceeded,
+                                        "reason",
+                                        "skipped:"
+                                                + finalSkipped
+                                                + ",override:"
+                                                + (!skipAlreadyDecided))));
         return new BulkDecisionResponse(
-                request.enrollmentIds().size(), succeeded, failed, List.copyOf(results));
+                request.enrollmentIds().size(), succeeded, skipped, failed, List.copyOf(results));
     }
 
     private ApplicationDecisionResult decideSingleInternal(
@@ -334,7 +381,8 @@ public class ApplicationEvaluationServiceImpl implements ApplicationEvaluationSe
                         context.quizAnswers(),
                         context.originalWorkSample(),
                         context.cvFileId() != null,
-                        context.cvFileName());
+                        context.cvFileName(),
+                        context.enterpriseId());
         return dao.upsert(eval, context);
     }
 
