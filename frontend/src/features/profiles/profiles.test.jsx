@@ -358,6 +358,7 @@ it('displays Re-applied attempt badge and HR decision & feedback inside Applicat
           attemptNumber: 2,
           resubmittedAfterReview: true,
           hrDecision: 'SHORTLISTED',
+          jobAvailability: 'ARCHIVED',
           hrFeedback: 'Great system design write-up! Please pick a time slot this week.',
           sharedAt: '2026-12-09T08:00:00Z',
           reviewedAt: '2026-12-09T10:00:00Z',
@@ -371,6 +372,51 @@ it('displays Re-applied attempt badge and HR decision & feedback inside Applicat
   })
   view('/dashboard?tab=applications', 'en', 'STUDENT')
   expect(await screen.findByText(/Attempt #2.*Re-applied/)).toBeTruthy()
+  expect(screen.getByText('Job archived')).toBeTruthy()
   expect(screen.getAllByText('Invited to interview').length).toBeGreaterThanOrEqual(1)
   expect(screen.getByText('Great system design write-up! Please pick a time slot this week.')).toBeTruthy()
+})
+
+it('opens SubmissionSummaryModal from Candidate Activity tab View submitted work button', async () => {
+  apiRequest.mockImplementation(async path => {
+    if (path === '/v2/me/candidate-profile') return profile
+    if (path === '/v2/me/applications') return { items: [], nextBefore: null }
+    if (path === '/v2/guidance/dashboard') {
+      return {
+        enrollments: [
+          {
+            id: '71',
+            scenarioId: '9',
+            scenarioSlug: 'backend-api',
+            metadata: { title: 'Backend Engineer', translations: {} },
+            status: 'COMPLETED',
+            requiredTasks: 1,
+            finalRequiredTasks: 1,
+          },
+        ],
+        assessments: [],
+        completions: [],
+        participation: [],
+        legacyEvaluations: [],
+        activePlan: null,
+      }
+    }
+    if (path === '/v2/enrollments/71/submission-summary') {
+      return {
+        enrollmentId: '71',
+        jobTitle: 'Backend Engineer',
+        companyName: 'TechNova Corp',
+        attemptNumber: 1,
+        submittedAt: '2026-12-09T10:00:00Z',
+        cvOnly: true,
+        tasks: [],
+      }
+    }
+    return {}
+  })
+  view('/dashboard?tab=activity', 'en', 'STUDENT')
+  const viewBtn = await screen.findByRole('button', { name: 'View submitted work' })
+  fireEvent.click(viewBtn)
+  const dialog = await screen.findByRole('dialog', { name: 'Submitted work summary' })
+  expect(await within(dialog).findByText('CV application recorded for employer review.')).toBeTruthy()
 })

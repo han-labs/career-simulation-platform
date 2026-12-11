@@ -816,6 +816,45 @@
   font-weight: 600;
 }
 
+.decision-guard-banner {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid #fcd34d;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 0.875rem;
+}
+
+.decision-guard-banner svg {
+  margin-top: 2px;
+  color: #d97706;
+  flex-shrink: 0;
+}
+
+.decision-guard-content {
+  display: grid;
+  gap: 6px;
+}
+
+.decision-guard-content p {
+  margin: 0;
+  line-height: 1.45;
+  color: #78350f;
+}
+
+.decision-guard-list {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 2px;
+  color: #78350f;
+  font-size: 0.83rem;
+}
+
 @media (max-width: 780px) {
   .analytics-list-toolbar--participants-v4,
   .enterprise-modal-grid2,

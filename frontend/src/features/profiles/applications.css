@@ -270,6 +270,19 @@
   color: #475569;
 }
 
+.application-job-availability-pill {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  color: #475569;
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
 .application-hr-decision {
   margin-bottom: 18px;
   padding: 12px 14px;

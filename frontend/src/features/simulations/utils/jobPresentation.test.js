@@ -11,6 +11,7 @@ import {
   getCompanyInitials,
   getJobRoleTitle,
   getNormalizedMonthlySalaryVnd,
+  isDeadlineExpired,
   isExploreJob,
   localizeLocation,
   matchesLocationFilter,
@@ -118,5 +119,15 @@ describe('jobPresentation utilities', () => {
     for (const track of tracks) {
       expect(t(track)).not.toBe(track)
     }
+  })
+
+  it('detects expired deadlines consistently with wizardUtils T23:59:59.000Z in Asia/Ho_Chi_Minh', () => {
+    const vnMorningOnDec11 = new Date('2026-12-11T01:00:00+07:00')
+    expect(isDeadlineExpired('2026-12-10T23:59:59.000Z', vnMorningOnDec11)).toBe(true)
+    expect(isDeadlineExpired('2026-12-10T23:59:59Z', vnMorningOnDec11)).toBe(true)
+    expect(isDeadlineExpired('2026-12-10', vnMorningOnDec11)).toBe(true)
+    expect(isDeadlineExpired('2026-12-11T23:59:59.000Z', vnMorningOnDec11)).toBe(false)
+    expect(isDeadlineExpired('2026-12-11', vnMorningOnDec11)).toBe(false)
+    expect(isDeadlineExpired('', vnMorningOnDec11)).toBe(false)
   })
 })

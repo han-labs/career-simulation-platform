@@ -450,10 +450,334 @@
   gap: 8px;
 }
 
+/* Wave 6 ATS Compare Modal, Rubric Cards & Quiz Quick Facts */
+.evidence-donut-btn {
+  padding: 4px;
+  border: 1.5px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.evidence-donut-btn:hover,
+.evidence-donut-btn:focus-visible {
+  border-color: #93c5fd;
+  background: #f0f7ff;
+}
+
+.evidence-pillar1-right {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.evidence-ats-bars,
+.ats-factor-bars {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+
+.evidence-ats-bar-item,
+.ats-factor-row {
+  display: grid;
+  gap: 4px;
+}
+
+.evidence-ats-bar-head,
+.ats-factor-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.78rem;
+  color: #334155;
+}
+
+.ats-factor-track {
+  height: 7px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+
+.ats-factor-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #0072bd;
+}
+
+.evidence-chip--missing {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.evidence-rubric-weighted-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #e0f2fe;
+  color: #0369a1;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.evidence-rubric-list {
+  display: grid;
+  gap: 10px;
+}
+
+.evidence-rubric-item-v6 {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+.evidence-rubric-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.evidence-rating-pill,
+.evidence-verdict-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: #f1f5f9;
+  color: #334155;
+}
+
+.evidence-rating-pill--strong,
+.evidence-verdict-pill--aligned { background: #dcfce7; color: #166534; }
+.evidence-rating-pill--adequate { background: #e0f2fe; color: #0369a1; }
+.evidence-rating-pill--partial,
+.evidence-verdict-pill--needs_verify { background: #fef3c7; color: #92400e; }
+.evidence-rating-pill--missing,
+.evidence-verdict-pill--misaligned { background: #fee2e2; color: #991b1b; }
+
+.evidence-criterion-strength,
+.evidence-criterion-gap {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.evidence-criterion-strength { color: #166534; }
+.evidence-criterion-gap { color: #92400e; }
+
+.evidence-knowledge-badge {
+  display: inline-flex;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #e0f2fe;
+  color: #0369a1;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.evidence-quick-facts-box {
+  display: grid;
+  gap: 8px;
+}
+
+.evidence-quick-facts-title {
+  font-size: 0.84rem;
+  color: #0d2444;
+}
+
+.evidence-quick-facts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.evidence-quick-fact-card {
+  display: grid;
+  gap: 2px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+.evidence-quick-fact-card dt {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.evidence-quick-fact-card dd {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 650;
+  color: #0f172a;
+}
+
+.evidence-knowledge-notes {
+  display: grid;
+  gap: 8px;
+}
+
+.evidence-knowledge-row {
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+}
+
+.evidence-knowledge-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.84rem;
+}
+
+.ats-compare-body {
+  display: grid;
+  gap: 16px;
+}
+
+.ats-compare-summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 18px;
+  align-items: center;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid #dbe4f0;
+  background: #f8fafc;
+}
+
+.ats-compare-overall {
+  display: grid;
+  justify-items: center;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+}
+
+.ats-compare-overall strong {
+  font-size: 1.75rem;
+  color: #0d2444;
+  font-variant-numeric: tabular-nums;
+}
+
+.ats-methodology-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e3a8a;
+  font-size: 0.84rem;
+}
+
+.ats-keyword-matrix {
+  display: grid;
+  gap: 10px;
+}
+
+.ats-keyword-matrix strong {
+  font-size: 0.82rem;
+  color: #0d2444;
+}
+
+.ats-highlights-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.ats-highlight-col {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+.ats-col-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #0d2444;
+}
+
+.ats-col-head h3 {
+  margin: 0;
+  font-size: 0.94rem;
+}
+
+.ats-snippet-list {
+  display: grid;
+  gap: 8px;
+}
+
+.ats-snippet-card {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+}
+
+.ats-snippet-card--cv {
+  border-left: 3px solid #16a34a;
+}
+
+.ats-snippet-text {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: #1e293b;
+}
+
+.ats-highlight {
+  background: #fef08a;
+  color: #0f172a;
+  padding: 1px 3px;
+  border-radius: 3px;
+  font-weight: 700;
+}
+
+.ats-snippet-tags {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #15803d;
+}
+
 @media (max-width: 780px) {
   .evidence-snapshot-cards,
   .evidence-skills-split,
-  .evidence-pillar1-layout {
+  .evidence-pillar1-layout,
+  .evidence-ats-bars,
+  .ats-factor-bars,
+  .ats-compare-summary,
+  .ats-highlights-grid {
     grid-template-columns: 1fr;
   }
 }

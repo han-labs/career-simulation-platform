@@ -141,3 +141,48 @@ it('renders editorial JD without task outline mixed in Tab 1 and switches cleanl
   fireEvent.click(screen.getByRole('tab', { name: 'Mô tả công việc (JD)' }))
   expect(screen.getByText('Phát triển giao diện React chuẩn mực')).toBeTruthy()
 })
+
+it('shows Expired badge and blocks new Apply when deadline passed while allowing completed submissions to view results', () => {
+  const expiredMeta = { ...bilingualMetadata, applicationDeadline: '2025-01-10T00:00:00Z' }
+  const { rerender } = render(
+    <I18nProvider initialLocale="en">
+      <MemoryRouter>
+        <JobDetailView
+          catalog={bilingualCatalog}
+          metadata={expiredMeta}
+          existingEnrollment={null}
+          savedList={{ data: null }}
+          isSaved={false}
+          busy={false}
+          onApply={vi.fn()}
+          onBookmark={vi.fn()}
+        />
+      </MemoryRouter>
+    </I18nProvider>,
+  )
+
+  expect(screen.getByText('Expired')).toBeTruthy()
+  const blockedButtons = screen.getAllByRole('button', { name: 'Application expired' })
+  expect(blockedButtons.every(btn => btn.disabled)).toBe(true)
+
+  rerender(
+    <I18nProvider initialLocale="en">
+      <MemoryRouter>
+        <JobDetailView
+          catalog={bilingualCatalog}
+          metadata={expiredMeta}
+          existingEnrollment={{ id: '77', status: 'COMPLETED', attemptNumber: 1 }}
+          savedList={{ data: null }}
+          isSaved={false}
+          busy={false}
+          onApply={vi.fn()}
+          onReapply={vi.fn()}
+          onBookmark={vi.fn()}
+        />
+      </MemoryRouter>
+    </I18nProvider>,
+  )
+
+  expect(screen.getAllByRole('button', { name: 'View submitted application' }).every(btn => !btn.disabled)).toBe(true)
+  expect(screen.queryByRole('button', { name: 'Re-apply / Try again' })).toBeNull()
+})

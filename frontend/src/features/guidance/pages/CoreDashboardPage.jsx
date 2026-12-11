@@ -7,6 +7,7 @@ import { useI18n } from '../../../shared/i18n/useI18n.js'
 import Button from '../../../shared/ui/Button.jsx'
 import RecruitmentInbox from '../../enterprise/RecruitmentInbox.jsx'
 import ProfileStatus from '../../profiles/ProfileStatus.jsx'
+import SubmissionSummaryModal from '../../simulations/components/SubmissionSummaryModal.jsx'
 import '../../profiles/profiles.css'
 
 function ActivityPanel({ title, icon: Icon, children }) {
@@ -19,6 +20,7 @@ function ActivityPanel({ title, icon: Icon, children }) {
 export default function CoreDashboardPage({ embedded = false }) {
   const { t, locale } = useI18n()
   const [data, setData] = useState(null), [error, setError] = useState(''), [busy, setBusy] = useState(false)
+  const [summaryEnrollmentId, setSummaryEnrollmentId] = useState(null)
   useEffect(() => { let active = true; apiRequest('/v2/guidance/dashboard').then(d => { if (active) setData(d) }).catch(e => { if (active) setError(e.message) }); return () => { active = false } }, [])
   async function plan(event) { event.preventDefault(); setBusy(true); setError(''); const form = new FormData(event.currentTarget); try { await command('/v2/plans/confirm', { expectedActivePlanId: data.activePlan?.id ?? null, expectedRevision: data.activePlan?.revision ?? null, title: form.get('title'), steps: form.get('steps').split('\n').filter(s => s.trim()) }); setData(await apiRequest('/v2/guidance/dashboard')) } catch (e) { setError(e.message) } finally { setBusy(false) } }
   const practiced = data ? [...new Set(data.participation.map(p => p.skillNameSnapshot))] : []
@@ -38,7 +40,18 @@ export default function CoreDashboardPage({ embedded = false }) {
             {data.enrollments.length ? <ul className="activity-list">{data.enrollments.map(e => <li key={e.id}>
               <div className="activity-item-heading">
                 <Link to={`/simulations/enrolled/attempt?enrollment=${e.id}`}>{localized(e.metadata, locale, 'title')} <ArrowUpRight aria-hidden="true" /></Link>
-                <ProfileStatus value={e.status} />
+                <div className="activity-item-actions">
+                  {e.status === 'COMPLETED' && (
+                    <Button
+                      type="button"
+                      variant="quiet"
+                      onClick={() => setSummaryEnrollmentId(e.id)}
+                    >
+                      {t('View submitted work')}
+                    </Button>
+                  )}
+                  <ProfileStatus value={e.status} />
+                </div>
               </div>
               <div className="activity-progress-label"><span>{t('Required tasks submitted')}</span><strong>{e.finalRequiredTasks}/{e.requiredTasks}</strong></div>
               <progress aria-label={t('Required tasks submitted')} max={e.requiredTasks || 1} value={e.finalRequiredTasks} />
@@ -54,11 +67,29 @@ export default function CoreDashboardPage({ embedded = false }) {
             </li>)}</ul> : <div className="profile-empty"><p>{t('No assessment results yet.')}</p><Link to="/assessment">{t('Career Assessments')}</Link></div>}
           </ActivityPanel>
           <ActivityPanel title={t('Completions')} icon={Award}>
-            {data.completions.length ? <ul className="activity-list">{data.completions.map(c => <li key={c.id}>
-              <div className="activity-item-heading"><strong>{c.certificateSnapshot.scenarioTitle}</strong>
-                <time dateTime={c.completedAt}>{new Date(c.completedAt).toLocaleDateString(locale)}</time></div>
-              {c.resumeSnippetText && <p>{c.resumeSnippetText}</p>}
-            </li>)}</ul> : <p className="profile-empty">{t('No completed experiences yet.')}</p>}
+            {data.completions.length ? <ul className="activity-list">{data.completions.map(c => {
+              const matchedId = c.enrollmentId || data.enrollments.find(e => e.completionId === c.id)?.id
+              return (
+                <li key={c.id}>
+                  <div className="activity-item-heading">
+                    <strong>{c.certificateSnapshot?.scenarioTitle || localized(c.metadata, locale, 'title') || ''}</strong>
+                    <div className="activity-item-actions">
+                      <time dateTime={c.completedAt}>{new Date(c.completedAt).toLocaleDateString(locale)}</time>
+                      {matchedId && (
+                        <Button
+                          type="button"
+                          variant="quiet"
+                          onClick={() => setSummaryEnrollmentId(matchedId)}
+                        >
+                          {t('View submitted work')}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                  {c.resumeSnippetText && <p>{c.resumeSnippetText}</p>}
+                </li>
+              )
+            })}</ul> : <p className="profile-empty">{t('No completed experiences yet.')}</p>}
           </ActivityPanel>
           {data.legacyEvaluations.length > 0 && <ActivityPanel title={t('Legacy evaluations (historical scores)')} icon={Layers3}>
             <ul className="activity-list">{data.legacyEvaluations.map(({ data: e }) =>
@@ -84,5 +115,11 @@ export default function CoreDashboardPage({ embedded = false }) {
         </aside>
       </div>
     </>}
+    {summaryEnrollmentId && (
+      <SubmissionSummaryModal
+        enrollmentId={summaryEnrollmentId}
+        onClose={() => setSummaryEnrollmentId(null)}
+      />
+    )}
   </section>
 }

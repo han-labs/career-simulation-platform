@@ -175,12 +175,81 @@ it('handles error with retry, opens inline Hide action, and confirms Delete with
   const confirmDialog = await screen.findByRole('dialog', { name: 'Delete job post?' })
   fireEvent.click(confirmDialog.querySelector('button.cs-button--danger'))
   expect(await screen.findByText(/Cannot delete a job that already has applicants/)).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Hide job instead' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Close / Hide job' }))
+  await waitFor(() =>
+    expect(command).toHaveBeenCalledWith(
+      '/v2/enterprise/scenarios/1/availability',
+      { status: 'SUSPENDED' },
+      5,
+    ),
+  )
+})
+
+it('shows Expired deadline badge, filters Archived tab excluding All, restores archived jobs, and offers Close/Archive options when deleting job with applicants', async () => {
+  const archivedAndExpiredVersions = [
+    {
+      ...sampleVersions[0],
+      metadata: { ...sampleVersions[0].metadata, applicationDeadline: '2025-01-15T00:00:00Z' },
+    },
+    {
+      id: '103',
+      scenarioId: '3',
+      versionNumber: 1,
+      status: 'PUBLISHED',
+      availabilityStatus: 'ARCHIVED',
+      revision: 1,
+      scenarioRevision: 4,
+      metadata: {
+        title: 'Legacy DevOps',
+        targetRole: 'DevOps Engineer',
+        careerTrack: 'Cloud',
+        experienceLevel: 'Senior',
+        workMode: 'REMOTE',
+        salaryNegotiable: true,
+        estimatedMinutes: 45,
+      },
+    },
+  ]
+
+  apiRequest.mockImplementation(url => {
+    if (url === '/v2/enterprises/me') return Promise.resolve(member)
+    if (url === '/v2/enterprise/scenario-versions') return Promise.resolve(archivedAndExpiredVersions)
+    if (url === '/v2/enterprises/11/participation-summary') {
+      return Promise.resolve([{ scenarioId: '1', scenarioVersionId: '101', enrollments: 6 }])
+    }
+    return Promise.resolve([])
+  })
+  command.mockResolvedValue(true)
+
+  renderHub('en')
+  expect(await screen.findByText('Backend Java Engineer')).toBeTruthy()
+  expect(screen.getByText('Expired')).toBeTruthy()
+  // Archived published job is excluded from All (1) active tab
+  expect(screen.queryByText('DevOps Engineer')).toBeNull()
+  expect(screen.getByRole('tab', { name: /All \(1\)/ })).toBeTruthy()
+
+  // Delete on job with applicants opens 2-option safe guard with Close / Hide & Archive
+  fireEvent.click(screen.getByRole('button', { name: 'Delete (Backend Java Engineer)' }))
+  const guardDialog = await screen.findByRole('dialog', { name: 'Cannot delete job with applicants' })
+  expect(guardDialog.querySelector('button.cs-button--danger')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Archive job' }))
   await waitFor(() =>
     expect(command).toHaveBeenCalledWith(
       '/v2/enterprise/scenarios/1/availability',
       { status: 'ARCHIVED' },
       5,
+    ),
+  )
+
+  // Archived tab shows archived job and Restore sets AVAILABLE
+  fireEvent.click(screen.getByRole('tab', { name: /Archived \(1\)/ }))
+  expect(await screen.findByText('DevOps Engineer')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Restore (DevOps Engineer)' }))
+  await waitFor(() =>
+    expect(command).toHaveBeenCalledWith(
+      '/v2/enterprise/scenarios/3/availability',
+      { status: 'AVAILABLE' },
+      4,
     ),
   )
 })

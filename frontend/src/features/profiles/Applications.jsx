@@ -71,6 +71,11 @@ function ApplicationCard({ entry, date, t, locale }) {
                 {t(hrDecisionLabel)}
               </span>
             )}
+            {(entry.jobAvailability === 'ARCHIVED' || entry.jobAvailability === 'SUSPENDED') && (
+              <span className="application-job-availability-pill" data-availability={entry.jobAvailability}>
+                {t(entry.jobAvailability === 'ARCHIVED' ? 'Job archived' : 'Job closed')}
+              </span>
+            )}
             {!entry.sharingActive && <span>{t('Sharing inactive')}</span>}
           </span>
           <span className="application-track-cta">

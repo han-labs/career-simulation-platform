@@ -287,6 +287,38 @@ export function formatWorkMode(mode, t) {
   return ''
 }
 
+function toTimeZoneDateKey(date, timeZone) {
+  return new Intl.DateTimeFormat('en-CA', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    timeZone,
+  }).format(date)
+}
+
+export function isDeadlineExpired(isoString, now = new Date()) {
+  if (!isoString) return false
+  const raw = typeof isoString === 'string' ? isoString.trim() : ''
+  const todayDate = now instanceof Date ? now : new Date(now)
+  if (Number.isNaN(todayDate.getTime())) return false
+  const todayVn = toTimeZoneDateKey(todayDate, 'Asia/Ho_Chi_Minh')
+
+  // wizardUtils encodes date-only deadlines as YYYY-MM-DDT23:59:59(.000)?Z; keep parity with backend LocalDate VN check.
+  if (raw && /^\d{4}-\d{2}-\d{2}(?:$|[T\s](?:00:00:00|23:59:59)(?:\.\d+)?Z?$)/.test(raw)) {
+    return raw.slice(0, 10) < todayVn
+  }
+
+  const deadlineDate = isoString instanceof Date ? isoString : new Date(raw)
+  if (Number.isNaN(deadlineDate.getTime())) return false
+  const deadlineVn = toTimeZoneDateKey(deadlineDate, 'Asia/Ho_Chi_Minh')
+  if (deadlineVn < todayVn) return true
+  const deadlineUtc = toTimeZoneDateKey(deadlineDate, 'UTC')
+  if (deadlineUtc < todayVn) {
+    return deadlineDate.getTime() < todayDate.getTime() || deadlineDate.getUTCHours() >= 22
+  }
+  return false
+}
+
 export function formatDeadline(isoString, locale = 'en') {
   if (!isoString) return ''
   const date = new Date(isoString)
@@ -339,6 +371,7 @@ export function normalizeJobCardItem(item, defaults = {}) {
     salaryNegotiable: meta.salaryNegotiable ?? item.salaryNegotiable,
     applicationDeadline: meta.applicationDeadline ?? item.applicationDeadline,
     experienceMode: meta.experienceMode ?? item.experienceMode ?? '',
+    availabilityStatus: item.availabilityStatus ?? meta.availabilityStatus ?? '',
     translations: meta.translations ?? item.translations,
     skills: item.skills?.length ? item.skills : (meta.skills || []),
     taskOutline: item.taskOutline || [],
