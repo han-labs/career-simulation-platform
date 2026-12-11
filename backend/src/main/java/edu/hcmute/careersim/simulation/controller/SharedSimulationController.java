@@ -31,8 +31,10 @@ public class SharedSimulationController {
 
     @GetMapping("/submissions/{id}/cv")
     public org.springframework.http.ResponseEntity<byte[]> submissionCv(
-            Principal p, @PathVariable String id) {
+            Principal p,
+            @PathVariable String id,
+            @RequestParam(defaultValue = "false") boolean inline) {
         return edu.hcmute.careersim.common.storage.ProfileFileResponse.of(
-                simulations.submissionCv(actors.require(p).id(), CoreValues.id(id)));
+                simulations.submissionCv(actors.require(p).id(), CoreValues.id(id)), inline);
     }
 }

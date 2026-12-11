@@ -61,7 +61,13 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
-    public ResponseEntity<ErrorResponse> integrity(HttpServletRequest request) {
+    public ResponseEntity<ErrorResponse> integrity(
+            org.springframework.dao.DataIntegrityViolationException exception,
+            HttpServletRequest request) {
+        log.warn(
+                "Data integrity violation at {}: {}",
+                request.getRequestURI(),
+                exception.getMostSpecificCause().getMessage());
         return ResponseEntity.status(409)
                 .body(
                         ErrorResponse.of(

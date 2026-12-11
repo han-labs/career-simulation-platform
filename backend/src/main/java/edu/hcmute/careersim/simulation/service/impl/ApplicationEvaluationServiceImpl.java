@@ -17,14 +17,18 @@ import edu.hcmute.careersim.simulation.dao.RecruitmentDao;
 import edu.hcmute.careersim.simulation.domain.ApplicationReviewStage;
 import edu.hcmute.careersim.simulation.dto.ApplicationEvaluationContracts.*;
 import edu.hcmute.careersim.simulation.service.ApplicationEvaluationService;
+import java.text.Normalizer;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -34,6 +38,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 @RequiredArgsConstructor
 public class ApplicationEvaluationServiceImpl implements ApplicationEvaluationService {
+    private static final Logger log =
+            LoggerFactory.getLogger(ApplicationEvaluationServiceImpl.class);
     private static final int MAX_CV_TEXT_CHARS = 15_000;
 
     private final ActorAccess actors;
@@ -54,8 +60,36 @@ public class ApplicationEvaluationServiceImpl implements ApplicationEvaluationSe
         var context = dao.loadOwnedContext(enrollmentId, enterpriseId);
         // Auto-record REVIEWING milestone when HR opens Candidate Evaluation
         dao.recordStageIfAbsent(enrollmentId, ApplicationReviewStage.REVIEWING, actor);
-        return dao.findByEnrollment(enrollmentId, context)
-                .orElseGet(() -> generateAndPersist(context));
+        var cachedOpt = dao.findByEnrollment(enrollmentId, context);
+        if (cachedOpt.isPresent()) {
+            ApplicationEvaluation cached = cachedOpt.get();
+            if (!needsRecompute(cached, context)) {
+                return cached;
+            }
+        }
+        return generateAndPersist(context);
+    }
+
+    private boolean needsRecompute(ApplicationEvaluation cached, EnrollmentContext context) {
+        if (cached.fitSignal() == null
+                || cached.fitSignal().isBlank()
+                || cached.fitSummary() == null
+                || cached.fitSummary().isBlank()) {
+            return true;
+        }
+        if (context.cvFileId() == null) {
+            return false;
+        }
+        if (cached.cvMatchPercent() == null) {
+            return true;
+        }
+        if (cached.cvMatchPercent() == 0 && "FALLBACK".equalsIgnoreCase(cached.provenance())) {
+            String cvText = extractCvEvidenceText(context);
+            return ai.estimateDeterministicCvMatch(
+                            context.jdSkills(), context.jobDescription(), cvText)
+                    > 0;
+        }
+        return false;
     }
 
     @Override
@@ -305,23 +339,53 @@ public class ApplicationEvaluationServiceImpl implements ApplicationEvaluationSe
     }
 
     private String extractCvEvidenceText(EnrollmentContext context) {
+        String profileSummary =
+                context.candidateProfileSummary() == null
+                        ? ""
+                        : context.candidateProfileSummary().strip();
         if (context.cvFileId() != null) {
             try {
                 var download = fileAssets.readAssociated(context.cvFileId());
-                try (PDDocument doc = Loader.loadPDF(download.bytes())) {
-                    String text = new PDFTextStripper().getText(doc);
-                    if (text != null && !text.isBlank()) {
-                        String stripped = text.strip();
-                        return stripped.length() <= MAX_CV_TEXT_CHARS
-                                ? stripped
-                                : stripped.substring(0, MAX_CV_TEXT_CHARS);
+                String mime =
+                        download.asset().mimeType() == null
+                                ? ""
+                                : download.asset().mimeType().toLowerCase(Locale.ROOT);
+                if (mime.contains("pdf")
+                        || mime.isBlank()
+                        || "application/octet-stream".equals(mime)) {
+                    try (PDDocument doc = Loader.loadPDF(download.bytes())) {
+                        PDFTextStripper stripper = new PDFTextStripper();
+                        stripper.setSortByPosition(true);
+                        String rawText = stripper.getText(doc);
+                        String normalized = normalizeExtractedText(rawText);
+                        if (!normalized.isBlank()) {
+                            String combined =
+                                    normalized.length() < 40 && !profileSummary.isBlank()
+                                            ? normalized + "\n" + profileSummary
+                                            : normalized;
+                            return combined.length() <= MAX_CV_TEXT_CHARS
+                                    ? combined
+                                    : combined.substring(0, MAX_CV_TEXT_CHARS);
+                        }
                     }
                 }
-            } catch (Exception ignored) {
-                // Fall back to structured candidate profile summary cleanly when PDF parsing fails.
+            } catch (Exception ex) {
+                log.warn(
+                        "Unable to extract PDF text for cvFileId={}: {}",
+                        context.cvFileId(),
+                        ex.getMessage());
             }
         }
-        return context.candidateProfileSummary() == null ? "" : context.candidateProfileSummary();
+        return profileSummary;
+    }
+
+    private static String normalizeExtractedText(String raw) {
+        if (raw == null || raw.isBlank()) return "";
+        return Normalizer.normalize(raw, Normalizer.Form.NFKC)
+                .replace('\u00A0', ' ')
+                .replaceAll("[\\t\\x0B\\f\\r]+", " ")
+                .replaceAll(" +", " ")
+                .strip();
     }
 
     private long requireEnterpriseActor(long actor, boolean lock) {

@@ -262,12 +262,16 @@ public class ApplicationEvaluationDao {
                                             row.taskType(),
                                             new ArrayList<>()));
             if (row.defName() != null) {
+                String normalizedContentText =
+                        row.contentText() != null
+                                ? row.contentText()
+                                : ("JSON".equals(row.defFormat()) ? row.contentJson() : null);
                 task.deliverables()
                         .add(
                                 new DeliverableEvidence(
                                         row.defName(),
                                         row.defFormat(),
-                                        row.contentText(),
+                                        normalizedContentText,
                                         row.contentUrl(),
                                         row.fileAssetId() == null
                                                 ? null
@@ -455,7 +459,12 @@ public class ApplicationEvaluationDao {
                     rubric_evidence_json = EXCLUDED.rubric_evidence_json,
                     interview_probes_json = EXCLUDED.interview_probes_json,
                     feedback_draft = COALESCE(EXCLUDED.feedback_draft, public.application_ai_evaluation.feedback_draft),
-                    hr_decision = EXCLUDED.hr_decision,
+                    hr_decision = CASE
+                        WHEN public.application_ai_evaluation.hr_decision IS NOT NULL
+                             AND public.application_ai_evaluation.hr_decision <> 'PENDING'
+                        THEN public.application_ai_evaluation.hr_decision
+                        ELSE EXCLUDED.hr_decision
+                    END,
                     feedback_sent_at = COALESCE(EXCLUDED.feedback_sent_at, public.application_ai_evaluation.feedback_sent_at),
                     provenance = EXCLUDED.provenance,
                     fit_signal = EXCLUDED.fit_signal,

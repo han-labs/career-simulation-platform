@@ -2,8 +2,14 @@ package edu.hcmute.careersim.simulation.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import edu.hcmute.careersim.common.ai.AiFeatureRegionAccess;
+import edu.hcmute.careersim.common.ai.AiProviderHttpClient;
+import edu.hcmute.careersim.common.ai.AiRegionKey;
+import edu.hcmute.careersim.common.ai.AiRegionRuntimeConfig;
+import edu.hcmute.careersim.common.ai.AiRegionUsageRecord;
 import edu.hcmute.careersim.simulation.dto.ApplicationEvaluationContracts.*;
 import java.net.http.HttpClient;
+import java.text.Normalizer;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
@@ -28,12 +34,87 @@ public class ApplicationEvaluationAiAdapter {
             Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}");
     private static final Pattern PHONE_PATTERN =
             Pattern.compile("(?:\\+?84|0)(?:[\\s.-]?\\d){8,10}");
+    private static final Map<String, List<String>> SKILL_SYNONYMS = buildSkillSynonyms();
+    private static final Set<String> SKILL_STOPWORDS =
+            Set.of(
+                    "and",
+                    "or",
+                    "with",
+                    "the",
+                    "for",
+                    "of",
+                    "in",
+                    "to",
+                    "a",
+                    "an",
+                    "on",
+                    "at",
+                    "by",
+                    "from",
+                    "using",
+                    "based",
+                    "basic",
+                    "strong",
+                    "experience",
+                    "skills",
+                    "knowledge",
+                    "systems",
+                    "tools",
+                    "engineering",
+                    "development");
+    private static final List<String> COMMON_IT_SKILLS =
+            List.of(
+                    "Java",
+                    "Spring Boot",
+                    "PostgreSQL",
+                    "SQL",
+                    "MySQL",
+                    "MongoDB",
+                    "Redis",
+                    "REST API",
+                    "GraphQL",
+                    "Microservices",
+                    "React",
+                    "Next.js",
+                    "TypeScript",
+                    "JavaScript",
+                    "HTML",
+                    "CSS",
+                    "Node.js",
+                    "NestJS",
+                    "Python",
+                    "FastAPI",
+                    "Django",
+                    "Flask",
+                    "PyTorch",
+                    "TensorFlow",
+                    "LLM & Prompting",
+                    "RAG",
+                    "Evaluation",
+                    "MLOps",
+                    "Agentic Systems",
+                    "Vector DB",
+                    "Docker",
+                    "Kubernetes",
+                    "CI/CD",
+                    "Git",
+                    "AWS",
+                    "GCP",
+                    "Azure",
+                    "Linux",
+                    "JUnit",
+                    "Playwright",
+                    "Selenium",
+                    "Figma",
+                    "Scrum");
 
     private final ObjectMapper objectMapper;
     private final RestClient restClient;
+    private final RestClient.Builder restClientBuilder;
     private final String provider;
     private final String apiKey;
     private final String model;
+    private AiFeatureRegionAccess aiRegions;
 
     @Autowired
     public ApplicationEvaluationAiAdapter(
@@ -45,12 +126,12 @@ public class ApplicationEvaluationAiAdapter {
             @Value("${app.ai.gemini.base-url:https://generativelanguage.googleapis.com/v1beta}")
                     String baseUrl,
             @Value("${app.ai.timeout-seconds:15}") int timeoutSeconds) {
-        this(
-                objectMapper,
-                buildClient(restClientBuilder, baseUrl, timeoutSeconds),
-                provider,
-                apiKey,
-                model);
+        this.objectMapper = objectMapper;
+        this.restClientBuilder = restClientBuilder;
+        this.restClient = buildClient(restClientBuilder, baseUrl, timeoutSeconds);
+        this.provider = provider == null ? "disabled" : provider.trim();
+        this.apiKey = apiKey == null ? "" : apiKey.trim();
+        this.model = model == null || model.isBlank() ? "gemini-2.5-flash" : model.trim();
     }
 
     ApplicationEvaluationAiAdapter(
@@ -60,10 +141,32 @@ public class ApplicationEvaluationAiAdapter {
             String apiKey,
             String model) {
         this.objectMapper = objectMapper;
+        this.restClientBuilder = RestClient.builder();
         this.restClient = restClient;
         this.provider = provider == null ? "disabled" : provider.trim();
         this.apiKey = apiKey == null ? "" : apiKey.trim();
         this.model = model == null || model.isBlank() ? "gemini-2.5-flash" : model.trim();
+    }
+
+    @Autowired(required = false)
+    public void setAiRegions(AiFeatureRegionAccess aiRegions) {
+        this.aiRegions = aiRegions;
+    }
+
+    public int estimateDeterministicCvMatch(
+            List<String> jdSkills, String jobDescription, String cvEvidenceText) {
+        List<String> targetSkills = resolveTargetSkills(jdSkills, jobDescription);
+        String cvNorm = normalizeForMatch(cvEvidenceText);
+        if (targetSkills.isEmpty() || cvNorm.isBlank()) {
+            return 0;
+        }
+        int hits = 0;
+        for (String skill : targetSkills) {
+            if (containsSkillKeyword(cvNorm, skill)) {
+                hits++;
+            }
+        }
+        return (int) Math.round((hits * 100.0) / targetSkills.size());
     }
 
     private static RestClient buildClient(
@@ -118,20 +221,39 @@ public class ApplicationEvaluationAiAdapter {
             List<SubmittedTaskEvidence> originalWorkSample,
             boolean hasCv,
             String cvFileName) {
-        if (!"gemini".equalsIgnoreCase(provider) || apiKey.isBlank()) {
-            return deterministicFallback(
+        long startedAtNanos = System.nanoTime();
+        Optional<AiRegionRuntimeConfig> regionConfig =
+                aiRegions == null
+                        ? Optional.empty()
+                        : aiRegions.runtimeConfig(AiRegionKey.HR_FIT_EVALUATION);
+        EffectiveRuntime runtime = resolveRuntime(regionConfig);
+        if (!runtime.enabled() || runtime.apiKey().isBlank()) {
+            ApplicationEvaluation fallback =
+                    deterministicFallback(
+                            enrollmentId,
+                            targetRole,
+                            experienceMode,
+                            jdSkills,
+                            jobDescription,
+                            cvEvidenceText,
+                            workSampleText,
+                            rubricJson,
+                            quizAnswers,
+                            originalWorkSample,
+                            hasCv,
+                            cvFileName);
+            recordTelemetry(
+                    runtime.disabledByConfig() ? "DISABLED" : "FALLBACK",
+                    "deterministic-rubric-v2",
+                    "FALLBACK",
+                    elapsedMs(startedAtNanos),
                     enrollmentId,
-                    targetRole,
-                    experienceMode,
-                    jdSkills,
-                    jobDescription,
-                    cvEvidenceText,
-                    workSampleText,
-                    rubricJson,
-                    quizAnswers,
-                    originalWorkSample,
-                    hasCv,
-                    cvFileName);
+                    "3-pillar fit evaluation (CV match "
+                            + (fallback.cvMatchPercent() == null
+                                    ? "N/A"
+                                    : fallback.cvMatchPercent() + "%")
+                            + ")");
+            return fallback;
         }
         try {
             String safeCv = stripPii(cvEvidenceText);
@@ -183,41 +305,57 @@ public class ApplicationEvaluationAiAdapter {
                                     truncate(safeWork, 8000),
                                     truncate(safeQuiz, 3000));
 
-            JsonNode response =
-                    restClient
-                            .post()
-                            .uri("/models/{model}:generateContent", model)
-                            .header("x-goog-api-key", apiKey)
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .body(
-                                    Map.of(
-                                            "contents",
-                                            List.of(
-                                                    Map.of(
-                                                            "role",
-                                                            "user",
-                                                            "parts",
-                                                            List.of(Map.of("text", prompt)))),
-                                            "generationConfig",
-                                            Map.of(
-                                                    "responseMimeType",
-                                                    "application/json",
-                                                    "temperature",
-                                                    0.2,
-                                                    "maxOutputTokens",
-                                                    2200)))
-                            .retrieve()
-                            .body(JsonNode.class);
+            String rawText;
+            if (runtime.useInjectedDefaultGeminiClient()) {
+                JsonNode response =
+                        restClient
+                                .post()
+                                .uri("/models/{model}:generateContent", runtime.modelName())
+                                .header("x-goog-api-key", runtime.apiKey())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .body(
+                                        Map.of(
+                                                "contents",
+                                                List.of(
+                                                        Map.of(
+                                                                "role",
+                                                                "user",
+                                                                "parts",
+                                                                List.of(Map.of("text", prompt)))),
+                                                "generationConfig",
+                                                Map.of(
+                                                        "responseMimeType",
+                                                        "application/json",
+                                                        "temperature",
+                                                        0.2,
+                                                        "maxOutputTokens",
+                                                        2200)))
+                                .retrieve()
+                                .body(JsonNode.class);
 
-            String rawText =
-                    response.path("candidates")
-                            .path(0)
-                            .path("content")
-                            .path("parts")
-                            .path(0)
-                            .path("text")
-                            .asText("");
-            JsonNode parsed = objectMapper.readTree(rawText);
+                rawText =
+                        response.path("candidates")
+                                .path(0)
+                                .path("content")
+                                .path("parts")
+                                .path(0)
+                                .path("text")
+                                .asText("");
+            } else {
+                rawText =
+                        AiProviderHttpClient.generateContent(
+                                restClientBuilder,
+                                runtime.provider(),
+                                runtime.baseUrl(),
+                                runtime.apiKey(),
+                                runtime.modelName(),
+                                prompt,
+                                true,
+                                0.2,
+                                2200,
+                                runtime.timeoutMs());
+            }
+            JsonNode parsed = objectMapper.readTree(AiProviderHttpClient.stripCodeFence(rawText));
             if (!parsed.isObject()) {
                 throw new IllegalStateException("Malformed AI JSON payload.");
             }
@@ -226,6 +364,28 @@ public class ApplicationEvaluationAiAdapter {
                     new CvMatchBreakdown(
                             stringList(parsed.path("matchedOnCv")),
                             stringList(parsed.path("missingOnCvOrVerifyInWorkSample")));
+            if (hasCv && cvEvidenceText != null && !cvEvidenceText.isBlank()) {
+                int detMatch =
+                        estimateDeterministicCvMatch(jdSkills, jobDescription, cvEvidenceText);
+                if (match == 0 && detMatch > 0) {
+                    ApplicationEvaluation detEval =
+                            deterministicFallback(
+                                    enrollmentId,
+                                    targetRole,
+                                    experienceMode,
+                                    jdSkills,
+                                    jobDescription,
+                                    cvEvidenceText,
+                                    workSampleText,
+                                    rubricJson,
+                                    quizAnswers,
+                                    originalWorkSample,
+                                    hasCv,
+                                    cvFileName);
+                    match = detEval.cvMatchPercent() == null ? detMatch : detEval.cvMatchPercent();
+                    breakdown = detEval.cvMatchBreakdown();
+                }
+            }
             List<RubricAssessmentItem> rubricItems = new ArrayList<>();
             if (parsed.path("rubricAssessment").isArray()) {
                 for (JsonNode r : parsed.path("rubricAssessment")) {
@@ -246,45 +406,69 @@ public class ApplicationEvaluationAiAdapter {
                                 + match
                                 + "%), submitted deliverables, and screening quiz signals.";
             }
-            return new ApplicationEvaluation(
+            var result =
+                    new ApplicationEvaluation(
+                            enrollmentId,
+                            match,
+                            breakdown,
+                            stringList(parsed.path("objectiveWorkSummary")),
+                            rubricItems,
+                            stringList(parsed.path("suggestedInterviewQuestions")),
+                            null,
+                            "PENDING",
+                            null,
+                            "AI",
+                            Instant.now(),
+                            fitSignal,
+                            fitSummary,
+                            parsed.path("workTakeaway").asText("").strip(),
+                            parsed.path("quizTakeaway").asText("").strip(),
+                            quizAnswers == null ? List.of() : List.copyOf(quizAnswers),
+                            originalWorkSample == null
+                                    ? List.of()
+                                    : List.copyOf(originalWorkSample),
+                            hasCv,
+                            cvFileName,
+                            null,
+                            null);
+            recordTelemetry(
+                    runtime.provider(),
+                    runtime.modelName(),
+                    "SUCCEEDED",
+                    elapsedMs(startedAtNanos),
                     enrollmentId,
-                    match,
-                    breakdown,
-                    stringList(parsed.path("objectiveWorkSummary")),
-                    rubricItems,
-                    stringList(parsed.path("suggestedInterviewQuestions")),
-                    null,
-                    "PENDING",
-                    null,
-                    "AI",
-                    Instant.now(),
-                    fitSignal,
-                    fitSummary,
-                    parsed.path("workTakeaway").asText("").strip(),
-                    parsed.path("quizTakeaway").asText("").strip(),
-                    quizAnswers == null ? List.of() : List.copyOf(quizAnswers),
-                    originalWorkSample == null ? List.of() : List.copyOf(originalWorkSample),
-                    hasCv,
-                    cvFileName,
-                    null,
-                    null);
+                    "AI 3-pillar fit evaluation (CV match " + match + "%)");
+            return result;
         } catch (Exception ex) {
             log.warn(
                     "AI evaluation unavailable, falling back deterministically: {}",
                     ex.getMessage());
-            return deterministicFallback(
+            ApplicationEvaluation fallback =
+                    deterministicFallback(
+                            enrollmentId,
+                            targetRole,
+                            experienceMode,
+                            jdSkills,
+                            jobDescription,
+                            cvEvidenceText,
+                            workSampleText,
+                            rubricJson,
+                            quizAnswers,
+                            originalWorkSample,
+                            hasCv,
+                            cvFileName);
+            recordTelemetry(
+                    runtime.provider(),
+                    runtime.modelName(),
+                    "FAILED",
+                    elapsedMs(startedAtNanos),
                     enrollmentId,
-                    targetRole,
-                    experienceMode,
-                    jdSkills,
-                    jobDescription,
-                    cvEvidenceText,
-                    workSampleText,
-                    rubricJson,
-                    quizAnswers,
-                    originalWorkSample,
-                    hasCv,
-                    cvFileName);
+                    "AI error -> deterministic fallback (CV match "
+                            + (fallback.cvMatchPercent() == null
+                                    ? "N/A"
+                                    : fallback.cvMatchPercent() + "%")
+                            + ")");
+            return fallback;
         }
     }
 
@@ -313,21 +497,21 @@ public class ApplicationEvaluationAiAdapter {
             boolean hasCv,
             String cvFileName) {
         List<String> targetSkills = resolveTargetSkills(jdSkills, jobDescription);
+        String cvOnlyNorm = normalizeForMatch(cvEvidenceText);
         String normalizedEvidence =
-                (nonNull(cvEvidenceText) + " " + nonNull(workSampleText)).toLowerCase(Locale.ROOT);
-        String cvOnlyLower = nonNull(cvEvidenceText).toLowerCase(Locale.ROOT);
+                normalizeForMatch(nonNull(cvEvidenceText) + " " + nonNull(workSampleText));
 
         List<String> matched = new ArrayList<>();
         List<String> gaps = new ArrayList<>();
         for (String skill : targetSkills) {
-            if (containsSkillKeyword(cvOnlyLower, skill)) {
+            if (containsSkillKeyword(cvOnlyNorm, skill)) {
                 matched.add(skill);
             } else {
                 gaps.add(skill);
             }
         }
         Integer cvMatchPercent = null;
-        if (!targetSkills.isEmpty() && !cvOnlyLower.isBlank()) {
+        if (!targetSkills.isEmpty() && !cvOnlyNorm.isBlank()) {
             cvMatchPercent = (int) Math.round((matched.size() * 100.0) / targetSkills.size());
         } else if (!targetSkills.isEmpty() && !normalizedEvidence.isBlank()) {
             int workHits = 0;
@@ -339,6 +523,8 @@ public class ApplicationEvaluationAiAdapter {
             }
             gaps.removeAll(matched);
             cvMatchPercent = (int) Math.round((workHits * 100.0) / targetSkills.size());
+        } else if (hasCv && !cvOnlyNorm.isBlank()) {
+            cvMatchPercent = 0;
         }
 
         List<String> summaryBullets = new ArrayList<>();
@@ -480,43 +666,297 @@ public class ApplicationEvaluationAiAdapter {
         if (jdSkills != null && !jdSkills.isEmpty()) {
             return jdSkills.stream().filter(s -> s != null && !s.isBlank()).toList();
         }
-        List<String> common =
-                List.of(
-                        "Java",
-                        "Spring Boot",
-                        "PostgreSQL",
-                        "SQL",
-                        "REST API",
-                        "React",
-                        "TypeScript",
-                        "Python",
-                        "FastAPI",
-                        "Docker",
-                        "Git",
-                        "RAG");
-        String jdLower = nonNull(jdText).toLowerCase(Locale.ROOT);
+        String jdNorm = normalizeForMatch(jdText);
         List<String> inferred = new ArrayList<>();
-        for (String skill : common) {
-            if (jdLower.contains(skill.toLowerCase(Locale.ROOT))) {
+        for (String skill : COMMON_IT_SKILLS) {
+            if (containsSkillKeyword(jdNorm, skill)) {
                 inferred.add(skill);
             }
+        }
+        if (inferred.isEmpty() && !jdNorm.isBlank()) {
+            Set<String> tokens = new LinkedHashSet<>();
+            for (String tok : jdNorm.split("[^\\p{L}\\p{N}+#.-]+")) {
+                if (tok.length() >= 4 && !SKILL_STOPWORDS.contains(tok)) {
+                    tokens.add(tok);
+                    if (tokens.size() >= 6) break;
+                }
+            }
+            inferred.addAll(tokens);
         }
         return inferred;
     }
 
-    private static boolean containsSkillKeyword(String haystackLower, String skill) {
-        if (haystackLower.isBlank() || skill == null || skill.isBlank()) return false;
-        String clean = skill.trim().toLowerCase(Locale.ROOT);
-        if (haystackLower.contains(clean)) return true;
-        String[] parts = clean.split("[/&,]");
-        for (String part : parts) {
-            String p = part.trim();
-            if (p.length() >= 3 && haystackLower.contains(p)) {
+    static String normalizeForMatch(String input) {
+        if (input == null || input.isBlank()) return "";
+        return Normalizer.normalize(input, Normalizer.Form.NFKC)
+                .toLowerCase(Locale.ROOT)
+                .replace('\u00A0', ' ')
+                .replaceAll("\\s+", " ")
+                .strip();
+    }
+
+    static boolean containsSkillKeyword(String haystackNorm, String skill) {
+        if (haystackNorm == null || haystackNorm.isBlank() || skill == null || skill.isBlank()) {
+            return false;
+        }
+        String cleanSkill = normalizeForMatch(skill);
+        String spacedHaystack =
+                haystackNorm.replaceAll("[^\\p{L}\\p{N}+#.]", " ").replaceAll("\\s+", " ").strip();
+        String spacedSkill =
+                cleanSkill.replaceAll("[^\\p{L}\\p{N}+#.]", " ").replaceAll("\\s+", " ").strip();
+
+        if (matchesPhraseOrBounded(haystackNorm, spacedHaystack, cleanSkill)
+                || matchesPhraseOrBounded(haystackNorm, spacedHaystack, spacedSkill)) {
+            return true;
+        }
+
+        // Split compound skills like "LLM & Prompting", "RAG (Retrieval)", "PostgreSQL / SQL"
+        String[] segments = cleanSkill.split("[&,|()]");
+        for (String seg : segments) {
+            String trimmedSeg = seg.trim();
+            if (trimmedSeg.isEmpty() || SKILL_STOPWORDS.contains(trimmedSeg)) continue;
+            if (matchesSegmentOrSynonyms(haystackNorm, spacedHaystack, trimmedSeg)) {
                 return true;
+            }
+            // Split slashes if the compound itself didn't match as "ci/cd"
+            if (trimmedSeg.contains("/")) {
+                for (String sub : trimmedSeg.split("/")) {
+                    String s = sub.trim();
+                    if (!s.isEmpty() && matchesSegmentOrSynonyms(haystackNorm, spacedHaystack, s)) {
+                        return true;
+                    }
+                }
             }
         }
         return false;
     }
+
+    private static boolean matchesSegmentOrSynonyms(
+            String rawNorm, String spacedNorm, String segment) {
+        if (matchesPhraseOrBounded(rawNorm, spacedNorm, segment)) {
+            return true;
+        }
+        String noVersion = segment.replaceAll("\\s+\\d+(?:\\.\\d+)*$", "").trim();
+        if (!noVersion.equals(segment)
+                && !noVersion.isEmpty()
+                && matchesPhraseOrBounded(rawNorm, spacedNorm, noVersion)) {
+            return true;
+        }
+        List<String> aliases = SKILL_SYNONYMS.get(segment);
+        if (aliases != null) {
+            for (String alias : aliases) {
+                if (matchesPhraseOrBounded(rawNorm, spacedNorm, alias)) {
+                    return true;
+                }
+            }
+        }
+        // Check stems / aliases per significant word inside multi-word segments (e.g., "LLM &
+        // Prompting" -> "prompting" -> "prompt")
+        String[] words = segment.split("\\s+");
+        for (String w : words) {
+            if (w.isEmpty() || SKILL_STOPWORDS.contains(w)) continue;
+            List<String> wordAliases = SKILL_SYNONYMS.get(w);
+            if (wordAliases != null) {
+                for (String alias : wordAliases) {
+                    if (matchesPhraseOrBounded(rawNorm, spacedNorm, alias)) {
+                        return true;
+                    }
+                }
+            }
+            String stem = stemWord(w);
+            if (stem != null && stem.length() >= 4) {
+                Pattern stemPattern = Pattern.compile("(?<![\\p{L}\\p{N}])" + Pattern.quote(stem));
+                if (stemPattern.matcher(rawNorm).find() || stemPattern.matcher(spacedNorm).find()) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean matchesPhraseOrBounded(
+            String rawNorm, String spacedNorm, String candidate) {
+        if (candidate == null || candidate.isBlank()) return false;
+        String c = candidate.trim();
+        if (c.length() >= 3 && !c.matches("[a-z]{1,2}")) {
+            if (rawNorm.contains(c) || spacedNorm.contains(c)) {
+                return true;
+            }
+            String spacedCandidate =
+                    c.replaceAll("[^\\p{L}\\p{N}+#.]", " ").replaceAll("\\s+", " ").strip();
+            return !spacedCandidate.isEmpty() && spacedNorm.contains(spacedCandidate);
+        }
+        Pattern bounded =
+                Pattern.compile(
+                        "(?<![\\p{L}\\p{N}+#])" + Pattern.quote(c) + "(?![\\p{L}\\p{N}+#])");
+        return bounded.matcher(rawNorm).find() || bounded.matcher(spacedNorm).find();
+    }
+
+    private static String stemWord(String w) {
+        if (w == null || w.length() < 5) return null;
+        if (w.endsWith("ation") && w.length() >= 8) return w.substring(0, w.length() - 5);
+        if (w.endsWith("tion") && w.length() >= 7) return w.substring(0, w.length() - 4);
+        if (w.endsWith("ing") && w.length() >= 6) return w.substring(0, w.length() - 3);
+        if (w.endsWith("ment") && w.length() >= 8) return w.substring(0, w.length() - 4);
+        if (w.endsWith("ed") && w.length() >= 6) return w.substring(0, w.length() - 2);
+        if (w.endsWith("es") && w.length() >= 6) return w.substring(0, w.length() - 2);
+        if (w.endsWith("s") && !w.endsWith("ss") && w.length() >= 5)
+            return w.substring(0, w.length() - 1);
+        return null;
+    }
+
+    private static Map<String, List<String>> buildSkillSynonyms() {
+        Map<String, List<String>> map = new HashMap<>();
+        map.put(
+                "llm",
+                List.of(
+                        "large language model",
+                        "large language models",
+                        "generative ai",
+                        "gpt",
+                        "gemini",
+                        "langchain"));
+        map.put(
+                "prompting",
+                List.of("prompt", "prompt engineering", "prompt design", "system prompt"));
+        map.put(
+                "prompt",
+                List.of("prompting", "prompt engineering", "prompt design", "system prompt"));
+        map.put(
+                "rag",
+                List.of(
+                        "retrieval-augmented generation",
+                        "retrieval augmented generation",
+                        "hybrid retrieval",
+                        "vector search"));
+        map.put(
+                "vector db",
+                List.of(
+                        "vector database",
+                        "pgvector",
+                        "pinecone",
+                        "qdrant",
+                        "milvus",
+                        "weaviate",
+                        "chroma"));
+        map.put(
+                "evaluation",
+                List.of("evaluate", "evaluating", "eval", "evals", "benchmark", "benchmarking"));
+        map.put(
+                "agentic",
+                List.of(
+                        "ai agent",
+                        "ai agents",
+                        "multi-agent",
+                        "tool calling",
+                        "tool-calling",
+                        "langgraph"));
+        map.put(
+                "agentic systems",
+                List.of(
+                        "agentic",
+                        "ai agent",
+                        "ai agents",
+                        "multi-agent",
+                        "tool calling",
+                        "langgraph"));
+        map.put("mlops", List.of("ml ops", "model deployment", "model monitoring", "mlflow"));
+        map.put(
+                "system design",
+                List.of("distributed systems", "microservices", "scalable architecture"));
+        map.put("postgresql", List.of("postgres", "pgvector"));
+        map.put("spring boot", List.of("springboot", "spring mvc", "spring framework"));
+        map.put("rest api", List.of("restful", "rest apis", "openapi", "swagger"));
+        map.put("rest apis", List.of("rest api", "restful", "openapi"));
+        map.put("ci/cd", List.of("cicd", "github actions", "gitlab ci", "jenkins"));
+        map.put("fastapi", List.of("fast api"));
+        map.put("node.js", List.of("nodejs", "node js"));
+        map.put("next.js", List.of("nextjs", "next js"));
+        return Map.copyOf(map);
+    }
+
+    private EffectiveRuntime resolveRuntime(Optional<AiRegionRuntimeConfig> regionOpt) {
+        if (regionOpt.isPresent()) {
+            AiRegionRuntimeConfig cfg = regionOpt.get();
+            if (cfg.isExplicitlyDisabled()) {
+                return new EffectiveRuntime(
+                        false, true, true, "DISABLED", "", "", cfg.modelName(), cfg.timeoutMs());
+            }
+            if (!cfg.isSystemDefault()) {
+                String p = cfg.provider().toUpperCase(Locale.ROOT);
+                String resolvedKey =
+                        cfg.apiKey() != null && !cfg.apiKey().isBlank()
+                                ? cfg.apiKey().strip()
+                                : ("GEMINI".equals(p) ? apiKey : "");
+                String resolvedModel =
+                        cfg.modelName() != null && !cfg.modelName().isBlank()
+                                ? cfg.modelName().strip()
+                                : AiProviderHttpClient.defaultModel(p);
+                return new EffectiveRuntime(
+                        true,
+                        false,
+                        false,
+                        p,
+                        resolvedKey,
+                        cfg.baseUrl(),
+                        resolvedModel,
+                        cfg.timeoutMs());
+            }
+            boolean sysEnabled = "gemini".equalsIgnoreCase(provider) && !apiKey.isBlank();
+            String sysModel =
+                    cfg.modelName() != null
+                                    && !cfg.modelName().isBlank()
+                                    && !"Agent Builder Managed".equals(cfg.modelName())
+                            ? cfg.modelName().strip()
+                            : model;
+            return new EffectiveRuntime(
+                    sysEnabled,
+                    false,
+                    true,
+                    "GEMINI",
+                    apiKey,
+                    cfg.baseUrl(),
+                    sysModel,
+                    cfg.timeoutMs());
+        }
+        boolean defaultEnabled = "gemini".equalsIgnoreCase(provider) && !apiKey.isBlank();
+        return new EffectiveRuntime(
+                defaultEnabled, false, true, "GEMINI", apiKey, "", model, 15000);
+    }
+
+    private void recordTelemetry(
+            String usedProvider,
+            String usedModel,
+            String outcome,
+            int latencyMs,
+            String enrollmentId,
+            String summary) {
+        if (aiRegions == null) return;
+        aiRegions.recordBestEffort(
+                new AiRegionUsageRecord(
+                        AiRegionKey.HR_FIT_EVALUATION,
+                        usedProvider,
+                        usedModel,
+                        outcome,
+                        latencyMs,
+                        null,
+                        enrollmentId == null ? null : "enrollment:" + enrollmentId,
+                        summary));
+    }
+
+    private static int elapsedMs(long startedAtNanos) {
+        return (int) Math.max(0L, (System.nanoTime() - startedAtNanos) / 1_000_000L);
+    }
+
+    private record EffectiveRuntime(
+            boolean enabled,
+            boolean disabledByConfig,
+            boolean useInjectedDefaultGeminiClient,
+            String provider,
+            String apiKey,
+            String baseUrl,
+            String modelName,
+            int timeoutMs) {}
 
     private static String normalizeFitSignal(String raw, int matchPercent) {
         String clean = raw == null ? "" : raw.trim().toUpperCase(Locale.ROOT);

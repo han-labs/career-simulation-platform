@@ -80,9 +80,12 @@ public class CandidateProfileController {
     }
 
     @GetMapping("/me/cvs/{id}/download")
-    public ResponseEntity<byte[]> ownCv(Principal p, @PathVariable String id) {
+    public ResponseEntity<byte[]> ownCv(
+            Principal p,
+            @PathVariable String id,
+            @RequestParam(defaultValue = "false") boolean inline) {
         return ProfileFileResponse.of(
-                profiles.ownAsset(actors.student(p).id(), "cv", CoreValues.id(id)));
+                profiles.ownAsset(actors.student(p).id(), "cv", CoreValues.id(id)), inline);
     }
 
     @GetMapping("/public/candidate-profiles/{key}")

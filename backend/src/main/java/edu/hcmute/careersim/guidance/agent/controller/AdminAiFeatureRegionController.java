@@ -1,0 +1,53 @@
+package edu.hcmute.careersim.guidance.agent.controller;
+
+import edu.hcmute.careersim.common.response.ApiResponse;
+import edu.hcmute.careersim.guidance.agent.dto.AdminAiRegionContracts.*;
+import edu.hcmute.careersim.guidance.agent.service.AdminAiFeatureRegionService;
+import edu.hcmute.careersim.identity.access.ActorAccess;
+import jakarta.validation.Valid;
+import java.security.Principal;
+import lombok.RequiredArgsConstructor;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/v2/admin/ai-regions")
+@RequiredArgsConstructor
+@ConditionalOnProperty(name = "app.core-v2-enabled", havingValue = "true")
+public class AdminAiFeatureRegionController {
+    private final ActorAccess actors;
+    private final AdminAiFeatureRegionService service;
+
+    @GetMapping
+    public ApiResponse<RegionListResponse> listRegions(
+            Principal principal, @RequestParam(defaultValue = "7d") String range) {
+        return ApiResponse.success(service.listRegions(actors.admin(principal).id(), range));
+    }
+
+    @GetMapping("/{regionKey}/logs")
+    public ApiResponse<RegionLogsResponse> regionLogs(
+            Principal principal,
+            @PathVariable String regionKey,
+            @RequestParam(defaultValue = "25") int limit) {
+        return ApiResponse.success(
+                service.regionLogs(actors.admin(principal).id(), regionKey, limit));
+    }
+
+    @PutMapping("/{regionKey}/config")
+    public ApiResponse<RegionSummary> updateConfig(
+            Principal principal,
+            @PathVariable String regionKey,
+            @Valid @RequestBody RegionConfigUpdateRequest request) {
+        return ApiResponse.success(
+                service.updateConfig(actors.admin(principal).id(), regionKey, request));
+    }
+
+    @PostMapping("/{regionKey}/test")
+    public ApiResponse<RegionTestResult> testRegion(
+            Principal principal,
+            @PathVariable String regionKey,
+            @Valid @RequestBody(required = false) RegionTestRequest request) {
+        return ApiResponse.success(
+                service.testRegion(actors.admin(principal).id(), regionKey, request));
+    }
+}
