@@ -13,9 +13,21 @@ import { executionCost } from './usageFormat.js'
 
 vi.mock('../../../shared/api/httpClient.js', () => ({ apiRequest: vi.fn(), getAccountGeneration: () => 0 }))
 
-function regionsFixture(overrides = []) {
+function regionsFixture(overrides = [], enterpriseUsage = [
+  {
+    enterpriseId: 11,
+    enterpriseName: 'TechCorp VN',
+    regionKey: 'HR_FIT_EVALUATION',
+    totalRequests: 14,
+    aiRequests: 12,
+    fallbackRequests: 2,
+    totalTokens: 18500,
+    estimatedCostUsd: 0.42,
+  },
+]) {
   return {
     range: '7d',
+    enterpriseUsage,
     items: overrides.length ? overrides : [
       {
         regionKey: 'HR_FIT_EVALUATION',
@@ -326,4 +338,10 @@ it('renders AI Functional Regions cards and supports View logs, Test probe, and 
   fireEvent.click(within(cfgDialog).getByRole('button', { name: 'Test connection' }))
   expect(await within(cfgDialog).findByText('Connection probe succeeded')).toBeTruthy()
   expect(within(cfgDialog).getByText('Reachable')).toBeTruthy()
+
+  // Enterprise AI Consumption (Billing Readiness) section renders aggregated table
+  const billingSection = screen.getByRole('region', { name: 'Enterprise AI Consumption (Billing Readiness)' })
+  expect(within(billingSection).getByText('TechCorp VN')).toBeTruthy()
+  expect(within(billingSection).getByText('18,500')).toBeTruthy()
+  expect(within(billingSection).getByText('$0.42')).toBeTruthy()
 })

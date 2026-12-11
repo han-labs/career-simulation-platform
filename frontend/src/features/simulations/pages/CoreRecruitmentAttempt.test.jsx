@@ -119,6 +119,7 @@ it('hides Example answer and self-review in RECRUITMENT mode and renders Quick q
   // Navigate to Quick quiz for HR
   fireEvent.click(screen.getByRole('button', { name: /Quick quiz for HR/ }))
   expect(await screen.findByText(/not graded/i)).toBeTruthy()
+  expect(document.querySelectorAll('.core-quiz-option-card').length).toBe(2)
   fireEvent.click(screen.getByRole('radio', { name: 'Immediately' }))
 
   const submitBtn = screen.getByRole('button', { name: 'Complete & send to recruiter' })
@@ -146,6 +147,25 @@ it('renders C4 completion screen without any numeric score, percentage, or pass/
         completion: { id: '999', completedAt: '2026-12-08T06:00:00Z' },
       }
     }
+    if (url === '/v2/enrollments/88/submission-summary') {
+      return {
+        enrollmentId: '88',
+        jobTitle: 'Backend Java Engineer',
+        companyName: 'TechCorp VN',
+        attemptNumber: 1,
+        submittedAt: '2026-12-08T06:00:00Z',
+        cvFileName: 'minh_anh_cv.pdf',
+        cvUrl: '/api/v2/me/cvs/1',
+        tasks: [
+          {
+            position: 1,
+            taskTitle: 'Design idempotent handler',
+            taskType: 'PRACTICAL',
+            deliverables: [{ name: 'Solution', format: 'TEXT', contentText: 'Used unique constraint.' }],
+          },
+        ],
+      }
+    }
     return []
   })
 
@@ -161,14 +181,21 @@ it('renders C4 completion screen without any numeric score, percentage, or pass/
 
   expect(
     await screen.findByRole('heading', {
-      name: "Completed! Your application and job experience have been sent to TechCorp VN's recruitment team",
+      name: 'Application submitted!',
     }),
   ).toBeTruthy()
+  expect(screen.getByText(/Your CV and Job Explore submission have been sent to TechCorp VN/)).toBeTruthy()
   expect(screen.getByText('Skills you practiced & demonstrated')).toBeTruthy()
   expect(screen.getByText('REST API Development')).toBeTruthy()
   expect(screen.getByText('PostgreSQL')).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Track application status' }).getAttribute('href')).toBe('/dashboard?tab=applications')
+  expect(screen.getByRole('link', { name: 'View in Activity' }).getAttribute('href')).toBe('/dashboard?tab=activity')
   expect(screen.getAllByRole('link', { name: 'Browse more jobs' })[0].getAttribute('href')).toBe('/simulations')
+  expect(screen.getByText('Manage data sharing preferences').closest('details').open).toBe(false)
   expect(screen.queryByText(/Quiz score/i)).toBeNull()
   expect(screen.queryByText(/1\/1/)).toBeNull()
+
+  fireEvent.click(screen.getByRole('button', { name: 'View submitted work' }))
+  expect(await screen.findByRole('dialog', { name: 'Submitted work summary' })).toBeTruthy()
+  expect(await screen.findByText('Used unique constraint.')).toBeTruthy()
 })

@@ -242,6 +242,60 @@
   color: #991b1b;
 }
 
+.enterprise-status-pill--archived {
+  background: #e2e8f0;
+  color: #334155;
+}
+
+.enterprise-deadline-cell {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.enterprise-expired-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.enterprise-delete-guard {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid #fcd34d;
+  background: #fffbeb;
+  color: #78350f;
+}
+
+.enterprise-delete-guard svg {
+  margin-top: 2px;
+  color: #d97706;
+  flex-shrink: 0;
+}
+
+.enterprise-delete-guard p {
+  margin: 0;
+  line-height: 1.5;
+  font-weight: 600;
+}
+
+.enterprise-delete-guard .cs-caption {
+  margin-top: 6px;
+  font-weight: 400;
+  color: #92400e;
+}
+
 .enterprise-applicant-count {
   display: inline-flex;
   align-items: center;

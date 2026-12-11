@@ -21,7 +21,7 @@ export default function AgentUsagePage() {
   const [request, setRequest] = useState(() => usageRequest(initialFilters))
   const [history, setHistory] = useState([null]), [reload, setReload] = useState(0)
   const [data, setData] = useState(null), [options, setOptions] = useState({ agents: [], models: [] })
-  const [regions, setRegions] = useState([]), [regionsError, setRegionsError] = useState('')
+  const [regions, setRegions] = useState([]), [enterpriseUsage, setEnterpriseUsage] = useState([]), [regionsError, setRegionsError] = useState('')
   const [logsRegion, setLogsRegion] = useState(null), [configRegion, setConfigRegion] = useState(null)
   const [busy, setBusy] = useState(true), [error, setError] = useState('')
   const sequence = useRef(0)
@@ -41,8 +41,10 @@ export default function AgentUsagePage() {
       setError('')
       if (regOutcome.ok) {
         setRegions(Array.isArray(regOutcome.result?.items) ? regOutcome.result.items : [])
+        setEnterpriseUsage(Array.isArray(regOutcome.result?.enterpriseUsage) ? regOutcome.result.enterpriseUsage : [])
         setRegionsError('')
       } else {
+        setEnterpriseUsage([])
         setRegionsError(regOutcome.failure?.message || 'AI functional regions could not be loaded.')
       }
     }).catch(failure => {
@@ -148,6 +150,56 @@ export default function AgentUsagePage() {
               )
             })}
           </div>
+        )}
+      </section>
+      <section className="cs-surface ai-enterprise-usage-section" aria-labelledby="ai-enterprise-usage-heading">
+        <div className="ai-regions-header">
+          <div>
+            <h2 id="ai-enterprise-usage-heading">{t('Enterprise AI Consumption (Billing Readiness)')}</h2>
+            <p className="cs-caption">
+              {t('Aggregated AI calls, fallback usage, tokens, and estimated USD cost per enterprise across the selected reporting window.')}
+            </p>
+          </div>
+        </div>
+        {enterpriseUsage.length > 0 ? (
+          <div className="ai-region-logs-scroll">
+            <table className="cs-table ai-enterprise-usage-table">
+              <thead>
+                <tr>
+                  <th scope="col">{t('Enterprise')}</th>
+                  <th scope="col">{t('AI Region')}</th>
+                  <th scope="col" className="ai-usage-num">{t('Total requests')}</th>
+                  <th scope="col" className="ai-usage-num">{t('AI requests')}</th>
+                  <th scope="col" className="ai-usage-num">{t('Fallback')}</th>
+                  <th scope="col" className="ai-usage-num">{t('Total tokens')}</th>
+                  <th scope="col" className="ai-usage-num">{t('Estimated Cost')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {enterpriseUsage.map((row, idx) => (
+                  <tr key={`${row.enterpriseId ?? 'ent'}-${row.regionKey ?? idx}`}>
+                    <th scope="row">
+                      {row.enterpriseName || (row.enterpriseId != null ? `#${row.enterpriseId}` : t('Unknown enterprise'))}
+                    </th>
+                    <td>
+                      <span className="ai-region-meta-chip">{row.regionKey || '—'}</span>
+                    </td>
+                    <td className="ai-usage-num">{n(row.totalRequests ?? 0)}</td>
+                    <td className="ai-usage-num">{n(row.aiRequests ?? 0)}</td>
+                    <td className="ai-usage-num">{n(row.fallbackRequests ?? 0)}</td>
+                    <td className="ai-usage-num">{n(row.totalTokens ?? 0)}</td>
+                    <td className="ai-usage-num">
+                      {row.estimatedCostUsd == null ? '—' : money(row.estimatedCostUsd, locale, t)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="cs-caption" role="status">
+            {t('No enterprise AI consumption recorded for this reporting period.')}
+          </p>
         )}
       </section>
       <p className="cs-caption" aria-label={t('Applied reporting interval')}>{date(data.from)} — {date(data.to)} · UTC{request.agent && <> · {options.agents.find(a => a.id === request.agent)?.name ?? t('Historical Agent')}</>}{request.provider && <> · {request.provider}</>}{request.model && <> · {request.model}</>}{request.outcome && <> · {t(outcomes[request.outcome])}</>}</p>

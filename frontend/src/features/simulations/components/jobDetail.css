@@ -128,6 +128,29 @@ a.job-detail-company-name:hover {
   font-weight: 650;
 }
 
+.job-detail-pill--expired {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+
+.job-detail-expired-tag {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #fee2e2;
+  color: #991b1b;
+  font-size: 0.74rem;
+}
+
+.job-detail-expired-note {
+  display: block;
+  margin: 0;
+  color: #991b1b;
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
 .job-skill-bubble {
   display: inline-flex;
   align-items: center;

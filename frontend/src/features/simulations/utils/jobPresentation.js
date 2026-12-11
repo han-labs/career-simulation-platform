@@ -287,6 +287,29 @@ export function formatWorkMode(mode, t) {
   return ''
 }
 
+function toHoChiMinhDateKey(value) {
+  const raw = typeof value === 'string' ? value.trim() : ''
+  if (raw && /^\d{4}-\d{2}-\d{2}(?:$|[T\s]00:00:00(?:\.0+)?Z?$)/.test(raw)) {
+    return raw.slice(0, 10)
+  }
+  const date = value instanceof Date ? value : new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  return new Intl.DateTimeFormat('en-CA', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    timeZone: 'Asia/Ho_Chi_Minh',
+  }).format(date)
+}
+
+export function isDeadlineExpired(isoString, now = new Date()) {
+  if (!isoString) return false
+  const deadlineKey = toHoChiMinhDateKey(isoString)
+  const todayKey = toHoChiMinhDateKey(now)
+  if (!deadlineKey || !todayKey) return false
+  return deadlineKey < todayKey
+}
+
 export function formatDeadline(isoString, locale = 'en') {
   if (!isoString) return ''
   const date = new Date(isoString)
@@ -339,6 +362,7 @@ export function normalizeJobCardItem(item, defaults = {}) {
     salaryNegotiable: meta.salaryNegotiable ?? item.salaryNegotiable,
     applicationDeadline: meta.applicationDeadline ?? item.applicationDeadline,
     experienceMode: meta.experienceMode ?? item.experienceMode ?? '',
+    availabilityStatus: item.availabilityStatus ?? meta.availabilityStatus ?? '',
     translations: meta.translations ?? item.translations,
     skills: item.skills?.length ? item.skills : (meta.skills || []),
     taskOutline: item.taskOutline || [],

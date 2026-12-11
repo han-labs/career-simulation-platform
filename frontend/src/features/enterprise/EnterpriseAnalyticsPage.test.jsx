@@ -248,7 +248,8 @@ it('opens an owned job and keeps CV, WorkSample, 3-pillar Fit analysis, and Deci
 
   const details = await screen.findByRole('dialog', { name: 'Shared Candidate' })
   expect(within(details).getByText(/2 \/ 2/)).toBeTruthy()
-  expect(await within(details).findByRole('button', { name: 'Draft feedback with AI' })).toBeTruthy()
+  expect(within(details).queryByRole('button', { name: /Draft feedback with AI/i })).toBeNull()
+  expect(within(details).getByRole('button', { name: 'Compare CV & JD' })).toBeTruthy()
   expect(await within(details).findByText(/Left the attempt tab/)).toBeTruthy()
   expect(apiRequest).toHaveBeenCalledWith(path + '/participants/24/integrity-events?scenarioId=4', expect.anything())
   fireEvent.keyDown(details, { key: 'Escape' })
@@ -353,4 +354,101 @@ it('opens Email Settings and Email Templates modals cleanly from Candidates & ev
   expect(await within(tplDialog).findByText('Email template saved.')).toBeTruthy()
   fireEvent.click(within(tplDialog).getByRole('button', { name: 'Bold' }))
   expect(within(tplDialog).getByLabelText('Email body').value).toContain('**important text**')
+})
+
+it('enforces Wave 6 bulk conflict safe-skip, single reversal confirmation, and hides Generate AI feedback in DecisionEmailDialog', async () => {
+  const defaultRead = apiRequest.getMockImplementation()
+  const bulkPayloads = []
+  apiRequest.mockImplementation((url, options = {}) => {
+    if (url.includes('/participants?')) {
+      return Promise.resolve({
+        items: [
+          {
+            reference: '24',
+            applicantName: 'Pending Candidate',
+            displayName: 'Pending Candidate',
+            applicantEmail: 'pending@example.com',
+            versionNumber: 1,
+            enrolledAt: '2026-12-08T10:00:00Z',
+            completedAt: '2026-12-08T10:05:00Z',
+            status: 'COMPLETED',
+            requiredTasks: 1,
+            finalizedTasks: 1,
+            hasCv: true,
+            canInvite: true,
+            hrDecision: 'PENDING',
+            cvMatchPercent: 84,
+            fitSignal: 'HIGH_FIT',
+          },
+          {
+            reference: '25',
+            applicantName: 'Already Invited',
+            displayName: 'Already Invited',
+            applicantEmail: 'invited@example.com',
+            versionNumber: 1,
+            enrolledAt: '2026-12-08T10:00:00Z',
+            completedAt: '2026-12-08T10:05:00Z',
+            status: 'COMPLETED',
+            requiredTasks: 1,
+            finalizedTasks: 1,
+            hasCv: true,
+            canInvite: true,
+            hrDecision: 'SHORTLISTED',
+            decisionAt: '2026-12-09T09:00:00Z',
+            cvMatchPercent: 90,
+            fitSignal: 'HIGH_FIT',
+          },
+        ],
+        hasNext: false,
+        totalCount: 2,
+      })
+    }
+    if (url.includes('?scenarioId=4')) return Promise.resolve(result)
+    if (url === '/v2/enterprise/email-templates') return Promise.resolve([])
+    if (url === '/v2/enterprise/email-config') return Promise.resolve({ configured: true, provider: 'SMTP' })
+    if (url === '/v2/enterprise/applications/bulk-decision' && options?.method === 'POST') {
+      const payload = JSON.parse(options.body)
+      bulkPayloads.push(payload)
+      return Promise.resolve({
+        total: 2,
+        succeededCount: payload.skipAlreadyDecided ? 1 : 2,
+        skippedCount: payload.skipAlreadyDecided ? 1 : 0,
+        failedCount: 0,
+        results: [
+          { enrollmentId: '24', succeeded: true, status: 'SHORTLISTED', emailStatus: 'SENT' },
+          payload.skipAlreadyDecided
+            ? { enrollmentId: '25', succeeded: false, status: 'SKIPPED_ALREADY_DECIDED', emailStatus: 'SKIPPED' }
+            : { enrollmentId: '25', succeeded: true, status: 'SHORTLISTED', emailStatus: 'SENT' },
+        ],
+      })
+    }
+    return defaultRead(url)
+  })
+
+  openJob()
+  const selectAll = await screen.findByRole('checkbox', { name: 'Select all applicants on this page' })
+  fireEvent.click(selectAll)
+  fireEvent.click(screen.getByRole('button', { name: 'Bulk invite (2)' }))
+  const bulkDialog = await screen.findByRole('dialog', { name: 'Bulk candidate decision' })
+  expect(within(bulkDialog).getByRole('region', { name: 'Already-decided conflict guard' })).toBeTruthy()
+  expect(within(bulkDialog).queryByRole('button', { name: /Generate AI feedback/i })).toBeNull()
+
+  const overrideBox = within(bulkDialog).getByRole('checkbox', { name: /Also include & override/i })
+  expect(overrideBox.checked).toBe(false)
+  fireEvent.click(within(bulkDialog).getByRole('button', { name: 'Send invitation' }))
+
+  expect(await within(bulkDialog).findByText(/Skipped \(already decided\): 1/)).toBeTruthy()
+  expect(bulkPayloads[0].skipAlreadyDecided).toBe(true)
+  fireEvent.click(within(bulkDialog).getByRole('button', { name: 'Done' }))
+
+  // Single decision reversal soft guard
+  const decidedRow = screen.getByRole('row', { name: /Already Invited/ })
+  fireEvent.click(within(decidedRow).getByRole('button', { name: 'Reject' }))
+  const singleDialog = await screen.findByRole('dialog', { name: 'Send HR decision & email' })
+  expect(within(singleDialog).queryByRole('button', { name: /Generate AI feedback/i })).toBeNull()
+  expect(within(singleDialog).getByText('Decision change warning')).toBeTruthy()
+  const submitBtn = within(singleDialog).getByRole('button', { name: 'Send polite response' })
+  expect(submitBtn.disabled).toBe(true)
+  fireEvent.click(within(singleDialog).getByRole('checkbox', { name: 'Confirm decision change' }))
+  expect(submitBtn.disabled).toBe(false)
 })

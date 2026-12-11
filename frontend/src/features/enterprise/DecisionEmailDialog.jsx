@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Bold, CheckCircle2, FileUp, List, Mail, Send, Sparkles, XCircle } from 'lucide-react'
+import { AlertTriangle, Bold, CheckCircle2, FileUp, List, Mail, Send, XCircle } from 'lucide-react'
 import { apiRequest } from '../../shared/api/httpClient.js'
 import { command } from '../../shared/api/coreApi.js'
 import { useI18n } from '../../shared/i18n/useI18n.js'
@@ -39,6 +39,30 @@ function InterpolatedText({ text, variables }) {
   )
 }
 
+function hasActiveDecision(target) {
+  if (!target || target.resubmittedAfterReview) return false
+  return target.hrDecision === 'SHORTLISTED' || target.hrDecision === 'NOT_SUITABLE'
+}
+
+function decisionDisplayLabel(decision, t) {
+  if (decision === 'SHORTLISTED' || decision === 'INVITE') return t('Invited / Shortlisted')
+  if (decision === 'NOT_SUITABLE' || decision === 'REJECT') return t('Not suitable')
+  return decision || ''
+}
+
+function formatDecisionTime(iso, locale) {
+  if (!iso) return ''
+  try {
+    return new Intl.DateTimeFormat(locale, {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      timeZone: 'Asia/Ho_Chi_Minh',
+    }).format(new Date(iso))
+  } catch {
+    return ''
+  }
+}
+
 export default function DecisionEmailDialog({
   mode = 'single',
   targets = [],
@@ -49,7 +73,7 @@ export default function DecisionEmailDialog({
   onClose,
   onCompleted,
 }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const fileRef = useRef(null)
   const customBodyRef = useRef(null)
   const normalizedInitial = initialDecision === 'REJECT' || initialDecision === 'NOT_SUITABLE' ? 'REJECT' : 'INVITE'
@@ -59,18 +83,33 @@ export default function DecisionEmailDialog({
   const [selectedTemplateId, setSelectedTemplateId] = useState('')
   const [emailConfig, setEmailConfig] = useState(null)
   const [feedbackNote, setFeedbackNote] = useState(initialFeedback || '')
-  const [aiSuggestion, setAiSuggestion] = useState('')
   const [subject, setSubject] = useState(FALLBACK_TEMPLATES[normalizedInitial].subject)
   const [body, setBody] = useState(FALLBACK_TEMPLATES[normalizedInitial].body)
   const [sendEmail, setSendEmail] = useState(true)
+  const [overrideAlreadyDecided, setOverrideAlreadyDecided] = useState(false)
+  const [confirmReversal, setConfirmReversal] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [draftingAi, setDraftingAi] = useState(false)
   const [error, setError] = useState('')
   const [result, setResult] = useState(null)
 
   const singleTarget = mode === 'single' ? targets[0] : null
   const previewTarget = singleTarget || targets[0] || null
   const matchingTemplates = templates.filter(tpl => tpl.templateType === decisionKind)
+  const alreadyDecidedTargets = useMemo(
+    () => (mode === 'bulk' ? targets.filter(hasActiveDecision) : []),
+    [mode, targets],
+  )
+  const pendingTargets = useMemo(
+    () => (mode === 'bulk' ? targets.filter(item => !hasActiveDecision(item)) : []),
+    [mode, targets],
+  )
+  const singleHasDecision = mode === 'single' && hasActiveDecision(singleTarget)
+  const singlePrevDecision = singleHasDecision ? singleTarget.hrDecision : null
+  const nextApiDecision = decisionKind === 'INVITE' ? 'SHORTLISTED' : 'NOT_SUITABLE'
+  const isReversal = Boolean(singlePrevDecision && singlePrevDecision !== nextApiDecision)
+  const singleDecisionTimestamp = singleHasDecision
+    ? formatDecisionTime(singleTarget.decisionAt || singleTarget.feedbackSentAt, locale)
+    : ''
 
   useEffect(() => {
     const controller = new AbortController()
@@ -95,7 +134,7 @@ export default function DecisionEmailDialog({
 
   function applyDecisionKind(nextDecision) {
     setDecisionKind(nextDecision)
-    setAiSuggestion('')
+    setConfirmReversal(false)
     const def = templates.find(item => item.templateType === nextDecision && item.defaultTemplate)
       || templates.find(item => item.templateType === nextDecision)
     if (def) {
@@ -159,39 +198,9 @@ export default function DecisionEmailDialog({
     }
   }
 
-  async function handleGenerateAi() {
-    if (!singleTarget?.reference) return
-    setDraftingAi(true)
-    setError('')
-    try {
-      const updated = await command(
-        `/v2/enterprise/applications/${encodeURIComponent(singleTarget.reference)}/feedback-draft`,
-        { hrDecision: decisionKind === 'INVITE' ? 'SHORTLISTED' : 'NOT_SUITABLE' },
-      )
-      setAiSuggestion(updated?.feedbackDraft || '')
-    } catch (failure) {
-      setError(failure.message || t('Could not draft feedback.'))
-    } finally {
-      setDraftingAi(false)
-    }
-  }
-
-  function insertAiSuggestionIntoEmail() {
-    const clean = aiSuggestion.trim()
-    if (!clean) return
-    setFeedbackNote(clean)
-    if (composerMode === 'custom') {
-      setBody(prev => {
-        if (prev.includes('{{feedback}}')) return prev.replaceAll('{{feedback}}', clean).trim()
-        return `${prev.trimEnd()}\n\n${clean}`.trim()
-      })
-    }
-    setAiSuggestion('')
-  }
-
   async function handleSubmit(event) {
     event.preventDefault()
-    if (!targets.length) return
+    if (!targets.length || (isReversal && !confirmReversal)) return
     setBusy(true)
     setError('')
     try {
@@ -215,6 +224,7 @@ export default function DecisionEmailDialog({
           templateId: resolvedTemplateId,
           customSubject: cleanSubject,
           customBody: resolvedCustomBody,
+          skipAlreadyDecided: !overrideAlreadyDecided,
         })
         setResult(res)
       } else {
@@ -263,8 +273,11 @@ export default function DecisionEmailDialog({
       {result ? (() => {
         const bulkResults = Array.isArray(result.results) ? result.results : []
         const sentCount = bulkResults.filter(item => item.succeeded && item.emailStatus === 'SENT').length
+        const skippedCount = mode === 'bulk'
+          ? (result.skippedCount ?? bulkResults.filter(item => item.status === 'SKIPPED_ALREADY_DECIDED').length)
+          : 0
         const failedCount = mode === 'bulk'
-          ? (result.failedCount ?? bulkResults.filter(item => !item.succeeded).length)
+          ? (result.failedCount ?? bulkResults.filter(item => !item.succeeded && item.status !== 'SKIPPED_ALREADY_DECIDED').length)
           : 0
         const emailFailedCount = mode === 'bulk'
           ? bulkResults.filter(item => item.emailStatus === 'FAILED').length
@@ -273,25 +286,29 @@ export default function DecisionEmailDialog({
         const succeededCount = mode === 'bulk'
           ? (result.succeededCount ?? result.processedCount ?? result.processed ?? bulkResults.filter(item => item.succeeded).length)
           : 1
+        const allSkipped = mode === 'bulk' && succeededCount === 0 && skippedCount > 0 && failedCount === 0
         const effectiveEmailStatus = mode === 'bulk'
           ? (emailFailedCount > 0 || failedCount > 0 ? 'FAILED' : sentCount > 0 ? 'SENT' : 'IN_APP_ONLY')
           : (result.emailStatus || 'IN_APP_ONLY')
         return (
           <div className="enterprise-modal-form">
-            <div className={effectiveEmailStatus === 'FAILED' ? 'wizard-warning-box' : 'enterprise-form-success'}>
-              {effectiveEmailStatus === 'FAILED' ? <AlertTriangle size={18} aria-hidden="true" /> : <CheckCircle2 size={18} aria-hidden="true" />}
+            <div className={effectiveEmailStatus === 'FAILED' ? 'wizard-warning-box' : allSkipped ? 'decision-guard-banner' : 'enterprise-form-success'}>
+              {effectiveEmailStatus === 'FAILED' || allSkipped ? <AlertTriangle size={18} aria-hidden="true" /> : <CheckCircle2 size={18} aria-hidden="true" />}
               <div>
                 <strong>
-                  {effectiveEmailStatus === 'SENT'
-                    ? t('Real email sent and in-app notification delivered.')
-                    : effectiveEmailStatus === 'FAILED'
-                      ? t('In-app notification delivered, but external email delivery failed.')
-                      : t('Decision saved and in-app notification delivered to candidate.')}
+                  {allSkipped
+                    ? t('Already-decided candidates were safely skipped.')
+                    : effectiveEmailStatus === 'SENT'
+                      ? t('Real email sent and in-app notification delivered.')
+                      : effectiveEmailStatus === 'FAILED'
+                        ? t('In-app notification delivered, but external email delivery failed.')
+                        : t('Decision saved and in-app notification delivered to candidate.')}
                 </strong>
                 {result.emailError && <p style={{ margin: '4px 0 0', fontSize: '0.85rem' }}>{result.emailError}</p>}
                 {mode === 'bulk' && Number.isFinite(succeededCount) && (
                   <p style={{ margin: '4px 0 0', fontSize: '0.85rem' }}>
                     {t('Processed')}: {succeededCount} / {totalCount}
+                    {skippedCount > 0 ? ` · ${t('Skipped (already decided)')}: ${skippedCount}` : ''}
                     {sentCount > 0 ? ` · ${t('Email sent')}: ${sentCount}` : ''}
                     {failedCount > 0 ? ` · ${t('Some candidates failed to process.')} (${failedCount})` : ''}
                   </p>
@@ -330,6 +347,68 @@ export default function DecisionEmailDialog({
             </button>
           </div>
 
+          {mode === 'bulk' && alreadyDecidedTargets.length > 0 && (
+            <div className="decision-guard-banner" role="region" aria-label={t('Already-decided conflict guard')}>
+              <AlertTriangle size={18} aria-hidden="true" />
+              <div className="decision-guard-content">
+                <strong>
+                  {alreadyDecidedTargets.length} {t('selected candidate(s) already received a decision')}
+                </strong>
+                <p>
+                  {t('By default, already-decided candidates are skipped safely.')} ({pendingTargets.length} {t('pending')}, {alreadyDecidedTargets.length} {t('already decided')})
+                </p>
+                <ul className="decision-guard-list">
+                  {alreadyDecidedTargets.slice(0, 4).map(item => (
+                    <li key={item.reference}>
+                      {item.applicantName || item.displayName || `#${item.reference}`} — {decisionDisplayLabel(item.hrDecision, t)}
+                    </li>
+                  ))}
+                  {alreadyDecidedTargets.length > 4 && (
+                    <li>+{alreadyDecidedTargets.length - 4} {t('more')}</li>
+                  )}
+                </ul>
+                <label className="enterprise-check-inline">
+                  <input
+                    type="checkbox"
+                    checked={overrideAlreadyDecided}
+                    onChange={e => setOverrideAlreadyDecided(e.target.checked)}
+                  />
+                  <span>
+                    {t('Also include & override')} {alreadyDecidedTargets.length} {t('already-decided candidate(s)')}
+                  </span>
+                </label>
+              </div>
+            </div>
+          )}
+
+          {singleHasDecision && (
+            <div className="decision-guard-banner" role="region" aria-label={t('Previous decision warning')}>
+              <AlertTriangle size={18} aria-hidden="true" />
+              <div className="decision-guard-content">
+                <strong>
+                  {isReversal ? t('Decision change warning') : t('Previous HR decision exists')}
+                </strong>
+                <p>
+                  {t('Current status')}: <strong>{decisionDisplayLabel(singlePrevDecision, t)}</strong>
+                  {singleDecisionTimestamp ? ` · ${singleDecisionTimestamp}` : ''}.{' '}
+                  {isReversal
+                    ? `${t('Switching to')} ${decisionDisplayLabel(nextApiDecision, t)} ${t('will update the candidate status and notify them.')}`
+                    : t('Submitting will update and send the notification again.')}
+                </p>
+                {isReversal && (
+                  <label className="enterprise-check-inline">
+                    <input
+                      type="checkbox"
+                      checked={confirmReversal}
+                      onChange={e => setConfirmReversal(e.target.checked)}
+                    />
+                    <span>{t('Confirm decision change')}</span>
+                  </label>
+                )}
+              </div>
+            </div>
+          )}
+
           <div className="decision-mode-bar">
             <div className="wizard-mode-pills" role="tablist" aria-label={t('Email composer mode')}>
               <button
@@ -351,31 +430,7 @@ export default function DecisionEmailDialog({
                 {t('Write Custom Message')}
               </button>
             </div>
-            {mode === 'single' && (
-              <Button type="button" icon={<Sparkles size={14} />} busy={draftingAi} onClick={handleGenerateAi}>
-                {t('Generate AI feedback')}
-              </Button>
-            )}
           </div>
-
-          {aiSuggestion && (
-            <div className="evidence-ai-suggestion-card" role="region" aria-label={t('AI Feedback Suggestion')}>
-              <div className="evidence-ai-suggestion-head">
-                <strong>
-                  <Sparkles size={14} aria-hidden="true" /> {t('AI Feedback Suggestion')}
-                </strong>
-              </div>
-              <p>{aiSuggestion}</p>
-              <div className="evidence-ai-suggestion-actions">
-                <Button type="button" variant="secondary" onClick={insertAiSuggestionIntoEmail}>
-                  {t('Insert into email')}
-                </Button>
-                <Button type="button" variant="quiet" onClick={() => setAiSuggestion('')}>
-                  {t('Dismiss')}
-                </Button>
-              </div>
-            </div>
-          )}
 
           {composerMode === 'template' ? (
             <div className="enterprise-modal-grid2">
@@ -489,7 +544,7 @@ export default function DecisionEmailDialog({
 
           <div className="enterprise-modal-actions">
             <Button type="button" disabled={busy} onClick={onClose}>{t('Cancel')}</Button>
-            <Button type="submit" variant="primary" busy={busy} icon={<Send size={15} />}>
+            <Button type="submit" variant="primary" busy={busy} disabled={busy || (isReversal && !confirmReversal)} icon={<Send size={15} />}>
               {t(decisionKind === 'INVITE' ? 'Send invitation' : 'Send polite response')}
             </Button>
           </div>

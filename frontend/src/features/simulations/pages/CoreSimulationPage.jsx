@@ -382,32 +382,39 @@ export default function CoreSimulationPage() {
             {d.format === 'TEXT' && <textarea aria-label={`${t(d.name)} ${d.required ? '*' : t('(optional)')}`} value={values[d.id]?.contentText ?? ''} maxLength={d.validationConfig.maxLength} onChange={e => update(d.id, { contentText: e.target.value })} />}
             {d.format === 'URL' && <input type="url" aria-label={`${t(d.name)} ${d.required ? '*' : t('(optional)')}`} value={values[d.id]?.contentUrl ?? ''} onChange={e => update(d.id, { contentUrl: e.target.value })} />}
             {d.format === 'JSON' && screeningQuestions && (
-              <div style={{ display: 'grid', gap: 14 }}>
+              <div className="core-quiz-list">
                 {screeningQuestions.map((q, qIdx) => {
                   const keyName = q.id || `q${qIdx + 1}`
                   const currentVal = values[d.id]?.contentJson?.[keyName] ?? ''
                   return (
-                    <fieldset key={keyName} style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 14 }}>
-                      <legend style={{ fontWeight: 600, paddingInline: 6 }}>
+                    <fieldset key={keyName} className="core-quiz-card">
+                      <legend className="core-quiz-legend">
                         {t(q.question)} {q.required ? '*' : t('(optional)')}
                       </legend>
                       {q.type === 'SINGLE_CHOICE' && q.options?.length ? (
-                        <div style={{ display: 'grid', gap: 6 }}>
-                          {q.options.map(opt => (
-                            <label key={opt} style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 400 }}>
-                              <input
-                                type="radio"
-                                name={`screening-${keyName}`}
-                                value={opt}
-                                checked={currentVal === opt}
-                                onChange={() => update(d.id, { contentJson: { ...values[d.id]?.contentJson, [keyName]: opt } })}
-                              />
-                              <span>{t(opt)}</span>
-                            </label>
-                          ))}
+                        <div className="core-quiz-options">
+                          {q.options.map(opt => {
+                            const selectedOpt = currentVal === opt
+                            return (
+                              <label
+                                key={opt}
+                                className={`core-quiz-option-card${selectedOpt ? ' is-selected' : ''}`}
+                              >
+                                <input
+                                  type="radio"
+                                  name={`screening-${keyName}`}
+                                  value={opt}
+                                  checked={selectedOpt}
+                                  onChange={() => update(d.id, { contentJson: { ...values[d.id]?.contentJson, [keyName]: opt } })}
+                                />
+                                <span>{t(opt)}</span>
+                              </label>
+                            )
+                          })}
                         </div>
                       ) : (
                         <textarea
+                          className="core-quiz-textarea"
                           rows={2}
                           aria-label={t(q.question)}
                           required={q.required}

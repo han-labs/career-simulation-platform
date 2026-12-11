@@ -18,6 +18,7 @@ import {
   formatSalary,
   formatWorkMode,
   getJobRoleTitle,
+  isDeadlineExpired,
   isExploreJob,
   localizeLocation,
   normalizeJobCardItem,
@@ -43,6 +44,7 @@ export default function JobListingCard({
   const expText = formatExperienceRequirement(card, t)
   const workModeText = formatWorkMode(card.workMode, t)
   const deadlineText = formatDeadline(card.applicationDeadline, locale)
+  const expired = isDeadlineExpired(card.applicationDeadline)
   const hasExplore = isExploreJob(card)
   const exploreHours = formatExploreHours(card.estimatedMinutes || 60, t, locale)
   const jobUrl = `/simulations/${encodeURIComponent(card.slug)}`
@@ -109,9 +111,12 @@ export default function JobListingCard({
         <div className="job-listing-card__footer">
           <div className="job-listing-card__footer-left">
             {deadlineText && (
-              <span className="job-listing-card__deadline">
+              <span className={`job-listing-card__deadline${expired ? ' is-expired' : ''}`}>
                 <CalendarClock size={13} aria-hidden="true" />
                 <span>{t('Deadline')}: {deadlineText}</span>
+                {expired && (
+                  <span className="job-listing-card__expired-pill">{t('Expired')}</span>
+                )}
               </span>
             )}
             <span className={`job-listing-card__mode ${hasExplore ? 'is-explore' : 'is-cv-only'}`}>

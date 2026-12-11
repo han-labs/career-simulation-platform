@@ -557,7 +557,9 @@ it('supports CV_ONLY jobs across C1 card, C2 detail, direct CV submission, and r
   fireEvent.click(within(dialog).getByRole('button', { name: 'Submit application' }))
 
   expect(await screen.findByText('/simulations/hr-specialist-cv-only/results?enrollment=88')).toBeTruthy()
-  expect(await screen.findByText(/Completed! Your CV has been sent to CareerSim Studio's recruitment team/)).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'CV application submitted!' })).toBeTruthy()
+  expect(screen.getByText(/Your CV has been sent to CareerSim Studio for HR Specialist/)).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'View submitted work' })).toBeTruthy()
   expect(screen.queryByText('Skills you practiced & demonstrated')).toBeNull()
 })
 

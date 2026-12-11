@@ -38,6 +38,7 @@ import {
   formatSalary,
   formatWorkMode,
   getJobRoleTitle,
+  isDeadlineExpired,
   isExploreJob,
   localizeLocation,
 } from '../utils/jobPresentation.js'
@@ -115,6 +116,11 @@ export default function JobDetailView({
   const workModeText = formatWorkMode(metadata.workMode, t)
   const workLocation = [...new Set([workModeText, locText].filter(Boolean))].join(' · ')
   const deadlineText = formatDeadline(metadata.applicationDeadline, locale)
+  const deadlineExpired = isDeadlineExpired(metadata.applicationDeadline)
+  const jobUnavailable = catalog?.availabilityStatus === 'ARCHIVED' || catalog?.availabilityStatus === 'SUSPENDED'
+  const applyBlocked = deadlineExpired || jobUnavailable
+  const canViewCompleted = existingEnrollment?.status === 'COMPLETED'
+  const applyDisabled = busy || (applyBlocked && !canViewCompleted)
   const learningObjectives = readableObjectives(localized(metadata, locale, 'learningObjectives'))
   const practicalTasks = (catalog.taskOutline || []).filter(tk => tk.taskType !== 'SCREENING_QUIZ')
   const practicalCount = practicalTasks.length || 1
@@ -138,11 +144,13 @@ export default function JobDetailView({
   const companyWebsite = safeWebsiteUrl(company?.website)
   const displaySkills = catalog.skills?.length ? catalog.skills : (metadata.skills || [])
 
-  const primaryCtaLabel = existingEnrollment?.status === 'COMPLETED'
+  const primaryCtaLabel = canViewCompleted
     ? t('View submitted application')
-    : existingEnrollment
-      ? t('Continue Job Explore')
-      : t('Apply now')
+    : applyBlocked
+      ? t(deadlineExpired ? 'Application expired' : 'Position closed')
+      : existingEnrollment
+        ? t('Continue Job Explore')
+        : t('Apply now')
 
   const exploreTabLabel = exploreHours
     ? `${t('Job Explore')} (${exploreHours})`
@@ -199,9 +207,10 @@ export default function JobDetailView({
               </span>
             )}
             {deadlineText && (
-              <span className="job-detail-pill">
+              <span className={`job-detail-pill${deadlineExpired ? ' job-detail-pill--expired' : ''}`}>
                 <CalendarClock size={14} aria-hidden="true" />
                 <span>{t('Deadline')}: <strong>{deadlineText}</strong></span>
+                {deadlineExpired && <strong className="job-detail-expired-tag">{t('Expired')}</strong>}
               </span>
             )}
             {isCvOnly && (
@@ -215,10 +224,10 @@ export default function JobDetailView({
 
         <div className="job-detail-hero-actions">
           <div className="job-detail-cta-center">
-            <Button variant="primary" className="job-detail-apply-btn" busy={busy} onClick={onApply}>
+            <Button variant="primary" className="job-detail-apply-btn" busy={busy} disabled={applyDisabled} onClick={onApply}>
               {primaryCtaLabel}
             </Button>
-            {existingEnrollment?.status === 'COMPLETED' && onReapply && (
+            {canViewCompleted && onReapply && !applyBlocked && (
               <Button
                 variant="secondary"
                 className="job-detail-reapply-btn"
@@ -228,6 +237,13 @@ export default function JobDetailView({
               >
                 {t('Re-apply / Try again')}
               </Button>
+            )}
+            {applyBlocked && (
+              <small className="job-detail-expired-note" role="status">
+                {t(deadlineExpired
+                  ? 'Application deadline has passed. New submissions are closed.'
+                  : 'This position is currently closed to new applications.')}
+              </small>
             )}
             {existingEnrollment?.attemptNumber > 1 && (
               <span className="job-detail-pill">
@@ -338,16 +354,23 @@ export default function JobDetailView({
                   )}
                 </div>
                 <div className="job-detail-bottom-cta-actions">
-                  <Button variant="primary" busy={busy} onClick={onApply}>
+                  <Button variant="primary" busy={busy} disabled={applyDisabled} onClick={onApply}>
                     {primaryCtaLabel}
                   </Button>
-                  {existingEnrollment?.status === 'COMPLETED' && onReapply && (
+                  {canViewCompleted && onReapply && !applyBlocked && (
                     <Button variant="secondary" icon={<RefreshCw size={15} />} disabled={busy} onClick={onReapply}>
                       {t('Re-apply / Try again')}
                     </Button>
                   )}
                 </div>
               </div>
+              {applyBlocked && (
+                <p className="job-detail-expired-note" role="status" style={{ marginTop: 10 }}>
+                  {t(deadlineExpired
+                    ? 'Application deadline has passed. New submissions are closed.'
+                    : 'This position is currently closed to new applications.')}
+                </p>
+              )}
             </section>
           ) : (
             <section
@@ -464,16 +487,23 @@ export default function JobDetailView({
                   </span>
                 </div>
                 <div className="job-detail-bottom-cta-actions">
-                  <Button variant="primary" busy={busy} onClick={onApply}>
+                  <Button variant="primary" busy={busy} disabled={applyDisabled} onClick={onApply}>
                     {primaryCtaLabel}
                   </Button>
-                  {existingEnrollment?.status === 'COMPLETED' && onReapply && (
+                  {canViewCompleted && onReapply && !applyBlocked && (
                     <Button variant="secondary" icon={<RefreshCw size={15} />} disabled={busy} onClick={onReapply}>
                       {t('Re-apply / Try again')}
                     </Button>
                   )}
                 </div>
               </div>
+              {applyBlocked && (
+                <p className="job-detail-expired-note" role="status" style={{ marginTop: 10 }}>
+                  {t(deadlineExpired
+                    ? 'Application deadline has passed. New submissions are closed.'
+                    : 'This position is currently closed to new applications.')}
+                </p>
+              )}
             </section>
           )}
         </div>
