@@ -81,7 +81,7 @@ public class AdminAiFeatureRegionServiceImpl
                                                 stats.getOrDefault(
                                                         row.regionKey(), RegionStats.empty())))
                         .toList();
-        return new RegionListResponse(normalizedRange, items);
+        return new RegionListResponse(normalizedRange, items, dao.aggregateEnterpriseUsage(since));
     }
 
     @Override

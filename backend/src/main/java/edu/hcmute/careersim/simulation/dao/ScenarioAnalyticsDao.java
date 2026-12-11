@@ -81,7 +81,13 @@ public class ScenarioAnalyticsDao {
                            eval.email_delivery_status,
                            (a.id IS NOT NULL) AS has_cv,
                            CASE WHEN a.id IS NOT NULL THEN a.original_name END AS cv_file_name,
-                           COALESCE(c.completed_at, finals.latest_submitted_at, e.enrolled_at) AS applied_at
+                           COALESCE(c.completed_at, finals.latest_submitted_at, e.enrolled_at) AS applied_at,
+                           CASE
+                               WHEN eval.hr_decision IN ('SHORTLISTED', 'NOT_SUITABLE')
+                                    OR rev.latest_stage IN ('INVITED', 'NOT_SUITABLE')
+                               THEN COALESCE(eval.feedback_sent_at, rev.latest_stage_at, eval.updated_at)
+                               ELSE NULL
+                           END AS decision_at
                     FROM authorized e
                     LEFT JOIN public.simulation_completion c ON c.enrollment_id = e.id
                         AND e.status = 'COMPLETED' AND e.share_completion
@@ -102,7 +108,7 @@ public class ScenarioAnalyticsDao {
                         AND i.completion_id = c.id AND i.student_id = e.student_id
                     LEFT JOIN public.application_ai_evaluation eval ON eval.enrollment_id = e.id
                     LEFT JOIN LATERAL (
-                        SELECT stage AS latest_stage
+                        SELECT stage AS latest_stage, occurred_at AS latest_stage_at
                         FROM public.application_review_event r
                         WHERE r.enrollment_id = e.id
                         ORDER BY CASE r.stage
@@ -385,6 +391,7 @@ public class ScenarioAnalyticsDao {
         String invitation = row.getString("invite_id");
         Timestamp completed = row.getTimestamp("completed_at");
         Timestamp applied = row.getTimestamp("applied_at");
+        Timestamp decisionAt = row.getTimestamp("decision_at");
         return new AnalyticsParticipant(
                 row.getString("id"),
                 row.getString("display_name"),
@@ -419,9 +426,8 @@ public class ScenarioAnalyticsDao {
                 row.getString("email_delivery_status"),
                 row.getBoolean("has_cv"),
                 row.getString("cv_file_name"),
-                applied == null
-                        ? row.getTimestamp("enrolled_at").toInstant()
-                        : applied.toInstant());
+                applied == null ? row.getTimestamp("enrolled_at").toInstant() : applied.toInstant(),
+                decisionAt == null ? null : decisionAt.toInstant());
     }
 
     public record InvitationCandidate(

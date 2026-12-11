@@ -2,7 +2,9 @@ package edu.hcmute.careersim.guidance.agent.dao;
 
 import edu.hcmute.careersim.common.ai.AiRegionKey;
 import edu.hcmute.careersim.common.ai.AiRegionUsageRecord;
+import edu.hcmute.careersim.guidance.agent.dto.AdminAiRegionContracts.EnterpriseRegionUsage;
 import edu.hcmute.careersim.guidance.agent.dto.AdminAiRegionContracts.RegionLogEntry;
+import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.HashMap;
@@ -147,8 +149,9 @@ public class AdminAiFeatureRegionDao {
                 """
                 INSERT INTO public.ai_feature_usage_log (
                     region_key, provider, model_name, outcome, latency_ms,
-                    actor_user_id, reference_id, summary
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    actor_user_id, reference_id, summary,
+                    enterprise_id, prompt_tokens, completion_tokens, estimated_cost_usd, provenance
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 truncate(record.regionKey(), 64),
                 truncate(record.provider(), 64),
@@ -157,7 +160,45 @@ public class AdminAiFeatureRegionDao {
                 record.latencyMs(),
                 record.actorUserId(),
                 truncate(record.referenceId(), 120),
-                truncate(record.summary(), 500));
+                truncate(record.summary(), 500),
+                record.enterpriseId(),
+                record.promptTokens(),
+                record.completionTokens(),
+                record.estimatedCostUsd(),
+                truncate(record.provenance(), 32));
+    }
+
+    public List<EnterpriseRegionUsage> aggregateEnterpriseUsage(Instant since) {
+        Timestamp sinceTs = Timestamp.from(since);
+        return jdbc.query(
+                """
+                SELECT u.enterprise_id::text AS enterprise_id,
+                       e.name AS enterprise_name,
+                       u.region_key,
+                       count(*) AS total_requests,
+                       count(*) FILTER (WHERE u.provenance = 'AI') AS ai_requests,
+                       count(*) FILTER (WHERE u.provenance <> 'AI') AS fallback_requests,
+                       COALESCE(sum(COALESCE(u.prompt_tokens, 0) + COALESCE(u.completion_tokens, 0)), 0) AS total_tokens,
+                       COALESCE(sum(COALESCE(u.estimated_cost_usd, 0)), 0)::numeric(12,6) AS estimated_cost_usd
+                FROM public.ai_feature_usage_log u
+                JOIN public.enterprise e ON e.id = u.enterprise_id
+                WHERE u.enterprise_id IS NOT NULL AND u.created_at >= ?
+                GROUP BY u.enterprise_id, e.name, u.region_key
+                ORDER BY total_requests DESC, e.name ASC, u.region_key ASC
+                """,
+                (rs, n) -> {
+                    BigDecimal cost = rs.getBigDecimal("estimated_cost_usd");
+                    return new EnterpriseRegionUsage(
+                            rs.getString("enterprise_id"),
+                            rs.getString("enterprise_name"),
+                            rs.getString("region_key"),
+                            rs.getLong("total_requests"),
+                            rs.getLong("ai_requests"),
+                            rs.getLong("fallback_requests"),
+                            rs.getLong("total_tokens"),
+                            cost == null ? BigDecimal.ZERO : cost);
+                },
+                sinceTs);
     }
 
     public Map<String, RegionStats> aggregateStats(Instant since) {

@@ -5,6 +5,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
@@ -31,7 +32,22 @@ public final class AdminAiRegionContracts {
             Instant lastUsedAt,
             Instant updatedAt) {}
 
-    public record RegionListResponse(String range, List<RegionSummary> items) {}
+    public record EnterpriseRegionUsage(
+            String enterpriseId,
+            String enterpriseName,
+            String regionKey,
+            long totalRequests,
+            long aiRequests,
+            long fallbackRequests,
+            long totalTokens,
+            BigDecimal estimatedCostUsd) {}
+
+    public record RegionListResponse(
+            String range, List<RegionSummary> items, List<EnterpriseRegionUsage> enterpriseUsage) {
+        public RegionListResponse(String range, List<RegionSummary> items) {
+            this(range, items, List.of());
+        }
+    }
 
     public record RegionLogEntry(
             String id,

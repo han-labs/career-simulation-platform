@@ -67,7 +67,8 @@ public class ApplicationTrackingDao {
                        eval.hr_decision,
                        CASE WHEN eval.feedback_sent_at IS NOT NULL THEN eval.feedback_draft ELSE NULL END AS hr_feedback,
                        e.attempt_number,
-                       e.resubmitted_after_review
+                       e.resubmitted_after_review,
+                       s.availability_status AS job_availability
                 """
                         + APPLICATION
                         + """
@@ -117,7 +118,8 @@ public class ApplicationTrackingDao {
                                 row.getString("hr_decision"),
                                 row.getString("hr_feedback"),
                                 row.getInt("attempt_number"),
-                                row.getBoolean("resubmitted_after_review")));
+                                row.getBoolean("resubmitted_after_review"),
+                                row.getString("job_availability")));
     }
 
     public Optional<Long> sharedStudent(long enterprise, long enrollment) {

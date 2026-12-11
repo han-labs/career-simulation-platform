@@ -127,6 +127,17 @@ public class EnrollmentController {
         return ApiResponse.success(enrollments.results(actors.student(p).id(), CoreValues.id(id)));
     }
 
+    @GetMapping("/enrollments/{id}/submission-summary")
+    public ApiResponse<?> submissionSummary(Principal p, @PathVariable String id) {
+        return ApiResponse.success(
+                enrollments.submissionSummary(actors.student(p).id(), CoreValues.id(id)));
+    }
+
+    @GetMapping("/me/activity")
+    public ApiResponse<?> myActivity(Principal p, @RequestParam(defaultValue = "50") int limit) {
+        return ApiResponse.success(enrollments.activityOverview(actors.student(p).id(), limit));
+    }
+
     @PostMapping("/enrollments/{id}/integrity-events")
     public ApiResponse<?> recordIntegrityEvent(
             Principal p, @PathVariable String id, @Valid @RequestBody IntegrityEventInput event) {

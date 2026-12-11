@@ -318,12 +318,13 @@ public class ScenarioAuthoringServiceImpl
             long actor, GenerateExperienceDraftRequest request) {
         ActorAccess.requireRole(actors.lock(actor), "ENTERPRISE");
         var membership = enterprise.mine(actor);
-        enterprise.requireMember(actor, CoreValues.id(membership.enterpriseId()));
+        long enterpriseId = CoreValues.id(membership.enterpriseId());
+        enterprise.requireMember(actor, enterpriseId);
         if (experienceGenerator == null) {
             throw new ApiException(
                     ErrorCode.SERVICE_UNAVAILABLE, "Experience draft generator is unavailable.");
         }
-        return experienceGenerator.generate(request);
+        return experienceGenerator.generate(request, enterpriseId);
     }
 
     public ExtractedJdResponse extractJdText(long actor, MultipartFile file) {

@@ -10,6 +10,7 @@ import edu.hcmute.careersim.common.ai.AiRegionUsageRecord;
 import edu.hcmute.careersim.simulation.dto.ExperienceGeneratorContracts.*;
 import edu.hcmute.careersim.simulation.dto.ScenarioContracts.*;
 import edu.hcmute.careersim.simulation.service.ExperienceDraftGenerator;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -208,6 +209,12 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
 
     @Override
     public GeneratedExperienceDraft generate(GenerateExperienceDraftRequest request) {
+        return generate(request, null);
+    }
+
+    @Override
+    public GeneratedExperienceDraft generate(
+            GenerateExperienceDraftRequest request, Long enterpriseId) {
         long startedAtNanos = System.nanoTime();
         Optional<AiRegionRuntimeConfig> regionOpt =
                 aiRegions == null
@@ -221,7 +228,12 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
                     "FALLBACK",
                     elapsedMs(startedAtNanos),
                     request.targetRole(),
-                    "Region disabled; deterministic JD draft fallback.");
+                    "Region disabled; deterministic JD draft fallback.",
+                    enterpriseId,
+                    null,
+                    null,
+                    null,
+                    "FALLBACK");
             return fallback(request, "AI_DISABLED");
         }
 
@@ -244,12 +256,17 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
                         "FALLBACK",
                         elapsedMs(startedAtNanos),
                         request.targetRole(),
-                        "Missing API key; deterministic JD draft fallback.");
+                        "Missing API key; deterministic JD draft fallback.",
+                        enterpriseId,
+                        null,
+                        null,
+                        null,
+                        "FALLBACK");
                 return fallback(request, "AI_DISABLED");
             }
             try {
-                String rawText =
-                        AiProviderHttpClient.generateContent(
+                AiProviderHttpClient.CompletionResult completion =
+                        AiProviderHttpClient.generateCompletion(
                                 restClientBuilder,
                                 effProvider,
                                 cfg.baseUrl(),
@@ -260,6 +277,7 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
                                 0.3,
                                 4500,
                                 cfg.timeoutMs());
+                String rawText = completion.content();
                 if (rawText.isBlank()) {
                     recordUsage(
                             effProvider,
@@ -267,7 +285,12 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
                             "FALLBACK",
                             elapsedMs(startedAtNanos),
                             request.targetRole(),
-                            "Empty AI response; deterministic JD draft fallback.");
+                            "Empty AI response; deterministic JD draft fallback.",
+                            enterpriseId,
+                            completion.promptTokens(),
+                            completion.completionTokens(),
+                            completion.estimatedCostUsd(),
+                            "FALLBACK");
                     return fallback(request, "EMPTY_RESPONSE");
                 }
                 JsonNode parsed = objectMapper.readTree(rawText);
@@ -278,7 +301,12 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
                         "SUCCEEDED",
                         elapsedMs(startedAtNanos),
                         request.targetRole(),
-                        "Generated " + built.tasks().size() + " practical task(s) from JD.");
+                        "Generated " + built.tasks().size() + " practical task(s) from JD.",
+                        enterpriseId,
+                        completion.promptTokens(),
+                        completion.completionTokens(),
+                        completion.estimatedCostUsd(),
+                        "AI");
                 return built;
             } catch (ResourceAccessException timeout) {
                 log.warn("Custom AI experience generation timed out: {}", timeout.getMessage());
@@ -288,7 +316,12 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
                         "FAILED",
                         elapsedMs(startedAtNanos),
                         request.targetRole(),
-                        "Provider timed out; deterministic fallback used.");
+                        "Provider timed out; deterministic fallback used.",
+                        enterpriseId,
+                        null,
+                        null,
+                        null,
+                        "FALLBACK");
                 return fallback(request, "PROVIDER_TIMEOUT");
             } catch (RestClientException clientError) {
                 log.warn("Custom AI experience generation failed: {}", clientError.getMessage());
@@ -298,7 +331,12 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
                         "FAILED",
                         elapsedMs(startedAtNanos),
                         request.targetRole(),
-                        "Provider error; deterministic fallback used.");
+                        "Provider error; deterministic fallback used.",
+                        enterpriseId,
+                        null,
+                        null,
+                        null,
+                        "FALLBACK");
                 return fallback(request, "PROVIDER_ERROR");
             } catch (Exception invalid) {
                 log.warn(
@@ -310,7 +348,12 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
                         "FALLBACK",
                         elapsedMs(startedAtNanos),
                         request.targetRole(),
-                        "Malformed schema; deterministic fallback used.");
+                        "Malformed schema; deterministic fallback used.",
+                        enterpriseId,
+                        null,
+                        null,
+                        null,
+                        "FALLBACK");
                 return fallback(request, "SCHEMA_INVALID");
             }
         }
@@ -322,19 +365,37 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
                     "FALLBACK",
                     elapsedMs(startedAtNanos),
                     request.targetRole(),
-                    "System default AI disabled; deterministic JD draft fallback.");
+                    "System default AI disabled; deterministic JD draft fallback.",
+                    enterpriseId,
+                    null,
+                    null,
+                    null,
+                    "FALLBACK");
             return fallback(request, "AI_DISABLED");
         }
         try {
             JsonNode response = callGeminiWithRetry(request);
             String rawText =
-                    response.path("candidates")
-                            .path(0)
-                            .path("content")
-                            .path("parts")
-                            .path(0)
-                            .path("text")
-                            .asText("");
+                    response == null
+                            ? ""
+                            : response.path("candidates")
+                                    .path(0)
+                                    .path("content")
+                                    .path("parts")
+                                    .path(0)
+                                    .path("text")
+                                    .asText("");
+            JsonNode usage = response == null ? null : response.path("usageMetadata");
+            Integer inTok =
+                    usage != null && usage.hasNonNull("promptTokenCount")
+                            ? usage.path("promptTokenCount").asInt()
+                            : AiProviderHttpClient.estimateTokens(buildPromptText(request));
+            Integer outTok =
+                    usage != null && usage.hasNonNull("candidatesTokenCount")
+                            ? usage.path("candidatesTokenCount").asInt()
+                            : AiProviderHttpClient.estimateTokens(rawText);
+            BigDecimal costUsd =
+                    AiProviderHttpClient.estimateCostUsd("GEMINI", model, inTok, outTok);
             if (rawText.isBlank()) {
                 recordUsage(
                         "GEMINI",
@@ -342,7 +403,12 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
                         "FALLBACK",
                         elapsedMs(startedAtNanos),
                         request.targetRole(),
-                        "Empty Gemini response; deterministic fallback used.");
+                        "Empty Gemini response; deterministic fallback used.",
+                        enterpriseId,
+                        inTok,
+                        outTok,
+                        costUsd,
+                        "FALLBACK");
                 return fallback(request, "EMPTY_RESPONSE");
             }
             JsonNode parsed = objectMapper.readTree(rawText);
@@ -353,7 +419,12 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
                     "SUCCEEDED",
                     elapsedMs(startedAtNanos),
                     request.targetRole(),
-                    "Generated " + built.tasks().size() + " practical task(s) from JD.");
+                    "Generated " + built.tasks().size() + " practical task(s) from JD.",
+                    enterpriseId,
+                    inTok,
+                    outTok,
+                    costUsd,
+                    "AI");
             return built;
         } catch (ResourceAccessException timeout) {
             log.warn("Gemini experience generation timed out: {}", timeout.getMessage());
@@ -363,7 +434,12 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
                     "FAILED",
                     elapsedMs(startedAtNanos),
                     request.targetRole(),
-                    "Gemini timed out; deterministic fallback used.");
+                    "Gemini timed out; deterministic fallback used.",
+                    enterpriseId,
+                    null,
+                    null,
+                    null,
+                    "FALLBACK");
             return fallback(request, "PROVIDER_TIMEOUT");
         } catch (RestClientResponseException httpError) {
             log.warn(
@@ -378,7 +454,12 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
                     request.targetRole(),
                     "Gemini HTTP "
                             + httpError.getStatusCode().value()
-                            + "; deterministic fallback used.");
+                            + "; deterministic fallback used.",
+                    enterpriseId,
+                    null,
+                    null,
+                    null,
+                    "FALLBACK");
             return fallback(request, "PROVIDER_ERROR");
         } catch (RestClientException clientError) {
             log.warn("Gemini experience generation failed: {}", clientError.getMessage());
@@ -388,7 +469,12 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
                     "FAILED",
                     elapsedMs(startedAtNanos),
                     request.targetRole(),
-                    "Gemini client error; deterministic fallback used.");
+                    "Gemini client error; deterministic fallback used.",
+                    enterpriseId,
+                    null,
+                    null,
+                    null,
+                    "FALLBACK");
             return fallback(request, "PROVIDER_ERROR");
         } catch (Exception invalid) {
             log.warn(
@@ -400,7 +486,12 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
                     "FALLBACK",
                     elapsedMs(startedAtNanos),
                     request.targetRole(),
-                    "Malformed Gemini JSON; deterministic fallback used.");
+                    "Malformed Gemini JSON; deterministic fallback used.",
+                    enterpriseId,
+                    null,
+                    null,
+                    null,
+                    "FALLBACK");
             return fallback(request, "SCHEMA_INVALID");
         }
     }
@@ -411,7 +502,12 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
             String outcome,
             int latencyMs,
             String targetRole,
-            String summary) {
+            String summary,
+            Long enterpriseId,
+            Integer promptTokens,
+            Integer completionTokens,
+            BigDecimal estimatedCostUsd,
+            String provenance) {
         if (aiRegions == null) return;
         aiRegions.recordBestEffort(
                 new AiRegionUsageRecord(
@@ -424,7 +520,12 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
                         targetRole == null || targetRole.isBlank()
                                 ? "jd-draft"
                                 : targetRole.strip(),
-                        summary));
+                        summary,
+                        enterpriseId,
+                        promptTokens,
+                        completionTokens,
+                        estimatedCostUsd,
+                        provenance));
     }
 
     private static int elapsedMs(long startedAtNanos) {

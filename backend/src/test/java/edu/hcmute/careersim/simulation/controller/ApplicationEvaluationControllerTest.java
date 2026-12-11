@@ -117,10 +117,17 @@ class ApplicationEvaluationControllerTest {
         when(service.bulkDecide(eq(7L), any()))
                 .thenReturn(
                         new BulkDecisionResponse(
+                                3,
                                 2,
-                                2,
+                                1,
                                 0,
                                 List.of(
+                                        new BulkDecisionItemResult(
+                                                "87",
+                                                true,
+                                                "SKIPPED_ALREADY_DECIDED",
+                                                "SKIPPED",
+                                                "Already decided earlier (skipped by safe mode)"),
                                         new BulkDecisionItemResult(
                                                 "88", true, "NOT_SUITABLE", "IN_APP_ONLY", "OK"),
                                         new BulkDecisionItemResult(
@@ -142,9 +149,10 @@ class ApplicationEvaluationControllerTest {
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(
-                                        "{\"enrollmentIds\":[\"88\",\"89\"],\"decision\":\"NOT_SUITABLE\",\"feedbackText\":\"Keep improving\",\"sendEmail\":false}"))
+                                        "{\"enrollmentIds\":[\"87\",\"88\",\"89\"],\"decision\":\"NOT_SUITABLE\",\"feedbackText\":\"Keep improving\",\"sendEmail\":false,\"skipAlreadyDecided\":true}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.succeededCount").value(2));
+                .andExpect(jsonPath("$.data.succeededCount").value(2))
+                .andExpect(jsonPath("$.data.skippedCount").value(1));
         verify(service).bulkDecide(eq(7L), any());
     }
 

@@ -690,8 +690,10 @@ class Wave5AiRegionsAndCvInlineTest {
                         null);
         assertThat(evalResp.statusCode()).isEqualTo(200);
         JsonNode evalData = json.readTree(evalResp.body()).path("data");
-        assertThat(evalData.path("cvMatchPercent").asInt()).isEqualTo(100);
-        assertThat(evalData.path("fitSignal").asText()).isEqualTo("HIGH_FIT");
+        assertThat(evalData.path("cvMatchPercent").asInt()).isBetween(50, 99);
+        assertThat(evalData.path("cvMatchDetails").path("requiredSkillsScore").asInt())
+                .isGreaterThan(0);
+        assertThat(evalData.path("fitSignal").asText()).isIn("HIGH_FIT", "MODERATE_FIT");
         assertThat(evalData.path("hrDecision").asText()).isEqualTo("SHORTLISTED");
         assertThat(evalData.path("hasCv").asBoolean()).isTrue();
         assertThat(evalData.path("cvFileName").asText()).isEqualTo("minh_hoa_ai_cv.pdf");

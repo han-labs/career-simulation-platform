@@ -83,7 +83,20 @@ class AdminAiFeatureRegionControllerTest {
                         Instant.now(),
                         Instant.now());
         when(service.listRegions(1L, "7d"))
-                .thenReturn(new RegionListResponse("7d", List.of(summary)));
+                .thenReturn(
+                        new RegionListResponse(
+                                "7d",
+                                List.of(summary),
+                                List.of(
+                                        new EnterpriseRegionUsage(
+                                                "42",
+                                                "JobVibe Partner",
+                                                "HR_FIT_EVALUATION",
+                                                5L,
+                                                4L,
+                                                1L,
+                                                1240L,
+                                                new java.math.BigDecimal("0.001250")))));
         when(service.regionLogs(1L, "HR_FIT_EVALUATION", 25))
                 .thenReturn(
                         new RegionLogsResponse(
@@ -117,7 +130,11 @@ class AdminAiFeatureRegionControllerTest {
                 .andExpect(jsonPath("$.data.items[0].regionKey").value("HR_FIT_EVALUATION"))
                 .andExpect(jsonPath("$.data.items[0].hasApiKey").value(true))
                 .andExpect(jsonPath("$.data.items[0].apiKey").doesNotExist())
-                .andExpect(jsonPath("$.data.items[0].apiKeyCiphertext").doesNotExist());
+                .andExpect(jsonPath("$.data.items[0].apiKeyCiphertext").doesNotExist())
+                .andExpect(
+                        jsonPath("$.data.enterpriseUsage[0].enterpriseName")
+                                .value("JobVibe Partner"))
+                .andExpect(jsonPath("$.data.enterpriseUsage[0].totalTokens").value(1240));
 
         mockMvc.perform(
                         get("/v2/admin/ai-regions/HR_FIT_EVALUATION/logs?limit=25")

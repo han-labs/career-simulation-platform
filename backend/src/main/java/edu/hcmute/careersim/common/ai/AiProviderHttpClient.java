@@ -3,6 +3,8 @@ package edu.hcmute.careersim.common.ai;
 import com.fasterxml.jackson.databind.JsonNode;
 import edu.hcmute.careersim.common.exception.ApiException;
 import edu.hcmute.careersim.common.exception.ErrorCode;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Duration;
@@ -98,7 +100,38 @@ public final class AiProviderHttpClient {
         return builder.clone().baseUrl(safeBase).requestFactory(factory).build();
     }
 
+    public record CompletionResult(
+            String content,
+            Integer promptTokens,
+            Integer completionTokens,
+            BigDecimal estimatedCostUsd) {}
+
     public static String generateContent(
+            RestClient.Builder builder,
+            String provider,
+            String baseUrl,
+            String apiKey,
+            String model,
+            String prompt,
+            boolean expectJson,
+            double temperature,
+            int maxOutputTokens,
+            int timeoutMs) {
+        return generateCompletion(
+                        builder,
+                        provider,
+                        baseUrl,
+                        apiKey,
+                        model,
+                        prompt,
+                        expectJson,
+                        temperature,
+                        maxOutputTokens,
+                        timeoutMs)
+                .content();
+    }
+
+    public static CompletionResult generateCompletion(
             RestClient.Builder builder,
             String provider,
             String baseUrl,
@@ -153,7 +186,22 @@ public final class AiProviderHttpClient {
                                     .path(0)
                                     .path("text")
                                     .asText("");
-            return expectJson ? stripCodeFence(raw) : raw.strip();
+            String cleaned = expectJson ? stripCodeFence(raw) : raw.strip();
+            JsonNode usage = response == null ? null : response.path("usageMetadata");
+            Integer promptTokens =
+                    usage != null && usage.hasNonNull("promptTokenCount")
+                            ? usage.path("promptTokenCount").asInt()
+                            : estimateTokens(prompt);
+            Integer completionTokens =
+                    usage != null && usage.hasNonNull("candidatesTokenCount")
+                            ? usage.path("candidatesTokenCount").asInt()
+                            : estimateTokens(cleaned);
+            return new CompletionResult(
+                    cleaned,
+                    promptTokens,
+                    completionTokens,
+                    estimateCostUsd(
+                            normalizedProvider, effectiveModel, promptTokens, completionTokens));
         }
 
         if ("OPENAI".equals(normalizedProvider) || "GROQ".equals(normalizedProvider)) {
@@ -181,10 +229,57 @@ public final class AiProviderHttpClient {
                                     .path("message")
                                     .path("content")
                                     .asText("");
-            return expectJson ? stripCodeFence(raw) : raw.strip();
+            String cleaned = expectJson ? stripCodeFence(raw) : raw.strip();
+            JsonNode usage = response == null ? null : response.path("usage");
+            Integer promptTokens =
+                    usage != null && usage.hasNonNull("prompt_tokens")
+                            ? usage.path("prompt_tokens").asInt()
+                            : estimateTokens(prompt);
+            Integer completionTokens =
+                    usage != null && usage.hasNonNull("completion_tokens")
+                            ? usage.path("completion_tokens").asInt()
+                            : estimateTokens(cleaned);
+            return new CompletionResult(
+                    cleaned,
+                    promptTokens,
+                    completionTokens,
+                    estimateCostUsd(
+                            normalizedProvider, effectiveModel, promptTokens, completionTokens));
         }
 
         throw new IllegalArgumentException("Unsupported AI provider: " + provider);
+    }
+
+    public static int estimateTokens(String text) {
+        if (text == null || text.isBlank()) return 0;
+        return Math.max(1, (text.length() + 3) / 4);
+    }
+
+    public static BigDecimal estimateCostUsd(
+            String provider, String model, Integer promptTokens, Integer completionTokens) {
+        int inTok = promptTokens == null ? 0 : Math.max(0, promptTokens);
+        int outTok = completionTokens == null ? 0 : Math.max(0, completionTokens);
+        if (inTok == 0 && outTok == 0) {
+            return BigDecimal.ZERO.setScale(6, RoundingMode.HALF_UP);
+        }
+        String p = provider == null ? "" : provider.trim().toUpperCase(Locale.ROOT);
+        String m = model == null ? "" : model.trim().toLowerCase(Locale.ROOT);
+        double inRatePerMillion;
+        double outRatePerMillion;
+        if ("OPENAI".equals(p)) {
+            inRatePerMillion = m.contains("mini") ? 0.15 : 2.50;
+            outRatePerMillion = m.contains("mini") ? 0.60 : 10.00;
+        } else if ("GROQ".equals(p)) {
+            inRatePerMillion = 0.05;
+            outRatePerMillion = 0.08;
+        } else if ("GEMINI".equals(p)) {
+            inRatePerMillion = m.contains("pro") ? 1.25 : 0.10;
+            outRatePerMillion = m.contains("pro") ? 5.00 : 0.40;
+        } else {
+            return BigDecimal.ZERO.setScale(6, RoundingMode.HALF_UP);
+        }
+        double usd = (inTok * inRatePerMillion + outTok * outRatePerMillion) / 1_000_000.0;
+        return BigDecimal.valueOf(usd).setScale(6, RoundingMode.HALF_UP);
     }
 
     public static String stripCodeFence(String raw) {
