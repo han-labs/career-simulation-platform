@@ -26,10 +26,10 @@ import './enterpriseHub.css'
 
 const PAGE_SIZE = 10
 
-function deriveJobStatus(version) {
+function deriveJobStatus(version, hasPublishedVersion = false) {
   if (!version) return 'DRAFT'
   if (version.status === 'PUBLISHED' && version.availabilityStatus === 'AVAILABLE') return 'OPEN'
-  if (version.status === 'PUBLISHED' && version.availabilityStatus === 'ARCHIVED') return 'ARCHIVED'
+  if ((version.status === 'PUBLISHED' || hasPublishedVersion) && version.availabilityStatus === 'ARCHIVED') return 'ARCHIVED'
   if (version.status === 'PUBLISHED') return 'CLOSED'
   return 'DRAFT'
 }
@@ -87,8 +87,10 @@ function groupLatestByScenario(versions, stats) {
     const prev = countsByScenario.get(item.scenarioId) || 0
     countsByScenario.set(item.scenarioId, prev + (item.enrollments || 0))
   }
+  const publishedScenarios = new Set()
   const byScenario = new Map()
   for (const v of versions || []) {
+    if (v.status === 'PUBLISHED') publishedScenarios.add(v.scenarioId)
     const existing = byScenario.get(v.scenarioId)
     if (!existing || v.versionNumber > existing.versionNumber) {
       byScenario.set(v.scenarioId, v)
@@ -96,7 +98,7 @@ function groupLatestByScenario(versions, stats) {
   }
   return Array.from(byScenario.values()).map(v => ({
     ...v,
-    jobStatus: deriveJobStatus(v),
+    jobStatus: deriveJobStatus(v, publishedScenarios.has(v.scenarioId)),
     applicantsCount: countsByScenario.get(v.scenarioId) ?? 0,
   }))
 }
