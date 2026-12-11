@@ -1,5 +1,9 @@
 # JobVibe
 
+> **Project on Software Engineering (POSE)**  
+> Huynh Gia Han - 23110019  
+> Mai Tran Thuy Trang - 23110065
+
 **Beyond the CV. Experience the role.**
 
 An IT recruitment platform with hands-on **Job Explore** role previews, structured **3-pillar AI fit evaluation**, and bilingual **EN/VI** workflows.
