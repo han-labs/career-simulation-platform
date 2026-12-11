@@ -489,4 +489,7 @@ export const discoveryMessages = {
   'this company': 'doanh nghiệp này',
   'All candidates processed successfully.': 'Đã xử lý xong toàn bộ ứng viên.',
   'Some candidates failed to process.': 'Một số ứng viên chưa xử lý thành công.',
+  'Italic': 'In nghiêng',
+  'Italic text': 'Chữ in nghiêng',
+  'Emphasized note': 'Ghi chú nhấn mạnh',
 }

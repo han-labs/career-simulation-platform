@@ -226,11 +226,15 @@ public class ApplicationEvaluationServiceImpl implements ApplicationEvaluationSe
 
         String emailStatus = request.sendEmail() ? dispatchResult.status() : "IN_APP_ONLY";
         String emailError = request.sendEmail() ? dispatchResult.error() : null;
+        String storedFeedback =
+                dispatchResult.resolvedBody() != null && !dispatchResult.resolvedBody().isBlank()
+                        ? dispatchResult.resolvedBody()
+                        : feedback;
 
         ApplicationEvaluation updatedEval =
                 dao.updateDecisionAndEmail(
                         enrollmentId,
-                        feedback,
+                        storedFeedback,
                         request.decision(),
                         Instant.now(),
                         emailStatus,

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { ExternalLink, Eye, FileText, Mail, MailPlus, Search, Settings, Sparkles, XCircle } from 'lucide-react'
 import { useAnalyticsRead } from './useAnalyticsRead.js'
 import { useI18n } from '../../shared/i18n/useI18n.js'
@@ -91,6 +91,7 @@ export default function CandidateParticipants({ path, query, isCvOnlyJob = false
   const [emailSettingsOpen, setEmailSettingsOpen] = useState(false)
   const [emailTemplatesOpen, setEmailTemplatesOpen] = useState(false)
   const [selectedIds, setSelectedIds] = useState([])
+  const [rowPatches, setRowPatches] = useState({})
   const [keyword, setKeyword] = useState('')
   const [search, setSearch] = useState('')
 
@@ -104,7 +105,20 @@ export default function CandidateParticipants({ path, query, isCvOnlyJob = false
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'Asia/Ho_Chi_Minh' })
   const number = new Intl.NumberFormat(locale)
 
-  const rows = result.data?.items ?? []
+  const rawRows = result.data?.items ?? []
+  const rows = rawRows.map(row => (rowPatches[row.reference] ? { ...row, ...rowPatches[row.reference] } : row))
+  const handleEvaluated = useCallback((ref, data) => {
+    if (!ref || !data) return
+    setRowPatches(prev => ({
+      ...prev,
+      [ref]: {
+        ...(prev[ref] || {}),
+        reviewStage: data.reviewStage || prev[ref]?.reviewStage || 'REVIEWING',
+        ...(data.cvMatchPercent != null ? { cvMatchPercent: data.cvMatchPercent } : {}),
+        ...(data.fitSignal ? { fitSignal: data.fitSignal } : {}),
+      },
+    }))
+  }, [])
   const active = selected ? (rows.find(row => row.reference === selected.reference) || selected) : null
   const eligibleRows = rows.filter(row => row.canInvite !== false)
   const allPageIds = eligibleRows.map(row => row.reference)
@@ -403,9 +417,10 @@ export default function CandidateParticipants({ path, query, isCvOnlyJob = false
           candidateRow={active}
           candidateName={candidateLabel(active)}
           onClose={() => setSelected(null)}
+          onEvaluated={handleEvaluated}
           onInvite={(row, draft) => openSingleDecision(row, 'INVITE', draft)}
           onReject={(row, draft) => openSingleDecision(row, 'REJECT', draft)}
-          onUpdated={result.refresh}
+          onUpdated={() => { setRowPatches({}); result.refresh() }}
           integritySection={
             active.researchAllowed === false ? (
               <IntegrityHistory path={path} candidate={active.reference} scenarioId={params.get('scenarioId')} />
@@ -421,7 +436,7 @@ export default function CandidateParticipants({ path, query, isCvOnlyJob = false
           initialDecision={decisionDialog.initialDecision}
           initialFeedback={decisionDialog.initialFeedback || ''}
           onClose={() => setDecisionDialog(null)}
-          onCompleted={() => { setSelectedIds([]); result.refresh() }}
+          onCompleted={() => { setSelectedIds([]); setRowPatches({}); result.refresh() }}
         />
       )}
 

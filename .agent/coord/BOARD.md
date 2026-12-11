@@ -97,8 +97,8 @@
 
 | Task ID | Owner | Reviewer | Status | Exclusive File Ownership |
 |---|---|---|---|---|
-| [TASK-07](tasks/TASK-07-backend-enterprise-eval-email-reapply.md) | DEV1 | DEV2 | `READY` | `backend/**` (`pom.xml` if adding `spring-boot-starter-mail`, `V52__*.sql`, `demo-participation.sql`, enterprise email/template/approval/delete, enrollment contact+reapply, 3-pillar evaluation+PDFBox, candidate notifications, backend tests) |
-| [TASK-08](tasks/TASK-08-frontend-enterprise-wizard-eval-email-reapply.md) | DEV2 | DEV1 | `READY` | `frontend/**` (Enterprise 3-tab sidebar, Job Wizard autosave+JD toolbar+Explore templates+Quiz presets, Recruitment Management clickable+Delete/Hide, Candidates & Evaluation 2-level table+3-pillar Fit Drawer+Email Settings/Templates+Bulk Invite/Reject, Candidate Profile phone+Apply pre-fill+Re-apply+Notification Bell, frontend tests & i18n) |
+| [TASK-07](tasks/TASK-07-backend-enterprise-eval-email-reapply.md) | DEV1 | DEV2 | `DONE` | `backend/**` (`pom.xml` with `org.eclipse.angus:jakarta.mail`, `V52__*.sql`, `demo-participation.sql`, enterprise email/template/approval/delete, enrollment contact+consent+reapply, 3-pillar evaluation+PDFBox, candidate notifications, backend tests — merged via `ef5f488` + Coordinator feedback interpolation polish) |
+| [TASK-08](tasks/TASK-08-frontend-enterprise-wizard-eval-email-reapply.md) | DEV2 | DEV1 | `DONE` | `frontend/**` (Enterprise 3-tab sidebar, Job Wizard autosave+JD toolbar+Explore templates+Quiz presets, Recruitment Management clickable+Delete/Hide, Candidates & Evaluation 2-level table+3-pillar Fit Drawer+Email Settings/Templates+Bulk Invite/Reject, Candidate Profile phone+Apply pre-fill+Consent+Re-apply+Notification Bell, frontend tests & i18n — merged via `7c50ba7` + Coordinator breadcrumb/Italic/in-place row patch polish) |
 
 > **ZERO OVERLAP RULE:** DEV1 touches ONLY `backend/**` (+ `.agent/coord/handoffs/TASK-07-dev1.md`). DEV2 touches ONLY `frontend/**` (+ `.agent/coord/handoffs/TASK-08-dev2.md`).
 

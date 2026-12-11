@@ -22,6 +22,8 @@ function trail(pathname, search, role) {
   if (match('/assessment/:assessmentType')) return [quizzes, { label: 'Career quiz' }]
   if (match('/assessment')) return [quizzes]
   if (match('/enterprise/guide')) return [enterprise, { label: 'Employer Guide' }]
+  if (match('/enterprise/jobs/new')) return [enterprise, { label: 'Create job from JD' }]
+  if (match('/enterprise/jobs/:scenarioId/edit')) return [enterprise, { label: 'Edit job' }]
   if (match('/enterprise/experiences/:experienceId')) return [enterprise, { label: 'Explore Library', to: '/enterprise/experiences' }, { label: 'Explore details' }]
   if (match('/enterprise/experiences')) return [enterprise, { label: 'Explore Library' }]
   if (match('/enterprise/profile')) return [enterprise, { label: 'Company profile' }]

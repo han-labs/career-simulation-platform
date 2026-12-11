@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ExternalLink, FileText, MailPlus, ShieldCheck, Sparkles, XCircle } from 'lucide-react'
 import { apiRequest } from '../../shared/api/httpClient.js'
 import { command } from '../../shared/api/coreApi.js'
@@ -26,6 +26,7 @@ export default function EvidenceEvaluationDrawer({
   candidateRow,
   candidateName,
   onClose,
+  onEvaluated,
   onInvite,
   onReject,
   onUpdated,
@@ -38,6 +39,10 @@ export default function EvidenceEvaluationDrawer({
   const [actionState, setActionState] = useState({ ref: null, error: '', notice: '' })
   const [sendEmail, setSendEmail] = useState(true)
   const [busy, setBusy] = useState(false)
+  const onEvaluatedRef = useRef(onEvaluated)
+  useEffect(() => {
+    onEvaluatedRef.current = onEvaluated
+  }, [onEvaluated])
 
   useEffect(() => {
     if (!activeRef) return undefined
@@ -48,6 +53,7 @@ export default function EvidenceEvaluationDrawer({
       .then(data => {
         if (controller.signal.aborted) return
         setEvalState({ ref: activeRef, data, error: '' })
+        onEvaluatedRef.current?.(activeRef, data)
       })
       .catch(failure => {
         if (!controller.signal.aborted) {

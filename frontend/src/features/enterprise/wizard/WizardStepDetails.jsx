@@ -6,6 +6,7 @@ import {
   FileText,
   FileUp,
   Heading2,
+  Italic,
   List,
   ListOrdered,
   Maximize2,
@@ -66,6 +67,8 @@ export default function WizardStepDetails({ state, validation, onChange, onSaveD
       inserted = `${prefix}## ${label}\n`
     } else if (kind === 'bold') {
       inserted = `**${selected || t('Key highlight')}**`
+    } else if (kind === 'italic') {
+      inserted = `*${selected || t('Emphasized note')}*`
     } else if (kind === 'ul') {
       const lines = (selected || t('Requirement or responsibility')).split('\n')
       inserted = lines.map(line => (line.trim().startsWith('- ') ? line : `- ${line.trim() || t('List item')}`)).join('\n')
@@ -317,6 +320,10 @@ export default function WizardStepDetails({ state, validation, onChange, onSaveD
               <button type="button" className="wizard-tool-btn" onClick={() => applyJdFormat('bold')} title={t('Bold text')}>
                 <Bold size={15} aria-hidden="true" />
                 <span>{t('Bold')}</span>
+              </button>
+              <button type="button" className="wizard-tool-btn" onClick={() => applyJdFormat('italic')} title={t('Italic text')}>
+                <Italic size={15} aria-hidden="true" />
+                <span>{t('Italic')}</span>
               </button>
               <button type="button" className="wizard-tool-btn" onClick={() => applyJdFormat('ul')} title={t('Bullet list')}>
                 <List size={15} aria-hidden="true" />
