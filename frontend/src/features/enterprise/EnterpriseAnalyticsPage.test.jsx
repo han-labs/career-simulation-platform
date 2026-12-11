@@ -89,7 +89,7 @@ it('distinguishes empty and small segments with compact totals', async () => {
   })
   open()
   expect(await screen.findByText('Insufficient data for the selected segment.')).toBeTruthy()
-  expect(screen.getByText('—')).toBeTruthy()
+  expect(within(screen.getByLabelText('Participation summary')).getByText('—')).toBeTruthy()
   expect(screen.queryByRole('heading', { name: 'Progress by task' })).toBeNull()
   expect(screen.queryByText('Unique participants · 5')).toBeNull()
   expect(screen.getByText('6')).toBeTruthy()
@@ -161,8 +161,10 @@ it('numbers the 20 candidates on page one and resets selection when paging', asy
   }))
   apiRequest.mockImplementation(url => {
     if (url.includes('/participants?')) {
-      const page = Number(new URLSearchParams(url.split('?')[1]).get('page'))
-      return Promise.resolve({ items: candidates.slice(page * 20, (page + 1) * 20), hasNext: page === 0 })
+      const qs = new URLSearchParams(url.split('?')[1])
+      const page = Number(qs.get('page'))
+      const size = Number(qs.get('size') || 20)
+      return Promise.resolve({ items: candidates.slice(page * size, (page + 1) * size), hasNext: (page + 1) * size < candidates.length, totalCount: candidates.length })
     }
     if (url.includes('?scenarioId=4')) return Promise.resolve(result)
     return read(url)
@@ -170,68 +172,107 @@ it('numbers the 20 candidates on page one and resets selection when paging', asy
   openJob()
   await screen.findByText('Participant 1')
   expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(21)
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Select eligible candidates on this page' }))
-  expect(screen.getByRole('button', { name: 'Invite selected (20)' }).disabled).toBe(false)
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Select all applicants on this page' }))
+  expect(screen.getByRole('button', { name: 'Bulk invite (20)' }).disabled).toBe(false)
   fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
   const row = await screen.findByRole('row', { name: /Participant 21/ })
   expect(within(row).getByText('21')).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Invite selected (0)' }).disabled).toBe(true)
+  expect(screen.getByRole('button', { name: 'Bulk invite (0)' }).disabled).toBe(true)
+  fireEvent.change(screen.getByRole('combobox', { name: 'Rows per page' }), { target: { value: '10' } })
+  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith(path + '/participants?scenarioId=4&sort=OLDEST&page=0&size=10', expect.anything()))
 })
 
-it('opens an owned job and keeps CV, invitation and status actions scoped to each row', async () => {
+it('opens an owned job and keeps CV, WorkSample, 3-pillar Fit analysis, and DecisionEmailDialog actions scoped to each row', async () => {
   const row = {
-    reference: '24', displayName: 'Shared Candidate', versionNumber: 2, status: 'COMPLETED',
-    enrolledAt: '2026-10-11T12:00:00Z', completedAt: '2026-10-12T12:00:00Z',
-    finalizedTasks: 2, requiredTasks: 2, cvSubmissionId: '16', completionReference: '88', canInvite: true, researchAllowed: false,
+    reference: '24', displayName: 'Shared Candidate', applicantName: 'Shared Candidate', applicantPhone: '0901234567',
+    applicantEmail: 'shared@example.com', versionNumber: 2, status: 'COMPLETED', hasCv: true,
+    appliedAt: '2026-10-12T12:00:00Z', enrolledAt: '2026-10-11T12:00:00Z', completedAt: '2026-10-12T12:00:00Z',
+    finalizedTasks: 2, requiredTasks: 2, cvSubmissionId: '16', completionReference: '88', canInvite: true,
+    researchAllowed: false, cvMatchPercent: 84, fitSignal: 'HIGH_FIT',
   }
-  const hidden = { ...row, reference: '25', displayName: null, cvSubmissionId: null, canInvite: false }
+  const hidden = { ...row, reference: '25', displayName: null, applicantName: null, applicantEmail: null, applicantPhone: null, hasCv: false, cvSubmissionId: null, canInvite: false }
   const defaultRead = apiRequest.getMockImplementation()
-  apiRequest.mockImplementation(url => {
+  apiRequest.mockImplementation((url, options = {}) => {
     if (url === path + '/participants/24/integrity-events?scenarioId=4') return Promise.resolve([
       { kind: 'TAB_HIDDEN', taskPosition: 1, recordedAt: '2026-10-11T12:15:00Z' },
     ])
     if (url.includes('/participants?')) return Promise.resolve({
-      items: url.includes('sort=NAME') ? [hidden] : [row, hidden], hasNext: false,
+      items: url.includes('sort=NAME') ? [hidden] : [row, hidden], hasNext: false, totalCount: 2,
     })
     if (url.includes('?scenarioId=4')) return Promise.resolve(result)
-    if (url === path + '/participants/24/review') return Promise.resolve({ reviewStartedAt: null, reviewedAt: null })
-    if (url.endsWith('/evaluation')) return Promise.resolve({ hrDecision: 'PENDING', provenance: 'FALLBACK' })
+    if (url === '/v2/enterprise/applications/24/evaluation') return Promise.resolve({
+      hrDecision: 'PENDING', cvMatchPercent: 84, fitSignal: 'HIGH_FIT', provenance: 'FALLBACK',
+      originalWorkSample: [{ taskId: '10', position: 1, taskTitle: 'Webhook Handler', taskType: 'PRACTICAL', deliverables: [{ definitionName: 'Design', format: 'TEXT', contentText: 'Idempotent key check' }] }],
+      quizAnswers: [{ taskTitle: 'Screening Quiz', questions: [{ questionId: 'q1', questionText: 'Notice period?', options: ['2 weeks', '1 month'], selectedAnswer: '2 weeks' }] }],
+    })
+    if (url === '/v2/enterprise/email-config') return Promise.resolve({ provider: 'RESEND', fromEmail: 'hr@example.com', configured: true, hasResendApiKey: true, smtpTls: true })
+    if (url === '/v2/enterprise/email-templates') return Promise.resolve([])
+    if (url === '/v2/enterprise/applications/bulk-decision' && options?.method === 'POST') {
+      const sent = JSON.parse(options.body)
+      expect(sent.decision).toBe('SHORTLISTED')
+      expect(sent.feedbackText).toBeTruthy()
+      expect(sent.customSubject).toBeTruthy()
+      expect(sent.customBody).toBeTruthy()
+      expect(sent.subject).toBeUndefined()
+      expect(sent.body).toBeUndefined()
+      return Promise.resolve({
+        total: 1,
+        succeededCount: 1,
+        failedCount: 0,
+        results: [{ enrollmentId: '24', succeeded: true, status: 'SHORTLISTED', emailStatus: 'SENT', message: 'Decision applied.' }],
+      })
+    }
     return defaultRead(url)
   })
   render(<MemoryRouter initialEntries={['/enterprise/analytics']}><I18nProvider initialLocale="en"><Routes>
     <Route path="/enterprise/analytics" element={<EnterpriseAnalyticsPage />} />
     <Route path="/enterprise/analytics/:scenarioId" element={<EnterpriseAnalyticsPage />} />
   </Routes></I18nProvider></MemoryRouter>)
-  fireEvent.click(await screen.findByRole('link', { name: /Example Program.*View participants/ }))
+  fireEvent.click(await screen.findByRole('link', { name: 'Example Program' }))
   const shared = await screen.findByRole('row', { name: /Shared Candidate/ })
-  expect(within(shared).getByRole('link', { name: 'View CV' }).getAttribute('href')).toBe('/api/v2/enterprise/submissions/16/cv')
+  fireEvent.click(within(shared).getByRole('button', { name: /View CV/ }))
+  const cvDialog = await screen.findByRole('dialog', { name: /Candidate CV · Shared Candidate/ })
+  expect(cvDialog.querySelector('iframe').getAttribute('src')).toBe('/api/v2/enterprise/applications/24/cv?inline=true')
+  expect(within(cvDialog).getByRole('link', { name: 'Download PDF' }).getAttribute('href')).toBe('/api/v2/enterprise/applications/24/cv')
+  fireEvent.keyDown(cvDialog, { key: 'Escape' })
+  expect(within(shared).getByText('0901234567')).toBeTruthy()
   const anonymous = screen.getByRole('row', { name: /Candidate · #25/ })
-  expect(within(anonymous).queryByRole('link', { name: 'View CV' })).toBeNull()
+  expect(within(anonymous).queryByRole('button', { name: /View CV/ })).toBeNull()
   expect(within(anonymous).queryByRole('button', { name: 'Invite' })).toBeNull()
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Select eligible candidates on this page' }))
-  expect(within(shared).getByRole('checkbox').checked).toBe(true)
-  fireEvent.click(screen.getByRole('button', { name: 'Invite selected (1)' }))
-  expect(within(screen.getByRole('dialog')).getByText(/Selected completion references/).textContent).toContain('88')
-  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
-  fireEvent.click(within(shared).getByRole('button', { name: 'Details' }))
-  const details = screen.getByRole('dialog', { name: 'Shared Candidate' })
+
+  fireEvent.click(within(shared).getByRole('button', { name: 'View work' }))
+  const sampleModal = await screen.findByRole('dialog', { name: /Shared Candidate/ })
+  expect(await within(sampleModal).findByText('Idempotent key check')).toBeTruthy()
+  expect(within(sampleModal).getByText('2 weeks')).toBeTruthy()
+  fireEvent.click(within(sampleModal).getByRole('button', { name: 'Open Fit assessment' }))
+
+  const details = await screen.findByRole('dialog', { name: 'Shared Candidate' })
   expect(within(details).getByText(/2 \/ 2/)).toBeTruthy()
-  expect(await within(details).findByRole('button', { name: 'Draft feedback with AI' })).toBeTruthy()
+  expect(within(details).queryByRole('button', { name: /Draft feedback with AI/i })).toBeNull()
+  expect(within(details).getByRole('button', { name: 'Compare CV & JD' })).toBeTruthy()
   expect(await within(details).findByText(/Left the attempt tab/)).toBeTruthy()
   expect(apiRequest).toHaveBeenCalledWith(path + '/participants/24/integrity-events?scenarioId=4', expect.anything())
   fireEvent.keyDown(details, { key: 'Escape' })
-  fireEvent.click(within(shared).getByRole('button', { name: 'Invite' }))
-  expect(within(screen.getByRole('dialog', { name: 'Recruitment invitation' })).getByText(/Selected completion references/).textContent).toContain('88')
-  expect(apiRequest.mock.calls.every(([, options]) => !options?.method)).toBe(true)
-  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Select all applicants on this page' }))
+  expect(within(shared).getByRole('checkbox').checked).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: 'Bulk invite (1)' }))
+  const emailDialog = await screen.findByRole('dialog', { name: 'Bulk candidate decision' })
+  expect(within(emailDialog).getByRole('region', { name: 'Live Email Preview' }).textContent).toContain('Shared Candidate')
+  fireEvent.click(within(emailDialog).getByRole('tab', { name: 'Write Custom Message' }))
+  fireEvent.change(within(emailDialog).getByLabelText('Email subject'), { target: { value: 'Interview Invite · {{candidateName}}' } })
+  expect(within(emailDialog).getByRole('region', { name: 'Live Email Preview' }).textContent).toContain('Interview Invite · Shared Candidate')
+  fireEvent.click(within(emailDialog).getByRole('button', { name: 'Send invitation' }))
+  expect(await within(emailDialog).findByText(/Real email sent and in-app notification delivered/)).toBeTruthy()
+  fireEvent.click(within(emailDialog).getByRole('button', { name: 'Done' }))
+
   fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'NAME' } })
   await screen.findByRole('row', { name: /Candidate · #25/ })
   expect(screen.queryByText('Shared Candidate')).toBeNull()
-  expect(apiRequest).toHaveBeenCalledWith(path + '/participants?scenarioId=4&sort=NAME&page=0', expect.anything())
+  expect(apiRequest).toHaveBeenCalledWith(path + '/participants?scenarioId=4&sort=NAME&page=0&size=20', expect.anything())
   fireEvent.change(screen.getByRole('searchbox', { name: 'Search candidates' }), { target: { value: '#25' } })
   fireEvent.click(screen.getByRole('button', { name: 'Search' }))
-  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith(path + '/participants?scenarioId=4&sort=NAME&page=0&q=%2325', expect.anything()))
-  expect(screen.queryByRole('button', { name: 'Invite from current filters' })).toBeNull()
+  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith(path + '/participants?scenarioId=4&sort=NAME&page=0&size=20&q=%2325', expect.anything()))
 })
 
 it('stops at membership denial and never requests tenant data', async () => {
@@ -248,8 +289,166 @@ it('renders recruitment hub KPIs and links without requesting analytics details'
     '/v2/enterprises/11/participation-summary': [],
   }[url]))
   open(EnterpriseWorkspace)
-  expect(await screen.findByRole('heading', { name: 'Recruitment management' })).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'Job Posts' })).toBeTruthy()
   expect(screen.getAllByRole('link', { name: 'Create job from JD' })[0].getAttribute('href')).toBe('/enterprise/jobs/new')
   await waitFor(() => expect(apiRequest).toHaveBeenCalledTimes(3))
   expect(apiRequest.mock.calls.some(([url]) => url === path)).toBe(false)
+})
+
+it('opens Email Settings and Email Templates modals cleanly from Candidates & evaluation toolbar', async () => {
+  const defaultRead = apiRequest.getMockImplementation()
+  apiRequest.mockImplementation((url, options = {}) => {
+    if (url.includes('/participants?')) return Promise.resolve({ items: [], hasNext: false, totalCount: 0 })
+    if (url.includes('?scenarioId=4')) return Promise.resolve(result)
+    if (url === '/v2/enterprise/email-config' && !options?.method) {
+      return Promise.resolve({
+        provider: 'SMTP', fromName: 'HR Team', fromEmail: 'hr@tech.test', replyTo: '',
+        smtpHost: 'smtp.gmail.com', smtpPort: 587, smtpUsername: 'hr@tech.test',
+        hasSmtpPassword: true, smtpTls: true, hasResendApiKey: false, configured: true,
+      })
+    }
+    if (url === '/v2/enterprise/email-config' && options?.method === 'PUT') {
+      const payload = JSON.parse(options.body)
+      expect(payload.smtpTls).toBe(true)
+      expect(payload.smtpStartTls).toBeUndefined()
+      return Promise.resolve({ ...payload, hasSmtpPassword: true, hasResendApiKey: false, configured: true })
+    }
+    if (url === '/v2/enterprise/email-templates' && !options?.method) {
+      return Promise.resolve([{
+        id: 't1', enterpriseId: '11', templateType: 'INVITE', name: 'Fast-Track Invite',
+        subjectTemplate: 'Welcome {{candidateName}}', bodyTemplate: 'Hi!', defaultTemplate: true,
+      }])
+    }
+    if (url === '/v2/enterprise/email-templates/t2' && options?.method === 'PUT') {
+      const payload = JSON.parse(options.body)
+      expect(payload.defaultTemplate).toBe(true)
+      return Promise.resolve({ id: 't2', enterpriseId: '11', ...payload })
+    }
+    if (url === '/v2/enterprise/email-templates' && options?.method === 'POST') {
+      const payload = JSON.parse(options.body)
+      expect(payload.templateType).toBe('INVITE')
+      expect(payload.subjectTemplate).toBe('Thanks')
+      expect(payload.bodyTemplate).toBe('Best')
+      expect(payload.kind).toBeUndefined()
+      expect(payload.subject).toBeUndefined()
+      return Promise.resolve({ id: 't2', enterpriseId: '11', ...payload })
+    }
+    return defaultRead(url)
+  })
+  openJob()
+  fireEvent.click(await screen.findByRole('button', { name: 'Email Settings' }))
+  const settingsDialog = await screen.findByRole('dialog', { name: 'Email Settings' })
+  expect((await within(settingsDialog).findAllByDisplayValue('hr@tech.test')).length).toBeGreaterThanOrEqual(1)
+  fireEvent.click(within(settingsDialog).getByRole('button', { name: 'Save email configuration' }))
+  expect(await within(settingsDialog).findByText('Email configuration saved.')).toBeTruthy()
+  fireEvent.keyDown(settingsDialog, { key: 'Escape' })
+
+  fireEvent.click(screen.getByRole('button', { name: 'Email Templates' }))
+  const tplDialog = await screen.findByRole('dialog', { name: 'Email Templates' })
+  expect(await within(tplDialog).findByDisplayValue('Fast-Track Invite')).toBeTruthy()
+  fireEvent.click(within(tplDialog).getByRole('button', { name: 'New template' }))
+  fireEvent.change(within(tplDialog).getByLabelText('Template name'), { target: { value: 'Polite Note' } })
+  fireEvent.change(within(tplDialog).getByLabelText('Email subject'), { target: { value: 'Thanks' } })
+  fireEvent.change(within(tplDialog).getByLabelText('Email body'), { target: { value: 'Best' } })
+  fireEvent.click(within(tplDialog).getByRole('button', { name: 'Create template' }))
+  expect(await within(tplDialog).findByText('Email template saved.')).toBeTruthy()
+  fireEvent.click(within(tplDialog).getByRole('button', { name: 'Bold' }))
+  expect(within(tplDialog).getByLabelText('Email body').value).toContain('**important text**')
+})
+
+it('enforces Wave 6 bulk conflict safe-skip, single reversal confirmation, and hides Generate AI feedback in DecisionEmailDialog', async () => {
+  const defaultRead = apiRequest.getMockImplementation()
+  const bulkPayloads = []
+  apiRequest.mockImplementation((url, options = {}) => {
+    if (url.includes('/participants?')) {
+      return Promise.resolve({
+        items: [
+          {
+            reference: '24',
+            applicantName: 'Pending Candidate',
+            displayName: 'Pending Candidate',
+            applicantEmail: 'pending@example.com',
+            versionNumber: 1,
+            enrolledAt: '2026-12-08T10:00:00Z',
+            completedAt: '2026-12-08T10:05:00Z',
+            status: 'COMPLETED',
+            requiredTasks: 1,
+            finalizedTasks: 1,
+            hasCv: true,
+            canInvite: true,
+            hrDecision: 'PENDING',
+            cvMatchPercent: 84,
+            fitSignal: 'HIGH_FIT',
+          },
+          {
+            reference: '25',
+            applicantName: 'Already Invited',
+            displayName: 'Already Invited',
+            applicantEmail: 'invited@example.com',
+            versionNumber: 1,
+            enrolledAt: '2026-12-08T10:00:00Z',
+            completedAt: '2026-12-08T10:05:00Z',
+            status: 'COMPLETED',
+            requiredTasks: 1,
+            finalizedTasks: 1,
+            hasCv: true,
+            canInvite: true,
+            hrDecision: 'SHORTLISTED',
+            decisionAt: '2026-12-09T09:00:00Z',
+            cvMatchPercent: 90,
+            fitSignal: 'HIGH_FIT',
+          },
+        ],
+        hasNext: false,
+        totalCount: 2,
+      })
+    }
+    if (url.includes('?scenarioId=4')) return Promise.resolve(result)
+    if (url === '/v2/enterprise/email-templates') return Promise.resolve([])
+    if (url === '/v2/enterprise/email-config') return Promise.resolve({ configured: true, provider: 'SMTP' })
+    if (url === '/v2/enterprise/applications/bulk-decision' && options?.method === 'POST') {
+      const payload = JSON.parse(options.body)
+      bulkPayloads.push(payload)
+      return Promise.resolve({
+        total: 2,
+        succeededCount: payload.skipAlreadyDecided ? 1 : 2,
+        skippedCount: payload.skipAlreadyDecided ? 1 : 0,
+        failedCount: 0,
+        results: [
+          { enrollmentId: '24', succeeded: true, status: 'SHORTLISTED', emailStatus: 'SENT' },
+          payload.skipAlreadyDecided
+            ? { enrollmentId: '25', succeeded: true, status: 'SKIPPED_ALREADY_DECIDED', emailStatus: 'SKIPPED' }
+            : { enrollmentId: '25', succeeded: true, status: 'SHORTLISTED', emailStatus: 'SENT' },
+        ],
+      })
+    }
+    return defaultRead(url)
+  })
+
+  openJob()
+  const selectAll = await screen.findByRole('checkbox', { name: 'Select all applicants on this page' })
+  fireEvent.click(selectAll)
+  fireEvent.click(screen.getByRole('button', { name: 'Bulk invite (2)' }))
+  const bulkDialog = await screen.findByRole('dialog', { name: 'Bulk candidate decision' })
+  expect(within(bulkDialog).getByRole('region', { name: 'Already-decided conflict guard' })).toBeTruthy()
+  expect(within(bulkDialog).queryByRole('button', { name: /Generate AI feedback/i })).toBeNull()
+
+  const overrideBox = within(bulkDialog).getByRole('checkbox', { name: /Also include & override/i })
+  expect(overrideBox.checked).toBe(false)
+  fireEvent.click(within(bulkDialog).getByRole('button', { name: 'Send invitation' }))
+
+  expect(await within(bulkDialog).findByText(/Skipped \(already decided\): 1/)).toBeTruthy()
+  expect(bulkPayloads[0].skipAlreadyDecided).toBe(true)
+  fireEvent.click(within(bulkDialog).getByRole('button', { name: 'Done' }))
+
+  // Single decision reversal soft guard
+  const decidedRow = screen.getByRole('row', { name: /Already Invited/ })
+  fireEvent.click(within(decidedRow).getByRole('button', { name: 'Reject' }))
+  const singleDialog = await screen.findByRole('dialog', { name: 'Send HR decision & email' })
+  expect(within(singleDialog).queryByRole('button', { name: /Generate AI feedback/i })).toBeNull()
+  expect(within(singleDialog).getByText('Decision change warning')).toBeTruthy()
+  const submitBtn = within(singleDialog).getByRole('button', { name: 'Send polite response' })
+  expect(submitBtn.disabled).toBe(true)
+  fireEvent.click(within(singleDialog).getByRole('checkbox', { name: 'Confirm decision change' }))
+  expect(submitBtn.disabled).toBe(false)
 })

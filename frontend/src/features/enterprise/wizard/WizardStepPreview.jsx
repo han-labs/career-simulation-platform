@@ -3,19 +3,43 @@ import { AlertTriangle, ArrowLeft, CheckCircle2, Copy, ExternalLink } from 'luci
 import { Link } from 'react-router-dom'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
 import Button from '../../../shared/ui/Button.jsx'
+import FormattedJobDescription from '../../simulations/components/FormattedJobDescription.jsx'
 import { normalizeSkills, rubricTotalWeight, sanitizeResourceUrl } from './wizardUtils.js'
 
 export default function WizardStepPreview({
   state,
   publishedInfo,
+  savedDraftInfo,
   busy,
   onChange,
   onBack,
+  onSaveDraft,
+  onContinueEditing,
   onPublish,
 }) {
   const { t } = useI18n()
   const [copied, setCopied] = useState(false)
   const totalWeight = rubricTotalWeight(state.experienceRubric?.criteria)
+
+  if (savedDraftInfo && !publishedInfo) {
+    return (
+      <div className="wizard-card" style={{ textAlign: 'center', justifyItems: 'center', padding: 40 }}>
+        <CheckCircle2 size={44} color="#0072bd" aria-hidden="true" />
+        <h2>{t('Job post saved!')}</h2>
+        <p className="profile-muted" style={{ maxWidth: '52ch' }}>
+          {t('Your job draft is saved in Job Posts. It stays private until you publish it for candidates.')}
+        </p>
+        <div className="wizard-footer-actions">
+          <Button type="button" onClick={onContinueEditing}>
+            {t('Continue editing')}
+          </Button>
+          <Link className="cs-button cs-button--primary" to="/enterprise">
+            {t('Back to Job Posts')}
+          </Link>
+        </div>
+      </div>
+    )
+  }
 
   if (publishedInfo) {
     const publicUrl = `${window.location.origin}/simulations/${encodeURIComponent(publishedInfo.slug)}`
@@ -42,7 +66,7 @@ export default function WizardStepPreview({
             <span>{t('View public post')}</span>
           </Link>
           <Link className="cs-button cs-button--primary" to="/enterprise">
-            {t('Back to recruitment management')}
+            {t('Back to Job Posts')}
           </Link>
         </div>
       </div>
@@ -52,7 +76,7 @@ export default function WizardStepPreview({
   return (
     <div className="wizard-card">
       <div>
-        <h2>{state.includeExperience === false ? t('Preview & publish') : t('4. Preview & publish')}</h2>
+        <h2>{t('4. Preview & publish')}</h2>
         <p className="profile-muted">{t('Review the public job post and confirm publication rights before making it visible to candidates.')}</p>
       </div>
 
@@ -80,7 +104,9 @@ export default function WizardStepPreview({
         </p>
         <div>
           <strong>{t('Job description (JD)')}</strong>
-          <p style={{ whiteSpace: 'pre-wrap', margin: '6px 0 0', color: '#334155' }}>{state.jobDescription}</p>
+          <div style={{ marginTop: 8 }}>
+            <FormattedJobDescription value={state.jobDescription} />
+          </div>
         </div>
         {normalizeSkills(state.skills).length > 0 && (
           <div>
@@ -160,15 +186,22 @@ export default function WizardStepPreview({
         <Button type="button" icon={<ArrowLeft size={16} />} onClick={onBack}>
           {t('Back')}
         </Button>
-        <Button
-          type="button"
-          variant="primary"
-          busy={busy}
-          disabled={!state.provenanceReviewed || (state.includeExperience !== false && totalWeight !== 100)}
-          onClick={onPublish}
-        >
-          {t('Approve & publish job')}
-        </Button>
+        <div className="wizard-footer-actions">
+          {onSaveDraft && (
+            <Button type="button" busy={busy} onClick={onSaveDraft}>
+              {t('Save draft')}
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="primary"
+            busy={busy}
+            disabled={!state.provenanceReviewed || (state.includeExperience !== false && totalWeight !== 100)}
+            onClick={onPublish}
+          >
+            {t('Save & Publish')}
+          </Button>
+        </div>
       </div>
     </div>
   )

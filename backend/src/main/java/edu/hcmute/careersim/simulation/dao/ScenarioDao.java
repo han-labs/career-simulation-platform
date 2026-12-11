@@ -1,8 +1,11 @@
 package edu.hcmute.careersim.simulation.dao;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import edu.hcmute.careersim.common.exception.NotFoundException;
 import edu.hcmute.careersim.common.value.CoreValues;
 import edu.hcmute.careersim.simulation.dto.ScenarioContracts.*;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -570,6 +573,106 @@ public class ScenarioDao {
                 scenario);
     }
 
+    public boolean hasEnrollments(long scenario) {
+        return Boolean.TRUE.equals(
+                jdbc.queryForObject(
+                        """
+                        SELECT EXISTS(
+                            SELECT 1 FROM public.simulation_enrollment e
+                            JOIN public.scenario_version v ON v.id = e.scenario_version_id
+                            WHERE v.scenario_id = ?
+                        )
+                        """,
+                        Boolean.class,
+                        scenario));
+    }
+
+    public void deleteEmptyScenario(long scenario) {
+        jdbc.execute("SET LOCAL careersim.allow_empty_delete = 'on'");
+        jdbc.update("DELETE FROM public.candidate_saved_scenario WHERE scenario_id=?", scenario);
+        jdbc.update(
+                """
+                DELETE FROM public.scenario_experience_rubric
+                WHERE scenario_version_id IN (SELECT id FROM public.scenario_version WHERE scenario_id=?)
+                """,
+                scenario);
+        jdbc.update(
+                """
+                DELETE FROM public.task_rubric
+                WHERE task_id IN (
+                    SELECT t.id FROM public.simulation_task t
+                    JOIN public.scenario_version v ON v.id = t.scenario_version_id
+                    WHERE v.scenario_id=?
+                )
+                """,
+                scenario);
+        jdbc.update(
+                """
+                DELETE FROM public.task_learning_policy
+                WHERE task_id IN (
+                    SELECT t.id FROM public.simulation_task t
+                    JOIN public.scenario_version v ON v.id = t.scenario_version_id
+                    WHERE v.scenario_id=?
+                )
+                """,
+                scenario);
+        jdbc.update(
+                """
+                DELETE FROM public.model_answer
+                WHERE task_id IN (
+                    SELECT t.id FROM public.simulation_task t
+                    JOIN public.scenario_version v ON v.id = t.scenario_version_id
+                    WHERE v.scenario_id=?
+                )
+                """,
+                scenario);
+        jdbc.update(
+                """
+                DELETE FROM public.task_skill
+                WHERE task_id IN (
+                    SELECT t.id FROM public.simulation_task t
+                    JOIN public.scenario_version v ON v.id = t.scenario_version_id
+                    WHERE v.scenario_id=?
+                )
+                """,
+                scenario);
+        jdbc.update(
+                """
+                DELETE FROM public.task_resource
+                WHERE task_id IN (
+                    SELECT t.id FROM public.simulation_task t
+                    JOIN public.scenario_version v ON v.id = t.scenario_version_id
+                    WHERE v.scenario_id=?
+                )
+                """,
+                scenario);
+        jdbc.update(
+                """
+                DELETE FROM public.task_deliverable_definition
+                WHERE task_id IN (
+                    SELECT t.id FROM public.simulation_task t
+                    JOIN public.scenario_version v ON v.id = t.scenario_version_id
+                    WHERE v.scenario_id=?
+                )
+                """,
+                scenario);
+        jdbc.update(
+                """
+                DELETE FROM public.simulation_task
+                WHERE scenario_version_id IN (SELECT id FROM public.scenario_version WHERE scenario_id=?)
+                """,
+                scenario);
+        jdbc.update(
+                """
+                DELETE FROM public.scenario_learning_policy
+                WHERE scenario_version_id IN (SELECT id FROM public.scenario_version WHERE scenario_id=?)
+                """,
+                scenario);
+        jdbc.update("UPDATE public.scenario SET current_version_id=NULL WHERE id=?", scenario);
+        jdbc.update("DELETE FROM public.scenario_version WHERE scenario_id=?", scenario);
+        jdbc.update("DELETE FROM public.scenario WHERE id=?", scenario);
+    }
+
     public void classification(long scenario, String industryCode) {
         jdbc.update(
                 "UPDATE public.scenario SET industry_code=?,row_version=row_version+1,updated_at=CURRENT_TIMESTAMP WHERE id=?",
@@ -601,44 +704,99 @@ public class ScenarioDao {
             sql +=
                     " AND EXISTS (SELECT 1 FROM public.candidate_saved_scenario b WHERE b.scenario_id=s.id AND b.student_id=?)";
         sql += " ORDER BY s.id LIMIT ?";
-        return jdbc
-                .query(
-                        sql,
-                        (r, n) ->
-                                new Summary(
-                                        Long.toString(r.getLong(1)),
-                                        r.getString(2),
-                                        Long.toString(r.getLong(3)),
-                                        Long.toString(r.getLong(4)),
-                                        r.getString(5),
-                                        r.getString(6),
-                                        null,
-                                        new PublicMedia(
-                                                r.getString(7),
-                                                r.getString(8),
-                                                r.getString(9),
-                                                r.getString(10))),
-                        args.toArray())
-                .stream()
-                .map(
-                        s -> {
-                            var meta =
-                                    publicMetadata(
-                                            version(CoreValues.id(s.scenarioVersionId()), false)
-                                                    .metadata());
-                            return new Summary(
-                                    s.id(),
-                                    s.slug(),
-                                    s.scenarioVersionId(),
-                                    s.enterpriseId(),
-                                    s.enterpriseName(),
-                                    s.industryCode(),
-                                    meta,
-                                    s.media(),
-                                    List.of(),
-                                    meta.skills());
-                        })
+        return jdbc.query(sql, (r, n) -> mapCatalogBaseSummary(r), args.toArray()).stream()
+                .map(s -> publicSummary(s, version(CoreValues.id(s.scenarioVersionId()), false)))
                 .toList();
+    }
+
+    public Optional<Summary> findPublishedSummaryBySlug(String slug) {
+        String sql =
+                "SELECT s.id,s.slug,v.id AS version_id,s.enterprise_id,e.name,s.industry_code,v.card_image_url,v.hero_image_url,v.company_logo_url,v.overview_video_url FROM public.scenario s JOIN public.scenario_version v ON v.id=s.current_version_id JOIN public.enterprise e ON e.id=s.enterprise_id WHERE s.slug=? AND s.availability_status='AVAILABLE' AND v.status='PUBLISHED' AND s.current_version_id IS NOT NULL";
+        return jdbc.query(sql, (r, n) -> mapCatalogBaseSummary(r), slug).stream()
+                .findFirst()
+                .map(s -> publicSummary(s, version(CoreValues.id(s.scenarioVersionId()), false)));
+    }
+
+    private Summary mapCatalogBaseSummary(ResultSet r) throws SQLException {
+        return new Summary(
+                Long.toString(r.getLong(1)),
+                r.getString(2),
+                Long.toString(r.getLong(3)),
+                Long.toString(r.getLong(4)),
+                r.getString(5),
+                r.getString(6),
+                null,
+                new PublicMedia(r.getString(7), r.getString(8), r.getString(9), r.getString(10)));
+    }
+
+    public Summary publicSummary(Summary base, Version version) {
+        var meta = publicMetadata(version.metadata());
+        var mergedSkills = new LinkedHashMap<String, String>();
+        for (String sk : meta.skills()) {
+            if (sk != null && !sk.isBlank()) {
+                mergedSkills.putIfAbsent(sk.strip().toLowerCase(Locale.ROOT), sk.strip());
+            }
+        }
+        for (String sk : publicSkillNames(CoreValues.id(version.id()))) {
+            if (sk != null && !sk.isBlank()) {
+                mergedSkills.putIfAbsent(sk.strip().toLowerCase(Locale.ROOT), sk.strip());
+            }
+        }
+        var outlines =
+                version.tasks().stream()
+                        .map(
+                                t ->
+                                        new TaskOutline(
+                                                t.id(),
+                                                t.position(),
+                                                t.title(),
+                                                t.workplaceContext(),
+                                                t.required(),
+                                                t.taskType(),
+                                                sanitizeLocalizedFields(
+                                                        t.translations(),
+                                                        Set.of("title", "workplaceContext"))))
+                        .toList();
+        return new Summary(
+                base.id(),
+                base.slug(),
+                base.scenarioVersionId(),
+                base.enterpriseId(),
+                base.enterpriseName(),
+                base.industryCode(),
+                meta,
+                base.media(),
+                outlines,
+                List.copyOf(mergedSkills.values()));
+    }
+
+    /**
+     * Retains only whitelisted public textual fields per locale from a stored translations JSON
+     * object.
+     */
+    public static JsonNode sanitizeLocalizedFields(JsonNode raw, Set<String> allowedFields) {
+        if (raw == null || !raw.isObject() || raw.isEmpty() || allowedFields.isEmpty()) {
+            return CoreValues.tree(Map.of());
+        }
+        var filteredLocales = new LinkedHashMap<String, Map<String, String>>();
+        var fields = raw.fields();
+        while (fields.hasNext()) {
+            var entry = fields.next();
+            JsonNode localeObj = entry.getValue();
+            if (localeObj == null || !localeObj.isObject()) {
+                continue;
+            }
+            var publicFields = new LinkedHashMap<String, String>();
+            for (String field : allowedFields) {
+                if (localeObj.hasNonNull(field) && localeObj.get(field).isTextual()) {
+                    publicFields.put(field, localeObj.get(field).asText());
+                }
+            }
+            if (!publicFields.isEmpty()) {
+                filteredLocales.put(entry.getKey(), publicFields);
+            }
+        }
+        return CoreValues.tree(filteredLocales);
     }
 
     public Optional<Long> bySlug(String slug) {

@@ -80,11 +80,15 @@ function renderWizard(initialEntry = '/enterprise/jobs/new', locale = 'en') {
 }
 
 beforeEach(() => {
+  localStorage.clear()
   apiRequest.mockReset()
   command.mockReset()
 })
 
-afterEach(() => cleanup())
+afterEach(() => {
+  localStorage.clear()
+  cleanup()
+})
 
 it('completes 3-step wizard using Gemini draft generation, rubric 100% check, and publish', async () => {
   apiRequest.mockImplementation(async url => {
@@ -167,16 +171,18 @@ it('completes 3-step wizard using Gemini draft generation, rubric 100% check, an
   fireEvent.change(questionInputs[1], { target: { value: 'Expected salary?' } })
   fireEvent.click(screen.getByRole('button', { name: 'Continue to preview' }))
 
-  // Step 4: Require confirmation checkbox before publish
-  const publishBtn = screen.getByRole('button', { name: 'Approve & publish job' })
+  // Step 4: Require confirmation checkbox before publish, plus test Save draft completion screen
+  const publishBtn = screen.getByRole('button', { name: 'Save & Publish' })
   expect(publishBtn.disabled).toBe(true)
   fireEvent.click(screen.getByRole('checkbox', { name: /I have reviewed the JD/ }))
   expect(publishBtn.disabled).toBe(false)
   fireEvent.click(publishBtn)
 
   expect(await screen.findByText('Job post published!')).toBeTruthy()
+  expect(screen.queryByText('Draft saved.')).toBeNull()
   expect(command.mock.calls.some(([url]) => url.endsWith('/availability'))).toBe(false)
   expect(screen.getByRole('button', { name: 'Copy job link' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Back to Job Posts' }).getAttribute('href')).toBe('/enterprise')
 })
 
 it('allows reusing an existing experience without calling AI', async () => {
@@ -385,24 +391,29 @@ it('supports CV_ONLY flow and resets task IDs when cloning a PUBLISHED version f
   const editView = renderWizard('/enterprise/jobs/9/edit?version=205')
   expect(await screen.findByDisplayValue('Backend Java Engineer')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: /4\. Preview & publish/ }))
-  fireEvent.click(screen.getByRole('button', { name: 'Approve & publish job' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save & Publish' }))
   expect(await screen.findByText('Job post published!')).toBeTruthy()
   expect(updatedPayload.tasks[0].id).toBeNull()
   expect(updatedPayload.tasks[0].resources[0].id).toBeNull()
   editView.unmount()
 
-  // Case B: New CV_ONLY job -> skips Steps 2 & 3 and publishes with 0 tasks
+  // Case B: New CV_ONLY job -> persistent top mode bar keeps all 4 steps visible with Steps 2 & 3 muted/disabled, supports Save draft & Publish
   renderWizard()
   fireEvent.change(await screen.findByLabelText(/Position title/i), { target: { value: 'HR Specialist' } })
   fireEvent.change(screen.getByLabelText(/Application deadline/i), { target: { value: '2026-12-31' } })
   fireEvent.click(screen.getByLabelText('Negotiable'))
-  fireEvent.change(screen.getByLabelText(/Include a Job Experience/i), { target: { value: 'no' } })
+  fireEvent.click(screen.getByRole('button', { name: 'CV-only' }))
   fireEvent.change(screen.getByLabelText(/Job description \(JD\)/i), { target: { value: 'Recruit engineers.' } })
-  expect(screen.queryByRole('button', { name: /2\. Job experience/ })).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Continue to experience' }))
+  expect(screen.getByRole('button', { name: /2\. Job experience/ }).disabled).toBe(true)
+  expect(screen.getByRole('button', { name: /3\. Quick screening quiz/ }).disabled).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: 'Continue to preview' }))
   expect(screen.getByText('CV Application · Direct HR review')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+  expect(await screen.findByText('Job post saved!')).toBeTruthy()
+  expect(screen.queryByText('Draft saved.')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Continue editing' }))
   fireEvent.click(screen.getByRole('checkbox', { name: /I have reviewed the JD/ }))
-  fireEvent.click(screen.getByRole('button', { name: 'Approve & publish job' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save & Publish' }))
   expect(await screen.findByText('Job post published!')).toBeTruthy()
 })
 
@@ -463,10 +474,11 @@ it('maps Gemini generated task reference sources into Step 2 editor and strips #
 
   expect(await screen.findByDisplayValue('Spring Official Guides (spring.io)')).toBeTruthy()
   expect(screen.getByDisplayValue('https://spring.io/guides')).toBeTruthy()
+
+  // Step 2 has no duplicate skill editor; navigate back to Step 1 JD to inspect merged AI-suggested skills
+  fireEvent.click(screen.getByRole('button', { name: 'Edit JD' }))
   expect(screen.getByText('Java')).toBeTruthy()
   expect(screen.getByText('Spring Boot')).toBeTruthy()
-
-  // HR can remove an AI-suggested skill and add another skill
   fireEvent.click(screen.getByRole('button', { name: 'Remove skill PostgreSQL' }))
   expect(screen.queryByText('PostgreSQL')).toBeNull()
   fireEvent.change(screen.getByLabelText('Add tech stack or skill'), { target: { value: 'Docker, Kafka' } })
@@ -474,8 +486,9 @@ it('maps Gemini generated task reference sources into Step 2 editor and strips #
   expect(screen.getByText('Docker')).toBeTruthy()
   expect(screen.getByText('Kafka')).toBeTruthy()
 
-  // Closed-book warning when external resources are present
-  fireEvent.change(screen.getByLabelText('Experience mode'), { target: { value: 'restricted' } })
+  // Return to Step 2 and verify Closed-book / Open-book radio cards (no duplicate dropdown)
+  fireEvent.click(screen.getByRole('button', { name: 'Continue to experience' }))
+  fireEvent.click(screen.getByRole('radio', { name: /Closed-book/ }))
   expect(screen.getByText('Closed-book mode hides external reference links during candidate attempts.')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Switch to Open-book' }))
   expect(screen.queryByText('Closed-book mode hides external reference links during candidate attempts.')).toBeNull()
@@ -488,4 +501,68 @@ it('maps Gemini generated task reference sources into Step 2 editor and strips #
   fireEvent.blur(urlInput)
 
   expect(urlInput.value).toBe('https://www.postgresql.org/docs/current/')
+})
+
+it('restores autosaved wizard draft, supports Step 1 JD template/preview, Step 2 system framework templates, JSON schema, and Step 3 HR presets', async () => {
+  localStorage.setItem(
+    'jobvibe_wizard_draft_v1_7_new',
+    JSON.stringify({
+      savedAt: '2026-12-10T03:00:00Z',
+      step: 1,
+      wizardState: {
+        ...createBlankWizardState(),
+        targetRole: 'Autosaved Platform Engineer',
+        jobDescription: 'Build platform reliability tools.',
+      },
+    }),
+  )
+
+  apiRequest.mockImplementation(async url => {
+    if (url === '/v2/me') return { id: '7', role: 'ENTERPRISE' }
+    if (url === '/v2/enterprise/scenario-versions') return existingVersions
+    return {}
+  })
+
+  renderWizard()
+  expect(await screen.findByDisplayValue('Autosaved Platform Engineer')).toBeTruthy()
+  expect(screen.getByText(/Restored auto-saved draft from/)).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Start fresh / Clear draft' }))
+  expect(screen.getByLabelText(/Position title/i).value).toBe('')
+  expect(localStorage.getItem('jobvibe_wizard_draft_v1_7_new')).toBeNull()
+
+  fireEvent.change(screen.getByLabelText(/Position title/i), { target: { value: 'Backend Java Dev' } })
+  fireEvent.change(screen.getByLabelText(/Application deadline/i), { target: { value: '2026-12-31' } })
+  fireEvent.click(screen.getByLabelText('Negotiable'))
+  fireEvent.click(screen.getByRole('button', { name: 'Insert JD template' }))
+  expect(screen.getByLabelText(/Job description \(JD\)/i).value).toContain('## Key Responsibilities')
+
+  fireEvent.click(screen.getByRole('button', { name: 'Preview JD' }))
+  expect(screen.getByRole('heading', { name: 'Key Responsibilities' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Continue to experience' }))
+
+  fireEvent.click(screen.getByRole('radio', { name: /System explore templates \(5\)/ }))
+  const useButtons = await screen.findAllByRole('button', { name: 'Use template' })
+  expect(useButtons).toHaveLength(5)
+  fireEvent.click(useButtons[0])
+  expect(screen.getByText(/Loaded system framework template/)).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Continue to screening quiz' }))
+  const presetBtn = screen.getByRole('button', { name: /Salary expectation/i })
+  fireEvent.click(presetBtn)
+  expect(screen.getByDisplayValue(/expected compensation/i)).toBeTruthy()
+
+  const jsonState = createBlankWizardState()
+  jsonState.tasks[0].title = 'Inspect event payload'
+  jsonState.tasks[0].deliverableFormat = 'JSON'
+  const built = buildScenarioDraftPayload(jsonState, '7')
+  expect(built.tasks[0].definitions[0].validationConfig).toEqual({
+    schemaVersion: 1,
+    jsonSchema: {
+      type: 'object',
+      properties: { summary: { type: 'string' } },
+      required: ['summary'],
+      additionalProperties: false,
+    },
+  })
 })

@@ -1,169 +1,467 @@
-import { useState } from 'react'
-import { ExternalLink, FileText, MailPlus, Search } from 'lucide-react'
-import { API_BASE_URL } from '../../shared/api/httpClient.js'
+import { useCallback, useState } from 'react'
+import { Eye, FileText, Mail, MailPlus, RefreshCw, Search, Settings, Sparkles, XCircle } from 'lucide-react'
 import { useAnalyticsRead } from './useAnalyticsRead.js'
 import { useI18n } from '../../shared/i18n/useI18n.js'
 import Button from '../../shared/ui/Button.jsx'
-import RecruitmentDialog from './RecruitmentDialog.jsx'
+import CvPreviewModal from './CvPreviewModal.jsx'
 import EvidenceEvaluationDrawer from './EvidenceEvaluationDrawer.jsx'
-import { deliveryLabels, responseLabels } from './recruitmentApi.js'
+import WorkSampleModal from './WorkSampleModal.jsx'
+import DecisionEmailDialog from './DecisionEmailDialog.jsx'
+import EmailSettingsDialog from './EmailSettingsDialog.jsx'
+import EmailTemplatesDialog from './EmailTemplatesDialog.jsx'
+import { deliveryLabels, getCandidateCvHref, responseLabels } from './recruitmentApi.js'
 
-const ORDERS = { RECENT: 'Newest enrollments', OLDEST: 'Oldest enrollments', NAME: 'Candidate name', PROGRESS: 'Most required tasks submitted' }
-const PAGE_SIZE = 20
-const PHASES = { ENROLLED: 'Enrolled', IN_PROGRESS: 'Work in progress', COMPLETED: 'Completed' }
-const INTEGRITY_LABELS = { TAB_HIDDEN: 'Left the attempt tab', FULLSCREEN_EXIT: 'Exited fullscreen' }
+const ORDERS = {
+  OLDEST: 'Oldest enrollments',
+  RECENT: 'Newest enrollments',
+  NAME: 'Candidate name',
+  PROGRESS: 'Most required tasks submitted',
+}
+
+const STAGE_BADGES = {
+  SHARED: 'Submission shared',
+  REVIEWING: 'Employer reviewing',
+  REVIEWED: 'Review completed',
+  INVITED: 'Invitation sent',
+  NOT_SUITABLE: 'Not suitable',
+}
+
+const PHASES = {
+  ENROLLED: 'Enrolled',
+  IN_PROGRESS: 'Work in progress',
+  COMPLETED: 'Completed',
+}
+
+const FIT_BADGES = {
+  HIGH_FIT: 'Strong match',
+  MODERATE_FIT: 'Moderate fit',
+  NEEDS_REVIEW: 'Needs review',
+  NOT_EVALUATED: 'Not analyzed',
+}
+
+const INTEGRITY_LABELS = {
+  TAB_HIDDEN: 'Left the attempt tab',
+  FULLSCREEN_EXIT: 'Exited fullscreen',
+}
+
+const EMAIL_DELIVERY_LABELS = {
+  SENT: 'Email sent',
+  IN_APP_ONLY: 'Web notification only',
+  FAILED: 'Email delivery failed',
+}
 
 function IntegrityHistory({ path, candidate, scenarioId }) {
   const { t, locale } = useI18n()
   const result = useAnalyticsRead(`${path}/participants/${encodeURIComponent(candidate)}/integrity-events?scenarioId=${encodeURIComponent(scenarioId)}`)
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' })
-  return <section className="cs-stack">
-    <h3>{t('Attempt interruptions')}</h3>
-    <p className="cs-caption">{t('Recent browser signals. Review them alongside the submitted work.')}</p>
-    {result.loading && <p role="status">{t('Loading…')}</p>}
-    {result.error && <p role="alert">{t('Could not load attempt interruptions.')} <Button variant="quiet" onClick={result.refresh}>{t('Retry')}</Button></p>}
-    {result.data && (result.data.length ? <ul>{result.data.map((event, index) => <li key={`${event.recordedAt}:${index}`}>
-      {t(INTEGRITY_LABELS[event.kind])} · {t('Task')} {event.taskPosition} · <time dateTime={event.recordedAt}>{date.format(new Date(event.recordedAt))}</time>
-    </li>)}</ul> : <p>{t('No interruptions recorded.')}</p>)}
-  </section>
+  return (
+    <section className="cs-stack evidence-panel">
+      <h3>{t('Attempt interruptions')}</h3>
+      <p className="cs-caption">{t('Recent browser signals. Review them alongside the submitted work.')}</p>
+      {result.loading && <p role="status">{t('Loading…')}</p>}
+      {result.error && (
+        <p role="alert">
+          {t('Could not load attempt interruptions.')}{' '}
+          <Button variant="quiet" onClick={result.refresh}>{t('Retry')}</Button>
+        </p>
+      )}
+      {result.data && (result.data.length ? (
+        <ul>
+          {result.data.map((event, index) => (
+            <li key={`${event.recordedAt}:${index}`}>
+              {t(INTEGRITY_LABELS[event.kind])} · {t('Task')} {event.taskPosition} ·{' '}
+              <time dateTime={event.recordedAt}>{date.format(new Date(event.recordedAt))}</time>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>{t('No interruptions recorded.')}</p>
+      ))}
+    </section>
+  )
 }
 
-function CvLink({ id, label }) {
-  return <a className="cs-button cs-button--secondary" target="_blank" rel="noreferrer"
-    href={API_BASE_URL + '/v2/enterprise/submissions/' + encodeURIComponent(id) + '/cv'}>
-    <FileText size={16} aria-hidden="true" />{label}<ExternalLink size={13} aria-hidden="true" />
-  </a>
-}
-
-export default function CandidateParticipants({ path, query, ReadError }) {
+export default function CandidateParticipants({ path, query, isCvOnlyJob = false, jobTitle = '', companyName = '', ReadError }) {
   const { t, locale } = useI18n()
   const [page, setPage] = useState(0)
-  const [sort, setSort] = useState('RECENT')
+  const [pageSize, setPageSize] = useState(20)
+  const [sort, setSort] = useState('OLDEST')
   const [selected, setSelected] = useState(null)
-  const [selection, setSelection] = useState([])
+  const [workSampleRow, setWorkSampleRow] = useState(null)
+  const [cvPreviewTarget, setCvPreviewTarget] = useState(null)
+  const [decisionDialog, setDecisionDialog] = useState(null)
+  const [emailSettingsOpen, setEmailSettingsOpen] = useState(false)
+  const [emailTemplatesOpen, setEmailTemplatesOpen] = useState(false)
+  const [selectedIds, setSelectedIds] = useState([])
+  const [rowPatches, setRowPatches] = useState({})
   const [keyword, setKeyword] = useState('')
   const [search, setSearch] = useState('')
-  const [invitation, setInvitation] = useState(null)
-  const [retryError, setRetryError] = useState('')
+
   const params = new URLSearchParams(query)
   params.set('sort', sort)
   params.set('page', String(page))
+  params.set('size', String(pageSize))
   if (search) params.set('q', search)
+
   const result = useAnalyticsRead(path + '/participants?' + params)
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'Asia/Ho_Chi_Minh' })
   const number = new Intl.NumberFormat(locale)
-  const rows = result.data?.items ?? []
-  const active = rows.find(row => row.reference === selected)
-  const eligible = rows.filter(row => row.canInvite && row.completionReference && !row.invitation)
-    .map(row => row.completionReference)
-  const selectedReferences = selection.filter(ref => eligible.includes(ref))
-  const candidate = row => row.displayName || t('Candidate') + ' · #' + row.reference
-  const progress = row => row.requiredTasks == null
-    ? t('Not shared')
-    : number.format(row.finalizedTasks) + ' / ' + number.format(row.requiredTasks)
+
+  const rawRows = result.data?.items ?? []
+  const rows = rawRows.map(row => (rowPatches[row.reference] ? { ...row, ...rowPatches[row.reference] } : row))
+  const handleEvaluated = useCallback((ref, data) => {
+    if (!ref || !data) return
+    setRowPatches(prev => ({
+      ...prev,
+      [ref]: {
+        ...(prev[ref] || {}),
+        reviewStage: data.reviewStage || prev[ref]?.reviewStage || 'REVIEWING',
+        ...(data.cvMatchPercent != null ? { cvMatchPercent: data.cvMatchPercent } : {}),
+        ...(data.fitSignal ? { fitSignal: data.fitSignal } : {}),
+      },
+    }))
+  }, [])
+  const active = selected ? (rows.find(row => row.reference === selected.reference) || selected) : null
+  const eligibleRows = rows.filter(row => row.canInvite !== false)
+  const allPageIds = eligibleRows.map(row => row.reference)
+  const selectedRows = rows.filter(row => selectedIds.includes(row.reference))
+
+  const candidateLabel = row => row.applicantName || row.displayName || `${t('Candidate')} · #${row.reference}`
   const inviteStatus = row => t(deliveryLabels[row.invitation.deliveryStatus]) + ' · ' + t(responseLabels[row.invitation.responseStatus])
-  function invite(row) {
+
+  function navigate(nextPage, nextSort, nextSize = pageSize) {
     setSelected(null)
-    setInvitation({ references: [row.completionReference] })
-  }
-  function navigate(nextPage, nextSort) {
-    setSelected(null)
-    setSelection([])
-    setRetryError('')
+    setWorkSampleRow(null)
+    setSelectedIds([])
     setPage(nextPage)
     setSort(nextSort)
+    setPageSize(nextSize)
   }
-  function toggle(reference, checked) {
-    setSelection(previous => checked ? [...new Set([...previous, reference])] : previous.filter(ref => ref !== reference))
+
+  function toggleRow(reference, checked) {
+    setSelectedIds(previous => (checked ? [...new Set([...previous, reference])] : previous.filter(id => id !== reference)))
   }
+
   function runSearch(event) {
     event.preventDefault()
     setSearch(keyword.trim())
-    navigate(0, sort)
+    navigate(0, sort, pageSize)
   }
 
-  return <section className="cs-surface analytics-candidates" aria-labelledby="candidate-table-heading">
-    <header className="analytics-section-heading">
-      <h2 id="candidate-table-heading">{t('Shared participants')}</h2>
-      <Button variant="quiet" onClick={() => { setSelected(null); setSelection([]); result.refresh() }} disabled={result.loading}>{t('Refresh')}</Button>
-    </header>
-    <p className="cs-caption">{t('Individual rows appear when participants share a completion or final submission with your company.')}</p>
-    <div className="analytics-list-toolbar analytics-list-toolbar--participants">
-      <form className="analytics-inline-search" onSubmit={runSearch}>
-        <label className="cs-field analytics-search">
-          <span className="sr-only">{t('Search candidates')}</span><Search size={16} aria-hidden="true" />
-          <input type="search" maxLength={100} placeholder={t('Search by shared name or reference')} value={keyword} onChange={event => setKeyword(event.target.value)} />
-        </label>
-        <Button type="submit">{t('Search')}</Button>
-        {search && <Button variant="quiet" onClick={() => { setKeyword(''); setSearch(''); navigate(0, sort) }}>{t('Clear search')}</Button>}
-      </form>
-      <label className="cs-field"><span className="sr-only">{t('Sort by')}</span>
-        <select value={sort} onChange={event => navigate(0, event.target.value)}>
-          {Object.entries(ORDERS).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
-        </select>
-      </label>
-    </div>
-    {rows.length > 0 && <div className="analytics-bulk-bar cs-actions">
-      <Button variant="primary" icon={<MailPlus size={15} />} disabled={!selectedReferences.length}
-        onClick={() => setInvitation({ references: selectedReferences })}>{t('Invite selected')} ({selectedReferences.length})</Button>
-      {!search && <Button onClick={() => setInvitation({ references: null })}>
-        {t('Invite from current filters')}
-      </Button>}
-      <span className="cs-caption">{t('Up to 20 eligible recipients per batch.')}</span>
-    </div>}
-    {retryError && <p role="alert">{t(retryError)}</p>}
-    {result.loading && <p role="status">{t('Loading participants…')}</p>}
-    {result.error && <ReadError error={result.error} refresh={result.refresh} />}
-    {result.data && (result.data.items.length ? <>
-      <p className="cs-caption analytics-table-hint" id="candidate-table-hint">{t('Scroll sideways to see more columns and actions.')}</p>
-      <div className="analytics-table-scroll" tabIndex={0} role="region" aria-labelledby="candidate-table-heading" aria-describedby="candidate-table-hint">
-      <table>
-        <thead><tr>
-          <th scope="col"><input type="checkbox" aria-label={t('Select eligible candidates on this page')} disabled={!eligible.length}
-            checked={eligible.length > 0 && selectedReferences.length === eligible.length}
-            onChange={event => setSelection(event.target.checked ? eligible : [])} /></th>
-          {['No.', 'Candidate', 'Enrollment status', 'Required tasks submitted', 'Registered', 'Actions'].map(label => <th scope="col" key={label}>{t(label)}</th>)}
-        </tr></thead>
-        <tbody>{rows.map((row, index) => <tr key={row.reference}>
-          <td>{eligible.includes(row.completionReference) && <input type="checkbox"
-            aria-label={t('Select candidate') + ' · ' + candidate(row)}
-            checked={selectedReferences.includes(row.completionReference)}
-            onChange={event => toggle(row.completionReference, event.target.checked)} />}</td>
-          <td>{number.format(page * PAGE_SIZE + index + 1)}</td>
-          <th scope="row">{candidate(row)}<span className="cs-caption">{t('Version')} {row.versionNumber}{row.displayName && ' · #' + row.reference}</span></th>
-          <td><span className="analytics-candidate-status" data-status={row.status}>{t(PHASES[row.status])}</span></td>
-          <td>{progress(row)}</td>
-          <td><time dateTime={row.enrolledAt}>{date.format(new Date(row.enrolledAt))}</time>
-            {row.completedAt && <span className="cs-caption">{t('Completed on')} <time dateTime={row.completedAt}>{date.format(new Date(row.completedAt))}</time></span>}</td>
-          <td><div className="cs-actions">
-            <Button onClick={() => setSelected(row.reference)}>{t('Details')}</Button>
-            {row.cvSubmissionId && <CvLink id={row.cvSubmissionId} label={t('View CV')} />}
-            {row.canInvite && !row.invitation && <Button variant="primary" icon={<MailPlus size={16} />} onClick={() => invite(row)}>{t('Invite')}</Button>}
+  function openSingleDecision(row, initialDecision, initialFeedback = '') {
+    setSelected(null)
+    setDecisionDialog({ mode: 'single', targets: [row], initialDecision, initialFeedback })
+  }
+
+  return (
+    <section className="cs-surface analytics-candidates" aria-labelledby="candidate-table-heading">
+      <header className="analytics-section-heading">
+        <h2 id="candidate-table-heading">{t('Applicants')}</h2>
+        <div className="analytics-header-actions">
+          <Button icon={<Settings size={15} />} onClick={() => setEmailSettingsOpen(true)}>
+            {t('Email Settings')}
+          </Button>
+          <Button icon={<Mail size={15} />} onClick={() => setEmailTemplatesOpen(true)}>
+            {t('Email Templates')}
+          </Button>
+          <button
+            type="button"
+            className="analytics-refresh-icon-btn"
+            aria-label={t('Refresh')}
+            title={t('Refresh')}
+            onClick={() => { setSelected(null); setSelectedIds([]); result.refresh() }}
+            disabled={result.loading}
+          >
+            <RefreshCw size={16} aria-hidden="true" />
+          </button>
+        </div>
+      </header>
+
+      <div className="analytics-controls-bar">
+        <div className="analytics-controls-left">
+          <form className="analytics-inline-search" onSubmit={runSearch}>
+            <label className="cs-field analytics-search">
+              <span className="sr-only">{t('Search candidates')}</span>
+              <Search size={16} aria-hidden="true" />
+              <input
+                type="search"
+                maxLength={100}
+                placeholder={t('Search candidate name, email, or reference')}
+                value={keyword}
+                onChange={event => setKeyword(event.target.value)}
+              />
+            </label>
+            <Button type="submit">{t('Search')}</Button>
+            {search && (
+              <Button variant="quiet" onClick={() => { setKeyword(''); setSearch(''); navigate(0, sort, pageSize) }}>
+                {t('Clear search')}
+              </Button>
+            )}
+          </form>
+          <label className="cs-field">
+            <span className="sr-only">{t('Sort by')}</span>
+            <select value={sort} onChange={event => navigate(0, event.target.value, pageSize)}>
+              {Object.entries(ORDERS).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
+            </select>
+          </label>
+          <label className="cs-field">
+            <span className="sr-only">{t('Rows per page')}</span>
+            <select
+              aria-label={t('Rows per page')}
+              value={pageSize}
+              onChange={event => navigate(0, sort, Number(event.target.value))}
+            >
+              <option value={10}>10 / {t('page')}</option>
+              <option value={20}>20 / {t('page')}</option>
+            </select>
+          </label>
+        </div>
+
+        {rows.length > 0 && (
+          <div className="analytics-controls-right">
+            <Button
+              variant="primary"
+              icon={<MailPlus size={15} />}
+              disabled={!selectedRows.length}
+              onClick={() => setDecisionDialog({ mode: 'bulk', targets: selectedRows.slice(0, 50), initialDecision: 'INVITE' })}
+            >
+              {t('Bulk invite')} ({selectedRows.length})
+            </Button>
+            <Button
+              icon={<XCircle size={15} />}
+              disabled={!selectedRows.length}
+              onClick={() => setDecisionDialog({ mode: 'bulk', targets: selectedRows.slice(0, 50), initialDecision: 'REJECT' })}
+            >
+              {t('Bulk reject')} ({selectedRows.length})
+            </Button>
           </div>
-          {row.invitation && <p className="cs-caption">{inviteStatus(row)}</p>}</td>
-        </tr>)}</tbody>
-      </table>
+        )}
       </div>
-    </> : <p className="cs-feedback" role="status">{t('No participants have shared evidence for these filters.')}</p>)}
-    {result.data && (page > 0 || result.data.hasNext) && <nav className="cs-actions analytics-pagination" aria-label={t('Participant pages')}>
-      <Button disabled={page === 0} onClick={() => navigate(page - 1, sort)}>{t('Previous page')}</Button>
-      <span className="cs-caption">{t('Page')} {number.format(page + 1)}</span>
-      <Button disabled={!result.data.hasNext} onClick={() => navigate(page + 1, sort)}>{t('Next page')}</Button>
-    </nav>}
-    {active && (
-      <EvidenceEvaluationDrawer
-        candidateRow={active}
-        candidateName={candidate(active)}
-        onClose={() => setSelected(null)}
-        onInvite={row => invite(row)}
-        integritySection={
-          active.researchAllowed === false ? (
-            <IntegrityHistory path={path} candidate={active.reference} scenarioId={params.get('scenarioId')} />
-          ) : null
-        }
-      />
-    )}
-    {invitation && <RecruitmentDialog query={query} references={invitation.references} onClose={() => setInvitation(null)}
-      onChanged={() => { setSelection([]); result.refresh() }} />}
-  </section>
+
+      {result.loading && <p role="status">{t('Loading participants…')}</p>}
+      {result.error && <ReadError error={result.error} refresh={result.refresh} />}
+
+      {result.data && (result.data.items.length ? (
+        <>
+          <p className="cs-caption analytics-table-hint" id="candidate-table-hint">
+            {t('Scroll sideways to see more columns and actions.')}
+          </p>
+          <div className="analytics-table-scroll" tabIndex={0} role="region" aria-labelledby="candidate-table-heading" aria-describedby="candidate-table-hint">
+            <table className="analytics-applicants-table">
+              <thead>
+                <tr>
+                  <th scope="col">
+                    <input
+                      type="checkbox"
+                      aria-label={t('Select all applicants on this page')}
+                      checked={allPageIds.length > 0 && selectedIds.length === allPageIds.length}
+                      onChange={event => setSelectedIds(event.target.checked ? allPageIds : [])}
+                    />
+                  </th>
+                  {[
+                    '#',
+                    'Candidate',
+                    'Phone',
+                    'Email',
+                    'CV',
+                    'Applied date',
+                    'Application status',
+                    'Job Explore',
+                    'Fit assessment',
+                    'Actions',
+                  ].map(col => (
+                    <th scope="col" key={col}>{col === '#' ? '#' : t(col)}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row, index) => {
+                  const name = candidateLabel(row)
+                  const cvHref = getCandidateCvHref(row)
+                  const stageKey = row.reviewStage || (row.hrDecision === 'SHORTLISTED' ? 'INVITED' : row.hrDecision === 'NOT_SUITABLE' ? 'NOT_SUITABLE' : null)
+                  const statusLabel = stageKey ? t(STAGE_BADGES[stageKey] || stageKey) : t(PHASES[row.status] || row.status)
+                  const appliedDate = row.appliedAt || row.completedAt || row.enrolledAt
+                  const hasExplore = row.hasExploreWork !== false && !isCvOnlyJob
+                  return (
+                    <tr key={row.reference}>
+                      <td>
+                        <input
+                          type="checkbox"
+                          disabled={row.canInvite === false}
+                          aria-label={`${t('Select candidate')} · ${name}`}
+                          checked={selectedIds.includes(row.reference)}
+                          onChange={event => toggleRow(row.reference, event.target.checked)}
+                        />
+                      </td>
+                      <td className="analytics-td-num">{number.format(page * pageSize + index + 1)}</td>
+                      <th scope="row">
+                        <div className="analytics-candidate-name">
+                          <span>{name}</span>
+                          {(row.attemptNumber > 1 || row.resubmittedAfterReview) && (
+                            <span className="analytics-reapply-badge">
+                              {t('Re-applied')} #{row.attemptNumber || 2}
+                            </span>
+                          )}
+                        </div>
+                        <span className="cs-caption">#{row.reference} · V{row.versionNumber}</span>
+                      </th>
+                      <td className="analytics-td-nowrap">{row.applicantPhone || '—'}</td>
+                      <td>{row.applicantEmail || '—'}</td>
+                      <td>
+                        {cvHref ? (
+                          <button
+                            type="button"
+                            className="analytics-cv-link"
+                            aria-label={`${t('View CV')} · ${name}`}
+                            onClick={() => setCvPreviewTarget({ row, name })}
+                          >
+                            <FileText size={14} aria-hidden="true" />
+                            <span>{t('View CV')}</span>
+                          </button>
+                        ) : (
+                          <span className="cs-caption">—</span>
+                        )}
+                      </td>
+                      <td className="analytics-td-nowrap">
+                        {appliedDate ? <time dateTime={appliedDate}>{date.format(new Date(appliedDate))}</time> : '—'}
+                      </td>
+                      <td>
+                        <span
+                          className="analytics-candidate-status"
+                          data-status={stageKey || row.status}
+                        >
+                          {statusLabel}
+                        </span>
+                        {row.emailDeliveryStatus && (
+                          <span className="cs-caption">
+                            {t(EMAIL_DELIVERY_LABELS[row.emailDeliveryStatus] || row.emailDeliveryStatus)}
+                          </span>
+                        )}
+                      </td>
+                      <td>
+                        {hasExplore ? (
+                          <Button onClick={() => setWorkSampleRow(row)} icon={<Eye size={14} />}>
+                            {t('View work')}
+                          </Button>
+                        ) : (
+                          <span className="cs-caption">{t('CV-only')}</span>
+                        )}
+                      </td>
+                      <td>
+                        <div className="analytics-fit-cell">
+                          <div className="analytics-fit-pills">
+                            {row.cvMatchPercent != null && (
+                              <span className="analytics-fit-score">{row.cvMatchPercent}%</span>
+                            )}
+                            {row.fitSignal && row.fitSignal !== 'NOT_EVALUATED' && (
+                              <span className={`analytics-fit-chip analytics-fit-chip--${String(row.fitSignal).toLowerCase()}`}>
+                                {t(FIT_BADGES[row.fitSignal] || row.fitSignal)}
+                              </span>
+                            )}
+                          </div>
+                          <Button icon={<Sparkles size={14} />} onClick={() => setSelected(row)}>
+                            {t('View analysis')}
+                          </Button>
+                        </div>
+                      </td>
+                      <td>
+                        <div className="cs-actions">
+                          {row.canInvite !== false && (
+                            <Button
+                              variant="primary"
+                              icon={<MailPlus size={14} />}
+                              onClick={() => openSingleDecision(row, 'INVITE')}
+                            >
+                              {t('Invite')}
+                            </Button>
+                          )}
+                          {row.canInvite !== false && (
+                            <Button
+                              icon={<XCircle size={14} />}
+                              onClick={() => openSingleDecision(row, 'REJECT')}
+                            >
+                              {t('Reject')}
+                            </Button>
+                          )}
+                        </div>
+                        {row.invitation && <p className="cs-caption">{inviteStatus(row)}</p>}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : (
+        <p className="cs-feedback" role="status">{t('No participants have shared evidence for these filters.')}</p>
+      ))}
+
+      {result.data && (page > 0 || result.data.hasNext) && (
+        <nav className="cs-actions analytics-pagination" aria-label={t('Participant pages')}>
+          <Button disabled={page === 0} onClick={() => navigate(page - 1, sort, pageSize)}>{t('Previous page')}</Button>
+          <span className="cs-caption">
+            {t('Page')} {number.format(page + 1)}
+            {Number.isFinite(result.data.totalCount) ? ` · ${number.format(result.data.totalCount)} ${t('total')}` : ''}
+          </span>
+          <Button disabled={!result.data.hasNext} onClick={() => navigate(page + 1, sort, pageSize)}>{t('Next page')}</Button>
+        </nav>
+      )}
+
+      {cvPreviewTarget && (
+        <CvPreviewModal
+          candidateRow={cvPreviewTarget.row}
+          candidateName={cvPreviewTarget.name}
+          onClose={() => setCvPreviewTarget(null)}
+        />
+      )}
+
+      {workSampleRow && (
+        <WorkSampleModal
+          candidateRow={workSampleRow}
+          candidateName={candidateLabel(workSampleRow)}
+          onClose={() => setWorkSampleRow(null)}
+          onOpenEvaluation={row => setSelected(row)}
+        />
+      )}
+
+      {active && (
+        <EvidenceEvaluationDrawer
+          candidateRow={active}
+          candidateName={candidateLabel(active)}
+          onClose={() => setSelected(null)}
+          onEvaluated={handleEvaluated}
+          onOpenCv={row => setCvPreviewTarget({ row, name: candidateLabel(row) })}
+          onOpenWorkSample={row => {
+            setSelected(null)
+            setWorkSampleRow(row)
+          }}
+          onInvite={(row, draft) => openSingleDecision(row, 'INVITE', draft)}
+          onReject={(row, draft) => openSingleDecision(row, 'REJECT', draft)}
+          onUpdated={() => { setRowPatches({}); result.refresh() }}
+          integritySection={
+            active.researchAllowed === false ? (
+              <IntegrityHistory path={path} candidate={active.reference} scenarioId={params.get('scenarioId')} />
+            ) : null
+          }
+        />
+      )}
+
+      {decisionDialog && (
+        <DecisionEmailDialog
+          mode={decisionDialog.mode}
+          targets={decisionDialog.targets}
+          initialDecision={decisionDialog.initialDecision}
+          initialFeedback={decisionDialog.initialFeedback || ''}
+          jobTitle={jobTitle}
+          companyName={companyName}
+          onClose={() => setDecisionDialog(null)}
+          onCompleted={() => { setSelectedIds([]); setRowPatches({}); result.refresh() }}
+        />
+      )}
+
+      {emailSettingsOpen && <EmailSettingsDialog onClose={() => setEmailSettingsOpen(false)} />}
+      {emailTemplatesOpen && <EmailTemplatesDialog onClose={() => setEmailTemplatesOpen(false)} />}
+    </section>
+  )
 }

@@ -18,6 +18,7 @@ import CoreCatalogPage from '../features/simulations/pages/CoreCatalogPage.jsx'
 import EnterpriseWorkspace from '../features/enterprise/EnterpriseWorkspace.jsx'
 import EnterpriseIntroPage from '../features/enterprise/EnterpriseIntroPage.jsx'
 import EnterpriseAnalyticsPage from '../features/enterprise/EnterpriseAnalyticsPage.jsx'
+import EnterpriseGuidePage from '../features/enterprise/EnterpriseGuidePage.jsx'
 import EnterpriseLayout from '../features/enterprise/EnterpriseLayout.jsx'
 import JobWizardPage from '../features/enterprise/wizard/JobWizardPage.jsx'
 import ExperienceLibraryPage from '../features/enterprise/ExperienceLibraryPage.jsx'
@@ -117,6 +118,7 @@ function App() {
           <Route path="enterprise/analytics" element={<EnterpriseAnalyticsPage />} />
           <Route path="enterprise/analytics/:scenarioId" element={<EnterpriseAnalyticsPage />} />
           <Route path="enterprise/profile" element={<CompanyProfilePage />} />
+          <Route path="enterprise/guide" element={<EnterpriseGuidePage />} />
         </Route>}
         {coreEnabled && <Route path="profiles/:key" element={<SharedCandidateProfilePage />} />}
         {coreEnabled && <Route path="companies/:id" element={<PublicCompanyProfilePage />} />}

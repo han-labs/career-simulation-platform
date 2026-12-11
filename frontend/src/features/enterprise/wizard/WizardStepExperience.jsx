@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react'
-import { AlertTriangle, ArrowLeft, ArrowRight, ExternalLink, Eye, Link2, Plus, Sparkles, Trash2 } from 'lucide-react'
+import { useMemo, useRef, useState } from 'react'
+import { AlertTriangle, ArrowLeft, ArrowRight, BookOpen, ExternalLink, Eye, FileUp, LayoutTemplate, Link2, Lock, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
+import { apiRequest } from '../../../shared/api/httpClient.js'
 import { command } from '../../../shared/api/coreApi.js'
 import Button from '../../../shared/ui/Button.jsx'
 import Dialog from '../../../shared/ui/Dialog.jsx'
-import WizardSkillEditor from './WizardSkillEditor.jsx'
+import { getExploreFrameworks } from './exploreTemplates.js'
 import { defaultRubric, defaultScreeningQuestions, normalizeSkills, rubricTotalWeight, sanitizeResourceUrl } from './wizardUtils.js'
 
 export default function WizardStepExperience({
@@ -18,14 +19,19 @@ export default function WizardStepExperience({
   onContinue,
   busy,
 }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const refDocInputRef = useRef(null)
   const [sourceMode, setSourceMode] = useState(state.experienceTitle ? 'editor' : 'existing')
   const [libSearch, setLibSearch] = useState('')
   const [selectedLibId, setSelectedLibId] = useState('')
   const [taskCount, setTaskCount] = useState(2)
   const [generating, setGenerating] = useState(false)
   const [genNotice, setGenNotice] = useState('')
+  const [uploadingRefDoc, setUploadingRefDoc] = useState(false)
+  const [refDocError, setRefDocError] = useState('')
+  const [refDocName, setRefDocName] = useState('')
   const [previewOpen, setPreviewOpen] = useState(false)
+  const frameworks = useMemo(() => getExploreFrameworks(locale), [locale])
 
   const filteredLibrary = useMemo(() => {
     const q = libSearch.trim().toLowerCase()
@@ -73,6 +79,55 @@ export default function WizardStepExperience({
       experienceRubric: version.experienceRubric || defaultRubric(),
     })
     setSourceMode('editor')
+  }
+
+  function applyFrameworkTemplate(tpl) {
+    if (!tpl) return
+    onChange({
+      ...state,
+      skills: normalizeSkills([...(state.skills || []), ...(tpl.skills || [])]),
+      experienceTitle: tpl.experienceTitle,
+      summary: tpl.summary,
+      introduction: tpl.introduction,
+      learningObjectives: tpl.learningObjectives,
+      difficulty: tpl.difficulty,
+      estimatedMinutes: tpl.estimatedMinutes,
+      tasks: tpl.tasks.map((tk, idx) => ({ ...tk, id: null, position: idx + 1, resources: [] })),
+      experienceRubric: tpl.experienceRubric,
+    })
+    setGenNotice(t('Loaded system framework template. Customize tasks, rubric, or exam mode below before continuing.'))
+    setSourceMode('editor')
+  }
+
+  async function handleReferenceDocUpload(file) {
+    if (!file) return
+    setUploadingRefDoc(true)
+    setRefDocError('')
+    try {
+      let text = ''
+      if (file.name.toLowerCase().endsWith('.txt') || file.name.toLowerCase().endsWith('.md')) {
+        text = (await file.text()).slice(0, 8000)
+      } else {
+        const body = new FormData()
+        body.set('file', file)
+        const result = await apiRequest('/v2/enterprise/experiences/extract-jd', { method: 'POST', body })
+        text = (result.text || '').slice(0, 8000)
+      }
+      if (!text.trim()) {
+        setRefDocError(t('No readable text found in the uploaded file.'))
+      } else {
+        const header = `[${file.name}]`
+        const combined = state.sampleContext?.trim()
+          ? `${state.sampleContext.trimEnd()}\n\n${header}\n${text.trim()}`
+          : `${header}\n${text.trim()}`
+        onChange({ ...state, sampleContext: combined.slice(0, 10000) })
+        setRefDocName(file.name)
+      }
+    } catch (failure) {
+      setRefDocError(failure.message || t('Could not extract text from reference document.'))
+    } finally {
+      setUploadingRefDoc(false)
+    }
   }
 
   async function handleGenerateWithGemini() {
@@ -244,7 +299,7 @@ export default function WizardStepExperience({
       {sourceMode !== 'editor' ? (
         <div className="wizard-card">
           <h2 style={{ margin: 0 }}>{t('Which job experience would you like to use for this role?')}</h2>
-          <div className="wizard-radio-grid" role="radiogroup" aria-label={t('Experience source')}>
+          <div className="wizard-radio-grid wizard-radio-grid--3" role="radiogroup" aria-label={t('Experience source')}>
             <button
               type="button"
               role="radio"
@@ -255,6 +310,18 @@ export default function WizardStepExperience({
               <div>
                 <strong>{t('Use existing experience')}</strong>
                 <span>{t('Reuse an approved experience and rubric without calling AI again.')}</span>
+              </div>
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={sourceMode === 'frameworks'}
+              className={`wizard-radio-card ${sourceMode === 'frameworks' ? 'wizard-radio-card--selected' : ''}`}
+              onClick={() => setSourceMode('frameworks')}
+            >
+              <div>
+                <strong>{t('System explore templates (5)')}</strong>
+                <span>{t('Start from 5 ready-to-use IT frameworks with tasks and 100% rubrics.')}</span>
               </div>
             </button>
             <button
@@ -271,7 +338,25 @@ export default function WizardStepExperience({
             </button>
           </div>
 
-          {sourceMode === 'existing' ? (
+          {sourceMode === 'frameworks' ? (
+            <div className="wizard-framework-grid">
+              {frameworks.map(fw => (
+                <article key={fw.id} className="wizard-framework-card">
+                  <div className="wizard-framework-top">
+                    <span className="wizard-pill wizard-pill--match">
+                      <LayoutTemplate size={12} style={{ marginRight: 4 }} aria-hidden="true" />
+                      {fw.badge}
+                    </span>
+                  </div>
+                  <h3>{fw.name}</h3>
+                  <p>{fw.description}</p>
+                  <Button type="button" variant="secondary" onClick={() => applyFrameworkTemplate(fw)}>
+                    {t('Use template')}
+                  </Button>
+                </article>
+              ))}
+            </div>
+          ) : sourceMode === 'existing' ? (
             <div className="wizard-split">
               <div style={{ display: 'grid', gap: 12 }}>
                 <div className="wizard-field">
@@ -285,7 +370,12 @@ export default function WizardStepExperience({
                   />
                 </div>
                 {filteredLibrary.length === 0 ? (
-                  <p className="profile-empty">{t('No existing experiences found. Switch to "Create new with Gemini" or edit manually.')}</p>
+                  <div className="wizard-empty-alt">
+                    <p className="profile-empty">{t('No existing experiences found. Choose a 5-template framework, generate with Gemini, or edit manually.')}</p>
+                    <Button type="button" onClick={() => setSourceMode('frameworks')}>
+                      {t('Browse 5 system frameworks')}
+                    </Button>
+                  </div>
                 ) : (
                   <div className="wizard-library-list">
                     {filteredLibrary.map(item => {
@@ -394,9 +484,43 @@ export default function WizardStepExperience({
                     <option value={1}>1</option>
                     <option value={2}>2</option>
                     <option value={3}>3</option>
+                    <option value={4}>4</option>
                   </select>
                 </div>
               </div>
+              <div className="wizard-refdoc-box">
+                <div>
+                  <strong>{t('Upload reference brief or material (optional)')}</strong>
+                  <p className="profile-muted" style={{ margin: '2px 0 0', fontSize: '0.84rem' }}>
+                    {t('PDF, DOCX, TXT, or MD appended cleanly to sample context so Gemini grounds tasks in your real specs.')}
+                    {refDocName ? ` (${t('Loaded')}: ${refDocName})` : ''}
+                  </p>
+                </div>
+                <div>
+                  <input
+                    ref={refDocInputRef}
+                    type="file"
+                    accept=".pdf,.docx,.txt,.md"
+                    style={{ display: 'none' }}
+                    onChange={e => handleReferenceDocUpload(e.target.files?.[0])}
+                  />
+                  <Button type="button" icon={<FileUp size={15} />} busy={uploadingRefDoc} onClick={() => refDocInputRef.current?.click()}>
+                    {t('Upload brief / doc')}
+                  </Button>
+                </div>
+              </div>
+              {refDocError && <p role="alert" className="wizard-warning-box">{refDocError}</p>}
+              {state.sampleContext?.trim() && (
+                <div className="wizard-field">
+                  <label htmlFor="gen-sample-context">{t('Reference context sent to Gemini')}</label>
+                  <textarea
+                    id="gen-sample-context"
+                    rows={3}
+                    value={state.sampleContext}
+                    onChange={e => onChange({ ...state, sampleContext: e.target.value })}
+                  />
+                </div>
+              )}
               <div className="wizard-footer-actions">
                 <Button
                   type="button"
@@ -435,18 +559,35 @@ export default function WizardStepExperience({
               </div>
 
               <div className="wizard-field">
-                <label htmlFor="wizard-mode">{t('Experience mode')}</label>
-                <select
-                  id="wizard-mode"
-                  value={state.researchAllowed ? 'allowed' : 'restricted'}
-                  onChange={e => onChange({ ...state, researchAllowed: e.target.value === 'allowed' })}
-                >
-                  <option value="allowed">{t('Open-book')}</option>
-                  <option value="restricted">{t('Closed-book')}</option>
-                </select>
-                <small className="profile-muted">
-                  {t('Open-book allows external references. Closed-book records tab switches and fullscreen exits.')}
-                </small>
+                <span className="wizard-field-label">{t('Experience mode')}</span>
+                <div className="wizard-integrity-cards" role="radiogroup" aria-label={t('Experience mode')}>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={state.researchAllowed}
+                    className={`wizard-integrity-card${state.researchAllowed ? ' is-selected' : ''}`}
+                    onClick={() => onChange({ ...state, researchAllowed: true })}
+                  >
+                    <BookOpen size={16} aria-hidden="true" />
+                    <div>
+                      <strong>{t('Open-book')}</strong>
+                      <span>{t('Allows AI Jobi guidance and reference docs so candidates work like on the real job.')}</span>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={!state.researchAllowed}
+                    className={`wizard-integrity-card${!state.researchAllowed ? ' is-selected' : ''}`}
+                    onClick={() => onChange({ ...state, researchAllowed: false })}
+                  >
+                    <Lock size={16} aria-hidden="true" />
+                    <div>
+                      <strong>{t('Closed-book')}</strong>
+                      <span>{t('Hides AI Jobi & external reference links and monitors tab switches & fullscreen exits.')}</span>
+                    </div>
+                  </button>
+                </div>
               </div>
 
               <div className="wizard-field">
@@ -480,16 +621,6 @@ export default function WizardStepExperience({
                   onChange={e => onChange({ ...state, introduction: e.target.value })}
                 />
               </div>
-
-              <WizardSkillEditor
-                title={t('Confirm tech stack & skills')}
-                skills={state.skills}
-                jobDescription={state.jobDescription}
-                targetRole={state.targetRole}
-                careerTrack={state.careerTrack}
-                inputId="wizard-step2-skills"
-                onChange={nextSkills => onChange({ ...state, skills: nextSkills })}
-              />
 
               {state.tasks.map((task, idx) => (
                 <section key={idx} className="wizard-task-card" aria-label={`${t('Task')} ${idx + 1}`}>
@@ -548,6 +679,7 @@ export default function WizardStepExperience({
                         <option value="TEXT">{t('Text response')}</option>
                         <option value="URL">{t('Web link')}</option>
                         <option value="FILE">{t('File upload')}</option>
+                        <option value="JSON">{t('JSON structured data')}</option>
                       </select>
                     </div>
                   </div>
@@ -656,22 +788,30 @@ export default function WizardStepExperience({
               )}
 
               {(state.experienceRubric?.criteria || []).map((criterion, cIdx) => (
-                <div key={cIdx} className="wizard-task-card">
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 84px auto', gap: 8, alignItems: 'center' }}>
-                    <input
-                      aria-label={`${t('Criterion name')} ${cIdx + 1}`}
-                      placeholder={t('Criterion name')}
-                      value={criterion.name}
-                      onChange={e => updateCriterion(cIdx, { name: e.target.value })}
-                    />
-                    <input
-                      aria-label={`${t('Weight %')} ${cIdx + 1}`}
-                      type="number"
-                      min="0"
-                      max="100"
-                      value={criterion.weightPercent}
-                      onChange={e => updateCriterion(cIdx, { weightPercent: Number(e.target.value) })}
-                    />
+                <div key={cIdx} className="wizard-rubric-card">
+                  <div className="wizard-rubric-grid">
+                    <div className="wizard-field">
+                      <label htmlFor={`rubric-name-${cIdx}`}>{t('Criterion name')}</label>
+                      <input
+                        id={`rubric-name-${cIdx}`}
+                        aria-label={`${t('Criterion name')} ${cIdx + 1}`}
+                        placeholder={t('Criterion name')}
+                        value={criterion.name}
+                        onChange={e => updateCriterion(cIdx, { name: e.target.value })}
+                      />
+                    </div>
+                    <div className="wizard-field">
+                      <label htmlFor={`rubric-weight-${cIdx}`}>{t('Weight %')}</label>
+                      <input
+                        id={`rubric-weight-${cIdx}`}
+                        aria-label={`${t('Weight %')} ${cIdx + 1}`}
+                        type="number"
+                        min="0"
+                        max="100"
+                        value={criterion.weightPercent}
+                        onChange={e => updateCriterion(cIdx, { weightPercent: Number(e.target.value) })}
+                      />
+                    </div>
                     {(state.experienceRubric?.criteria?.length || 0) > 1 && (
                       <Button
                         type="button"
@@ -681,12 +821,17 @@ export default function WizardStepExperience({
                       />
                     )}
                   </div>
-                  <input
-                    aria-label={`${t('Criterion description')} ${cIdx + 1}`}
-                    placeholder={t('What HR should look for in the work sample...')}
-                    value={criterion.description}
-                    onChange={e => updateCriterion(cIdx, { description: e.target.value })}
-                  />
+                  <div className="wizard-field">
+                    <label htmlFor={`rubric-desc-${cIdx}`}>{t('Evaluation notes / guide')}</label>
+                    <textarea
+                      id={`rubric-desc-${cIdx}`}
+                      aria-label={`${t('Criterion description')} ${cIdx + 1}`}
+                      rows={2}
+                      placeholder={t('What HR should look for in the work sample...')}
+                      value={criterion.description}
+                      onChange={e => updateCriterion(cIdx, { description: e.target.value })}
+                    />
+                  </div>
                 </div>
               ))}
 

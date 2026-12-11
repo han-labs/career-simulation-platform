@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Link, MemoryRouter } from 'react-router-dom'
 import I18nProvider from '../../../shared/i18n/I18nProvider.jsx'
 import { apiRequest } from '../../../shared/api/httpClient.js'
@@ -153,9 +153,27 @@ it('provides loading, retry and independent simulation access when catalogue loa
   expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Offline')
   expect(screen.queryByText('No reviewed assessment version is published yet.')).toBeNull()
   expect(screen.queryByText('No assessment attempts yet.')).toBeNull()
-  expect(screen.getByRole('link', { name: 'Explore IT simulations' }).getAttribute('href')).toBe('/simulations')
+  expect(screen.getByRole('link', { name: 'Explore IT Jobs' }).getAttribute('href')).toBe('/simulations')
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
   await waitFor(() => expect(screen.getByRole('button', { name: /^Start quiz/ }).disabled).toBe(false))
+})
+
+it('lets guests browse all published career quizzes and prompts sign-in naturally via AuthPromptDialog when starting or opening history', async () => {
+  const catalogue = ['RIASEC', ...Object.keys(quizLabels)].map((code, i) => ({ id: String(i + 1), code, name: code, activeVersionId: String(11 + i) }))
+  apiRequest.mockImplementation(async path => {
+    if (path === '/v2/me') throw Object.assign(new Error('Sign in required'), { status: 401 })
+    if (path === '/v2/assessment-types') return catalogue
+    throw new Error('Unexpected request: ' + path)
+  })
+  page('/assessment')
+  expect(await screen.findAllByRole('button', { name: /^Start quiz ·/ })).toHaveLength(4)
+  expect(screen.queryByRole('alert')).toBeNull()
+  fireEvent.click(screen.getAllByRole('button', { name: /^Start quiz ·/ })[0])
+  const dialog = await screen.findByRole('dialog', { name: 'Sign in to take Career Quizzes' })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Not now' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  fireEvent.click(screen.getAllByRole('button', { name: /^Quiz history ·/ })[0])
+  expect(await screen.findByRole('dialog', { name: 'Sign in to view your quiz history' })).toBeTruthy()
 })
 it('focuses missing questions, shows Vietnamese field guidance and sends no invalid submit', async () => {
   page('/assessment', 'vi')
@@ -318,4 +336,17 @@ it.each([
   page(); await start()
   expect(screen.getByText(description)).toBeTruthy()
   expect(screen.getAllByRole('radio', { name: label })).toHaveLength(6)
+})
+
+it('skips student attempt history requests for enterprise accounts and prompts cleanly on quiz start', async () => {
+  const original = apiRequest.getMockImplementation()
+  apiRequest.mockImplementation((path, ...args) =>
+    path === '/v2/me' ? Promise.resolve({ id: '99', role: 'ENTERPRISE' }) : original(path, ...args))
+  page()
+  const startBtn = await screen.findByRole('button', { name: /^Start quiz/ })
+  expect(apiRequest.mock.calls.some(([path]) => path === '/v2/assessment-attempts')).toBe(false)
+  fireEvent.click(startBtn)
+  const dialog = await screen.findByRole('dialog')
+  expect(dialog.textContent).toContain('Sign in as a candidate')
+  expect(apiRequest.mock.calls.some(([path]) => path.endsWith('/attempts'))).toBe(false)
 })

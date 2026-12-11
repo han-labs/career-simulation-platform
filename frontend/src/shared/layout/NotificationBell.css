@@ -1,0 +1,250 @@
+.notif-bell-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.notif-bell-trigger {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--jv-border, #d8e2ee);
+  background: var(--jv-surface, #ffffff);
+  color: var(--jv-navy, #0d2444);
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.notif-bell-trigger:hover {
+  background: #f0f7ff;
+  border-color: #93c5fd;
+  color: #0072bd;
+}
+
+.notif-bell-trigger:focus-visible {
+  outline: 3px solid #0072bd;
+  outline-offset: 2px;
+}
+
+.notif-bell-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  border: 2px solid #ffffff;
+}
+
+.notif-bell-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 60;
+  width: min(370px, calc(100vw - 24px));
+  max-height: min(460px, 75dvh);
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 14px;
+  box-shadow: 0 18px 40px -12px rgba(15, 23, 42, 0.22);
+  overflow: hidden;
+}
+
+.notif-bell-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-bottom: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+.notif-bell-head h2 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #0d2444;
+}
+
+.notif-bell-readall {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0072bd;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.notif-bell-readall:hover:not(:disabled) {
+  background: #eff6ff;
+  border-color: #93c5fd;
+}
+
+.notif-bell-body {
+  overflow-y: auto;
+  padding: 6px;
+}
+
+.notif-bell-empty,
+.notif-bell-error {
+  display: grid;
+  place-items: center;
+  gap: 6px;
+  padding: 24px 14px;
+  margin: 0;
+  font-size: 0.875rem;
+  color: #64748b;
+  text-align: center;
+}
+
+.notif-bell-error {
+  color: #991b1b;
+}
+
+.notif-bell-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.notif-bell-item {
+  border-radius: 10px;
+  border: 1px solid transparent;
+}
+
+.notif-bell-item.is-unread {
+  background: #f0f7ff;
+  border-color: #dbeafe;
+}
+
+.notif-bell-item-btn {
+  display: grid;
+  gap: 5px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+}
+
+.notif-bell-item-btn:hover {
+  background: rgba(0, 114, 189, 0.06);
+}
+
+.notif-bell-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.notif-bell-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.notif-bell-pill--invited {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.notif-bell-pill--closed {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.notif-bell-pill--neutral {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.notif-bell-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #0072bd;
+  flex-shrink: 0;
+}
+
+.notif-bell-item-role {
+  font-size: 0.875rem;
+  color: #0d2444;
+  overflow-wrap: anywhere;
+}
+
+.notif-bell-item-body {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: #334155;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.notif-bell-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.75rem;
+  color: #64748b;
+}
+
+.notif-bell-email-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: #0f766e;
+  font-weight: 600;
+}
+
+.notif-bell-open-link {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: #0072bd;
+  font-weight: 600;
+}
+
+@media (max-width: 520px) {
+  .notif-bell-popover {
+    position: fixed;
+    top: 64px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+  }
+}

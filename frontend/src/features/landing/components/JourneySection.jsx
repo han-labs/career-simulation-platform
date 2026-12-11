@@ -1,7 +1,19 @@
-import { ArrowRight, BriefcaseBusiness, ChartNoAxesColumnIncreasing, ClipboardList, FileUp, Trophy, UserRound } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { useState } from 'react'
+import {
+  ArrowRight,
+  BriefcaseBusiness,
+  ChartNoAxesColumnIncreasing,
+  ClipboardCheck,
+  Compass,
+  MessageSquareCheck,
+  Sparkles,
+  Trophy,
+  UserRound,
+} from 'lucide-react'
+import { Link, useOutletContext } from 'react-router-dom'
 import { coreEnabled } from '../../../shared/api/coreApi.js'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
+import AuthPromptDialog from '../../../shared/ui/AuthPromptDialog.jsx'
 
 const journey = [
   { icon: UserRound, title: 'Get to know yourself', copy: 'Take career quizzes to discover your interests, strengths, and values.', to: '/assessment', actionLabel: 'Take Assessment' },
@@ -11,27 +23,117 @@ const journey = [
 ]
 
 const recruitmentJourney = [
-  { icon: BriefcaseBusiness, title: 'Find a role', copy: 'Start with a published role and see what the work involves.', to: '/simulations', actionLabel: 'Browse Roles' },
-  { icon: ClipboardList, title: 'Try a practical task', copy: 'Try a short assignment based on the job description.' },
-  { icon: FileUp, title: 'Submit your work', copy: 'Choose your CV and submit a work sample to show how you approach the task.', to: '/dashboard?tab=activity', actionLabel: 'Activity' },
-  { icon: UserRound, title: 'Support HR review', copy: 'Your work gives HR something concrete to discuss in the interview.' },
+  {
+    icon: BriefcaseBusiness,
+    title: 'Choose a matching IT role',
+    copy: 'Read clear job descriptions with transparent salary ranges, locations, and technical requirements.',
+    to: '/simulations',
+    actionLabel: 'Browse IT Jobs',
+  },
+  {
+    icon: Compass,
+    title: 'Select CV & try Job Explore',
+    copy: 'Tackle a short practical task aligned with the JD, or apply directly with your CV for CV-only roles.',
+  },
+  {
+    icon: ClipboardCheck,
+    title: 'Track your application status',
+    copy: 'Follow every milestone clearly as employers receive, review, and send interview invitations.',
+    to: '/dashboard?tab=applications',
+    actionLabel: 'Track applications',
+    requiresStudentAuth: true,
+  },
+  {
+    icon: MessageSquareCheck,
+    title: 'Receive clear HR feedback',
+    copy: 'HR evaluates your real work sample alongside AI-assisted draft feedback so you know your strengths and next steps.',
+  },
 ]
 
 function JourneySection({ recruitment = false }) {
   const { t } = useI18n()
-  return <section className={"home-journey section-shell" + (recruitment ? " recruitment-journey" : "")} id="how-it-works" aria-labelledby="journey-heading">
-    <h2 id="journey-heading">{t('How It Works')}</h2>
-    <p className="home-journey__intro">{t(recruitment ? 'A CV tells your story. A work sample shows how you think and what you can do.' : 'Our platform brings you closer to employers through real-world experiences and self-discovery assessments, helping you gradually identify career paths that suit you. Throughout this journey, an AI assistant is available to help you understand your strengths and plan your future development.')}</p>
-    <ol className="home-journey__steps">{(recruitment ? recruitmentJourney : journey).map(({ icon: Icon, title, copy, to, actionLabel }, index) => <li key={title}>
-      <span className="home-journey__icon"><Icon size={28} aria-hidden="true" /></span>
-      <h3>{t(title)}</h3><p>{t(copy)}</p>
-      {to && <Link className="text-link" to={to}>{t(actionLabel)} <ArrowRight size={14} aria-hidden="true" /></Link>}
-      {!recruitment && index < 3 && <ArrowRight className="home-journey__arrow" size={26} aria-hidden="true" />}
-    </li>)}</ol>
-    {recruitment && <aside className="recruitment-roadmap">
-      <strong>{t('Feedback that helps candidates improve')}</strong>
-      <p>{t('JobVibe plans to use AI to help HR draft feedback on how the CV and work sample align with the role. HR reviews feedback before it is sent and makes the hiring decision.')}</p>
-    </aside>}
-  </section>
+  const outlet = useOutletContext()
+  const role = outlet?.role
+  const [authOpen, setAuthOpen] = useState(false)
+
+  return (
+    <section
+      className={`home-journey section-shell${recruitment ? ' recruitment-journey' : ''}`}
+      id="how-it-works"
+      aria-labelledby="journey-heading"
+    >
+      <div className="recruitment-journey__head">
+        <h2 id="journey-heading">{t('How It Works')}</h2>
+        <p className="home-journey__intro">
+          {t(
+            recruitment
+              ? 'A CV tells your story. A practical work sample shows how you think and solve real engineering problems.'
+              : 'Our platform brings you closer to employers through real-world experiences and self-discovery assessments, helping you gradually identify career paths that suit you. Throughout this journey, an AI assistant is available to help you understand your strengths and plan your future development.',
+          )}
+        </p>
+      </div>
+
+      <ol className="home-journey__steps">
+        {(recruitment ? recruitmentJourney : journey).map(
+          ({ icon: Icon, title, copy, to, actionLabel, requiresStudentAuth }, index) => (
+            <li key={title} className={recruitment ? 'recruitment-step-card' : undefined}>
+              <div className="recruitment-step-card__top">
+                <span className="home-journey__icon">
+                  <Icon size={recruitment ? 20 : 28} aria-hidden="true" />
+                </span>
+                {recruitment && <span className="recruitment-step-card__num">0{index + 1}</span>}
+              </div>
+              <h3>{t(title)}</h3>
+              <p>{t(copy)}</p>
+              {to && (
+                requiresStudentAuth && role !== 'STUDENT' ? (
+                  <button
+                    type="button"
+                    className="text-link recruitment-step-card__action"
+                    onClick={() => setAuthOpen(true)}
+                  >
+                    <span>{t(actionLabel)}</span>
+                    <ArrowRight size={14} aria-hidden="true" />
+                  </button>
+                ) : (
+                  <Link className="text-link recruitment-step-card__action" to={to}>
+                    <span>{t(actionLabel)}</span>
+                    <ArrowRight size={14} aria-hidden="true" />
+                  </Link>
+                )
+              )}
+              {!recruitment && index < 3 && (
+                <ArrowRight className="home-journey__arrow" size={26} aria-hidden="true" />
+              )}
+            </li>
+          ),
+        )}
+      </ol>
+
+      {recruitment && (
+        <aside className="recruitment-roadmap">
+          <span className="recruitment-roadmap__badge" aria-hidden="true">
+            <Sparkles size={16} />
+          </span>
+          <div>
+            <strong>{t('Feedback that helps candidates improve')}</strong>
+            <p>
+              {t(
+                'HR reviews your work sample alongside structured AI-assisted draft notes to provide transparent, constructive feedback before making a hiring decision.',
+              )}
+            </p>
+          </div>
+        </aside>
+      )}
+
+      <AuthPromptDialog
+        open={authOpen}
+        title={t('Sign in to track your applications')}
+        description={t('Sign in or create a free candidate account to track submitted CVs, HR review progress, and interview invitations.')}
+        onClose={() => setAuthOpen(false)}
+      />
+    </section>
+  )
 }
+
 export default JourneySection

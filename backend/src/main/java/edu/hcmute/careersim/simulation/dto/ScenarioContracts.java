@@ -16,9 +16,37 @@ public final class ScenarioContracts {
             String careerTrack,
             int versionNumber,
             int estimatedMinutes,
-            String availability) {
+            String availability,
+            long applicantsCount,
+            Instant applicationDeadline,
+            String companyName,
+            String status,
+            Instant createdAt) {
         public AnalyticsProgram(String scenarioId, String title) {
-            this(scenarioId, title, null, null, 0, 0, null);
+            this(scenarioId, title, null, null, 0, 0, null, 0L, null, null, null, null);
+        }
+
+        public AnalyticsProgram(
+                String scenarioId,
+                String title,
+                String targetRole,
+                String careerTrack,
+                int versionNumber,
+                int estimatedMinutes,
+                String availability) {
+            this(
+                    scenarioId,
+                    title,
+                    targetRole,
+                    careerTrack,
+                    versionNumber,
+                    estimatedMinutes,
+                    availability,
+                    0L,
+                    null,
+                    null,
+                    availability,
+                    null);
         }
     }
 
@@ -35,7 +63,130 @@ public final class ScenarioContracts {
             String completionReference,
             boolean canInvite,
             RecruitmentContracts.Status invitation,
-            boolean researchAllowed) {}
+            boolean researchAllowed,
+            String applicantName,
+            String applicantEmail,
+            String applicantPhone,
+            String applicantNote,
+            int attemptNumber,
+            boolean resubmittedAfterReview,
+            String reviewStage,
+            Integer cvMatchPercent,
+            String fitSignal,
+            String hrDecision,
+            boolean hasExploreWork,
+            String emailDeliveryStatus,
+            boolean hasCv,
+            String cvFileName,
+            Instant appliedAt,
+            Instant decisionAt) {
+        public AnalyticsParticipant(
+                String reference,
+                String displayName,
+                int versionNumber,
+                String status,
+                Instant enrolledAt,
+                Instant completedAt,
+                Long finalizedTasks,
+                Long requiredTasks,
+                String cvSubmissionId,
+                String completionReference,
+                boolean canInvite,
+                RecruitmentContracts.Status invitation,
+                boolean researchAllowed) {
+            this(
+                    reference,
+                    displayName,
+                    versionNumber,
+                    status,
+                    enrolledAt,
+                    completedAt,
+                    finalizedTasks,
+                    requiredTasks,
+                    cvSubmissionId,
+                    completionReference,
+                    canInvite,
+                    invitation,
+                    researchAllowed,
+                    null,
+                    null,
+                    null,
+                    null,
+                    1,
+                    false,
+                    null,
+                    null,
+                    null,
+                    null,
+                    false,
+                    null,
+                    false,
+                    null,
+                    enrolledAt,
+                    null);
+        }
+
+        public AnalyticsParticipant(
+                String reference,
+                String displayName,
+                int versionNumber,
+                String status,
+                Instant enrolledAt,
+                Instant completedAt,
+                Long finalizedTasks,
+                Long requiredTasks,
+                String cvSubmissionId,
+                String completionReference,
+                boolean canInvite,
+                RecruitmentContracts.Status invitation,
+                boolean researchAllowed,
+                String applicantName,
+                String applicantEmail,
+                String applicantPhone,
+                String applicantNote,
+                int attemptNumber,
+                boolean resubmittedAfterReview,
+                String reviewStage,
+                Integer cvMatchPercent,
+                String fitSignal,
+                String hrDecision,
+                boolean hasExploreWork,
+                String emailDeliveryStatus,
+                boolean hasCv,
+                String cvFileName,
+                Instant appliedAt) {
+            this(
+                    reference,
+                    displayName,
+                    versionNumber,
+                    status,
+                    enrolledAt,
+                    completedAt,
+                    finalizedTasks,
+                    requiredTasks,
+                    cvSubmissionId,
+                    completionReference,
+                    canInvite,
+                    invitation,
+                    researchAllowed,
+                    applicantName,
+                    applicantEmail,
+                    applicantPhone,
+                    applicantNote,
+                    attemptNumber,
+                    resubmittedAfterReview,
+                    reviewStage,
+                    cvMatchPercent,
+                    fitSignal,
+                    hrDecision,
+                    hasExploreWork,
+                    emailDeliveryStatus,
+                    hasCv,
+                    cvFileName,
+                    appliedAt,
+                    null);
+        }
+    }
 
     public enum IntegrityEventKind {
         TAB_HIDDEN,
@@ -47,7 +198,12 @@ public final class ScenarioContracts {
 
     public record IntegrityEvent(IntegrityEventKind kind, int taskPosition, Instant recordedAt) {}
 
-    public record AnalyticsParticipantsPage(List<AnalyticsParticipant> items, boolean hasNext) {}
+    public record AnalyticsParticipantsPage(
+            List<AnalyticsParticipant> items, boolean hasNext, long totalCount) {
+        public AnalyticsParticipantsPage(List<AnalyticsParticipant> items, boolean hasNext) {
+            this(items, hasNext, items == null ? 0L : items.size());
+        }
+    }
 
     public record AnalyticsCounts(
             long enrollments, long started, long completed, long participants) {}
@@ -427,7 +583,10 @@ public final class ScenarioContracts {
             String industry,
             String experienceLevel,
             String workMode,
-            String experienceMode) {
+            String experienceMode,
+            String location,
+            Boolean hasExplore,
+            Integer maxMinutes) {
         public CatalogQuery(
                 String q,
                 String careerTrack,
@@ -435,7 +594,20 @@ public final class ScenarioContracts {
                 String sort,
                 String cursor,
                 int limit) {
-            this(q, careerTrack, difficulty, sort, cursor, limit, null, null, null, null);
+            this(
+                    q,
+                    careerTrack,
+                    difficulty,
+                    sort,
+                    cursor,
+                    limit,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null);
         }
 
         public CatalogQuery(
@@ -446,11 +618,55 @@ public final class ScenarioContracts {
                 String cursor,
                 int limit,
                 String industry) {
-            this(q, careerTrack, difficulty, sort, cursor, limit, industry, null, null, null);
+            this(
+                    q,
+                    careerTrack,
+                    difficulty,
+                    sort,
+                    cursor,
+                    limit,
+                    industry,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null);
+        }
+
+        public CatalogQuery(
+                String q,
+                String careerTrack,
+                String difficulty,
+                String sort,
+                String cursor,
+                int limit,
+                String industry,
+                String experienceLevel,
+                String workMode,
+                String experienceMode) {
+            this(
+                    q,
+                    careerTrack,
+                    difficulty,
+                    sort,
+                    cursor,
+                    limit,
+                    industry,
+                    experienceLevel,
+                    workMode,
+                    experienceMode,
+                    null,
+                    null,
+                    null);
         }
     }
 
-    public record CatalogPage(List<Summary> items, String nextCursor) {}
+    public record CatalogPage(List<Summary> items, String nextCursor, long totalCount) {
+        public CatalogPage(List<Summary> items, String nextCursor) {
+            this(items, nextCursor, items == null ? 0L : items.size());
+        }
+    }
 
     public record PublicMedia(
             String cardImageUrl,
@@ -464,7 +680,18 @@ public final class ScenarioContracts {
             String title,
             String description,
             boolean required,
-            String taskType) {}
+            String taskType,
+            JsonNode translations) {
+        public TaskOutline(
+                String id,
+                int position,
+                String title,
+                String description,
+                boolean required,
+                String taskType) {
+            this(id, position, title, description, required, taskType, null);
+        }
+    }
 
     public record ParticipationSummary(
             String scenarioVersionId,
@@ -608,6 +835,42 @@ public final class ScenarioContracts {
         }
     }
 
+    public record EnrollRequest(
+            String scenarioVersionId,
+            String cvId,
+            String cvSubmissionId,
+            String applicantName,
+            String applicantEmail,
+            String applicantPhone,
+            String applicantNote,
+            Boolean resubmit,
+            Boolean recruitmentConsentAccepted) {
+        public EnrollRequest(String cvId) {
+            this(null, cvId, null, null, null, null, null, null, null);
+        }
+
+        public EnrollRequest(
+                String scenarioVersionId,
+                String cvId,
+                String cvSubmissionId,
+                String applicantName,
+                String applicantEmail,
+                String applicantPhone,
+                String applicantNote,
+                Boolean resubmit) {
+            this(
+                    scenarioVersionId,
+                    cvId,
+                    cvSubmissionId,
+                    applicantName,
+                    applicantEmail,
+                    applicantPhone,
+                    applicantNote,
+                    resubmit,
+                    null);
+        }
+    }
+
     public record Enrollment(
             String id,
             String scenarioVersionId,
@@ -622,7 +885,49 @@ public final class ScenarioContracts {
             int requiredTasks,
             int finalRequiredTasks,
             String progressionMode,
-            List<TaskProgress> progression) {}
+            List<TaskProgress> progression,
+            int attemptNumber,
+            boolean resubmittedAfterReview,
+            String applicantName,
+            String applicantEmail,
+            String applicantPhone) {
+        public Enrollment(
+                String id,
+                String scenarioVersionId,
+                String status,
+                long revision,
+                Instant enrolledAt,
+                Instant startedAt,
+                Instant completedAt,
+                String completionId,
+                Metadata metadata,
+                List<Task> tasks,
+                int requiredTasks,
+                int finalRequiredTasks,
+                String progressionMode,
+                List<TaskProgress> progression) {
+            this(
+                    id,
+                    scenarioVersionId,
+                    status,
+                    revision,
+                    enrolledAt,
+                    startedAt,
+                    completedAt,
+                    completionId,
+                    metadata,
+                    tasks,
+                    requiredTasks,
+                    finalRequiredTasks,
+                    progressionMode,
+                    progression,
+                    1,
+                    false,
+                    null,
+                    null,
+                    null);
+        }
+    }
 
     public record Completion(
             String id,
@@ -654,4 +959,42 @@ public final class ScenarioContracts {
             String skillCode,
             String skillNameSnapshot,
             Instant submittedAt) {}
+
+    public record SubmissionSummaryDeliverable(
+            String name, String format, String contentText, String contentUrl, String fileName) {}
+
+    public record SubmissionSummaryQuizAnswer(String question, String answer) {}
+
+    public record SubmissionSummaryTask(
+            int position,
+            String taskTitle,
+            String taskType,
+            List<SubmissionSummaryDeliverable> deliverables,
+            List<SubmissionSummaryQuizAnswer> quizAnswers) {}
+
+    public record SubmissionSummary(
+            String enrollmentId,
+            String jobTitle,
+            String jobSlug,
+            String companyName,
+            String status,
+            int attemptNumber,
+            Instant submittedAt,
+            String cvFileName,
+            List<SubmissionSummaryTask> tasks) {}
+
+    public record StudentActivityEntry(
+            String enrollmentId,
+            String slug,
+            String title,
+            String company,
+            String status,
+            String experienceMode,
+            int attemptNumber,
+            Instant enrolledAt,
+            Instant completedAt,
+            String completionId,
+            String cvFileName) {}
+
+    public record StudentActivityResponse(OwnActivity summary, List<StudentActivityEntry> items) {}
 }

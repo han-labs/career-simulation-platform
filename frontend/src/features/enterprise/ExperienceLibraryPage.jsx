@@ -78,7 +78,7 @@ export default function ExperienceLibraryPage() {
         if (!controller.signal.aborted) setVersions(Array.isArray(data) ? data : [])
       })
       .catch(failure => {
-        if (!controller.signal.aborted) setError(failure.message || t('Could not load experience library.'))
+        if (!controller.signal.aborted) setError(failure.message || t('Could not load Explore Library.'))
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false)
@@ -128,11 +128,11 @@ export default function ExperienceLibraryPage() {
   }, [experiences, tab, trackFilter, search])
 
   return (
-    <section className="cs-ui enterprise-hub" aria-label={t('Experience library')}>
+    <section className="cs-ui enterprise-hub" aria-label={t('Explore Library')}>
       <header className="enterprise-hub-header">
         <div>
-          <h1>{t('Experience library')}</h1>
-          <p>{t('Manage reusable practical job experiences and rubrics across recruitment campaigns.')}</p>
+          <h1>{t('Explore Library')}</h1>
+          <p>{t('Manage reusable Job Explore challenges and rubrics across recruitment campaigns.')}</p>
         </div>
         <Link className="cs-button cs-button--primary" to="/enterprise/experiences/new">
           <Sparkles size={18} aria-hidden="true" />
@@ -207,7 +207,7 @@ export default function ExperienceLibraryPage() {
             <table className="enterprise-table">
               <thead>
                 <tr>
-                  <th scope="col">{t('Job experience')}</th>
+                  <th scope="col">{t('Explore task')}</th>
                   <th scope="col">{t('Role & track')}</th>
                   <th scope="col">{t('Version')}</th>
                   <th scope="col">{t('Duration')}</th>

@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import { ArrowRight, CheckCircle2, FileCheck2 } from 'lucide-react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { apiRequest, API_BASE_URL } from '../../../shared/api/httpClient.js'
+import { apiRequest } from '../../../shared/api/httpClient.js'
 import { localized } from '../../../shared/api/coreApi.js'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
+import Button from '../../../shared/ui/Button.jsx'
 import RecruitmentConsent from '../../enterprise/RecruitmentConsent.jsx'
+import SubmissionSummaryModal from '../components/SubmissionSummaryModal.jsx'
 
 export default function CoreSimulationResultsPage() {
   const { t, locale } = useI18n()
@@ -13,6 +15,7 @@ export default function CoreSimulationResultsPage() {
   const enrollmentId = search.get('enrollment')
   const [state, setState] = useState({ status: 'loading', enrollment: null, scenario: null, results: null })
   const [retry, setRetry] = useState(0)
+  const [summaryOpen, setSummaryOpen] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -37,12 +40,30 @@ export default function CoreSimulationResultsPage() {
   const isCvOnly = enrollment?.metadata?.experienceMode === 'CV_ONLY'
   const showSkillsSection = !isCvOnly && Boolean(results?.practicedSkills?.length || results?.tasks?.length)
   const companyName = scenario?.enterpriseName || ''
+  const jobTitle = localized(enrollment?.metadata, locale, 'targetRole') || localized(enrollment?.metadata, locale, 'title') || ''
+  const attemptNumber = enrollment?.attemptNumber || 1
   const completedAtText = completion?.completedAt
     ? new Intl.DateTimeFormat(locale === 'vi' ? 'vi-VN' : 'en-US', {
         dateStyle: 'medium',
         timeStyle: 'short',
       }).format(new Date(completion.completedAt))
     : ''
+
+  const subtitleText = (() => {
+    if (companyName && jobTitle) {
+      if (isCvOnly) {
+        return locale === 'vi'
+          ? `Hồ sơ và CV của bạn đã được gửi tới ${companyName} cho vị trí ${jobTitle}.`
+          : `Your CV has been sent to ${companyName} for ${jobTitle}.`
+      }
+      return locale === 'vi'
+        ? `Hồ sơ, CV và bài Khám phá công việc của bạn đã được gửi tới ${companyName} cho vị trí ${jobTitle}.`
+        : `Your CV and Job Explore submission have been sent to ${companyName} for ${jobTitle}.`
+    }
+    return isCvOnly
+      ? t('HR will review your CV and get back to you soon.')
+      : t('HR will review your CV alongside your work sample and get back to you soon.')
+  })()
 
   return (
     <main className="feature-page section-shell core-flow core-completion-page">
@@ -77,27 +98,27 @@ export default function CoreSimulationResultsPage() {
 
       {status === 'ready' && (
         <>
-          <header className="core-completion-page__hero" style={{ display: 'grid', gap: 12 }}>
-            <CheckCircle2 size={44} color="#15803d" aria-hidden="true" />
-            {companyName && <p className="core-eyebrow">{companyName}</p>}
+          <header className="core-completion-hero-v6">
+            <div className="core-completion-hero-top">
+              <span className="core-completion-check-badge" aria-hidden="true">
+                <CheckCircle2 size={28} />
+              </span>
+              {companyName && <p className="core-eyebrow">{companyName}</p>}
+            </div>
             <h1>
-              {isCvOnly
-                ? (companyName
-                  ? locale === 'vi'
-                    ? `Hoàn tất! CV của bạn đã được gửi tới đội ngũ tuyển dụng của ${companyName}`
-                    : `Completed! Your CV has been sent to ${companyName}'s recruitment team`
-                  : t('Completed! Your CV application has been submitted'))
-                : (companyName
-                  ? locale === 'vi'
-                    ? `Hoàn tất! Hồ sơ và bài trải nghiệm của bạn đã được gửi tới đội ngũ tuyển dụng của ${companyName}`
-                    : `Completed! Your application and job experience have been sent to ${companyName}'s recruitment team`
-                  : t('Completed! Your application and job experience have been submitted'))}
+              {isCvOnly ? t('CV application submitted!') : t('Application submitted!')}
             </h1>
-            <p style={{ margin: 0, color: '#475569' }}>
-              {isCvOnly
-                ? t('HR will review your CV and get back to you soon.')
-                : t('HR will review your CV alongside your work sample and get back to you soon.')}
-            </p>
+            <p className="core-completion-subtitle">{subtitleText}</p>
+            <div className="core-completion-meta-pills">
+              {completedAtText && (
+                <span className="core-completion-meta-pill">
+                  {t('Submitted at')}: {completedAtText}
+                </span>
+              )}
+              <span className="core-completion-meta-pill">
+                {t('Attempt')} #{attemptNumber}
+              </span>
+            </div>
           </header>
 
           {showSkillsSection && (
@@ -109,7 +130,7 @@ export default function CoreSimulationResultsPage() {
                     {results.practicedSkills.map(skill => <li key={skill}>{t(skill)}</li>)}
                   </ul>
                 ) : (
-                  <p>{localized(enrollment.metadata, locale, 'targetRole') || localized(enrollment.metadata, locale, 'title')}</p>
+                  <p>{jobTitle}</p>
                 )}
               </div>
 
@@ -130,37 +151,57 @@ export default function CoreSimulationResultsPage() {
             </section>
           )}
 
-          {completion && (
-            <article className="core-results__artifact">
-              <h2>{t('Submission summary')}</h2>
-              <p>
-                {localized(enrollment.metadata, locale, 'targetRole') || localized(enrollment.metadata, locale, 'title')}
-                {completedAtText ? ` · ${t('Submitted at')}: ${completedAtText}` : ''}
-              </p>
-              {completion.certificateCode && (
-                <a
-                  className="button button--secondary"
-                  href={`${API_BASE_URL}/v2/completions/${completion.id}/certificate`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {t('View participation record')}
-                </a>
-              )}
+          {(completion || enrollment?.status === 'COMPLETED') && (
+            <article className="core-results__artifact core-completion-summary-card">
+              <div>
+                <h2>{t('Submission summary')}</h2>
+                <p>
+                  {jobTitle}
+                  {completedAtText ? ` · ${t('Submitted at')}: ${completedAtText}` : ''}
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                icon={<FileCheck2 size={16} />}
+                onClick={() => setSummaryOpen(true)}
+              >
+                {t('View submitted work')}
+              </Button>
             </article>
           )}
 
-          {completion && <RecruitmentConsent key={completion.id} completionId={completion.id} />}
-
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 20 }}>
+          <div className="core-completion-ctas">
             <Link className="button" to="/dashboard?tab=applications">
               <span>{t('Track application status')}</span>
               <ArrowRight size={16} aria-hidden="true" />
+            </Link>
+            <Link className="button button--secondary" to="/dashboard?tab=activity">
+              {t('View in Activity')}
             </Link>
             <Link className="button button--secondary" to="/simulations">
               {t('Browse more jobs')}
             </Link>
           </div>
+
+          {(completion?.id) && (
+            <details className="core-sharing-disclosure">
+              <summary>{t('Manage data sharing preferences')}</summary>
+              <div className="core-sharing-disclosure-body">
+                <p className="cs-caption">
+                  {t('By submitting your application, you authorized the employer to review your submission. Expand below only if you need to adjust individual permissions.')}
+                </p>
+                <RecruitmentConsent key={completion.id} completionId={completion.id} />
+              </div>
+            </details>
+          )}
+
+          {summaryOpen && (
+            <SubmissionSummaryModal
+              enrollmentId={enrollmentId}
+              onClose={() => setSummaryOpen(false)}
+            />
+          )}
         </>
       )}
     </main>

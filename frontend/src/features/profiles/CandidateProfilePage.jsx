@@ -1,50 +1,218 @@
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { Bookmark, Briefcase, Camera, FileText, LayoutDashboard, Link2, Pencil, Plus, UserRound } from 'lucide-react'
+import { Bookmark, Briefcase, Building2, Camera, FileText, LayoutDashboard, Link2, MapPin, Pencil, Plus, UserRound } from 'lucide-react'
 import Button from '../../shared/ui/Button.jsx'
-import { apiRequest } from '../../shared/api/httpClient.js'
+import { apiRequest, API_BASE_URL } from '../../shared/api/httpClient.js'
 import { useI18n } from '../../shared/i18n/useI18n.js'
 import CoreDashboardPage from '../guidance/pages/CoreDashboardPage.jsx'
+import CompanyAvatar from '../simulations/components/CompanyAvatar.jsx'
+import JobListingCard from '../simulations/components/JobListingCard.jsx'
 import CandidateProfileDialog from './CandidateProfileDialog.jsx'
 import CandidateEditor from './CandidateEditor.jsx'
 import CandidateSummary from './CandidateSummary.jsx'
 import Applications from './Applications.jsx'
 import CvLibrary from './CvLibrary.jsx'
-import ProfileExperienceList from './ProfileExperienceList.jsx'
 import ProfileHero from './ProfileHero.jsx'
-import { ownCandidate, profileAsset, savedExperiences, sharedCandidate } from './profileApi.js'
+import { followedCompanies, followedCompany, ownCandidate, profileAsset, savedExperiences, sharedCandidate } from './profileApi.js'
 import useProfileRead from './useProfileRead.js'
-import { agentPlatformEnabled } from '../admin/agentPlatform/platformApi.js'
-import ApplicantMemoryDialog from '../agents/ApplicantMemoryDialog.jsx'
 
-const tabs = [['overview', 'Overview', UserRound], ['cv', 'My CVs', FileText],
-  ['activity', 'Activity', LayoutDashboard], ['saved', 'Saved', Bookmark], ['applications', 'Applications', Briefcase]]
+const tabs = [
+  ['overview', 'Overview', UserRound],
+  ['cv', 'My CVs', FileText],
+  ['activity', 'Activity', LayoutDashboard],
+  ['saved', 'Saved & Following', Bookmark],
+  ['applications', 'Applications', Briefcase],
+]
 
-function SavedExperiences() {
+function SavedAndFollowing({ subTab, onSwitchSubTab }) {
   const { t } = useI18n()
-  const list = useProfileRead(savedExperiences)
-  const [pending, setPending] = useState('')
-  const [error, setError] = useState('')
-  async function remove(id) {
-    setPending(id)
-    setError('')
+  const savedList = useProfileRead(savedExperiences)
+  const followedList = useProfileRead(followedCompanies)
+  const [pendingSave, setPendingSave] = useState('')
+  const [saveError, setSaveError] = useState('')
+  const [pendingFollow, setPendingFollow] = useState('')
+  const [followError, setFollowError] = useState('')
+
+  async function removeSaved(id) {
+    const targetId = String(id)
+    setPendingSave(targetId)
+    setSaveError('')
     try {
-      await apiRequest(savedExperiences + '/' + id, { method: 'DELETE' })
-      list.update(list.data.filter(item => item.id !== id))
-    } catch (err) { setError(err.message) }
-    finally { setPending('') }
+      await apiRequest(savedExperiences + '/' + encodeURIComponent(targetId), { method: 'DELETE' })
+      savedList.update(savedList.data.filter(item => String(item.id) !== targetId))
+    } catch (err) {
+      setSaveError(err.message)
+    } finally {
+      setPendingSave('')
+    }
   }
-  if (list.error) return <div role="alert">{t('Saved experiences could not be loaded.')} <Button onClick={list.reload}>{t('Try again')}</Button></div>
-  if (!list.data) return <p role="status">{t('Loading saved experiences…')}</p>
-  return <>{error && <p role="alert">{t(error)}</p>}
-    <ProfileExperienceList title={t('Saved')} experiences={list.data} pending={pending}
-      empty={t('Save an experience from its details page to find it here.')} onRemove={remove} /></>
+
+  async function unfollow(enterpriseId) {
+    const targetId = String(enterpriseId)
+    setPendingFollow(targetId)
+    setFollowError('')
+    try {
+      await apiRequest(followedCompany(targetId), { method: 'DELETE' })
+      followedList.update(followedList.data.filter(item => String(item.enterpriseId) !== targetId))
+    } catch (err) {
+      setFollowError(err.message)
+    } finally {
+      setPendingFollow('')
+    }
+  }
+
+  const savedItems = Array.isArray(savedList.data) ? savedList.data : []
+  const followedItems = followedList.error?.status === 404 ? [] : (Array.isArray(followedList.data) ? followedList.data : [])
+  const savedReady = Array.isArray(savedList.data)
+  const followedReady = followedList.error?.status === 404 || Array.isArray(followedList.data)
+
+  return (
+    <section className="profile-panel" aria-labelledby="saved-following-heading">
+      <div className="saved-following-head">
+        <div>
+          <h2 id="saved-following-heading">{t('Saved & Following')}</h2>
+          <p className="profile-muted">{t('Revisit bookmarked IT openings and track updates from employers you follow.')}</p>
+        </div>
+        <div className="saved-subtabs" role="tablist" aria-label={t('Saved and followed sections')}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={subTab === 'saved'}
+            className={`saved-subtab${subTab === 'saved' ? ' is-active' : ''}`}
+            onClick={() => onSwitchSubTab('saved')}
+          >
+            <Bookmark size={15} aria-hidden="true" />
+            <span>{t('Saved Jobs')}</span>
+            {savedReady && <span className="saved-subtab-count">{savedItems.length}</span>}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={subTab === 'following'}
+            className={`saved-subtab${subTab === 'following' ? ' is-active' : ''}`}
+            onClick={() => onSwitchSubTab('following')}
+          >
+            <Building2 size={15} aria-hidden="true" />
+            <span>{t('Followed Companies')}</span>
+            {followedReady && <span className="saved-subtab-count">{followedItems.length}</span>}
+          </button>
+        </div>
+      </div>
+
+      {subTab === 'saved' ? (
+        <div className="saved-subpanel" role="tabpanel" aria-label={t('Saved Jobs')}>
+          {savedList.error ? (
+            <div role="alert">{t('Saved jobs could not be loaded.')} <Button onClick={savedList.reload}>{t('Try again')}</Button></div>
+          ) : !savedList.data ? (
+            <p role="status">{t('Loading saved jobs…')}</p>
+          ) : (
+            <>
+              {saveError && <p role="alert" className="profile-error">{t(saveError)}</p>}
+              {savedItems.length === 0 ? (
+                <div className="applications-empty">
+                  <Bookmark size={22} aria-hidden="true" />
+                  <h3>{t('No saved jobs yet')}</h3>
+                  <p>{t('Save an IT job from the catalog or job details page to revisit it here.')}</p>
+                  <Link className="cs-button cs-button--secondary" to="/simulations">{t('Browse IT Jobs')}</Link>
+                </div>
+              ) : (
+                <div className="job-card-list">
+                  {savedItems.map(item => (
+                    <JobListingCard
+                      key={item.slug || item.id}
+                      job={item}
+                      isSaved
+                      saveBusy={pendingSave === String(item.id)}
+                      onToggleSave={card => removeSaved(card.scenarioId ?? card.id)}
+                      headingAs="h3"
+                    />
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      ) : (
+        <div className="saved-subpanel" role="tabpanel" aria-label={t('Followed Companies')}>
+          {followedList.error && followedList.error.status !== 404 ? (
+            <div role="alert">
+              {t('Followed companies could not be loaded.')} <Button onClick={followedList.reload}>{t('Try again')}</Button>
+            </div>
+          ) : !followedReady ? (
+            <p role="status">{t('Loading followed companies…')}</p>
+          ) : (
+            <>
+              {followError && <p role="alert" className="profile-error">{t(followError)}</p>}
+              {followedItems.length === 0 ? (
+                <div className="applications-empty">
+                  <Building2 size={22} aria-hidden="true" />
+                  <h3>{t('No followed companies yet')}</h3>
+                  <p>{t('Follow employers from their company page to keep track of their IT openings.')}</p>
+                  <Link className="cs-button cs-button--secondary" to="/simulations">{t('Browse IT Jobs')}</Link>
+                </div>
+              ) : (
+                <ul className="followed-company-list">
+                  {followedItems.map(company => {
+                    const logoUrl = company.logo
+                      ? `${API_BASE_URL}/v2/public/company-profiles/${encodeURIComponent(company.enterpriseId)}/media/logo`
+                      : company.companyLogoUrl || null
+                    const openCount = Number(company.openJobCount ?? 0)
+                    return (
+                      <li key={company.enterpriseId} className="followed-company-card">
+                        <div className="followed-company-main">
+                          <CompanyAvatar name={company.name} logoUrl={logoUrl} size="lg" />
+                          <div className="followed-company-info">
+                            <Link className="followed-company-name" to={`/companies/${encodeURIComponent(company.enterpriseId)}`}>
+                              {company.name}
+                            </Link>
+                            <div className="followed-company-meta">
+                              {company.industry && <span>{t(company.industry)}</span>}
+                              {company.location && (
+                                <span>
+                                  <MapPin size={13} aria-hidden="true" />
+                                  <span>{company.location}</span>
+                                </span>
+                              )}
+                              {company.openJobCount != null && (
+                                <span>
+                                  <Briefcase size={13} aria-hidden="true" />
+                                  <span>
+                                    {openCount} {t(openCount === 1 ? 'open position' : 'open positions')}
+                                  </span>
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="followed-company-actions">
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            disabled={pendingFollow === String(company.enterpriseId)}
+                            busy={pendingFollow === String(company.enterpriseId)}
+                            onClick={() => unfollow(company.enterpriseId)}
+                          >
+                            {t('Unfollow')}
+                          </Button>
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </>
+          )}
+        </div>
+      )}
+    </section>
+  )
 }
 
-function ContactLine({ location, onOpen }) {
+function ContactLine({ location, phone, onOpen }) {
   const { t } = useI18n()
+  const summary = [location, phone].filter(Boolean).join(' · ')
   return <p className="profile-contact-line">
-    {location && <span>{location}</span>}
+    {summary && <span>{summary}</span>}
     <button type="button" className="profile-contact-action" onClick={onOpen}>{t('Contact info')}</button>
   </p>
 }
@@ -63,13 +231,14 @@ function ExtraSections({ sections = [], onEdit }) {
 
 export default function CandidateProfilePage() {
   const { t } = useI18n()
-  const [search] = useSearchParams()
-  const tab = tabs.some(([id]) => id === search.get('tab')) ? search.get('tab') : 'overview'
+  const [search, setSearch] = useSearchParams()
+  const rawTab = search.get('tab')
+  const savedSubTab = rawTab === 'following' ? 'following' : 'saved'
+  const tab = rawTab === 'following' ? 'saved' : (tabs.some(([id]) => id === rawTab) ? rawTab : 'overview')
   const data = useProfileRead(ownCandidate)
   const [editing, setEditing] = useState(false)
   const [dialog, setDialog] = useState(null)
   const [copyNotice, setCopyNotice] = useState('')
-  const [memoryOpen, setMemoryOpen] = useState(false)
   if (data.error) return <section className="feature-page section-shell cs-ui"><h1>{t('My profile')}</h1>
     <p role="alert">{t('Your profile could not be loaded.')}</p>
     {data.error.status === 401 ? <Link to="/account">{t('Sign in')}</Link> : <Button onClick={data.reload}>{t('Try again')}</Button>}</section>
@@ -93,13 +262,11 @@ export default function CandidateProfilePage() {
         title={t('Edit profile photo')} onClick={() => setDialog({ mode: 'avatar' })}><Camera aria-hidden="true" /></button>}
       coverAction={!editing && <Button className="profile-round profile-cover-edit" icon={<Pencil />}
         aria-label={t('Edit cover photo')} title={t('Edit cover photo')} onClick={() => setDialog({ mode: 'cover' })} />}
-      metadata={editing ? details.location && <p className="profile-contact-line">{details.location}</p> :
-        <ContactLine location={details.location} onOpen={() => setDialog({ mode: 'contact' })} />}
-      secondaryActions={!editing && <><Button className="profile-pill profile-add-section" icon={<Plus />}
+      metadata={editing ? (details.location || details.phone) && <p className="profile-contact-line">{[details.location, details.phone].filter(Boolean).join(' · ')}</p> :
+        <ContactLine location={details.location} phone={details.phone} onOpen={() => setDialog({ mode: 'contact' })} />}
+      secondaryActions={!editing && <Button className="profile-pill profile-add-section" icon={<Plus />}
         disabled={(details.extraSections?.length ?? 0) >= 6}
-        onClick={() => setDialog({ mode: 'section' })}>{t('Add section')}</Button>
-        {agentPlatformEnabled && <Button className="profile-pill" variant="quiet" onClick={() => setMemoryOpen(true)}>{t('Agent memory')}</Button>}
-      </>}
+        onClick={() => setDialog({ mode: 'section' })}>{t('Add section')}</Button>}
       actions={!editing && <>
         {sharedPath && <Button className="profile-round" icon={<Link2 />} onClick={copy}
           title={t('Copy profile link')} aria-label={t('Copy profile link')} />}
@@ -108,7 +275,6 @@ export default function CandidateProfilePage() {
       </>} />
     {dialog && <CandidateProfileDialog {...dialog} profile={profile} sharedPath={sharedPath}
       onClose={() => setDialog(null)} onSaved={saved => { data.update(saved); setDialog(null) }} />}
-    {memoryOpen && <ApplicantMemoryDialog onClose={() => setMemoryOpen(false)} />}
     {copyNotice && <p role="status">{t(copyNotice)}</p>}
     {editing ? <CandidateEditor profile={profile} onCancel={() => setEditing(false)}
       onSaved={saved => { data.update(saved); setEditing(false); setCopyNotice('') }} /> :
@@ -123,8 +289,8 @@ export default function CandidateProfilePage() {
       </>}
       {tab === 'cv' && <CvLibrary cvs={cvs} shared={Boolean(sharedPath)} onUpdated={data.update} />}
       {tab === 'activity' && <CoreDashboardPage embedded />}
-      {tab === 'applications' && <Applications />}
-      {tab === 'saved' && <SavedExperiences />}</>}
+      {tab === 'saved' && <SavedAndFollowing subTab={savedSubTab} onSwitchSubTab={next => setSearch({ tab: next }, { replace: true })} />}
+      {tab === 'applications' && <Applications />}</>}
   </div>
 }
 

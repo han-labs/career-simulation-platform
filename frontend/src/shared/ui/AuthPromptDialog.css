@@ -1,0 +1,24 @@
+.jv-auth-prompt {
+  max-width: min(460px, 100vw - 32px);
+}
+
+.jv-auth-prompt-note {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid #dce5f0;
+  background: #f8fafc;
+}
+
+.jv-auth-prompt-note p {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: #475569;
+}
+
+.jv-auth-prompt .cs-dialog-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}

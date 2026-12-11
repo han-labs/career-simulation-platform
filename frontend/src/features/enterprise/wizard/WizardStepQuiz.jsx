@@ -1,6 +1,14 @@
-import { ArrowLeft, ArrowRight, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
 import Button from '../../../shared/ui/Button.jsx'
+import { getQuizPresets } from './exploreTemplates.js'
+
+function nextQuestionId(questions, prefix) {
+  const used = new Set(questions.map(q => q.id))
+  let idx = questions.length + 1
+  while (used.has(`sq_${prefix}_${idx}`)) idx += 1
+  return `sq_${prefix}_${idx}`
+}
 
 export default function WizardStepQuiz({
   state,
@@ -9,8 +17,27 @@ export default function WizardStepQuiz({
   onBack,
   onNext,
 }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const questions = state.screeningQuestions || []
+  const presets = getQuizPresets(locale)
+
+  function addPreset(preset) {
+    if (questions.some(q => q.question?.trim().toLowerCase() === preset.question.trim().toLowerCase())) {
+      return
+    }
+    onChange({
+      screeningQuestions: [
+        ...questions,
+        {
+          id: nextQuestionId(questions, preset.key),
+          question: preset.question,
+          type: preset.type,
+          options: [...(preset.options || [])],
+          required: preset.required,
+        },
+      ],
+    })
+  }
 
   function updateQuestion(index, patch) {
     const next = questions.map((item, idx) => (idx === index ? { ...item, ...patch } : item))
@@ -22,7 +49,7 @@ export default function WizardStepQuiz({
       screeningQuestions: [
         ...questions,
         {
-          id: `sq_${Date.now()}`,
+          id: nextQuestionId(questions, 'custom'),
           question: '',
           type: 'TEXT',
           options: [],
@@ -74,6 +101,30 @@ export default function WizardStepQuiz({
         >
           {t('Add question')}
         </Button>
+      </div>
+
+      <div className="wizard-presets-box">
+        <span className="wizard-presets-label">
+          <Sparkles size={15} aria-hidden="true" />
+          <span>{t('Quick question presets for HR')}</span>
+        </span>
+        <div className="wizard-preset-chips">
+          {presets.map(preset => {
+            const added = questions.some(q => q.question?.trim().toLowerCase() === preset.question.trim().toLowerCase())
+            return (
+              <button
+                key={preset.key}
+                type="button"
+                className={`wizard-preset-chip${added ? ' is-added' : ''}`}
+                disabled={added}
+                onClick={() => addPreset(preset)}
+              >
+                {added ? <Check size={14} aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}
+                <span>{preset.chipLabel}</span>
+              </button>
+            )
+          })}
+        </div>
       </div>
 
       {questions.length === 0 ? (

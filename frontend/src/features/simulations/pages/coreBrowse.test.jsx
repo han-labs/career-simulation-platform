@@ -80,17 +80,22 @@ it('keeps job catalogue criteria in the URL, sends IT/workMode/experienceLevel f
   expect(screen.getByLabelText('location').textContent).toContain('industry=IT')
 })
 
-it('renders one semantic job card link with salary, location, and job experience strip', () => {
+it('renders one decluttered JobListingCard with clickable company link, salary, location, heart save button, and Job Explore hours', () => {
+  const toggleSave = vi.fn()
   render(
     <I18nProvider initialLocale="en">
       <MemoryRouter>
         <SimulationCatalog
           variant="core"
           status="ready"
+          savedIds={new Set(['10'])}
+          onToggleSave={toggleSave}
           simulations={[{
-            id: published.slug,
+            id: '10',
+            slug: published.slug,
             ...published.metadata,
             description: published.metadata.summary,
+            enterpriseId: '4',
             enterpriseName: published.enterpriseName,
             industryCode: 'IT',
             media: published.media,
@@ -100,19 +105,28 @@ it('renders one semantic job card link with salary, location, and job experience
             workMode: 'HYBRID',
             location: 'Ho Chi Minh City',
             experienceLevel: 'Mid-level',
+            skills: ['Java 21', 'Spring Boot'],
             taskOutline: published.taskOutline,
           }]}
         />
       </MemoryRouter>
     </I18nProvider>,
   )
-  const card = screen.getByRole('link', { name: /Backend developer/ })
-  expect(card.getAttribute('href')).toBe('/simulations/api-triage')
-  expect(card.querySelectorAll('a')).toHaveLength(0)
+  const link = screen.getByRole('link', { name: 'Backend developer' })
+  expect(link.getAttribute('href')).toBe('/simulations/api-triage')
+  const companyLink = screen.getByRole('link', { name: 'CareerSim Studio' })
+  expect(companyLink.getAttribute('href')).toBe('/companies/4')
+  expect(screen.queryByText('View job')).toBeNull()
+  expect(screen.queryByText('Java 21')).toBeNull()
   expect(screen.getByText('20M–30M VND')).toBeTruthy()
-  expect(screen.getByText('Ho Chi Minh City · Hybrid')).toBeTruthy()
-  expect(screen.getByText('Mid-level')).toBeTruthy()
-  expect(screen.getByText(/Job experience: ~45 min · 1 Task/)).toBeTruthy()
+  expect(screen.getByText('Ho Chi Minh City')).toBeTruthy()
+  expect(screen.getByText('Hybrid')).toBeTruthy()
+  expect(screen.getByText('Experience required · Mid-level')).toBeTruthy()
+  expect(screen.getByText(/Job Explore · ~1h/)).toBeTruthy()
+  const saveBtn = screen.getByRole('button', { name: 'Remove from saved jobs' })
+  expect(saveBtn.getAttribute('aria-pressed')).toBe('true')
+  fireEvent.click(saveBtn)
+  expect(toggleSave).toHaveBeenCalledOnce()
 })
 
 it('offers unique API career tracks independently of filtered results and submits the exact selected value', async () => {
@@ -131,13 +145,56 @@ it('offers unique API career tracks independently of filtered results and submit
   await waitFor(() => expect(screen.getByRole('combobox', { name: 'Career track' }).value).toBe(''))
 })
 
-it('renders inline search and filter controls directly on the IT Jobs page', async () => {
-  apiRequest.mockResolvedValue({ items: [], nextCursor: null })
+it('renders inline search, compact sidebar checkboxes, Job Explore card, singular/plural job count, and guest Heart AuthPromptDialog on IT Jobs page', async () => {
+  const manyTracks = ['Frontend Engineering', 'Backend Engineering', 'Cloud & DevOps', 'Cybersecurity', 'Data Analytics', 'Quality Assurance']
+    .map((careerTrack, i) => ({ ...published, id: String(i + 1), slug: `role-${i}`, metadata: { ...published.metadata, careerTrack } }))
+  apiRequest.mockImplementation(path => {
+    if (path.includes('paged=true')) {
+      return Promise.resolve({ items: [published], nextCursor: null, totalCount: path.includes('q=singular') ? 1 : 15 })
+    }
+    return Promise.resolve(manyTracks)
+  })
   renderRoute(<CoreCatalogPage />)
   expect(screen.getByRole('searchbox', { name: 'Search jobs' })).toBeTruthy()
-  expect(screen.getByRole('combobox', { name: 'Experience level' })).toBeTruthy()
+  expect(screen.getByRole('combobox', { name: 'Location' })).toBeTruthy()
+  expect(screen.getByRole('checkbox', { name: 'Junior' })).toBeTruthy()
   expect(screen.getByRole('combobox', { name: 'Work mode' })).toBeTruthy()
   expect(screen.getByRole('combobox', { name: 'Sort by' })).toBeTruthy()
+  const countLabel = await screen.findByText(/IT Jobs available/)
+  expect(countLabel.closest('[role="status"]').textContent).toMatch(/15\s*IT Jobs available/)
+
+  // Top 5 specialty checkboxes visible + Show more expands remaining
+  expect(screen.getByRole('button', { name: 'Show more' })).toBeTruthy()
+  expect(screen.queryByRole('checkbox', { name: 'Quality Assurance' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Show more' }))
+  expect(screen.getByRole('checkbox', { name: 'Quality Assurance' })).toBeTruthy()
+
+  // Selecting Job Explore = true & duration <= 1.5h sends hasExplore=true & maxMinutes=90
+  fireEvent.click(screen.getByRole('radio', { name: 'Includes Job Explore' }))
+  await waitFor(() => expect(apiRequest.mock.calls.some(([p]) => p.includes('hasExplore=true'))).toBe(true))
+  fireEvent.click(screen.getByRole('button', { name: '≤ 1.5h' }))
+  await waitFor(() => expect(apiRequest.mock.calls.some(([p]) => p.includes('maxMinutes=90'))).toBe(true))
+
+  // Selecting CV only disables duration and clears maxMinutes
+  fireEvent.click(screen.getByRole('radio', { name: 'CV only' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: '≤ 1.5h' }).disabled).toBe(true))
+  expect(screen.getByLabelText('location').textContent).toContain('hasExplore=false')
+  expect(screen.getByLabelText('location').textContent).not.toContain('maxMinutes=')
+
+  // Guest clicking Save heart opens AuthPromptDialog
+  fireEvent.click(screen.getByRole('button', { name: 'Save job' }))
+  expect(await screen.findByRole('dialog', { name: 'Sign in to save jobs' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Not now' }))
+
+  // Selecting Highest salary sends sort=SALARY_DESC
+  fireEvent.change(screen.getByRole('combobox', { name: 'Sort by' }), { target: { value: 'SALARY_DESC' } })
+  await waitFor(() => expect(apiRequest.mock.calls.some(([p]) => p.includes('sort=SALARY_DESC'))).toBe(true))
+
+  // Singular 1 IT Job available
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search jobs' }), { target: { value: 'singular' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+  const singularCount = await screen.findByText(/IT Job available/)
+  expect(singularCount.closest('[role="status"]').textContent).toMatch(/1\s*IT Job available/)
 })
 
 it('distinguishes loading, no-match, and retryable error states', () => {
@@ -156,7 +213,7 @@ it('distinguishes loading, no-match, and retryable error states', () => {
   expect(screen.getByText('The job catalogue could not be loaded. Please try again.')).toBeTruthy()
 })
 
-it('shows 2-tab public job detail (JD default + Job experience info) without leaking model answers', async () => {
+it('shows 2-tab public job detail (JD default + Job Explore) without leaking model answers', async () => {
   apiRequest.mockResolvedValue({
     ...published,
     metadata: {
@@ -168,13 +225,14 @@ it('shows 2-tab public job detail (JD default + Job experience info) without lea
   renderRoute(<CoreSimulationPage />, '/simulations/api-triage')
   expect(await screen.findByRole('heading', { level: 1, name: 'Backend developer' })).toBeTruthy()
   expect(screen.getByText('CareerSim Studio')).toBeTruthy()
-  expect(screen.getByText('~45 min')).toBeTruthy()
+  expect(screen.queryByText('~45 min')).toBeNull()
   expect(screen.getAllByRole('button', { name: 'Apply now' }).length).toBeGreaterThanOrEqual(1)
   expect(screen.getByText('Build resilient APIs with Java and Spring Boot.')).toBeTruthy()
-  expect(screen.getByText('How applying with JobVibe works')).toBeTruthy()
+  expect(screen.getByText('Interested in this position?')).toBeTruthy()
+  expect(screen.getByRole('button', { name: /Preview Job Explore/ })).toBeTruthy()
 
-  // Switch to Tab 2: Job experience info
-  fireEvent.click(screen.getByRole('tab', { name: /Job experience info/ }))
+  // Switch to Tab 2: Job Explore
+  fireEvent.click(screen.getByRole('tab', { name: /Job Explore/ }))
   expect(screen.getByText('Trace requests & logs')).toBeTruthy()
   expect(screen.getByText('Explain the failure')).toBeTruthy()
   expect(screen.getByText('API debugging')).toBeTruthy()
@@ -203,16 +261,23 @@ it('stores the selected detail path and opens account when Apply now is unauthen
   expect(apiRequest.mock.calls.some(([path]) => path.includes('/enrollments'))).toBe(false)
 })
 
-it('completes the 2-step Apply modal: selects default CV, advances to Ready gate, and enrolls on Start job experience', async () => {
+it('completes the 2-step Apply modal: pre-fills phone & default CV, validates required fields, advances to Ready gate, and enrolls on Start job experience', async () => {
   apiRequest.mockImplementation(async (path, options) => {
     if (path === '/v2/scenarios/api-triage') return published
     if (path === '/v2/me') return { id: '7', role: 'STUDENT', displayName: 'Minh Anh', email: 'minh@example.com' }
+    if (path === '/v2/me/candidate-profile') return { displayName: 'Minh Anh', details: { phone: '0901 234 567' } }
     if (path === '/v2/me/cvs') return [
       { id: '101', title: 'Default portfolio', defaultCv: true },
       { id: '102', title: 'Backend portfolio', defaultCv: false },
     ]
     if (path === '/v2/scenario-versions/20/enrollments') {
-      expect(JSON.parse(options.body)).toEqual({ cvId: '102' })
+      expect(JSON.parse(options.body)).toEqual({
+        cvId: '102',
+        applicantName: 'Minh Anh',
+        applicantEmail: 'minh@example.com',
+        applicantPhone: '0901 234 567',
+        recruitmentConsentAccepted: true,
+      })
       return { id: '44', tasks: [], metadata: published.metadata }
     }
     if (path === '/v2/enrollments/44') return { id: '44', tasks: [], metadata: published.metadata }
@@ -225,17 +290,40 @@ it('completes the 2-step Apply modal: selects default CV, advances to Ready gate
 
   const step1Dialog = await screen.findByRole('dialog', { name: 'Application details' })
   expect(within(step1Dialog).getByRole('radio', { name: /Default portfolio/ }).checked).toBe(true)
+  expect(within(step1Dialog).getByLabelText(/Phone number/).value).toBe('0901 234 567')
   expect(apiRequest.mock.calls.some(([path]) => path.endsWith('/enrollments'))).toBe(false)
+
+  fireEvent.change(within(step1Dialog).getByLabelText(/Phone number/), { target: { value: '' } })
+  fireEvent.click(within(step1Dialog).getByRole('button', { name: 'Submit profile & continue' }))
+  expect(await within(step1Dialog).findByText('Please enter a valid phone number.')).toBeTruthy()
+  fireEvent.change(within(step1Dialog).getByLabelText(/Phone number/), { target: { value: '0901 234 567' } })
+
+  const consentCheckbox = within(step1Dialog).getByRole('checkbox', { name: /I consent to share my profile, contact info, CV, and Job Explore work with CareerSim Studio/ })
+  expect(consentCheckbox.checked).toBe(true)
+  fireEvent.click(consentCheckbox)
+  fireEvent.click(within(step1Dialog).getByRole('button', { name: 'Submit profile & continue' }))
+  expect(await within(step1Dialog).findByText('Please confirm sharing consent before submitting your application.')).toBeTruthy()
+  fireEvent.click(consentCheckbox)
 
   fireEvent.click(within(step1Dialog).getByRole('radio', { name: /Backend portfolio/ }))
   fireEvent.click(within(step1Dialog).getByRole('button', { name: 'Submit profile & continue' }))
 
-  const step2Dialog = await screen.findByRole('dialog', { name: 'Ready for the job experience' })
+  const step2Dialog = await screen.findByRole('dialog', { name: 'Ready for Job Explore' })
   expect(within(step2Dialog).getByText(/Your application details are saved!/)).toBeTruthy()
-  fireEvent.click(within(step2Dialog).getByRole('button', { name: 'Start job experience' }))
+  expect(within(step2Dialog).getByText('~1h')).toBeTruthy()
+  fireEvent.click(within(step2Dialog).getByRole('button', { name: 'Start Job Explore' }))
 
   await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/v2/scenario-versions/20/enrollments',
-    expect.objectContaining({ method: 'POST', body: '{"cvId":"102"}' })))
+    expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({
+        cvId: '102',
+        applicantName: 'Minh Anh',
+        applicantEmail: 'minh@example.com',
+        applicantPhone: '0901 234 567',
+        recruitmentConsentAccepted: true,
+      }),
+    })))
 })
 
 it('returns to the selected detail after successful regular login without enrolling', async () => {
@@ -425,9 +513,16 @@ it('supports CV_ONLY jobs across C1 card, C2 detail, direct CV submission, and r
     if (path.startsWith('/v2/scenarios?industry=IT')) return [cvOnlyCatalogItem]
     if (path === '/v2/scenarios/hr-specialist-cv-only') return cvOnlyCatalogItem
     if (path === '/v2/me') return { id: '7', role: 'STUDENT', displayName: 'Minh Anh', email: 'minh@example.com' }
+    if (path === '/v2/me/candidate-profile') return { displayName: 'Minh Anh', details: { phone: '0908887777' } }
     if (path === '/v2/me/cvs') return [{ id: '101', title: 'Default portfolio', defaultCv: true }]
     if (path === '/v2/scenario-versions/990/enrollments') {
-      expect(JSON.parse(options.body)).toEqual({ cvId: '101' })
+      expect(JSON.parse(options.body)).toEqual({
+        cvId: '101',
+        applicantName: 'Minh Anh',
+        applicantEmail: 'minh@example.com',
+        applicantPhone: '0908887777',
+        recruitmentConsentAccepted: true,
+      })
       return { id: '88', tasks: [], status: 'COMPLETED', completionId: '501', metadata: cvOnlyCatalogItem.metadata }
     }
     if (path === '/v2/enrollments/88') return { id: '88', tasks: [], status: 'COMPLETED', completionId: '501', metadata: cvOnlyCatalogItem.metadata }
@@ -435,9 +530,9 @@ it('supports CV_ONLY jobs across C1 card, C2 detail, direct CV submission, and r
     return {}
   })
 
-  // C1 catalog shows CV_ONLY strip
+  // C1 catalog shows CV only badge
   const catalogView = renderRoute(<CoreCatalogPage />, '/simulations')
-  expect(await screen.findByText('CV Application · Direct HR review')).toBeTruthy()
+  expect(await screen.findByText('CV only')).toBeTruthy()
   catalogView.unmount()
 
   // C2 + Apply + Results
@@ -453,16 +548,18 @@ it('supports CV_ONLY jobs across C1 card, C2 detail, direct CV submission, and r
   )
 
   expect(await screen.findByRole('heading', { name: 'HR Specialist' })).toBeTruthy()
-  expect(screen.queryByRole('tab', { name: /Job experience info/i })).toBeNull()
-  expect(screen.queryByText(/Complete a short job experience/)).toBeNull()
-  expect(screen.getByText(/2\. Send full package to HR/)).toBeTruthy()
+  expect(screen.queryByRole('tab', { name: /Job Explore/i })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Preview Job Explore/i })).toBeNull()
+  expect(screen.getAllByText('CV only').length).toBeGreaterThanOrEqual(1)
 
   fireEvent.click(screen.getAllByRole('button', { name: 'Apply now' })[0])
   const dialog = await screen.findByRole('dialog', { name: 'Application details' })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Submit application' }))
 
   expect(await screen.findByText('/simulations/hr-specialist-cv-only/results?enrollment=88')).toBeTruthy()
-  expect(await screen.findByText(/Completed! Your CV has been sent to CareerSim Studio's recruitment team/)).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'CV application submitted!' })).toBeTruthy()
+  expect(screen.getByText(/Your CV has been sent to CareerSim Studio for HR Specialist/)).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'View submitted work' })).toBeTruthy()
   expect(screen.queryByText('Skills you practiced & demonstrated')).toBeNull()
 })
 
@@ -527,16 +624,106 @@ it('renders structured JD formatting, position sidebar, and full public company 
   expect(screen.getByText('Java 21')).toBeTruthy()
   expect(screen.getByText('Spring Boot')).toBeTruthy()
   expect(screen.getByText('Design scalable Java Spring Boot microservices')).toBeTruthy()
-  expect(await screen.findByText('Leading fintech engineering firm.')).toBeTruthy()
-  expect(screen.getAllByText('Verified employer').length).toBeGreaterThanOrEqual(1)
+  expect(screen.queryByText('Leading fintech engineering firm.')).toBeNull()
+  expect((await screen.findAllByText('Verified employer')).length).toBeGreaterThanOrEqual(1)
   expect(screen.getByText('FinTech & SaaS')).toBeTruthy()
   expect(screen.getByText('250-500 employees')).toBeTruthy()
   expect(screen.getByText('123 Le Loi, District 1, HCMC')).toBeTruthy()
   expect(screen.getByRole('link', { name: 'technova.example' }).getAttribute('href')).toBe('https://technova.example/careers')
   expect(screen.getByRole('link', { name: 'View company page' })).toBeTruthy()
 
-  // Switch to Job experience info tab -> shows login & CV requirement reminder
-  fireEvent.click(screen.getByRole('tab', { name: /Job experience info/ }))
-  expect(screen.getByText('Sign in and submit your CV required')).toBeTruthy()
-  expect(screen.getByText(/You must sign in and select or upload your CV/)).toBeTruthy()
+  // Switch to Job Explore tab -> shows login & CV requirement reminder
+  fireEvent.click(screen.getByRole('tab', { name: /Job Explore/ }))
+  expect(screen.getByText('Choose your CV before starting Job Explore')).toBeTruthy()
+  expect(screen.getByText(/Sign in and attach or upload your CV/)).toBeTruthy()
+})
+
+it('displays No experience required on entry-level cards and scrolls to top on Next page pagination', async () => {
+  const scrollSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  apiRequest.mockImplementation(path => {
+    if (path.includes('paged=true')) {
+      return Promise.resolve({
+        items: [{
+          ...published,
+          metadata: { ...published.metadata, experienceLevel: 'Fresher', targetRole: 'Fresher Backend Dev' },
+        }],
+        nextCursor: 'cursor-page-2',
+        totalCount: 25,
+      })
+    }
+    return Promise.resolve([])
+  })
+  renderRoute(<CoreCatalogPage />)
+  expect(await screen.findByText('No experience required')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
+  expect(scrollSpy).toHaveBeenCalledWith(expect.objectContaining({ top: 0 }))
+  scrollSpy.mockRestore()
+})
+
+it('shows View submitted application and Re-apply / Try again for completed job and submits resubmit=true', async () => {
+  apiRequest.mockImplementation(async (path, options) => {
+    if (path === '/v2/scenarios/api-triage') return published
+    if (path === '/v2/enrollments?scenarioVersionId=20&limit=5') {
+      return {
+        items: [{
+          id: '70',
+          scenarioVersionId: '20',
+          status: 'COMPLETED',
+          attemptNumber: 1,
+          applicantName: 'Minh Anh',
+          applicantEmail: 'minh@example.com',
+          applicantPhone: '0901 234 567',
+        }],
+      }
+    }
+    if (path === '/v2/me/saved-scenarios') return []
+    if (path === '/v2/me') return { id: '7', role: 'STUDENT', displayName: 'Minh Anh', email: 'minh@example.com' }
+    if (path === '/v2/me/candidate-profile') return { displayName: 'Minh Anh', details: { phone: '0901 234 567' } }
+    if (path === '/v2/me/cvs') return [{ id: '101', title: 'Default portfolio', defaultCv: true }]
+    if (path === '/v2/scenario-versions/20/enrollments' && options?.method === 'POST') {
+      expect(JSON.parse(options.body)).toMatchObject({
+        cvId: '101',
+        applicantPhone: '0901 234 567',
+        recruitmentConsentAccepted: true,
+        resubmit: true,
+      })
+      return { id: '71', tasks: [], metadata: published.metadata, attemptNumber: 2 }
+    }
+    if (path === '/v2/enrollments/71') return { id: '71', tasks: [], metadata: published.metadata }
+    if (path === '/v2/enrollments/71/results') return {}
+    return []
+  })
+
+  const { Outlet } = await import('react-router-dom')
+  render(
+    <I18nProvider initialLocale="en">
+      <MemoryRouter initialEntries={['/simulations/api-triage']}>
+        <Routes>
+          <Route element={<Outlet context={{ role: 'STUDENT' }} />}>
+            <Route path="/simulations/:slug" element={<CoreSimulationPage />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    </I18nProvider>,
+  )
+
+  expect(await screen.findAllByRole('button', { name: 'View submitted application' })).toBeTruthy()
+  const reapplyButtons = await screen.findAllByRole('button', { name: 'Re-apply / Try again' })
+  fireEvent.click(reapplyButtons[0])
+
+  const modal = await screen.findByRole('dialog', { name: 'Application details' })
+  expect(within(modal).getByText('Re-applying for this position')).toBeTruthy()
+  fireEvent.click(within(modal).getByRole('button', { name: 'Submit profile & continue' }))
+  const ready = await screen.findByRole('dialog', { name: 'Ready for Job Explore' })
+  fireEvent.click(within(ready).getByRole('button', { name: 'Start Job Explore' }))
+
+  await waitFor(() =>
+    expect(apiRequest).toHaveBeenCalledWith(
+      '/v2/scenario-versions/20/enrollments',
+      expect.objectContaining({
+        method: 'POST',
+        body: expect.stringContaining('"resubmit":true'),
+      }),
+    ),
+  )
 })

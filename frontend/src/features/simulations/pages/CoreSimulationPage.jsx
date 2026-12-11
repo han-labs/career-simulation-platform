@@ -9,10 +9,11 @@ import TaskRichText from '../components/TaskRichText.jsx'
 import JobDetailView from '../components/JobDetailView.jsx'
 import JobApplyModal from '../components/JobApplyModal.jsx'
 import { taskReferenceMaterials } from '../data/referenceMaterials.js'
-import { cvLibrary, savedExperiences } from '../../profiles/profileApi.js'
+import { cvLibrary, ownCandidate, savedExperiences } from '../../profiles/profileApi.js'
 import useProfileRead from '../../profiles/useProfileRead.js'
 import Dialog from '../../../shared/ui/Dialog.jsx'
 import Button from '../../../shared/ui/Button.jsx'
+import AuthPromptDialog from '../../../shared/ui/AuthPromptDialog.jsx'
 import useAttemptIntegrity from './useAttemptIntegrity.js'
 
 function choiceDefinition(task, d) { const properties = d.validationConfig?.jsonSchema?.properties; return task.taskType === 'QUIZ' && properties && Object.keys(properties).length > 0 && Object.values(properties).every(p => p.type === 'string' && Array.isArray(p.enum)) }
@@ -94,6 +95,8 @@ export default function CoreSimulationPage() {
   const [accessDenied, setAccessDenied] = useState(false)
   const [requiresSignIn, setRequiresSignIn] = useState(false)
   const [applyModal, setApplyModal] = useState(null)
+  const [existingState, setExistingState] = useState({ versionId: null, item: null })
+  const [bookmarkAuthOpen, setBookmarkAuthOpen] = useState(false)
   const closeApplyModal = useCallback(() => setApplyModal(null), [])
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
   useEffect(() => {
@@ -102,12 +105,34 @@ export default function CoreSimulationPage() {
     return () => clearInterval(timer)
   }, [enrollmentId])
   const savedList = useProfileRead(role === 'STUDENT' && !enrollmentId ? savedExperiences : null)
-  const isSaved = savedList.data?.some(item => item.id === catalog?.id) ?? false
+  const isSaved = Array.isArray(savedList.data) && savedList.data.some(item => item.id === catalog?.id)
   useEffect(() => { let active = true
     const request = enrollmentId ? Promise.all([apiRequest('/v2/me'), apiRequest(`/v2/enrollments/${enrollmentId}`)]) : apiRequest(`/v2/scenarios/${encodeURIComponent(slug)}`).then(c => [null, c])
     request.then(([me, data]) => { if (!active) return; setRequiresSignIn(false); if (me) { setAccessDenied(false); setOwner(me.id); setEnrollment(data); setTaskId(data.progression?.find(p => p.accessible && !p.reviewed)?.taskId ?? data.tasks[0]?.id) } else { setCatalog(data) } }).catch(e => { if (active) { setRequiresSignIn(e.status === 401); setAccessDenied(Boolean(enrollmentId && [403, 404].includes(e.status))); setError(enrollmentId ? [403, 404].includes(e.status) ? 'You do not have permission to view these job experience results.' : e.message : [403, 404].includes(e.status) ? 'This job experience is unavailable.' : 'Job experience details could not be loaded. Please try again.') } })
     return () => { active = false }
   }, [slug, enrollmentId, detailRetry])
+  useEffect(() => {
+    const versionId = catalog?.scenarioVersionId
+    if (role !== 'STUDENT' || enrollmentId || !versionId) {
+      return undefined
+    }
+    let active = true
+    apiRequest(`/v2/enrollments?scenarioVersionId=${encodeURIComponent(versionId)}&limit=5`)
+      .then(data => {
+        if (!active) return
+        const items = Array.isArray(data) ? data : (data?.items ?? [])
+        setExistingState({
+          versionId,
+          item: items.find(item => item.scenarioVersionId === versionId) ?? items[0] ?? null,
+        })
+      })
+      .catch(() => { if (active) setExistingState({ versionId, item: null }) })
+    return () => { active = false }
+  }, [role, enrollmentId, catalog?.scenarioVersionId])
+  const existingEnrollment =
+    role === 'STUDENT' && !enrollmentId && catalog?.scenarioVersionId && existingState.versionId === catalog.scenarioVersionId
+      ? existingState.item
+      : null
   useEffect(() => { if (!owner || !enrollmentId || !taskId) return; let active = true
     apiRequest(`/v2/enrollments/${enrollmentId}/tasks/${taskId}/submission`).then(s => {
       if (!active) return; setSubmission(s); setReleased(null)
@@ -156,8 +181,14 @@ export default function CoreSimulationPage() {
     return <Circle aria-hidden="true" />
   }
   function update(id, value) { const next = { ...values, [id]: { definitionId: id, ...value } }; setValues(next); writeDraft(key, { ...readDraft(key), values: next }); setNotice('Local draft. Save to keep it on the server.') }
-  async function start(version, cvId) {
-    const enrollment = await command(`/v2/scenario-versions/${version}/enrollments`, cvId ? { cvId } : {})
+  function toEnrollBody(submission) {
+    if (!submission) return {}
+    if (typeof submission === 'string') return { cvId: submission }
+    return submission
+  }
+  async function start(version, submission) {
+    const enrollment = await command(`/v2/scenario-versions/${version}/enrollments`, toEnrollBody(submission))
+    setExistingState({ versionId: version, item: enrollment })
     if (metadata?.experienceMode === 'CV_ONLY' || enrollment?.metadata?.experienceMode === 'CV_ONLY') {
       closeApplyModal()
       navigate(`/simulations/${encodeURIComponent(slug)}/results?enrollment=${encodeURIComponent(enrollment.id)}`)
@@ -171,17 +202,23 @@ export default function CoreSimulationPage() {
     setBusy(true)
     setError('')
     try {
-      if (selection) {
+      if (selection?.version) {
         if (selection.version !== catalog.scenarioVersionId) return
-        await start(selection.version, selection.id)
+        await start(selection.version, selection.payload ?? selection.id)
         closeApplyModal()
       } else {
-        const [me, cvs] = await Promise.all([apiRequest('/v2/me'), apiRequest(cvLibrary)])
+        const [me, cvs, profile] = await Promise.all([
+          apiRequest('/v2/me'),
+          apiRequest(cvLibrary),
+          apiRequest(ownCandidate).catch(() => null),
+        ])
         setOwner(me.id)
         setApplyModal({
           version: catalog.scenarioVersionId,
           user: me,
+          profile,
           cvs: Array.isArray(cvs) ? cvs : [],
+          resubmit: Boolean(selection?.resubmit),
         })
       }
     } catch (e) {
@@ -194,11 +231,12 @@ export default function CoreSimulationPage() {
       }
     } finally { setBusy(false) }
   }
-  async function saveForLater(cvId) {
+  async function saveForLater(submission) {
     setBusy(true)
     setError('')
     try {
-      await command(`/v2/scenario-versions/${catalog.scenarioVersionId}/enrollments`, cvId ? { cvId } : {})
+      const saved = await command(`/v2/scenario-versions/${catalog.scenarioVersionId}/enrollments`, toEnrollBody(submission))
+      setExistingState({ versionId: catalog.scenarioVersionId, item: saved })
       closeApplyModal()
       navigate('/dashboard?tab=activity')
     } catch (e) {
@@ -207,13 +245,20 @@ export default function CoreSimulationPage() {
     } finally { setBusy(false) }
   }
   async function bookmark() {
+    if (role !== 'STUDENT') {
+      setBookmarkAuthOpen(true)
+      return
+    }
     setBusy(true)
     setError('')
     try {
       await apiRequest(savedExperiences + '/' + catalog.id, { method: isSaved ? 'DELETE' : 'PUT' })
-      savedList.update(isSaved ? savedList.data.filter(item => item.id !== catalog.id) : [...savedList.data, catalog])
-    } catch (err) { setError(err.message) }
-    finally { setBusy(false) }
+      const current = Array.isArray(savedList.data) ? savedList.data : []
+      savedList.update(isSaved ? current.filter(item => item.id !== catalog.id) : [...current, catalog])
+    } catch (err) {
+      if (err?.status === 401) setBookmarkAuthOpen(true)
+      else setError(err.message)
+    } finally { setBusy(false) }
   }
   async function upload(id, file, maxBytes) {
     if (!file || !integrity.canEdit()) return
@@ -289,13 +334,27 @@ export default function CoreSimulationPage() {
     {!metadata && !error && <p>{t('Loading job experience...')}</p>}
     {!enrollment && catalog && (
       <JobDetailView
+        key={catalog.id}
         catalog={catalog}
         metadata={metadata}
-        existingEnrollment={null}
+        existingEnrollment={existingEnrollment}
         savedList={savedList}
         isSaved={isSaved}
+        isAuthenticated={role === 'STUDENT' || Boolean(savedList.data)}
+        canBookmark={!role || role === 'STUDENT'}
         busy={busy}
-        onApply={() => enroll()}
+        onApply={() => {
+          if (existingEnrollment?.status === 'COMPLETED') {
+            navigate(`/simulations/${encodeURIComponent(slug)}/results?enrollment=${encodeURIComponent(existingEnrollment.id)}`)
+            return
+          }
+          if (existingEnrollment?.id) {
+            navigate(`/simulations/${encodeURIComponent(slug)}?enrollment=${encodeURIComponent(existingEnrollment.id)}`)
+            return
+          }
+          enroll()
+        }}
+        onReapply={() => enroll({ resubmit: true })}
         onBookmark={bookmark}
       />
     )}
@@ -323,32 +382,39 @@ export default function CoreSimulationPage() {
             {d.format === 'TEXT' && <textarea aria-label={`${t(d.name)} ${d.required ? '*' : t('(optional)')}`} value={values[d.id]?.contentText ?? ''} maxLength={d.validationConfig.maxLength} onChange={e => update(d.id, { contentText: e.target.value })} />}
             {d.format === 'URL' && <input type="url" aria-label={`${t(d.name)} ${d.required ? '*' : t('(optional)')}`} value={values[d.id]?.contentUrl ?? ''} onChange={e => update(d.id, { contentUrl: e.target.value })} />}
             {d.format === 'JSON' && screeningQuestions && (
-              <div style={{ display: 'grid', gap: 14 }}>
+              <div className="core-quiz-list">
                 {screeningQuestions.map((q, qIdx) => {
                   const keyName = q.id || `q${qIdx + 1}`
                   const currentVal = values[d.id]?.contentJson?.[keyName] ?? ''
                   return (
-                    <fieldset key={keyName} style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 14 }}>
-                      <legend style={{ fontWeight: 600, paddingInline: 6 }}>
+                    <fieldset key={keyName} className="core-quiz-card">
+                      <legend className="core-quiz-legend">
                         {t(q.question)} {q.required ? '*' : t('(optional)')}
                       </legend>
                       {q.type === 'SINGLE_CHOICE' && q.options?.length ? (
-                        <div style={{ display: 'grid', gap: 6 }}>
-                          {q.options.map(opt => (
-                            <label key={opt} style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 400 }}>
-                              <input
-                                type="radio"
-                                name={`screening-${keyName}`}
-                                value={opt}
-                                checked={currentVal === opt}
-                                onChange={() => update(d.id, { contentJson: { ...values[d.id]?.contentJson, [keyName]: opt } })}
-                              />
-                              <span>{t(opt)}</span>
-                            </label>
-                          ))}
+                        <div className="core-quiz-options">
+                          {q.options.map(opt => {
+                            const selectedOpt = currentVal === opt
+                            return (
+                              <label
+                                key={opt}
+                                className={`core-quiz-option-card${selectedOpt ? ' is-selected' : ''}`}
+                              >
+                                <input
+                                  type="radio"
+                                  name={`screening-${keyName}`}
+                                  value={opt}
+                                  checked={selectedOpt}
+                                  onChange={() => update(d.id, { contentJson: { ...values[d.id]?.contentJson, [keyName]: opt } })}
+                                />
+                                <span>{t(opt)}</span>
+                              </label>
+                            )
+                          })}
                         </div>
                       ) : (
                         <textarea
+                          className="core-quiz-textarea"
                           rows={2}
                           aria-label={t(q.question)}
                           required={q.required}
@@ -395,12 +461,22 @@ export default function CoreSimulationPage() {
         catalog={catalog}
         metadata={metadata}
         user={applyModal.user}
+        initialProfile={applyModal.profile}
         initialCvs={applyModal.cvs}
+        existingEnrollment={existingEnrollment}
+        isResubmit={Boolean(applyModal.resubmit)}
         busy={busy}
         onClose={closeApplyModal}
         onSaveForLater={saveForLater}
-        onStartExperience={cvId => enroll({ version: applyModal.version, id: cvId })}
+        onStartExperience={payload => enroll({ version: applyModal.version, payload })}
       />
     )}
+    <AuthPromptDialog
+      open={bookmarkAuthOpen}
+      title={t('Sign in to save jobs')}
+      description={t('Sign in or create a free candidate account to save this IT job and revisit it later.')}
+      returnToPath={`/simulations/${encodeURIComponent(slug)}`}
+      onClose={() => setBookmarkAuthOpen(false)}
+    />
   </main>
 }

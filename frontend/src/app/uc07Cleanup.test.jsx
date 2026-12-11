@@ -28,6 +28,7 @@ beforeEach(() => {
     if (path === '/v2/admin/knowledge-bases') return []
     if (path === '/v2/admin/agents') return []
     if (path.startsWith('/v2/admin/agent-usage?view=dashboard&')) return emptyUsageFixture()
+    if (path.startsWith('/v2/admin/ai-regions')) return { range: '7d', items: [] }
     if (path === '/v2/admin/agent-platform/options') return { models: [] }
     if (path === '/v2/admin/assessment-types') return []
     if (path === '/v1/guidance/dashboard') return {
@@ -55,7 +56,10 @@ it.each([
   await screen.findByRole('heading', { name: title })
   await waitFor(() => expect(screen.getAllByRole('button', { name: create })[0].disabled).toBe(false))
   expect(within(view.container.querySelector('main')).queryByRole('button', { name: /^(Sign in|Sign out|Đăng nhập|Đăng xuất)$/ })).toBeNull()
+  const accountMenuBtn = screen.getByRole('button', { name: /^(Account menu|Menu tài khoản)$/ })
+  fireEvent.click(accountMenuBtn)
   expect(screen.getByRole('button', { name: /^(Sign out|Đăng xuất)$/ })).toBeTruthy()
+  fireEvent.click(accountMenuBtn)
   const links = [...view.container.querySelectorAll('a')].map(link => link.getAttribute('href'))
   expect(links).not.toContain('/assessment')
   expect(links).not.toContain('/account')
@@ -102,7 +106,7 @@ it('loads the bounded Usage dashboard through the existing shared shell', async 
   page('/admin/usage')
   await screen.findByRole('heading', { name: 'No AI usage records are available for this period.' })
   expect(apiRequest.mock.calls.filter(([path]) => path.startsWith('/v2/admin/agent-usage?view=dashboard&'))).toHaveLength(1)
-  expect(apiRequest.mock.calls.every(([path]) => path === '/v2/me' || path === '/v2/auth/providers' || path.startsWith('/v2/admin/agent-usage?view=dashboard&'))).toBe(true)
+  expect(apiRequest.mock.calls.every(([path]) => path === '/v2/me' || path === '/v2/auth/providers' || path.startsWith('/v2/admin/agent-usage?view=dashboard&') || path.startsWith('/v2/admin/ai-regions'))).toBe(true)
 })
 
 it.each(['/admin/assessments'])('returns not-found for removed product route %s without identity or authoring APIs', async path => {

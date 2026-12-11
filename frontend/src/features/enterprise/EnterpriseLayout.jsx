@@ -1,7 +1,8 @@
 import { useRef, useState, useSyncExternalStore } from 'react'
-import { ArrowRight, BookOpen, Briefcase, Building2, Menu, Plus, Users } from 'lucide-react'
+import { ArrowRight, Briefcase, Building2, Menu, Plus, Users } from 'lucide-react'
 import { Link, NavLink, Outlet } from 'react-router-dom'
 import { useI18n } from '../../shared/i18n/useI18n.js'
+import Breadcrumbs from '../../shared/layout/Breadcrumbs.jsx'
 import Button from '../../shared/ui/Button.jsx'
 import Dialog from '../../shared/ui/Dialog.jsx'
 import './enterpriseLayout.css'
@@ -19,8 +20,7 @@ function isMobileViewport() {
 }
 
 const navItems = [
-  { to: '/enterprise', label: 'Recruitment management', icon: <Briefcase size={18} />, end: true },
-  { to: '/enterprise/experiences', label: 'Experience library', icon: <BookOpen size={18} /> },
+  { to: '/enterprise', label: 'Job Posts', icon: <Briefcase size={18} />, end: true },
   { to: '/enterprise/analytics', label: 'Candidates & evaluation', icon: <Users size={18} /> },
   { to: '/enterprise/profile', label: 'Company profile', icon: <Building2 size={18} /> },
 ]
@@ -48,8 +48,8 @@ function SidebarBody({ onNavigate }) {
         ))}
       </nav>
       <div className="enterprise-sidebar-tip">
-        <p>{t('From your existing JD, create a short job experience to evaluate candidates on real tasks.')}</p>
-        <Link className="enterprise-sidebar-tip-link" to="/#how-it-works" onClick={onNavigate}>
+        <p>{t('From your existing JD, create a short Job Explore task to evaluate candidates on real work.')}</p>
+        <Link className="enterprise-sidebar-tip-link" to="/enterprise/guide" onClick={onNavigate}>
           <span>{t('View guide')}</span>
           <ArrowRight size={15} aria-hidden="true" />
         </Link>
@@ -112,6 +112,7 @@ export default function EnterpriseLayout({ children }) {
     <div className="enterprise-shell">
       {mobile ? <MobileDrawer /> : <DesktopSidebar />}
       <div className="enterprise-shell-content">
+        <Breadcrumbs role="ENTERPRISE" compact />
         {children ?? <Outlet />}
       </div>
     </div>

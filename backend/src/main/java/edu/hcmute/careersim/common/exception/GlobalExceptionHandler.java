@@ -5,6 +5,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import java.util.Comparator;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -13,6 +15,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
     @ExceptionHandler(DomainValidationException.class)
     public ResponseEntity<ErrorResponse> domainFields(
             DomainValidationException e, HttpServletRequest request) {
@@ -57,7 +61,13 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
-    public ResponseEntity<ErrorResponse> integrity(HttpServletRequest request) {
+    public ResponseEntity<ErrorResponse> integrity(
+            org.springframework.dao.DataIntegrityViolationException exception,
+            HttpServletRequest request) {
+        log.warn(
+                "Data integrity violation at {}: {}",
+                request.getRequestURI(),
+                exception.getMostSpecificCause().getMessage());
         return ResponseEntity.status(409)
                 .body(
                         ErrorResponse.of(
@@ -108,6 +118,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleUnexpected(
             Exception exception, HttpServletRequest request) {
+        log.error("Unhandled exception at {}", request.getRequestURI(), exception);
         ErrorCode errorCode = ErrorCode.INTERNAL_SERVER_ERROR;
         return ResponseEntity.status(errorCode.getStatus())
                 .body(

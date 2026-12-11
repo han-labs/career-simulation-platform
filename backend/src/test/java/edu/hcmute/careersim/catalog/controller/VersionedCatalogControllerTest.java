@@ -31,6 +31,40 @@ class VersionedCatalogControllerTest {
     }
 
     @Test
+    void recruitmentFiltersLocationHasExploreMaxMinutesAndSalarySortAreForwarded() {
+        var service = mock(VersionedCatalogService.class);
+        when(service.search(any())).thenReturn(new CatalogPage(List.of(), null, 15L));
+        var controller = new VersionedCatalogController(service);
+
+        var response =
+                controller.search(
+                        "react",
+                        "Frontend Engineering",
+                        "INTERMEDIATE",
+                        "IT",
+                        "Junior",
+                        "HYBRID",
+                        "RECRUITMENT",
+                        "Ho Chi Minh",
+                        true,
+                        90,
+                        "SALARY_DESC",
+                        null,
+                        12);
+
+        var query = org.mockito.ArgumentCaptor.forClass(CatalogQuery.class);
+        verify(service).search(query.capture());
+        CatalogQuery captured = query.getValue();
+        assertThat(captured.q()).isEqualTo("react");
+        assertThat(captured.location()).isEqualTo("Ho Chi Minh");
+        assertThat(captured.hasExplore()).isTrue();
+        assertThat(captured.maxMinutes()).isEqualTo(90);
+        assertThat(captured.sort()).isEqualTo("SALARY_DESC");
+        assertThat(captured.limit()).isEqualTo(12);
+        assertThat(((CatalogPage) response.data()).totalCount()).isEqualTo(15L);
+    }
+
+    @Test
     void unpagedCatalogueForwardsIndustryAndPreservesAbsentBehavior() {
         var service = mock(VersionedCatalogService.class);
         when(service.list(any(), anyInt(), any())).thenReturn(List.of());

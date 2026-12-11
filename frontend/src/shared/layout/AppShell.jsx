@@ -3,7 +3,10 @@ import { Menu, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, matchPath, useLocation, useNavigate } from 'react-router-dom'
 import StudentAgentLauncher from '../../features/agents/StudentAgentLauncher.jsx'
+import ApplicantMemoryDialog from '../../features/agents/ApplicantMemoryDialog.jsx'
 import { agentPlatformEnabled } from '../../features/admin/agentPlatform/platformApi.js'
+import AccountAvatarMenu from './AccountAvatarMenu.jsx'
+import NotificationBell from './NotificationBell.jsx'
 import Breadcrumbs from './Breadcrumbs.jsx'
 import BrandMark from '../ui/BrandMark.jsx'
 import LanguageSwitcher from '../i18n/LanguageSwitcher.jsx'
@@ -14,10 +17,9 @@ import { command, coreEnabled } from '../api/coreApi.js'
 const navigation = [
   { label: 'Home', to: '/' },
   { label: 'Jobs', to: '/simulations' },
-  { label: 'How it works', href: '/#how-it-works' },
   { label: 'Career quizzes', to: '/assessment' },
   { label: 'For enterprise', to: '/enterprise', coreOnly: true, enterpriseEntry: true },
-  { label: coreEnabled ? 'My profile' : 'Dashboard', to: coreEnabled ? '/dashboard' : '/guidance', studentOnly: true },
+  { label: 'How it works', href: '/#how-it-works' },
 ]
 
 function AppShell() {
@@ -43,12 +45,15 @@ function AppShell() {
   const [localWorkspace,setLocalWorkspace]=useState(null)
   const [logoutError, setLogoutError] = useState('')
   const [loggingOut, setLoggingOut] = useState(false)
+  const [hasActiveStudentAgent, setHasActiveStudentAgent] = useState(false)
+  const [memoryOpen, setMemoryOpen] = useState(false)
   const logoutPending = useRef(false)
   const menuTrigger = useRef(null)
   const menuNavigation = useRef(null)
   const navigate = useNavigate()
   const adminRoute = /^\/admin(?:\/|$)/.test(pathname)
   const adminStudio = adminRoute || pathname === '/account'
+  const inEnterpriseWorkspace = account?.role === 'ENTERPRISE' && /^\/enterprise(?:\/|$)/.test(pathname)
   useEffect(() => {
     if (menuOpen) menuNavigation.current?.querySelector('a')?.focus()
   }, [menuOpen])
@@ -84,7 +89,6 @@ function AppShell() {
           <Link className="brand-link" to="/" aria-label={t('JobVibe home')}>
             <BrandMark />
           </Link>
-          {adminRoute && account?.role === 'ADMIN' && <Link className="admin-header-label" to="/admin">{t('Admin Studio')}</Link>}
 
           {!adminStudio && <nav ref={menuNavigation} id="site-navigation" aria-label={t('Main navigation')} className={`site-nav ${menuOpen ? 'site-nav--open' : ''}`}>
             {account?.role === 'ADMIN' && <NavLink to="/admin" onClick={() => setMenuOpen(false)}>{t('Admin studio')}</NavLink>}
@@ -115,8 +119,19 @@ function AppShell() {
               <span className="header-auth-short">{t('Sign in')}</span>
             </Link>}
             <LanguageSwitcher />
+            {account?.role === 'STUDENT' && localWorkspace === false && pathname !== '/account' && (
+              <NotificationBell accountId={account.id} />
+            )}
             {account && localWorkspace === true && <span className="session-local-workspace" role="status" title={t('Developer auto-admin is explicitly enabled. Disable LOCAL_DEMO_MODE to use real authentication.')}>{t('Local demo')}</span>}
-            {account && localWorkspace === false && pathname !== '/account' && <button type="button" className="button button--small session-signout" disabled={loggingOut} onClick={logout}>{t('Sign out')}</button>}
+            {account && localWorkspace === false && pathname !== '/account' && (
+              <AccountAvatarMenu
+                account={account}
+                hasActiveStudentAgent={hasActiveStudentAgent}
+                loggingOut={loggingOut}
+                onOpenMemory={() => setMemoryOpen(true)}
+                onLogout={logout}
+              />
+            )}
 
             {!adminStudio && <button
               ref={menuTrigger}
@@ -135,12 +150,13 @@ function AppShell() {
 
       <main id="main-content" tabIndex={-1}>
         <ConnectionNotice />
-        {(!adminRoute || !agentPlatformEnabled) && <Breadcrumbs role={account?.role} />}
+        {(!adminRoute || !agentPlatformEnabled) && !inEnterpriseWorkspace && <Breadcrumbs role={account?.role} />}
         {logoutError && <p role="alert">{t(logoutError)}</p>}
         <Outlet context={{ role: account?.role, accountReady, openStudentAgent: account?.role === 'STUDENT' && !inSimulationAttempt ? openStudentAgent : null }} />
       </main>
 
-      {agentPlatformEnabled && account?.role === 'STUDENT' && <StudentAgentLauncher key={account.id} account={account} request={studentAgentRequest} hidden={inSimulationAttempt} onOpen={openStudentAgent} onClose={() => setStudentAgentRequest(current => ({ ...current, open: false }))} onSessionChange={(sessionId, agentId) => setStudentAgentRequest(current => ({ ...current, sessionId, agentId }))} />}
+      {memoryOpen && <ApplicantMemoryDialog onClose={() => setMemoryOpen(false)} />}
+      {agentPlatformEnabled && account?.role === 'STUDENT' && <StudentAgentLauncher key={account.id} account={account} request={studentAgentRequest} hidden={inSimulationAttempt} onOpen={openStudentAgent} onClose={() => setStudentAgentRequest(current => ({ ...current, open: false }))} onSessionChange={(sessionId, agentId) => setStudentAgentRequest(current => ({ ...current, sessionId, agentId }))} onAgentsLoaded={agents => setHasActiveStudentAgent(agents.length > 0)} />}
       {!adminStudio && <footer className="site-footer">
         <div className="site-footer__inner">
           <div className="site-footer__brand">

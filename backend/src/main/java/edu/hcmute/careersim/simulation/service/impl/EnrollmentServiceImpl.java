@@ -5,18 +5,22 @@ import edu.hcmute.careersim.common.exception.*;
 import edu.hcmute.careersim.common.value.CoreValues;
 import edu.hcmute.careersim.identity.access.ActorAccess;
 import edu.hcmute.careersim.identity.access.EnrollmentCvAccess;
+import edu.hcmute.careersim.identity.service.ConsentService;
 import edu.hcmute.careersim.simulation.access.ParticipationEvidenceAccess;
 import edu.hcmute.careersim.simulation.dao.*;
 import edu.hcmute.careersim.simulation.dto.ScenarioContracts.*;
 import edu.hcmute.careersim.simulation.service.CompletionService;
 import edu.hcmute.careersim.simulation.service.EnrollmentService;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.*;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-@RequiredArgsConstructor
 public class EnrollmentServiceImpl implements EnrollmentService, ParticipationEvidenceAccess {
     @Transactional(readOnly = true)
     public boolean ownsFinal(long actor, String submission, String version, String skill) {
@@ -32,6 +36,41 @@ public class EnrollmentServiceImpl implements EnrollmentService, ParticipationEv
     private final AuditWriter audit;
     private final EnrollmentCvAccess cvs;
     private final CompletionService completion;
+    private final ConsentService consents;
+
+    public EnrollmentServiceImpl(
+            EnrollmentDao dao,
+            LearningPolicyDao learning,
+            ScenarioDao scenarios,
+            CompletionDao completions,
+            ActorAccess actors,
+            AuditWriter audit,
+            EnrollmentCvAccess cvs,
+            CompletionService completion) {
+        this(dao, learning, scenarios, completions, actors, audit, cvs, completion, null);
+    }
+
+    @Autowired
+    public EnrollmentServiceImpl(
+            EnrollmentDao dao,
+            LearningPolicyDao learning,
+            ScenarioDao scenarios,
+            CompletionDao completions,
+            ActorAccess actors,
+            AuditWriter audit,
+            EnrollmentCvAccess cvs,
+            CompletionService completion,
+            ConsentService consents) {
+        this.dao = dao;
+        this.learning = learning;
+        this.scenarios = scenarios;
+        this.completions = completions;
+        this.actors = actors;
+        this.audit = audit;
+        this.cvs = cvs;
+        this.completion = completion;
+        this.consents = consents;
+    }
 
     @Transactional(readOnly = true)
     public OwnActivity activity(long actor) {
@@ -39,27 +78,217 @@ public class EnrollmentServiceImpl implements EnrollmentService, ParticipationEv
         return dao.activity(actor);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public SubmissionSummary submissionSummary(long actor, long enrollmentId) {
+        ActorAccess.requireRole(actors.requireId(actor), "STUDENT");
+        return dao.submissionSummary(actor, enrollmentId)
+                .orElseThrow(
+                        () ->
+                                new NotFoundException(
+                                        "Submission summary not found for this student."));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public StudentActivityResponse activityOverview(long actor, int limit) {
+        ActorAccess.requireRole(actors.requireId(actor), "STUDENT");
+        return new StudentActivityResponse(dao.activity(actor), dao.activityEntries(actor, limit));
+    }
+
     @Transactional
     public Enrollment enroll(long actor, long version) {
-        return enroll(actor, version, null);
+        return enroll(actor, version, (EnrollRequest) null);
     }
 
     @Transactional
     public Enrollment enroll(long actor, long version, Long cv) {
+        return enroll(actor, version, cv == null ? null : new EnrollRequest(Long.toString(cv)));
+    }
+
+    @Transactional
+    public Enrollment enroll(long actor, long version, EnrollRequest request) {
         ActorAccess.requireRole(actors.lock(actor), "STUDENT");
+        boolean resubmit = request != null && Boolean.TRUE.equals(request.resubmit());
+        boolean recruitmentConsentAccepted =
+                request != null && Boolean.TRUE.equals(request.recruitmentConsentAccepted());
+        Long requestedCv = resolveRequestedCv(request);
+        String applicantName =
+                sanitizeText(
+                        request == null ? null : request.applicantName(), 160, "applicantName");
+        String applicantEmail = sanitizeEmail(request == null ? null : request.applicantEmail());
+        String applicantPhone =
+                sanitizeText(
+                        request == null ? null : request.applicantPhone(), 40, "applicantPhone");
+        String applicantNote =
+                sanitizeText(
+                        request == null ? null : request.applicantNote(), 2000, "applicantNote");
+
+        if (resubmit) {
+            var active = dao.existingActive(actor, version);
+            if (active.isPresent()) {
+                throw new ApiException(
+                        ErrorCode.CONFLICT,
+                        "Complete or use your active attempt before re-applying.");
+            }
+            var v = scenarios.version(version, false);
+            var root = scenarios.root(CoreValues.id(v.scenarioId()), true);
+            if (!"PUBLISHED".equals(v.status()) || !"AVAILABLE".equals(root.status()))
+                throw new NotFoundException("Scenario version unavailable for enrollment.");
+            if (isDeadlineExpired(v.metadata().applicationDeadline())) {
+                throw new ApiException(
+                        ErrorCode.CONFLICT,
+                        "This job posting has passed its application deadline.");
+            }
+            Long resolvedCv = cvs.resolve(actor, requestedCv);
+            int nextAttempt = dao.maxAttemptNumber(actor, version) + 1;
+            boolean resubmittedAfterReview =
+                    nextAttempt > 1
+                            && dao.hadPriorReviewOrEvaluation(actor, CoreValues.id(v.scenarioId()));
+            long id =
+                    dao.enroll(
+                            actor,
+                            version,
+                            resolvedCv,
+                            nextAttempt,
+                            resubmittedAfterReview,
+                            applicantName,
+                            applicantEmail,
+                            applicantPhone,
+                            applicantNote,
+                            true);
+            audit.record(
+                    actor,
+                    "REAPPLIED",
+                    "simulation_enrollment",
+                    id,
+                    Map.of("status", "REAPPLIED", "count", nextAttempt));
+            if (recruitmentConsentAccepted) {
+                grantApplicationConsents(actor, v);
+            }
+            if ("CV_ONLY".equals(v.metadata().experienceMode()) && resolvedCv != null) {
+                completion.completeIfEligible(actor, id);
+            }
+            return read(actor, id);
+        }
+
         var existing = dao.existing(actor, version);
-        if (existing.isPresent()) return read(actor, existing.get());
+        if (existing.isPresent()) {
+            if (applicantName != null
+                    || applicantEmail != null
+                    || applicantPhone != null
+                    || applicantNote != null) {
+                var existingRow = dao.owned(actor, existing.get(), false);
+                if (!"COMPLETED".equals(existingRow.status())) {
+                    dao.fillMissingContact(
+                            existingRow.id(),
+                            applicantName,
+                            applicantEmail,
+                            applicantPhone,
+                            applicantNote);
+                }
+            }
+            if (recruitmentConsentAccepted) {
+                var v = scenarios.version(version, false);
+                grantApplicationConsents(actor, v);
+            }
+            return read(actor, existing.get());
+        }
         var v = scenarios.version(version, false);
         var root = scenarios.root(CoreValues.id(v.scenarioId()), true);
         if (!"PUBLISHED".equals(v.status()) || !"AVAILABLE".equals(root.status()))
             throw new NotFoundException("Scenario version unavailable for enrollment.");
-        Long resolvedCv = cvs.resolve(actor, cv);
-        long id = dao.enroll(actor, version, resolvedCv);
+        if (isDeadlineExpired(v.metadata().applicationDeadline())) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT, "This job posting has passed its application deadline.");
+        }
+        Long resolvedCv = cvs.resolve(actor, requestedCv);
+        boolean hasContactSnapshot =
+                applicantName != null
+                        || applicantEmail != null
+                        || applicantPhone != null
+                        || applicantNote != null;
+        long id =
+                hasContactSnapshot
+                        ? dao.enroll(
+                                actor,
+                                version,
+                                resolvedCv,
+                                1,
+                                false,
+                                applicantName,
+                                applicantEmail,
+                                applicantPhone,
+                                applicantNote,
+                                false)
+                        : dao.enroll(actor, version, resolvedCv);
         audit.record(actor, "ENROLLED", "simulation_enrollment", id, Map.of());
+        if (recruitmentConsentAccepted) {
+            grantApplicationConsents(actor, v);
+        }
         if ("CV_ONLY".equals(v.metadata().experienceMode()) && resolvedCv != null) {
             completion.completeIfEligible(actor, id);
         }
         return read(actor, id);
+    }
+
+    private static boolean isDeadlineExpired(Instant deadline) {
+        if (deadline == null) {
+            return false;
+        }
+        ZoneId vnZone = ZoneId.of("Asia/Ho_Chi_Minh");
+        LocalDate todayVn = LocalDate.now(vnZone);
+        LocalDate deadlineVn = deadline.atZone(vnZone).toLocalDate();
+        LocalDate deadlineUtc = deadline.atZone(ZoneOffset.UTC).toLocalDate();
+        if (deadlineVn.isBefore(todayVn)) {
+            return true;
+        }
+        if (deadlineUtc.isBefore(todayVn)) {
+            int utcHour = deadline.atZone(ZoneOffset.UTC).getHour();
+            return deadline.isBefore(Instant.now()) || utcHour >= 22;
+        }
+        return false;
+    }
+
+    private void grantApplicationConsents(long actor, Version version) {
+        if (consents == null || version == null || version.enterpriseId() == null) {
+            return;
+        }
+        consents.grantApplicationConsentsInTransaction(
+                actor, CoreValues.id(version.enterpriseId()));
+    }
+
+    private static Long resolveRequestedCv(EnrollRequest request) {
+        if (request == null) return null;
+        if (request.cvId() != null && !request.cvId().isBlank()) {
+            return CoreValues.id(request.cvId());
+        }
+        if (request.cvSubmissionId() != null && !request.cvSubmissionId().isBlank()) {
+            return CoreValues.id(request.cvSubmissionId());
+        }
+        return null;
+    }
+
+    private static String sanitizeText(String raw, int maxLen, String field) {
+        if (raw == null || raw.isBlank()) return null;
+        String clean = raw.strip();
+        if (clean.length() > maxLen) {
+            throw new ApiException(
+                    ErrorCode.DOMAIN_VALIDATION, field + " exceeds " + maxLen + " characters.");
+        }
+        return clean;
+    }
+
+    private static String sanitizeEmail(String raw) {
+        String clean = sanitizeText(raw, 255, "applicantEmail");
+        if (clean == null) return null;
+        if (clean.contains("\r")
+                || clean.contains("\n")
+                || !clean.contains("@")
+                || !clean.contains(".")) {
+            throw new ApiException(ErrorCode.DOMAIN_VALIDATION, "Invalid applicantEmail.");
+        }
+        return clean;
     }
 
     @Transactional(readOnly = true)
@@ -138,7 +367,12 @@ public class EnrollmentServiceImpl implements EnrollmentService, ParticipationEv
                 "RECRUITMENT".equals(v.metadata().experienceMode())
                         ? "RECRUITMENT"
                         : learning.ordered(e.version()) ? "ORDERED_SELF_REVIEW" : "LEGACY",
-                progress);
+                progress,
+                e.attemptNumber(),
+                e.resubmittedAfterReview(),
+                e.applicantName(),
+                e.applicantEmail(),
+                e.applicantPhone());
     }
 
     @Transactional
@@ -221,8 +455,13 @@ public class EnrollmentServiceImpl implements EnrollmentService, ParticipationEv
 
     @Transactional(readOnly = true)
     public List<Enrollment> list(long actor, long after, int limit) {
+        return list(actor, after, limit, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Enrollment> list(long actor, long after, int limit, Long scenarioVersionId) {
         ActorAccess.requireRole(actors.requireId(actor), "STUDENT");
-        return dao.list(actor, after, Math.max(1, Math.min(limit, 100))).stream()
+        return dao.list(actor, after, Math.max(1, Math.min(limit, 100)), scenarioVersionId).stream()
                 .map(id -> read(actor, id))
                 .toList();
     }

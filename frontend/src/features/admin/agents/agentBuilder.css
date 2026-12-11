@@ -76,7 +76,7 @@
 .agent-collection-card .studio-card-footer { grid-column: 1 / -1; }
 .agent-card-icon { display:grid; place-items:center; color:var(--cs-primary); background:var(--cs-primary-soft); width:36px; height:36px; border-radius:var(--cs-radius-control); }
 .agent-card-body h2 { font-size:.98rem; line-height:1.35; margin:0; overflow-wrap:anywhere; }
-.agent-card-body h2 a { color:var(--cs-text); text-decoration:none; }
+.agent-card-body h2 a { color: #0f172a; text-decoration: none; }
 .agent-card-body h2 a:hover { color:var(--cs-primary); text-decoration:underline; }
 .agent-card-body .agent-list-purpose { margin:4px 0 7px; }
 .agent-builder .agent-icon-action { min-width:44px; min-height:44px; padding:0; justify-content:center; }

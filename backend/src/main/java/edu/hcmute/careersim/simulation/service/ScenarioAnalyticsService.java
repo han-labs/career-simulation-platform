@@ -53,17 +53,29 @@ public class ScenarioAnalyticsService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public AnalyticsParticipantsPage participants(
             long actor, long enterprise, AnalyticsFilter filter, String sort, int page) {
-        return participants(actor, enterprise, filter, sort, page, null);
+        return participants(actor, enterprise, filter, sort, page, 20, null);
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public AnalyticsParticipantsPage participants(
             long actor, long enterprise, AnalyticsFilter filter, String sort, int page, String q) {
+        return participants(actor, enterprise, filter, sort, page, 20, q);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public AnalyticsParticipantsPage participants(
+            long actor,
+            long enterprise,
+            AnalyticsFilter filter,
+            String sort,
+            int page,
+            int size,
+            String q) {
         authorize(actor, enterprise, filter);
         String search = q == null ? "" : q.strip();
         if (search.length() > 100)
             CoreValues.invalid("Participant search must be at most 100 characters.");
-        if (filter.scenario() == null || page < 0 || page > 10_000)
+        if (filter.scenario() == null || page < 0 || page > 10_000 || size < 1 || size > 50)
             CoreValues.invalid("Invalid participant page.");
         var ordering =
                 switch (sort) {
@@ -75,13 +87,15 @@ public class ScenarioAnalyticsService {
                             throw new ApiException(
                                     ErrorCode.DOMAIN_VALIDATION, "Invalid participant sort.");
                 };
-        int pageSize = 20;
-        var rows =
-                dao.participants(
-                        enterprise, filter, ordering, search, page * pageSize, pageSize + 1);
-        boolean hasNext = rows.size() > pageSize && page < 10_000;
+        var result =
+                dao.participantsWithCount(
+                        enterprise, filter, ordering, search, page * size, size + 1);
+        var rows = result.rows();
+        boolean hasNext = rows.size() > size && page < 10_000;
         return new AnalyticsParticipantsPage(
-                List.copyOf(rows.subList(0, Math.min(pageSize, rows.size()))), hasNext);
+                List.copyOf(rows.subList(0, Math.min(size, rows.size()))),
+                hasNext,
+                result.totalCount());
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)

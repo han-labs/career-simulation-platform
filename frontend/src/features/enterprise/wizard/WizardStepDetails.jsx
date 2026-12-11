@@ -1,21 +1,40 @@
 import { useRef, useState } from 'react'
-import { ArrowRight, FileUp, ShieldAlert } from 'lucide-react'
+import {
+  ArrowRight,
+  Bold,
+  Eye,
+  FileText,
+  FileUp,
+  Heading2,
+  Italic,
+  List,
+  ListOrdered,
+  Maximize2,
+  Minimize2,
+  Pencil,
+  ShieldAlert,
+} from 'lucide-react'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
 import { apiRequest } from '../../../shared/api/httpClient.js'
 import Button from '../../../shared/ui/Button.jsx'
+import FormattedJobDescription from '../../simulations/components/FormattedJobDescription.jsx'
 import WizardSkillEditor from './WizardSkillEditor.jsx'
+import { getJdTemplate } from './exploreTemplates.js'
 import { extractSuggestedSkillsFromText, normalizeSkills, slugify } from './wizardUtils.js'
 
 const EXPERIENCE_LEVELS = ['Intern', 'Fresher', 'Junior', 'Mid-level', 'Senior', 'Lead']
 const CAREER_TRACKS = ['Backend', 'Frontend', 'Fullstack', 'Data', 'QA / Testing', 'Cybersecurity', 'DevOps', 'Product']
 
 export default function WizardStepDetails({ state, validation, onChange, onSaveDraft, onContinue, busy }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const fileInputRef = useRef(null)
+  const jdTextareaRef = useRef(null)
   const [dragging, setDragging] = useState(false)
   const [extracting, setExtracting] = useState(false)
   const [extractError, setExtractError] = useState('')
   const [extractedFile, setExtractedFile] = useState('')
+  const [expandedJd, setExpandedJd] = useState(false)
+  const [previewJd, setPreviewJd] = useState(false)
 
   function updateField(field, value) {
     const next = { ...state, [field]: value }
@@ -23,6 +42,51 @@ export default function WizardStepDetails({ state, validation, onChange, onSaveD
       next.slug = slugify(value)
     }
     onChange(next)
+  }
+
+  function applyJdFormat(kind) {
+    const current = state.jobDescription || ''
+    if (kind === 'template') {
+      const tpl = getJdTemplate(locale)
+      const nextText = current.trim() ? `${current.trimEnd()}\n\n${tpl}` : tpl
+      const nextSkills = state.skills?.length
+        ? state.skills
+        : extractSuggestedSkillsFromText(nextText, state.targetRole, state.careerTrack)
+      onChange({ ...state, jobDescription: nextText, skills: normalizeSkills(nextSkills) })
+      setPreviewJd(false)
+      return
+    }
+    const el = jdTextareaRef.current
+    const start = el ? el.selectionStart : current.length
+    const end = el ? el.selectionEnd : current.length
+    const selected = current.slice(start, end)
+    let inserted = ''
+    if (kind === 'h2') {
+      const label = selected.trim() || t('Section heading')
+      const prefix = start > 0 && current[start - 1] !== '\n' ? '\n\n' : ''
+      inserted = `${prefix}## ${label}\n`
+    } else if (kind === 'bold') {
+      inserted = `**${selected || t('Key highlight')}**`
+    } else if (kind === 'italic') {
+      inserted = `*${selected || t('Emphasized note')}*`
+    } else if (kind === 'ul') {
+      const lines = (selected || t('Requirement or responsibility')).split('\n')
+      inserted = lines.map(line => (line.trim().startsWith('- ') ? line : `- ${line.trim() || t('List item')}`)).join('\n')
+      if (start > 0 && current[start - 1] !== '\n') inserted = `\n${inserted}`
+    } else if (kind === 'ol') {
+      const lines = (selected || t('Step or key milestone')).split('\n')
+      inserted = lines.map((line, i) => `${i + 1}. ${line.trim() || t('Step')}`).join('\n')
+      if (start > 0 && current[start - 1] !== '\n') inserted = `\n${inserted}`
+    }
+    const nextText = current.slice(0, start) + inserted + current.slice(end)
+    updateField('jobDescription', nextText)
+    setPreviewJd(false)
+    window.requestAnimationFrame(() => {
+      if (!jdTextareaRef.current) return
+      jdTextareaRef.current.focus()
+      const cursor = start + inserted.length
+      jdTextareaRef.current.setSelectionRange(cursor, cursor)
+    })
   }
 
   async function handleJdFile(file) {
@@ -184,21 +248,6 @@ export default function WizardStepDetails({ state, validation, onChange, onSaveD
             </div>
           )}
         </div>
-
-        <div className="wizard-field">
-          <label htmlFor="wizard-include-exp">{t('Include a Job Experience with this job?')} <span className="text-rose-500">*</span></label>
-          <select
-            id="wizard-include-exp"
-            value={state.includeExperience !== false ? 'yes' : 'no'}
-            onChange={e => updateField('includeExperience', e.target.value === 'yes')}
-          >
-            <option value="yes">{t('Yes — attach a practical Job Experience')}</option>
-            <option value="no">{t('No — standard CV-only application')}</option>
-          </select>
-          <small className="profile-muted">
-            {t('Choose Yes to add practical tasks, rubric, and screening quiz, or No to publish a direct CV application.')}
-          </small>
-        </div>
       </div>
 
       <div
@@ -240,15 +289,83 @@ export default function WizardStepDetails({ state, validation, onChange, onSaveD
       {extractError && <p role="alert" className="wizard-warning-box">{t(extractError)}</p>}
 
       <div className="wizard-field">
-        <label htmlFor="wizard-jd">{t('Job description (JD)')} <span className="text-rose-500">*</span></label>
-        <textarea
-          id="wizard-jd"
-          required
-          rows={7}
-          value={state.jobDescription}
-          onChange={e => updateField('jobDescription', e.target.value)}
-          placeholder={t('Paste or upload the job description responsibilities, required skills, and context...')}
-        />
+        <div className="wizard-jd-label-row">
+          <label htmlFor="wizard-jd">{t('Job description (JD)')} <span className="text-rose-500">*</span></label>
+          <span className="profile-muted" style={{ fontSize: '0.8rem' }}>
+            {t('Supports ## Headings, **bold**, - bullet lists, and 1. numbered lists.')}
+          </span>
+        </div>
+        <div className="wizard-jd-editor-box">
+          <div className="wizard-jd-toolbar" role="toolbar" aria-label={t('Job description formatting toolbar')}>
+            <div className="wizard-jd-toolbar-group">
+              <button type="button" className="wizard-tool-btn" onClick={() => applyJdFormat('h2')} title={t('Insert section heading')}>
+                <Heading2 size={15} aria-hidden="true" />
+                <span>{t('Heading')}</span>
+              </button>
+              <button type="button" className="wizard-tool-btn" onClick={() => applyJdFormat('bold')} title={t('Bold text')}>
+                <Bold size={15} aria-hidden="true" />
+                <span>{t('Bold')}</span>
+              </button>
+              <button type="button" className="wizard-tool-btn" onClick={() => applyJdFormat('italic')} title={t('Italic text')}>
+                <Italic size={15} aria-hidden="true" />
+                <span>{t('Italic')}</span>
+              </button>
+              <button type="button" className="wizard-tool-btn" onClick={() => applyJdFormat('ul')} title={t('Bullet list')}>
+                <List size={15} aria-hidden="true" />
+                <span>{t('Bullets')}</span>
+              </button>
+              <button type="button" className="wizard-tool-btn" onClick={() => applyJdFormat('ol')} title={t('Numbered list')}>
+                <ListOrdered size={15} aria-hidden="true" />
+                <span>{t('Numbered')}</span>
+              </button>
+              <button type="button" className="wizard-tool-btn wizard-tool-btn--accent" onClick={() => applyJdFormat('template')}>
+                <FileText size={15} aria-hidden="true" />
+                <span>{t('Insert JD template')}</span>
+              </button>
+            </div>
+            <div className="wizard-jd-toolbar-group">
+              <button
+                type="button"
+                className="wizard-tool-btn"
+                aria-pressed={expandedJd}
+                onClick={() => setExpandedJd(val => !val)}
+              >
+                {expandedJd ? <Minimize2 size={15} aria-hidden="true" /> : <Maximize2 size={15} aria-hidden="true" />}
+                <span>{t(expandedJd ? 'Compact height' : 'Expand height')}</span>
+              </button>
+              <button
+                type="button"
+                className={`wizard-tool-btn${previewJd ? ' is-active' : ''}`}
+                aria-pressed={previewJd}
+                onClick={() => setPreviewJd(val => !val)}
+              >
+                {previewJd ? <Pencil size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
+                <span>{t(previewJd ? 'Edit Markdown' : 'Preview JD')}</span>
+              </button>
+            </div>
+          </div>
+
+          {previewJd ? (
+            <div className="wizard-jd-preview-pane" aria-label={t('Job description preview')}>
+              {state.jobDescription?.trim() ? (
+                <FormattedJobDescription value={state.jobDescription} />
+              ) : (
+                <p className="profile-muted" style={{ margin: 0 }}>{t('Nothing to preview yet. Switch to Edit Markdown or insert a JD template.')}</p>
+              )}
+            </div>
+          ) : (
+            <textarea
+              ref={jdTextareaRef}
+              id="wizard-jd"
+              required
+              rows={expandedJd ? 16 : 10}
+              className={expandedJd ? 'wizard-jd-textarea wizard-jd-textarea--expanded' : 'wizard-jd-textarea'}
+              value={state.jobDescription}
+              onChange={e => updateField('jobDescription', e.target.value)}
+              placeholder={t('Paste or upload the job description responsibilities, required skills, and context...')}
+            />
+          )}
+        </div>
       </div>
 
       <WizardSkillEditor
@@ -312,7 +429,7 @@ export default function WizardStepDetails({ state, validation, onChange, onSaveD
             icon={<ArrowRight size={16} />}
             onClick={onContinue}
           >
-            {t('Continue to experience')}
+            {state.includeExperience === false ? t('Continue to preview') : t('Continue to experience')}
           </Button>
         </div>
       </div>

@@ -3,6 +3,7 @@ import { ArrowRight, Clock3, ShieldCheck, Sparkles, Upload } from 'lucide-react'
 import { apiRequest } from '../../../shared/api/httpClient.js'
 import { command } from '../../../shared/api/coreApi.js'
 import { cvLibrary } from '../../profiles/profileApi.js'
+import { formatExploreHours } from '../utils/jobPresentation.js'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
 import Dialog from '../../../shared/ui/Dialog.jsx'
 import Button from '../../../shared/ui/Button.jsx'
@@ -12,7 +13,10 @@ export default function JobApplyModal({
   catalog,
   metadata,
   user,
+  initialProfile,
   initialCvs,
+  existingEnrollment = null,
+  isResubmit = false,
   busy,
   onClose,
   onStartExperience,
@@ -22,14 +26,60 @@ export default function JobApplyModal({
   const [step, setStep] = useState(1)
   const [cvs, setCvs] = useState(initialCvs || [])
   const [selectedCvId, setSelectedCvId] = useState(() => (initialCvs?.find(c => c.defaultCv) ?? initialCvs?.[0])?.id || '')
-  const [fullName, setFullName] = useState(user?.displayName || user?.fullName || '')
-  const [email, setEmail] = useState(user?.email || '')
-  const [phoneOrPortfolio, setPhoneOrPortfolio] = useState('')
+  const [fullName, setFullName] = useState(
+    existingEnrollment?.applicantName || initialProfile?.displayName || user?.displayName || user?.fullName || '',
+  )
+  const [email, setEmail] = useState(
+    existingEnrollment?.applicantEmail || user?.email || initialProfile?.details?.contactEmail || '',
+  )
+  const [phone, setPhone] = useState(
+    existingEnrollment?.applicantPhone || initialProfile?.details?.phone || '',
+  )
   const [noteToHr, setNoteToHr] = useState('')
+  const [consentAccepted, setConsentAccepted] = useState(true)
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState('')
+  const [fieldError, setFieldError] = useState('')
 
   if (!open) return null
+
+  function buildPayload() {
+    const payload = {
+      cvId: selectedCvId || null,
+      applicantName: fullName.trim(),
+      applicantEmail: email.trim(),
+      applicantPhone: phone.trim(),
+      recruitmentConsentAccepted: Boolean(consentAccepted),
+    }
+    if (noteToHr.trim()) payload.applicantNote = noteToHr.trim()
+    if (isResubmit) payload.resubmit = true
+    return payload
+  }
+
+  function validateStepOne() {
+    if (!fullName.trim()) {
+      setFieldError('Please enter your full name.')
+      return false
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setFieldError('Please enter a valid email address.')
+      return false
+    }
+    if (phone.replace(/\D/g, '').length < 7) {
+      setFieldError('Please enter a valid phone number.')
+      return false
+    }
+    if (isCvOnly && !selectedCvId) {
+      setFieldError('Please choose or upload a PDF CV.')
+      return false
+    }
+    if (!consentAccepted) {
+      setFieldError('Please confirm sharing consent before submitting your application.')
+      return false
+    }
+    setFieldError('')
+    return true
+  }
 
   const practicalCount = (catalog?.taskOutline || []).filter(tk => tk.taskType !== 'SCREENING_QUIZ').length || 1
   const hasQuiz = (catalog?.taskOutline || []).some(tk => tk.taskType === 'SCREENING_QUIZ')
@@ -67,12 +117,27 @@ export default function JobApplyModal({
 
   return (
     <Dialog
-      title={step === 1 ? t('Application details') : t('Ready for the job experience')}
+      title={step === 1 ? t('Application details') : t('Ready for Job Explore')}
       closeLabel={t('Close')}
       onRequestClose={onClose}
     >
       {step === 1 ? (
         <div style={{ display: 'grid', gap: 16 }}>
+          {isResubmit && (
+            <div className="wizard-info-box" style={{ background: '#eff6ff', borderColor: '#bfdbfe', color: '#1e3a8a' }}>
+              <strong>{t('Re-applying for this position')}</strong>
+              <p style={{ margin: '4px 0 0', fontSize: '0.88rem' }}>
+                {t('Your previous submission stays recorded. Starting again creates a new attempt marked Re-applied for HR.')}
+              </p>
+            </div>
+          )}
+
+          {fieldError && (
+            <p role="alert" style={{ color: '#991b1b', margin: 0, fontWeight: 600 }}>
+              {t(fieldError)}
+            </p>
+          )}
+
           <div>
             <strong style={{ display: 'block', marginBottom: 8 }}>{t('Choose your CV')}</strong>
             {cvs.length > 0 ? (
@@ -117,16 +182,33 @@ export default function JobApplyModal({
 
           <div style={{ display: 'grid', gap: 10 }}>
             <label className="cs-field">
-              <span>{t('Full name')}</span>
-              <input value={fullName} onChange={e => setFullName(e.target.value)} />
+              <span>{t('Full name')} *</span>
+              <input
+                required
+                value={fullName}
+                onChange={e => { setFullName(e.target.value); setFieldError('') }}
+              />
             </label>
             <label className="cs-field">
-              <span>{t('Email')}</span>
-              <input type="email" value={email} onChange={e => setEmail(e.target.value)} />
+              <span>{t('Email')} *</span>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={e => { setEmail(e.target.value); setFieldError('') }}
+              />
             </label>
             <label className="cs-field">
-              <span>{t('Phone or portfolio link (optional)')}</span>
-              <input value={phoneOrPortfolio} onChange={e => setPhoneOrPortfolio(e.target.value)} />
+              <span>{t('Phone number')} *</span>
+              <input
+                type="tel"
+                required
+                maxLength={40}
+                placeholder="0901 234 567"
+                value={phone}
+                onChange={e => { setPhone(e.target.value); setFieldError('') }}
+              />
+              <span className="cs-field-hint">{t('Pre-filled from your profile when available; shared only with HR for interview contact.')}</span>
             </label>
             <label className="cs-field">
               <span>{t('Short note to HR (optional)')}</span>
@@ -134,10 +216,23 @@ export default function JobApplyModal({
             </label>
           </div>
 
-          <div className="wizard-info-box" style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
-            <ShieldCheck size={18} aria-hidden="true" />
-            <span>{t('Your selected CV and job experience submission will be shared with this company for this recruitment post.')}</span>
-          </div>
+          <label className={`apply-consent-box${consentAccepted ? ' is-checked' : ' is-unchecked'}`}>
+            <input
+              type="checkbox"
+              checked={consentAccepted}
+              aria-invalid={!consentAccepted}
+              onChange={e => {
+                setConsentAccepted(e.target.checked)
+                setFieldError('')
+              }}
+            />
+            <ShieldCheck size={18} aria-hidden="true" className="apply-consent-icon" />
+            <span>
+              {locale === 'vi'
+                ? `Tôi đồng ý chia sẻ hồ sơ, thông tin liên hệ, CV và bài Khám phá công việc với ${companyName || t('this company')} cho đợt ứng tuyển này (có thể thu hồi bất kỳ lúc nào).`
+                : `I consent to share my profile, contact info, CV, and Job Explore work with ${companyName || t('this company')} for this application (revocable anytime).`}
+            </span>
+          </label>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
             <Button type="button" onClick={onClose}>{t('Cancel')}</Button>
@@ -147,8 +242,9 @@ export default function JobApplyModal({
               disabled={busy || (isCvOnly && !selectedCvId)}
               icon={<ArrowRight size={16} />}
               onClick={() => {
+                if (!validateStepOne()) return
                 if (isCvOnly) {
-                  onStartExperience(selectedCvId || null)
+                  onStartExperience(buildPayload())
                 } else {
                   setStep(2)
                 }
@@ -170,12 +266,17 @@ export default function JobApplyModal({
           </div>
 
           <div className="job-detail-pills">
+            {formatExploreHours(metadata?.estimatedMinutes || 60, t, locale) && (
+              <span className="job-detail-pill">
+                <Clock3 size={14} aria-hidden="true" />
+                <span>{formatExploreHours(metadata?.estimatedMinutes || 60, t, locale)}</span>
+              </span>
+            )}
             <span className="job-detail-pill">
-              <Clock3 size={14} aria-hidden="true" />
-              <span>~{metadata?.estimatedMinutes || 30} {t('min')}</span>
-            </span>
-            <span className="job-detail-pill">
-              <span>{practicalCount} {t('Task')}{hasQuiz ? ` + ${t('Quick Quiz')}` : ''}</span>
+              <span>
+                {practicalCount} {t(practicalCount === 1 ? 'Explore task' : 'Explore tasks')}
+                {hasQuiz ? ` + ${t('Quick Quiz')}` : ''}
+              </span>
             </span>
             <span className="job-detail-pill">
               <span>{restricted ? t('Closed-book') : t('Open-book')}</span>
@@ -186,7 +287,7 @@ export default function JobApplyModal({
             <Button
               type="button"
               disabled={busy}
-              onClick={() => onSaveForLater(selectedCvId || null)}
+              onClick={() => onSaveForLater(buildPayload())}
             >
               {t('Save for later')}
             </Button>
@@ -194,9 +295,9 @@ export default function JobApplyModal({
               type="button"
               variant="primary"
               busy={busy}
-              onClick={() => onStartExperience(selectedCvId || null)}
+              onClick={() => onStartExperience(buildPayload())}
             >
-              {t('Start job experience')}
+              {t('Start Job Explore')}
             </Button>
           </div>
         </div>

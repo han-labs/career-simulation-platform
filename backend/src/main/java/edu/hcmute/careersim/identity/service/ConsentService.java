@@ -10,6 +10,8 @@ public interface ConsentService {
 
     String grantRecruitmentContact(long owner, long completionEnterprise);
 
+    void grantApplicationConsentsInTransaction(long owner, long enterpriseId);
+
     void revoke(long owner, long id);
 
     void revokePurpose(long owner, String purpose, String recipient);

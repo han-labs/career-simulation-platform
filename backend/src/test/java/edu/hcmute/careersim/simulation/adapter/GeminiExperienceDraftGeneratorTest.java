@@ -7,7 +7,14 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import edu.hcmute.careersim.common.ai.AiFeatureRegionAccess;
+import edu.hcmute.careersim.common.ai.AiRegionKey;
+import edu.hcmute.careersim.common.ai.AiRegionRuntimeConfig;
+import edu.hcmute.careersim.common.ai.AiRegionUsageRecord;
 import edu.hcmute.careersim.simulation.dto.ExperienceGeneratorContracts.GenerateExperienceDraftRequest;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
@@ -413,5 +420,45 @@ class GeminiExperienceDraftGeneratorTest {
                 .extracting("externalUrl")
                 .noneMatch(u -> String.valueOf(u).contains("react.dev"))
                 .anyMatch(u -> String.valueOf(u).contains("support.google.com"));
+    }
+
+    @Test
+    void disabledAiRegionForcesFallbackAndLogsTelemetry() {
+        var generator =
+                new GeminiExperienceDraftGenerator(
+                        objectMapper,
+                        RestClient.builder().baseUrl("https://example.invalid/v1beta").build(),
+                        "gemini",
+                        "dummy-key-unused",
+                        "gemini-2.5-flash");
+        List<AiRegionUsageRecord> records = new ArrayList<>();
+        generator.setAiRegions(
+                new AiFeatureRegionAccess() {
+                    @Override
+                    public Optional<AiRegionRuntimeConfig> runtimeConfig(String regionKey) {
+                        return Optional.of(
+                                new AiRegionRuntimeConfig(
+                                        AiRegionKey.ENTERPRISE_JD_GENERATOR,
+                                        "DISABLED",
+                                        "gemini-2.5-flash",
+                                        "",
+                                        "",
+                                        false,
+                                        25000));
+                    }
+
+                    @Override
+                    public void recordUsage(AiRegionUsageRecord record) {
+                        records.add(record);
+                    }
+                });
+
+        var draft = generator.generate(sampleRequest());
+
+        assertThat(draft.status()).isEqualTo("FALLBACK");
+        assertThat(draft.fallbackReason()).isEqualTo("AI_DISABLED");
+        assertThat(records).hasSize(1);
+        assertThat(records.get(0).regionKey()).isEqualTo(AiRegionKey.ENTERPRISE_JD_GENERATOR);
+        assertThat(records.get(0).outcome()).isEqualTo("FALLBACK");
     }
 }

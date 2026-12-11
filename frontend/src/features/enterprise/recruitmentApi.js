@@ -1,5 +1,142 @@
+import { API_BASE_URL } from '../../shared/api/httpClient.js'
+
 export const recruitmentPath = '/v2/enterprise/recruitment'
 export const deliveryFailed = 'The recruitment invitation could not be delivered. Please try again later.'
 export const authorizationUnavailable = 'Recruitment invitation cannot be sent because the required participant authorization is not available.'
 export const responseLabels = { PENDING: 'Awaiting response', ACCEPTED: 'Invitation accepted', DECLINED: 'Invitation declined' }
 export const deliveryLabels = { PENDING: 'Waiting for delivery', DELIVERED: 'Delivered to JobVibe', FAILED: 'Delivery failed' }
+
+export function getCandidateCvHref(candidateRow) {
+  if (!candidateRow) return null
+  if (candidateRow.hasCv && candidateRow.reference) {
+    return `${API_BASE_URL}/v2/enterprise/applications/${encodeURIComponent(candidateRow.reference)}/cv`
+  }
+  if (candidateRow.cvSubmissionId) {
+    return `${API_BASE_URL}/v2/enterprise/submissions/${encodeURIComponent(candidateRow.cvSubmissionId)}/cv`
+  }
+  return null
+}
+
+export function getCandidateCvInlineHref(candidateRow) {
+  const href = getCandidateCvHref(candidateRow)
+  if (!href) return null
+  return `${href}${href.includes('?') ? '&' : '?'}inline=true`
+}
+
+export function parseUploadedTemplateFile(fileName, rawText) {
+  const cleanText = String(rawText || '').trim()
+  const baseName = fileName.replace(/\.(txt|html?)$/i, '').replace(/[_-]+/g, ' ').trim()
+  let extractedSubject = ''
+  let body = cleanText
+
+  if (/\.html?$/i.test(fileName)) {
+    const titleMatch = cleanText.match(/<title[^>]*>([^<]+)<\/title>/i)
+    if (titleMatch) extractedSubject = titleMatch[1].trim()
+    const parsed = new DOMParser().parseFromString(cleanText, 'text/html')
+    const plain = parsed.body?.textContent?.replace(/\n{3,}/g, '\n\n').trim()
+    if (plain) body = plain
+  } else {
+    const lines = cleanText.split(/\r?\n/)
+    if (/^(?:subject|tiêu đề)\s*:/i.test(lines[0] || '')) {
+      extractedSubject = lines[0].replace(/^(?:subject|tiêu đề)\s*:/i, '').trim()
+      body = lines.slice(1).join('\n').trim()
+    }
+  }
+  return { name: baseName.slice(0, 120), subject: extractedSubject.slice(0, 240), body }
+}
+
+export function sanitizeHttpUrl(raw) {
+  if (!raw || typeof raw !== 'string') return null
+  try {
+    const parsed = new URL(raw.trim())
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.href : null
+  } catch {
+    return null
+  }
+}
+
+export function flattenQuizQuestions(quizAnswers = []) {
+  if (!Array.isArray(quizAnswers)) return []
+  const items = []
+  quizAnswers.forEach(entry => {
+    if (Array.isArray(entry?.questions)) {
+      entry.questions.forEach(q => {
+        items.push({
+          taskTitle: entry.taskTitle || '',
+          question: q?.questionText || q?.question || q?.questionId || '',
+          answer: q?.selectedAnswer || q?.answer || '',
+        })
+      })
+    } else if (entry && (entry.questionText || entry.question || entry.selectedAnswer || entry.answer)) {
+      items.push({
+        taskTitle: entry.taskTitle || '',
+        question: entry.questionText || entry.question || '',
+        answer: entry.selectedAnswer || entry.answer || '',
+      })
+    }
+  })
+  return items
+}
+
+export function applyTextFormatting(textareaEl, currentValue, setter, kind) {
+  const value = String(currentValue || '')
+  const start = textareaEl && typeof textareaEl.selectionStart === 'number' ? textareaEl.selectionStart : value.length
+  const end = textareaEl && typeof textareaEl.selectionEnd === 'number' ? textareaEl.selectionEnd : value.length
+  const selected = value.slice(start, end)
+
+  let inserted
+  let nextCaret
+  if (kind === 'bold') {
+    const inner = selected || 'important text'
+    inserted = `**${inner}**`
+    nextCaret = start + inserted.length
+  } else if (kind === 'bullets') {
+    if (selected.trim()) {
+      inserted = selected
+        .split(/\r?\n/)
+        .map(line => (line.trim().startsWith('- ') ? line : `- ${line.trim()}`))
+        .join('\n')
+    } else {
+      const prefix = start > 0 && value[start - 1] !== '\n' ? '\n' : ''
+      inserted = `${prefix}- `
+    }
+    nextCaret = start + inserted.length
+  } else {
+    inserted = selected
+  }
+
+  const next = value.slice(0, start) + inserted + value.slice(end)
+  setter(next)
+  window.requestAnimationFrame(() => {
+    if (!textareaEl) return
+    textareaEl.focus()
+    textareaEl.setSelectionRange(nextCaret, nextCaret)
+  })
+}
+
+export function renderInterpolatedSegments(templateText, values = {}) {
+  const source = String(templateText || '')
+  const pattern = /(\{\{candidateName\}\}|\{\{jobTitle\}\}|\{\{companyName\}\}|\{\{feedback\}\})/g
+  const segments = []
+  let lastIdx = 0
+  let match = pattern.exec(source)
+  while (match) {
+    if (match.index > lastIdx) {
+      segments.push({ type: 'text', text: source.slice(lastIdx, match.index) })
+    }
+    const token = match[0]
+    const key = token.slice(2, -2)
+    const rawVal = values[key]
+    segments.push({
+      type: 'var',
+      token,
+      text: rawVal != null && String(rawVal).trim() !== '' ? String(rawVal) : token,
+    })
+    lastIdx = match.index + token.length
+    match = pattern.exec(source)
+  }
+  if (lastIdx < source.length) {
+    segments.push({ type: 'text', text: source.slice(lastIdx) })
+  }
+  return segments
+}

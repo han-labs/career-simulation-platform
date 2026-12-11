@@ -10,6 +10,7 @@ import edu.hcmute.careersim.identity.service.ConsentService;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -58,6 +59,51 @@ public class ConsentServiceImpl implements ConsentService {
                         POLICY,
                         true);
         return change(owner, () -> grantLocked(owner, grant, true));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void grantApplicationConsentsInTransaction(long owner, long enterpriseId) {
+        // Callers inside an outer @Transactional (like EnrollmentServiceImpl.enroll) already hold
+        // app_users FOR UPDATE; stay in the same transaction rather than REQUIRES_NEW + Admission
+        // lock to avoid lock-order inversion deadlocks.
+        var a = actors.lock(owner);
+        ActorAccess.requireRole(a, "STUDENT");
+        if (!dao.enterpriseExists(enterpriseId)) {
+            CoreValues.invalid("Invalid enterprise recipient.");
+        }
+        String recipient = "enterprise:" + enterpriseId;
+        boolean grantedAny = false;
+        for (String purpose :
+                List.of(
+                        "PROFILE_SHARE",
+                        "COMPLETION_SHARE",
+                        "SUBMISSION_SHARE",
+                        "RECRUITMENT_CONTACT")) {
+            dao.expire(owner, purpose, recipient);
+            if (dao.currentGrant(owner, purpose, recipient).isEmpty()) {
+                long id =
+                        dao.grant(
+                                owner,
+                                new Grant(
+                                        purpose,
+                                        Long.toString(enterpriseId),
+                                        recipient,
+                                        POLICY,
+                                        true),
+                                enterpriseId);
+                audit.record(
+                        owner,
+                        "CONSENT_CONFIRMED",
+                        "consent_grant",
+                        id,
+                        Map.of("purpose", purpose, "recipient", recipient));
+                grantedAny = true;
+            }
+        }
+        if (grantedAny) {
+            dao.privacy(owner);
+        }
     }
 
     private String grantLocked(long owner, Grant g, boolean recruitmentResult) {

@@ -257,6 +257,20 @@ public class ScenarioAuthoringServiceImpl
                 Map.of("status", state));
     }
 
+    @Transactional
+    public void deleteScenario(long actor, long scenario) {
+        ActorAccess.requireRole(actors.lock(actor), "ENTERPRISE");
+        var root = dao.root(scenario, true);
+        enterprise.requireMember(actor, root.enterprise());
+        if (dao.hasEnrollments(scenario)) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT,
+                    "Cannot delete a job that already has applicants. Hide/close it instead.");
+        }
+        dao.deleteEmptyScenario(scenario);
+        audit.record(actor, "SCENARIO_DELETED", "scenario", scenario, Map.of("status", "DELETED"));
+    }
+
     @Transactional(readOnly = true)
     public Classification classification(long actor, long scenario) {
         ActorAccess.requireRole(actors.requireId(actor), "ENTERPRISE");
@@ -304,12 +318,13 @@ public class ScenarioAuthoringServiceImpl
             long actor, GenerateExperienceDraftRequest request) {
         ActorAccess.requireRole(actors.lock(actor), "ENTERPRISE");
         var membership = enterprise.mine(actor);
-        enterprise.requireMember(actor, CoreValues.id(membership.enterpriseId()));
+        long enterpriseId = CoreValues.id(membership.enterpriseId());
+        enterprise.requireMember(actor, enterpriseId);
         if (experienceGenerator == null) {
             throw new ApiException(
                     ErrorCode.SERVICE_UNAVAILABLE, "Experience draft generator is unavailable.");
         }
-        return experienceGenerator.generate(request);
+        return experienceGenerator.generate(request, enterpriseId);
     }
 
     public ExtractedJdResponse extractJdText(long actor, MultipartFile file) {
@@ -523,7 +538,10 @@ public class ScenarioAuthoringServiceImpl
                         industry(query.industry()),
                         query.experienceLevel(),
                         query.workMode(),
-                        query.experienceMode()));
+                        query.experienceMode(),
+                        query.location(),
+                        query.hasExplore(),
+                        query.maxMinutes()));
     }
 
     @Transactional(readOnly = true)
@@ -558,46 +576,7 @@ public class ScenarioAuthoringServiceImpl
 
     @Transactional(readOnly = true)
     public Summary find(String slug) {
-        long v =
-                dao.bySlug(slug)
-                        .orElseThrow(() -> new NotFoundException("Published scenario not found."));
-        var version = dao.version(v, false);
-        var s =
-                dao.catalog(CoreValues.id(version.scenarioId()) - 1, 1).stream()
-                        .filter(x -> x.slug().equals(slug))
-                        .findFirst()
-                        .orElseThrow(() -> new NotFoundException("Published scenario not found."));
-        var mergedSkills = new LinkedHashMap<String, String>();
-        for (String sk : s.metadata().skills()) {
-            if (sk != null && !sk.isBlank()) {
-                mergedSkills.putIfAbsent(sk.strip().toLowerCase(Locale.ROOT), sk.strip());
-            }
-        }
-        for (String sk : dao.publicSkillNames(v)) {
-            if (sk != null && !sk.isBlank()) {
-                mergedSkills.putIfAbsent(sk.strip().toLowerCase(Locale.ROOT), sk.strip());
-            }
-        }
-        return new Summary(
-                s.id(),
-                s.slug(),
-                s.scenarioVersionId(),
-                s.enterpriseId(),
-                s.enterpriseName(),
-                s.industryCode(),
-                s.metadata(),
-                s.media(),
-                version.tasks().stream()
-                        .map(
-                                t ->
-                                        new TaskOutline(
-                                                t.id(),
-                                                t.position(),
-                                                t.title(),
-                                                t.workplaceContext(),
-                                                t.required(),
-                                                t.taskType()))
-                        .toList(),
-                List.copyOf(mergedSkills.values()));
+        return dao.findPublishedSummaryBySlug(slug)
+                .orElseThrow(() -> new NotFoundException("Published scenario not found."));
     }
 }

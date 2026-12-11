@@ -2563,8 +2563,8 @@ class AgentPlatformIntegrationTest {
         String config =
                 java.nio.file.Files.readString(Path.of("../frontend/nginx.conf"))
                         .replace(
-                                "http://backend:8080/",
-                                "http://host.testcontainers.internal:" + port + "/");
+                                "http://backend:8080",
+                                "http://host.testcontainers.internal:" + port);
         Path bundle = Path.of("../frontend/dist").toAbsolutePath().normalize();
         assertThat(java.nio.file.Files.exists(bundle.resolve("index.html"))).isTrue();
         try (var nginx =

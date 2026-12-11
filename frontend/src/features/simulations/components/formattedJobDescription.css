@@ -1,0 +1,83 @@
+.job-jd-formatted {
+  display: grid;
+  gap: 24px;
+  max-width: 74ch;
+}
+
+.job-jd-section {
+  display: grid;
+  gap: 10px;
+}
+
+.job-jd-heading {
+  margin: 0;
+  padding-left: 11px;
+  border-left: 3px solid #0072bd;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #0d2444;
+  line-height: 1.35;
+}
+
+.job-jd-blocks {
+  display: grid;
+  gap: 10px;
+  color: #1e293b;
+  line-height: 1.72;
+  font-size: 0.96rem;
+}
+
+.job-jd-paragraph {
+  margin: 0;
+  color: #334155;
+}
+
+.job-jd-bullet-list,
+.job-jd-check-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+  color: #334155;
+}
+
+.job-jd-bullet-list li,
+.job-jd-check-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  line-height: 1.65;
+}
+
+.job-jd-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #475569;
+  flex-shrink: 0;
+  margin-top: 10px;
+}
+
+.job-jd-ordered-list {
+  margin: 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 7px;
+  color: #334155;
+}
+
+.job-jd-ordered-list li::marker {
+  color: #0072bd;
+  font-weight: 700;
+}
+
+.job-jd-subhead {
+  margin-top: 4px;
+  color: #0d2444;
+}
+
+.jd-inline-strong {
+  color: #0f172a;
+  font-weight: 700;
+}

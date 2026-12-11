@@ -93,7 +93,7 @@ beforeEach(() => {
 
 afterEach(() => cleanup())
 
-it('renders JobVibe for Enterprise sidebar, streamlined tabs, and 5-column recruitment table', async () => {
+it('renders JobVibe for Enterprise 3-tab sidebar, Jobs column, inline action buttons, and deadline badges', async () => {
   apiRequest.mockImplementation(url => {
     if (url === '/v2/enterprises/me') return Promise.resolve(member)
     if (url === '/v2/enterprise/scenario-versions') return Promise.resolve(sampleVersions)
@@ -106,17 +106,25 @@ it('renders JobVibe for Enterprise sidebar, streamlined tabs, and 5-column recru
   renderHub('en')
 
   expect(await screen.findByText('JobVibe for Enterprise')).toBeTruthy()
-  expect(screen.getByRole('heading', { name: 'Recruitment management' })).toBeTruthy()
-  expect(screen.queryByLabelText('Recruitment summary')).toBeNull()
-  expect(screen.queryByLabelText('Status filter')).toBeNull()
+  expect(screen.queryByRole('link', { name: 'Explore Library' })).toBeNull()
+  expect(screen.getByRole('link', { name: 'Candidates & evaluation' }).getAttribute('href')).toBe('/enterprise/analytics')
+  expect(screen.getByRole('link', { name: 'Company profile' }).getAttribute('href')).toBe('/enterprise/profile')
+  expect(screen.getByRole('link', { name: 'View guide' }).getAttribute('href')).toBe('/enterprise/guide')
+  expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Job Posts' })).toBeTruthy()
+  expect(screen.getByRole('columnheader', { name: '#' })).toBeTruthy()
+  expect(screen.getByRole('columnheader', { name: 'Jobs' })).toBeTruthy()
   expect(await screen.findByText('Backend Java Engineer')).toBeTruthy()
   expect(screen.getByText('Data Analyst')).toBeTruthy()
   expect(screen.getByText('Mid-level · Hybrid · 20M–30M VND')).toBeTruthy()
   expect(screen.getByText('Junior · Remote · Negotiable')).toBeTruthy()
-  expect(screen.getByText('Handle Duplicate Webhooks · V3 · 30m')).toBeTruthy()
-  expect(screen.getByRole('link', { name: '28 candidates' }).getAttribute('href')).toBe('/enterprise/analytics/1')
-  expect(screen.getByRole('link', { name: 'Continue editing (Data Analyst)' }).getAttribute('href')).toBe('/enterprise/jobs/2/edit?version=102')
-  expect(screen.getByRole('button', { name: 'More actions for Backend Java Engineer' })).toBeTruthy()
+  expect(screen.getByText('30m')).toBeTruthy()
+  expect(screen.getByRole('link', { name: /^28 applicants/ })).toBeTruthy()
+  expect(screen.getByRole('link', { name: /^28 applicants/ }).getAttribute('href')).toBe('/enterprise/analytics/1')
+  expect(screen.getByRole('link', { name: 'Edit (Backend Java Engineer)' }).getAttribute('href')).toBe('/enterprise/jobs/1/edit?version=101')
+  expect(screen.getByRole('link', { name: 'Edit (Data Analyst)' }).getAttribute('href')).toBe('/enterprise/jobs/2/edit?version=102')
+  expect(screen.getByRole('button', { name: 'Hide (Backend Java Engineer)' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Delete (Data Analyst)' })).toBeTruthy()
 })
 
 it('filters by tab and search query, and shows permission warning when publishingPermission is false', async () => {
@@ -142,12 +150,15 @@ it('filters by tab and search query, and shows permission warning when publishin
   expect(screen.queryByText('Data Analyst')).toBeNull()
 })
 
-it('handles error with retry, opens fixed 3-dot menu with 4 actions, and closes an open job', async () => {
+it('handles error with retry, opens inline Hide action, and confirms Delete with 409 Hide fallback', async () => {
   let failOnce = true
-  apiRequest.mockImplementation(url => {
+  apiRequest.mockImplementation((url, options) => {
     if (failOnce) {
       failOnce = false
       return Promise.reject(new Error('Network down'))
+    }
+    if (url === '/v2/enterprise/scenarios/1' && options?.method === 'DELETE') {
+      return Promise.reject(Object.assign(new Error('Has applicants'), { status: 409 }))
     }
     if (url === '/v2/enterprises/me') return Promise.resolve(member)
     if (url === '/v2/enterprise/scenario-versions') return Promise.resolve(sampleVersions)
@@ -156,21 +167,89 @@ it('handles error with retry, opens fixed 3-dot menu with 4 actions, and closes 
   command.mockResolvedValue(true)
 
   renderHub('en')
-  expect(await screen.findByText('Unable to load recruitment management')).toBeTruthy()
+  expect(await screen.findByText('Unable to load job posts')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
 
   expect(await screen.findByText('Backend Java Engineer')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'More actions for Backend Java Engineer' }))
-  expect(screen.getByRole('menuitem', { name: 'View applicants' })).toBeTruthy()
-  expect(screen.getByRole('menuitem', { name: 'View public post' })).toBeTruthy()
-  expect(screen.getByRole('menuitem', { name: 'Edit / New version' })).toBeTruthy()
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Close job' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Delete (Backend Java Engineer)' }))
+  const confirmDialog = await screen.findByRole('dialog', { name: 'Delete job post?' })
+  fireEvent.click(confirmDialog.querySelector('button.cs-button--danger'))
+  expect(await screen.findByText(/Cannot delete a job that already has applicants/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Close / Hide job' }))
+  await waitFor(() =>
+    expect(command).toHaveBeenCalledWith(
+      '/v2/enterprise/scenarios/1/availability',
+      { status: 'SUSPENDED' },
+      5,
+    ),
+  )
+})
 
+it('shows Expired deadline badge, filters Archived tab excluding All, restores archived jobs, and offers Close/Archive options when deleting job with applicants', async () => {
+  const archivedAndExpiredVersions = [
+    {
+      ...sampleVersions[0],
+      metadata: { ...sampleVersions[0].metadata, applicationDeadline: '2025-01-15T00:00:00Z' },
+    },
+    {
+      id: '103',
+      scenarioId: '3',
+      versionNumber: 1,
+      status: 'PUBLISHED',
+      availabilityStatus: 'ARCHIVED',
+      revision: 1,
+      scenarioRevision: 4,
+      metadata: {
+        title: 'Legacy DevOps',
+        targetRole: 'DevOps Engineer',
+        careerTrack: 'Cloud',
+        experienceLevel: 'Senior',
+        workMode: 'REMOTE',
+        salaryNegotiable: true,
+        estimatedMinutes: 45,
+      },
+    },
+  ]
+
+  apiRequest.mockImplementation(url => {
+    if (url === '/v2/enterprises/me') return Promise.resolve(member)
+    if (url === '/v2/enterprise/scenario-versions') return Promise.resolve(archivedAndExpiredVersions)
+    if (url === '/v2/enterprises/11/participation-summary') {
+      return Promise.resolve([{ scenarioId: '1', scenarioVersionId: '101', enrollments: 6 }])
+    }
+    return Promise.resolve([])
+  })
+  command.mockResolvedValue(true)
+
+  renderHub('en')
+  expect(await screen.findByText('Backend Java Engineer')).toBeTruthy()
+  expect(screen.getByText('Expired')).toBeTruthy()
+  // Archived published job is excluded from All (1) active tab
+  expect(screen.queryByText('DevOps Engineer')).toBeNull()
+  expect(screen.getByRole('tab', { name: /All \(1\)/ })).toBeTruthy()
+
+  // Delete on job with applicants opens 2-option safe guard with Close / Hide & Archive
+  fireEvent.click(screen.getByRole('button', { name: 'Delete (Backend Java Engineer)' }))
+  const guardDialog = await screen.findByRole('dialog', { name: 'Cannot delete job with applicants' })
+  expect(guardDialog.querySelector('button.cs-button--danger')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Archive job' }))
   await waitFor(() =>
     expect(command).toHaveBeenCalledWith(
       '/v2/enterprise/scenarios/1/availability',
       { status: 'ARCHIVED' },
       5,
+    ),
+  )
+
+  // Archived tab shows archived job and Restore sets AVAILABLE
+  fireEvent.click(screen.getByRole('tab', { name: /Archived \(1\)/ }))
+  expect(await screen.findByText('DevOps Engineer')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Restore (DevOps Engineer)' }))
+  await waitFor(() =>
+    expect(command).toHaveBeenCalledWith(
+      '/v2/enterprise/scenarios/3/availability',
+      { status: 'AVAILABLE' },
+      4,
     ),
   )
 })
@@ -184,6 +263,6 @@ it('renders Vietnamese labels cleanly when locale is vi', async () => {
 
   renderHub('vi')
   expect(await screen.findByText('JobVibe cho Doanh nghiệp')).toBeTruthy()
-  expect(screen.getByRole('heading', { name: 'Quản lý tuyển dụng' })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Tin tuyển dụng' })).toBeTruthy()
   expect(screen.getByText('Chưa có tin tuyển dụng nào')).toBeTruthy()
 })
