@@ -132,3 +132,26 @@
    - Safe `DELETE /v2/enterprise/scenarios/{scenarioId}`: `V52` updates `core_version_immutable` / `core_guard_scenario_content` to allow `DELETE` only when `current_setting('careersim.allow_empty_delete', true) = 'on'` AND `0` enrollments exist; service locks scenario `FOR UPDATE`, returns `409 CONFLICT` if enrollments `> 0`, else sets `SET LOCAL careersim.allow_empty_delete = 'on'` and deletes children in reverse FK order.
 8. **Frontend Deliverable JSON Schema (DEV2):**
    - Wizard Step 2 supplies valid default JSON Schema (`{ "type": "object", "properties": { "summary": { "type": "string" } }, "required": ["summary"], "additionalProperties": false }`) when HR selects `JSON` deliverable format.
+
+---
+
+# Wave 5 — Enterprise UX Polish, Inline PDF CV & 3-Pillar Toggles, Email Preview & Admin Studio / AI Regions
+
+- **Special Process Directive (PO-approved for Wave 5 ONLY):** Skip peer cross-review (`DEV1 ↔ DEV2`) this round to conserve quota. Both devs perform full self-tests (+ real browser tests for DEV2) and report `[REVIEW_READY]` directly to Coordinator for fast integration & verification.
+- **Locked Wave 5 API Contracts (Jackson `fail-on-unknown-properties: true`):**
+  1. **Inline PDF CV Preview:** `GET /v2/enterprise/applications/{enrollmentId}/cv?inline=true` returns `Content-Disposition: inline` + `Content-Type: application/pdf` (`inline=false` preserves attachment download).
+  2. **Admin AI Functional Regions (`ADMIN` only, `V53__ai_feature_regions_and_wave5_polish.sql`):**
+     - `GET /v2/admin/ai-regions?range=24h|7d|30d|366d` → `{ range, items: [{ regionKey, displayName, description, provider, modelName, baseUrl, enabled, hasApiKey, timeoutMs, managedBy, requests, succeeded, fallback, failed, avgLatencyMs, lastUsedAt, updatedAt }] }`
+     - `GET /v2/admin/ai-regions/{regionKey}/logs?limit=25` → `{ regionKey, items: [{ id, regionKey, provider, modelName, outcome, latencyMs, referenceId, summary, createdAt }] }`
+     - `PUT /v2/admin/ai-regions/{regionKey}/config` → body `{ provider, modelName, baseUrl, apiKey, clearApiKey, enabled, timeoutMs }` (`provider`: `SYSTEM_DEFAULT | GEMINI | OPENAI | GROQ | DISABLED`; returns updated region summary, NEVER raw key!)
+     - `POST /v2/admin/ai-regions/{regionKey}/test` → optional `{ samplePrompt }` → `{ ok, provider, modelName, latencyMs, message }`
+     - 5 seeded regions: `JOBI_AGENT`, `ENTERPRISE_JD_GENERATOR`, `HR_FIT_EVALUATION`, `JOBI_VOICE`, `CAREER_GUIDANCE`.
+
+## Wave 5 Task Status & Strict File Ownership
+
+| Task ID | Owner | Review Mode | Status | Exclusive File Ownership |
+|---|---|---|---|---|
+| [TASK-09](tasks/TASK-09-backend-cv-inline-ai-regions.md) | DEV1 | Coordinator Fast Review (PO Wave 5 directive) | `READY` | `backend/**` (`V53__*.sql`, `ProfileFileResponse`, CV inline streaming, PDFBox token-aware CV–JD match, `ai_feature_region_config` + `ai_feature_usage_log`, `/v2/admin/ai-regions*`, runtime wiring + tests) |
+| [TASK-10](tasks/TASK-10-frontend-enterprise-admin-overhaul.md) | DEV2 | Coordinator Fast Review (PO Wave 5 directive) | `READY` | `frontend/**` (`Job Posts` table & icon actions, Wizard 4-step stepper + persistent CV/Explore toggle + rubric polish + Save vs Publish, Level 1 table + Level 2 2-row toolbar + `CvPreviewModal`, 3-pillar circular SVG & `<details>` toggles + separate AI feedback box, Email Templates default/formatting + Live-Preview Decision Dialog, Admin Studio header/breadcrumb/black titles/icon reload + Jobi Preview auto-start fix + AI Usage full-width responsive & AI Functional Regions UI) |
+
+> **ZERO OVERLAP RULE:** DEV1 touches ONLY `backend/**` (+ `.agent/coord/handoffs/TASK-09-dev1.md`). DEV2 touches ONLY `frontend/**` (+ `.agent/coord/handoffs/TASK-10-dev2.md`). `V1–V52` immutable!
