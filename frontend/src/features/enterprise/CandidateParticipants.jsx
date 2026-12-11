@@ -1,8 +1,9 @@
 import { useCallback, useState } from 'react'
-import { ExternalLink, Eye, FileText, Mail, MailPlus, Search, Settings, Sparkles, XCircle } from 'lucide-react'
+import { Eye, FileText, Mail, MailPlus, RefreshCw, Search, Settings, Sparkles, XCircle } from 'lucide-react'
 import { useAnalyticsRead } from './useAnalyticsRead.js'
 import { useI18n } from '../../shared/i18n/useI18n.js'
 import Button from '../../shared/ui/Button.jsx'
+import CvPreviewModal from './CvPreviewModal.jsx'
 import EvidenceEvaluationDrawer from './EvidenceEvaluationDrawer.jsx'
 import WorkSampleModal from './WorkSampleModal.jsx'
 import DecisionEmailDialog from './DecisionEmailDialog.jsx'
@@ -80,13 +81,14 @@ function IntegrityHistory({ path, candidate, scenarioId }) {
   )
 }
 
-export default function CandidateParticipants({ path, query, isCvOnlyJob = false, ReadError }) {
+export default function CandidateParticipants({ path, query, isCvOnlyJob = false, jobTitle = '', companyName = '', ReadError }) {
   const { t, locale } = useI18n()
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(20)
   const [sort, setSort] = useState('OLDEST')
   const [selected, setSelected] = useState(null)
   const [workSampleRow, setWorkSampleRow] = useState(null)
+  const [cvPreviewTarget, setCvPreviewTarget] = useState(null)
   const [decisionDialog, setDecisionDialog] = useState(null)
   const [emailSettingsOpen, setEmailSettingsOpen] = useState(false)
   const [emailTemplatesOpen, setEmailTemplatesOpen] = useState(false)
@@ -154,12 +156,7 @@ export default function CandidateParticipants({ path, query, isCvOnlyJob = false
   return (
     <section className="cs-surface analytics-candidates" aria-labelledby="candidate-table-heading">
       <header className="analytics-section-heading">
-        <div>
-          <h2 id="candidate-table-heading">{t('Applicants')}</h2>
-          <p className="cs-caption" style={{ margin: '2px 0 0' }}>
-            {t('Review CVs, verbatim Job Explore answers, Fit assessment, and deliver real invitations or feedback.')}
-          </p>
-        </div>
+        <h2 id="candidate-table-heading">{t('Applicants')}</h2>
         <div className="analytics-header-actions">
           <Button icon={<Settings size={15} />} onClick={() => setEmailSettingsOpen(true)}>
             {t('Email Settings')}
@@ -167,75 +164,79 @@ export default function CandidateParticipants({ path, query, isCvOnlyJob = false
           <Button icon={<Mail size={15} />} onClick={() => setEmailTemplatesOpen(true)}>
             {t('Email Templates')}
           </Button>
-          <Button
-            variant="quiet"
+          <button
+            type="button"
+            className="analytics-refresh-icon-btn"
+            aria-label={t('Refresh')}
+            title={t('Refresh')}
             onClick={() => { setSelected(null); setSelectedIds([]); result.refresh() }}
             disabled={result.loading}
           >
-            {t('Refresh')}
-          </Button>
+            <RefreshCw size={16} aria-hidden="true" />
+          </button>
         </div>
       </header>
 
-      <div className="analytics-list-toolbar analytics-list-toolbar--participants-v4">
-        <form className="analytics-inline-search" onSubmit={runSearch}>
-          <label className="cs-field analytics-search">
-            <span className="sr-only">{t('Search candidates')}</span>
-            <Search size={16} aria-hidden="true" />
-            <input
-              type="search"
-              maxLength={100}
-              placeholder={t('Search candidate name, email, or reference')}
-              value={keyword}
-              onChange={event => setKeyword(event.target.value)}
-            />
+      <div className="analytics-controls-bar">
+        <div className="analytics-controls-left">
+          <form className="analytics-inline-search" onSubmit={runSearch}>
+            <label className="cs-field analytics-search">
+              <span className="sr-only">{t('Search candidates')}</span>
+              <Search size={16} aria-hidden="true" />
+              <input
+                type="search"
+                maxLength={100}
+                placeholder={t('Search candidate name, email, or reference')}
+                value={keyword}
+                onChange={event => setKeyword(event.target.value)}
+              />
+            </label>
+            <Button type="submit">{t('Search')}</Button>
+            {search && (
+              <Button variant="quiet" onClick={() => { setKeyword(''); setSearch(''); navigate(0, sort, pageSize) }}>
+                {t('Clear search')}
+              </Button>
+            )}
+          </form>
+          <label className="cs-field">
+            <span className="sr-only">{t('Sort by')}</span>
+            <select value={sort} onChange={event => navigate(0, event.target.value, pageSize)}>
+              {Object.entries(ORDERS).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
+            </select>
           </label>
-          <Button type="submit">{t('Search')}</Button>
-          {search && (
-            <Button variant="quiet" onClick={() => { setKeyword(''); setSearch(''); navigate(0, sort, pageSize) }}>
-              {t('Clear search')}
-            </Button>
-          )}
-        </form>
-        <label className="cs-field">
-          <span className="sr-only">{t('Sort by')}</span>
-          <select value={sort} onChange={event => navigate(0, event.target.value, pageSize)}>
-            {Object.entries(ORDERS).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
-          </select>
-        </label>
-        <label className="cs-field">
-          <span className="sr-only">{t('Rows per page')}</span>
-          <select
-            aria-label={t('Rows per page')}
-            value={pageSize}
-            onChange={event => navigate(0, sort, Number(event.target.value))}
-          >
-            <option value={10}>10 / {t('page')}</option>
-            <option value={20}>20 / {t('page')}</option>
-          </select>
-        </label>
-      </div>
-
-      {rows.length > 0 && (
-        <div className="analytics-bulk-bar cs-actions">
-          <Button
-            variant="primary"
-            icon={<MailPlus size={15} />}
-            disabled={!selectedRows.length}
-            onClick={() => setDecisionDialog({ mode: 'bulk', targets: selectedRows.slice(0, 50), initialDecision: 'INVITE' })}
-          >
-            {t('Bulk invite')} ({selectedRows.length})
-          </Button>
-          <Button
-            icon={<XCircle size={15} />}
-            disabled={!selectedRows.length}
-            onClick={() => setDecisionDialog({ mode: 'bulk', targets: selectedRows.slice(0, 50), initialDecision: 'REJECT' })}
-          >
-            {t('Bulk reject')} ({selectedRows.length})
-          </Button>
-          <span className="cs-caption">{t('Select checkboxes to email or notify up to 50 applicants at once.')}</span>
+          <label className="cs-field">
+            <span className="sr-only">{t('Rows per page')}</span>
+            <select
+              aria-label={t('Rows per page')}
+              value={pageSize}
+              onChange={event => navigate(0, sort, Number(event.target.value))}
+            >
+              <option value={10}>10 / {t('page')}</option>
+              <option value={20}>20 / {t('page')}</option>
+            </select>
+          </label>
         </div>
-      )}
+
+        {rows.length > 0 && (
+          <div className="analytics-controls-right">
+            <Button
+              variant="primary"
+              icon={<MailPlus size={15} />}
+              disabled={!selectedRows.length}
+              onClick={() => setDecisionDialog({ mode: 'bulk', targets: selectedRows.slice(0, 50), initialDecision: 'INVITE' })}
+            >
+              {t('Bulk invite')} ({selectedRows.length})
+            </Button>
+            <Button
+              icon={<XCircle size={15} />}
+              disabled={!selectedRows.length}
+              onClick={() => setDecisionDialog({ mode: 'bulk', targets: selectedRows.slice(0, 50), initialDecision: 'REJECT' })}
+            >
+              {t('Bulk reject')} ({selectedRows.length})
+            </Button>
+          </div>
+        )}
+      </div>
 
       {result.loading && <p role="status">{t('Loading participants…')}</p>}
       {result.error && <ReadError error={result.error} refresh={result.refresh} />}
@@ -308,11 +309,15 @@ export default function CandidateParticipants({ path, query, isCvOnlyJob = false
                       <td>{row.applicantEmail || '—'}</td>
                       <td>
                         {cvHref ? (
-                          <a className="analytics-cv-link" target="_blank" rel="noreferrer" href={cvHref}>
+                          <button
+                            type="button"
+                            className="analytics-cv-link"
+                            aria-label={`${t('View CV')} · ${name}`}
+                            onClick={() => setCvPreviewTarget({ row, name })}
+                          >
                             <FileText size={14} aria-hidden="true" />
-                            <span>PDF</span>
-                            <ExternalLink size={12} aria-hidden="true" />
-                          </a>
+                            <span>{t('View CV')}</span>
+                          </button>
                         ) : (
                           <span className="cs-caption">—</span>
                         )}
@@ -403,6 +408,14 @@ export default function CandidateParticipants({ path, query, isCvOnlyJob = false
         </nav>
       )}
 
+      {cvPreviewTarget && (
+        <CvPreviewModal
+          candidateRow={cvPreviewTarget.row}
+          candidateName={cvPreviewTarget.name}
+          onClose={() => setCvPreviewTarget(null)}
+        />
+      )}
+
       {workSampleRow && (
         <WorkSampleModal
           candidateRow={workSampleRow}
@@ -418,6 +431,11 @@ export default function CandidateParticipants({ path, query, isCvOnlyJob = false
           candidateName={candidateLabel(active)}
           onClose={() => setSelected(null)}
           onEvaluated={handleEvaluated}
+          onOpenCv={row => setCvPreviewTarget({ row, name: candidateLabel(row) })}
+          onOpenWorkSample={row => {
+            setSelected(null)
+            setWorkSampleRow(row)
+          }}
           onInvite={(row, draft) => openSingleDecision(row, 'INVITE', draft)}
           onReject={(row, draft) => openSingleDecision(row, 'REJECT', draft)}
           onUpdated={() => { setRowPatches({}); result.refresh() }}
@@ -435,6 +453,8 @@ export default function CandidateParticipants({ path, query, isCvOnlyJob = false
           targets={decisionDialog.targets}
           initialDecision={decisionDialog.initialDecision}
           initialFeedback={decisionDialog.initialFeedback || ''}
+          jobTitle={jobTitle}
+          companyName={companyName}
           onClose={() => setDecisionDialog(null)}
           onCompleted={() => { setSelectedIds([]); setRowPatches({}); result.refresh() }}
         />

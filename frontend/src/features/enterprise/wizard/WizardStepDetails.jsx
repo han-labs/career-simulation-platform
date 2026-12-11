@@ -248,21 +248,6 @@ export default function WizardStepDetails({ state, validation, onChange, onSaveD
             </div>
           )}
         </div>
-
-        <div className="wizard-field">
-          <label htmlFor="wizard-include-exp">{t('Include a Job Experience with this job?')} <span className="text-rose-500">*</span></label>
-          <select
-            id="wizard-include-exp"
-            value={state.includeExperience !== false ? 'yes' : 'no'}
-            onChange={e => updateField('includeExperience', e.target.value === 'yes')}
-          >
-            <option value="yes">{t('Yes — attach a practical Job Experience')}</option>
-            <option value="no">{t('No — standard CV-only application')}</option>
-          </select>
-          <small className="profile-muted">
-            {t('Choose Yes to add practical tasks, rubric, and screening quiz, or No to publish a direct CV application.')}
-          </small>
-        </div>
       </div>
 
       <div
@@ -444,7 +429,7 @@ export default function WizardStepDetails({ state, validation, onChange, onSaveD
             icon={<ArrowRight size={16} />}
             onClick={onContinue}
           >
-            {t('Continue to experience')}
+            {state.includeExperience === false ? t('Continue to preview') : t('Continue to experience')}
           </Button>
         </div>
       </div>

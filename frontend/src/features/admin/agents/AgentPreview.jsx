@@ -31,14 +31,18 @@ export default function AgentPreview({ owner, agent, selected, hasEdits, onExecu
   useEffect(()=>{alive.current=true;const fence=sequence;return()=>{alive.current=false;fence.current++}},[])
   useEffect(()=>{Promise.resolve().then(refreshList)},[refreshList])
   useEffect(()=>{try{if(chatId)sessionStorage.setItem(selectionKey,chatId);else sessionStorage.removeItem(selectionKey)}catch{/* Server history remains available. */}},[chatId,selectionKey])
-  const load=useCallback(async(before)=>{
-    if(!chatId)return
+  const load=useCallback(async(before,overrideId)=>{
+    const targetId=overrideId??chatId
+    if(!targetId)return
     const token=++sequence.current;setLoading(true)
-    try{const data=await apiRequest(`${base}/${chatId}?limit=50${before?`&before=${before}`:''}`);if(alive.current&&token===sequence.current&&currentChat.current===chatId){setTranscript(data);setError('');setAcceptedRun(current=>data.turns?.some(turn=>turn.execution?.id===current?.execution?.id)?null:current);const latest=data.turns?.at(-1)?.execution;if(latest)onExecution?.(latest)}}
+    try{const data=await apiRequest(`${base}/${targetId}?limit=50${before?`&before=${before}`:''}`);if(alive.current&&token===sequence.current&&currentChat.current===targetId){setTranscript(data);setError('');setAcceptedRun(current=>data.turns?.some(turn=>turn.execution?.id===current?.execution?.id)?null:current);const latest=data.turns?.at(-1)?.execution;if(latest)onExecution?.(latest)}}
     catch(f){if(alive.current&&token===sequence.current){setTranscript(null);setError(f.message)}}finally{if(alive.current&&token===sequence.current)setLoading(false)}
   },[base,chatId,onExecution])
   useEffect(()=>{if(chatId)Promise.resolve().then(()=>load())},[chatId,load])
   const running=transcript?.turns?.map(turn=>turn.execution).find(active) ?? (acceptedRun?.chatId===chatId&&active(acceptedRun.execution)?acceptedRun.execution:null)
+  const isVersionMismatch=Boolean(transcript?.conversation?.configurationId&&selected&&transcript.conversation.configurationId!==selected.id)
+  const selectedUnavailable=Boolean(chatId&&transcript&&!transcript.canSend&&!isVersionMismatch)
+  const composerDisabled=!selected||agent.status==='ARCHIVED'||busy||Boolean(running)||selectedUnavailable
   useEffect(()=>{if(!running)return;const timer=setTimeout(()=>load(),800);return()=>clearTimeout(timer)},[running,load])
   useEffect(()=>{const revalidate=()=>{if(chatId)load()};window.addEventListener('focus',revalidate);return()=>window.removeEventListener('focus',revalidate)},[chatId,load])
   useLayoutEffect(()=>{
@@ -52,11 +56,17 @@ export default function AgentPreview({ owner, agent, selected, hasEdits, onExecu
   async function newChat(){if(!selected)return;await run(async()=>{
     if(!pendingChat.current||pendingChat.current.configurationId!==selected.id)pendingChat.current={requestId:crypto.randomUUID(),configurationId:selected.id}
     const created=await platformCommand(base,pendingChat.current);if(!alive.current)return
-    pendingChat.current=null;pendingMessage.current=null;setAcceptedRun(null);setMessage('');setSent(null);setTranscript(null);setOffset(0);setChatId(created.id);setHistoryOpen(false);if(currentChat.current===created.id)await load();await refreshList()
+    pendingChat.current=null;pendingMessage.current=null;setAcceptedRun(null);setMessage('');setSent(null);setTranscript(null);setOffset(0);currentChat.current=created.id;setChatId(created.id);setHistoryOpen(false);await load(undefined,created.id);await refreshList()
   })}
-  async function send(event){event.preventDefault();if(!chatId||!transcript?.canSend||running||!message.trim()||mutation.current)return
-    const target=chatId, query=message, submittedRevision=draftRevision.current
+  async function send(event){event.preventDefault();if(!selected||agent.status==='ARCHIVED'||selectedUnavailable||running||!message.trim()||mutation.current)return
+    const query=message, submittedRevision=draftRevision.current
     await run(async()=>{setSending(true)
+      let target=chatId
+      if(!target||isVersionMismatch){
+        if(!pendingChat.current||pendingChat.current.configurationId!==selected.id)pendingChat.current={requestId:crypto.randomUUID(),configurationId:selected.id}
+        const created=await platformCommand(base,pendingChat.current);if(!alive.current)return
+        pendingChat.current=null;target=created.id;currentChat.current=created.id;setTranscript(null);setOffset(0);setChatId(created.id)
+      }
       if(!pendingMessage.current||pendingMessage.current.query!==query||pendingMessage.current.chatId!==target)pendingMessage.current={chatId:target,query,requestId:crypto.randomUUID()}
       const requestId=pendingMessage.current.requestId;setSent({key:requestId,query,executionId:null});markSent(requestId)
       let accepted
@@ -66,7 +76,7 @@ export default function AgentPreview({ owner, agent, selected, hasEdits, onExecu
       if(!alive.current||currentChat.current!==target)return
       pendingMessage.current=null;setAcceptedRun({chatId:target,execution:accepted});setSent({key:requestId,query,executionId:accepted.id});if(cleared)setMessage('');setTranscript(current=>current&&({...current,turns:[...current.turns.filter(turn=>turn.execution?.id!==accepted.id),{sequence:current.turns.at(-1)?.sequence+1||1,execution:accepted}]}));onExecution?.(accepted)
       // Acceptance enables Stop immediately; a slow transcript GET must not hold it disabled.
-      load();refreshList()
+      load(undefined,target);refreshList()
     })
   }
   async function lifecycle(){const operation=confirmation,chat=transcript?.conversation;if(!chat)return
@@ -92,12 +102,12 @@ export default function AgentPreview({ owner, agent, selected, hasEdits, onExecu
     </div></div>
       <p className="cs-caption">{t('Saved configuration')} {selected?`v${selected.versionNumber}`:'—'}{version?` · ${t('Chat pinned to')} v${version}`:''}</p>
       {hasEdits&&<p className="cs-caption agent-draft-warning">{t('Unsaved changes are not used in Preview. Save the configuration to test the new settings.')}</p>}
-      {transcript?.conversation?.configurationId&&selected&&transcript.conversation.configurationId!==selected.id&&<p className="cs-caption agent-draft-warning" role="status">{t('This chat uses a different saved version. Start a new chat to test the selected configuration and limits.')}</p>}
+      {isVersionMismatch&&<p className="cs-caption agent-draft-warning" role="status">{t('This chat uses a different saved version. Start a new chat to test the selected configuration and limits.')} <Button type="button" variant="quiet" disabled={busy||agent.status==='ARCHIVED'} onClick={newChat}>{t('Start preview for')} v{selected.versionNumber}</Button></p>}
     </header>
     <div className="agent-chat-viewport">
     <div ref={messages} className="agent-chat-messages" role="log" aria-label={t('Preview messages')} aria-live="polite" aria-relevant="additions text" onScroll={observeScroll}>
       {loading&&!transcript&&<FeedbackPanel kind="loading">{t('Loading conversation...')}</FeedbackPanel>}
-      {!chatId&&!error&&<div className="agent-chat-empty"><h3>{t('Try your saved Agent')}</h3><p>{t('Start a new chat or resume a saved conversation.')}</p></div>}
+      {!chatId&&!error&&<div className="agent-chat-empty"><h3>{t('Try your saved Agent')}</h3><p>{t('Start a new chat or resume a saved conversation.')}</p><Button type="button" variant="primary" disabled={busy||!selected||agent.status==='ARCHIVED'} onClick={newChat}>{t('Start preview chat')}</Button></div>}
       {transcript&&<><article className="agent-message agent-message--agent agent-configured-greeting" aria-label={t('Configured greeting')}><strong>{transcript.agentName}</strong><p className="cs-prose">{transcript.greeting}</p></article>
       {transcript.nextBefore!=null&&<Button disabled={busy||loading||Boolean(running)} onClick={()=>load(transcript.nextBefore)}>{t('Older turns')}</Button>}
       {transcript.turns.map(turn=>turn.sourceUnavailable?<FeedbackPanel key={turn.sequence} kind="warning">{t('Source unavailable')}</FeedbackPanel>:<div key={turn.execution.id} className="agent-chat-turn" data-execution-id={turn.execution.id}><article data-chat-anchor={sent?.executionId===turn.execution.id?sent?.key:undefined} className="agent-message agent-message--user" aria-label={t('Admin message')}><strong>{t('You')}</strong><p className="cs-prose">{turn.execution.inputSnapshot?.query}</p></article><article className="agent-message agent-message--agent" aria-label={t('Agent response')}><strong>{transcript.agentName}</strong><PreviewResult compactSources id={turn.execution.id} execution={turn.execution} reload={()=>load()} showStop={false} showExcerpts={transcript.chat?.showSourceExcerpts!==false}/></article></div>)}
@@ -108,8 +118,8 @@ export default function AgentPreview({ owner, agent, selected, hasEdits, onExecu
     {!following&&<Button className="agent-chat-icon agent-chat-jump" aria-label={t('Jump to latest')} title={t('Jump to latest')} icon={<ArrowDown size={17}/>} onClick={jump}/>}
     </div>
     {(error||listError)&&<FeedbackPanel kind="error" action={<Button disabled={busy} onClick={()=>{load();refreshList()}}>{t('Retry')}</Button>}>{t(error||listError)}</FeedbackPanel>}
-    <div className="agent-chat-bottom"><AgentQuickActions compact kind="admin" disabled={busy||Boolean(running)} onChoose={value=>{edit(value);composer.current?.focus()}}/>
-    <form onSubmit={send} className="agent-chat-composer"><FormField label={t('Message')} required><textarea ref={composer} placeholder={t('Message to Agent')} rows={1} maxLength={2000} disabled={busy||Boolean(running)||!transcript?.canSend} value={message} onChange={e=>edit(e.target.value)} onCompositionStart={()=>{composing.current=true}} onCompositionEnd={()=>{composing.current=false}} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing&&!composing.current&&event.keyCode!==229){event.preventDefault();event.currentTarget.form?.requestSubmit()}}}/></FormField><div className="cs-actions"><Button className="agent-chat-icon agent-chat-send" type="submit" variant="primary" aria-label={t(pendingMessage.current?'Retry send':'Send')} title={t(pendingMessage.current?'Retry send':'Send')} icon={<ArrowUp size={19}/>} busy={sending} disabled={busy||!message.trim()||!transcript?.canSend||Boolean(running)}/>{running&&<Button className="agent-chat-icon" aria-label={t(running.cancellationRequested?'Stopping...':'Stop')} title={t(running.cancellationRequested?'Stopping...':'Stop')} icon={<Square size={13}/>} disabled={busy||running.cancellationRequested} onClick={stop}/>}</div></form></div>
+    <div className="agent-chat-bottom"><AgentQuickActions compact kind="admin" disabled={composerDisabled} onChoose={value=>{edit(value);composer.current?.focus()}}/>
+    <form onSubmit={send} className="agent-chat-composer"><FormField label={t('Message')} required><textarea ref={composer} placeholder={t('Message to Agent')} rows={1} maxLength={2000} disabled={composerDisabled} value={message} onChange={e=>edit(e.target.value)} onCompositionStart={()=>{composing.current=true}} onCompositionEnd={()=>{composing.current=false}} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing&&!composing.current&&event.keyCode!==229){event.preventDefault();event.currentTarget.form?.requestSubmit()}}}/></FormField><div className="cs-actions"><Button className="agent-chat-icon agent-chat-send" type="submit" variant="primary" aria-label={t(pendingMessage.current?'Retry send':'Send')} title={t(pendingMessage.current?'Retry send':'Send')} icon={<ArrowUp size={19}/>} busy={sending} disabled={composerDisabled||!message.trim()}/>{running&&<Button className="agent-chat-icon" aria-label={t(running.cancellationRequested?'Stopping...':'Stop')} title={t(running.cancellationRequested?'Stopping...':'Stop')} icon={<Square size={13}/>} disabled={busy||running.cancellationRequested} onClick={stop}/>}</div></form></div>
     {historyOpen&&<div className="agent-chat-history-overlay"><section ref={historyDrawer} className="agent-chat-history-drawer" role="dialog" aria-modal="true" aria-label={t('Preview conversation history')} onKeyDown={historyKeys}>
       <header><h3>{t('History')}</h3><Button className="agent-chat-icon" aria-label={t('Close history')} title={t('Close history')} icon={<X size={18}/>} onClick={()=>setHistoryOpen(false)}/></header>
       {!list.items.length&&<p>{t('No conversations yet.')}</p>}

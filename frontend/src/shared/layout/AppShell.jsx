@@ -89,7 +89,6 @@ function AppShell() {
           <Link className="brand-link" to="/" aria-label={t('JobVibe home')}>
             <BrandMark />
           </Link>
-          {adminRoute && account?.role === 'ADMIN' && <Link className="admin-header-label" to="/admin">{t('Admin Studio')}</Link>}
 
           {!adminStudio && <nav ref={menuNavigation} id="site-navigation" aria-label={t('Main navigation')} className={`site-nav ${menuOpen ? 'site-nav--open' : ''}`}>
             {account?.role === 'ADMIN' && <NavLink to="/admin" onClick={() => setMenuOpen(false)}>{t('Admin studio')}</NavLink>}

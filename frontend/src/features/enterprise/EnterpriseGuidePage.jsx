@@ -33,7 +33,7 @@ const GUIDE_SECTIONS = [
     title: '2. Manage Recruitment Posts & Job Lifecycle',
     summary: 'Organize active openings, preview candidate-facing pages, hide seasonal posts, or delete unused drafts.',
     steps: [
-      'Click any job row on Recruitment management to reopen the 4-step editor with your existing tasks and rubric.',
+      'Click any job row on Job Posts to reopen the 4-step editor with your existing tasks and rubric.',
       'Use inline actions right on each row to jump straight to Applicants (N), Edit, Preview, Hide/Reopen, or Delete jobs with 0 applicants.',
       'Previously published versions stay protected when candidates have applied—hide closed openings cleanly without losing submission history.',
     ],

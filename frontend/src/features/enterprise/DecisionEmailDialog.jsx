@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, CheckCircle2, FileUp, Mail, Send, Sparkles, XCircle } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { AlertTriangle, Bold, CheckCircle2, FileUp, List, Mail, Send, Sparkles, XCircle } from 'lucide-react'
 import { apiRequest } from '../../shared/api/httpClient.js'
 import { command } from '../../shared/api/coreApi.js'
 import { useI18n } from '../../shared/i18n/useI18n.js'
 import Dialog from '../../shared/ui/Dialog.jsx'
 import Button from '../../shared/ui/Button.jsx'
-import { parseUploadedTemplateFile } from './recruitmentApi.js'
+import { applyTextFormatting, parseUploadedTemplateFile, renderInterpolatedSegments } from './recruitmentApi.js'
+
+const PLACEHOLDERS = ['{{candidateName}}', '{{jobTitle}}', '{{companyName}}', '{{feedback}}']
 
 const FALLBACK_TEMPLATES = {
   INVITE: {
@@ -20,26 +22,46 @@ const FALLBACK_TEMPLATES = {
   },
 }
 
+function InterpolatedText({ text, variables }) {
+  const segments = useMemo(() => renderInterpolatedSegments(text, variables), [text, variables])
+  return (
+    <>
+      {segments.map((seg, idx) =>
+        seg.type === 'var' ? (
+          <mark key={`${seg.token}-${idx}`} className="decision-var-pill">
+            {seg.text}
+          </mark>
+        ) : (
+          <span key={idx}>{seg.text}</span>
+        ),
+      )}
+    </>
+  )
+}
+
 export default function DecisionEmailDialog({
   mode = 'single',
   targets = [],
   initialDecision = 'INVITE',
   initialFeedback = '',
+  jobTitle = '',
+  companyName = '',
   onClose,
   onCompleted,
 }) {
   const { t } = useI18n()
   const fileRef = useRef(null)
+  const customBodyRef = useRef(null)
   const normalizedInitial = initialDecision === 'REJECT' || initialDecision === 'NOT_SUITABLE' ? 'REJECT' : 'INVITE'
   const [decisionKind, setDecisionKind] = useState(normalizedInitial)
+  const [composerMode, setComposerMode] = useState('template')
   const [templates, setTemplates] = useState([])
   const [selectedTemplateId, setSelectedTemplateId] = useState('')
   const [emailConfig, setEmailConfig] = useState(null)
   const [feedbackNote, setFeedbackNote] = useState(initialFeedback || '')
+  const [aiSuggestion, setAiSuggestion] = useState('')
   const [subject, setSubject] = useState(FALLBACK_TEMPLATES[normalizedInitial].subject)
-  const [body, setBody] = useState(() =>
-    FALLBACK_TEMPLATES[normalizedInitial].body.replace('{{feedback}}', initialFeedback || '').trim(),
-  )
+  const [body, setBody] = useState(FALLBACK_TEMPLATES[normalizedInitial].body)
   const [sendEmail, setSendEmail] = useState(true)
   const [busy, setBusy] = useState(false)
   const [draftingAi, setDraftingAi] = useState(false)
@@ -47,6 +69,7 @@ export default function DecisionEmailDialog({
   const [result, setResult] = useState(null)
 
   const singleTarget = mode === 'single' ? targets[0] : null
+  const previewTarget = singleTarget || targets[0] || null
   const matchingTemplates = templates.filter(tpl => tpl.templateType === decisionKind)
 
   useEffect(() => {
@@ -64,34 +87,63 @@ export default function DecisionEmailDialog({
       if (def) {
         setSelectedTemplateId(def.id)
         setSubject(def.subjectTemplate || '')
-        setBody((def.bodyTemplate || '').replaceAll('{{feedback}}', initialFeedback || '').trim())
+        setBody(def.bodyTemplate || '')
       }
     })
     return () => controller.abort()
-  }, [normalizedInitial, initialFeedback])
+  }, [normalizedInitial])
 
   function applyDecisionKind(nextDecision) {
     setDecisionKind(nextDecision)
-    const note = feedbackNote.trim()
+    setAiSuggestion('')
     const def = templates.find(item => item.templateType === nextDecision && item.defaultTemplate)
       || templates.find(item => item.templateType === nextDecision)
     if (def) {
       setSelectedTemplateId(def.id)
       setSubject(def.subjectTemplate || '')
-      setBody((def.bodyTemplate || '').replaceAll('{{feedback}}', note).trim())
+      setBody(def.bodyTemplate || '')
     } else {
       setSelectedTemplateId('')
       setSubject(FALLBACK_TEMPLATES[nextDecision].subject)
-      setBody(FALLBACK_TEMPLATES[nextDecision].body.replaceAll('{{feedback}}', note).trim())
+      setBody(FALLBACK_TEMPLATES[nextDecision].body)
     }
   }
 
   function applyTemplateChoice(tplId) {
     setSelectedTemplateId(tplId)
     const match = templates.find(item => item.id === tplId)
-    if (!match) return
-    setSubject(match.subjectTemplate || '')
-    setBody((match.bodyTemplate || '').replaceAll('{{feedback}}', feedbackNote.trim()).trim())
+    if (match) {
+      setSubject(match.subjectTemplate || '')
+      setBody(match.bodyTemplate || '')
+    } else {
+      setSubject(FALLBACK_TEMPLATES[decisionKind].subject)
+      setBody(FALLBACK_TEMPLATES[decisionKind].body)
+    }
+  }
+
+  function switchComposerMode(nextMode) {
+    setComposerMode(nextMode)
+    if (nextMode === 'custom') {
+      const note = feedbackNote.trim()
+      if (note && body.includes('{{feedback}}')) {
+        setBody(prev => prev.replaceAll('{{feedback}}', note))
+      }
+    }
+  }
+
+  function insertToken(token) {
+    const el = customBodyRef.current
+    const current = body || ''
+    const start = el && typeof el.selectionStart === 'number' ? el.selectionStart : current.length
+    const end = el && typeof el.selectionEnd === 'number' ? el.selectionEnd : current.length
+    const next = current.slice(0, start) + token + current.slice(end)
+    setBody(next)
+    window.requestAnimationFrame(() => {
+      if (!customBodyRef.current) return
+      customBodyRef.current.focus()
+      const pos = start + token.length
+      customBodyRef.current.setSelectionRange(pos, pos)
+    })
   }
 
   async function handleUploadTemplateFile(file) {
@@ -101,6 +153,7 @@ export default function DecisionEmailDialog({
       if (parsed.subject) setSubject(parsed.subject)
       setBody(parsed.body)
       setSelectedTemplateId('')
+      setComposerMode('custom')
     } catch {
       setError(t('Could not read the uploaded template file.'))
     }
@@ -115,18 +168,25 @@ export default function DecisionEmailDialog({
         `/v2/enterprise/applications/${encodeURIComponent(singleTarget.reference)}/feedback-draft`,
         { hrDecision: decisionKind === 'INVITE' ? 'SHORTLISTED' : 'NOT_SUITABLE' },
       )
-      const draft = updated?.feedbackDraft || ''
-      if (draft) setFeedbackNote(draft)
-      if (body.includes('{{feedback}}')) {
-        setBody(body.replaceAll('{{feedback}}', draft).trim())
-      } else {
-        setBody(current => `${current.trimEnd()}\n\n${draft}`.trim())
-      }
+      setAiSuggestion(updated?.feedbackDraft || '')
     } catch (failure) {
       setError(failure.message || t('Could not draft feedback.'))
     } finally {
       setDraftingAi(false)
     }
+  }
+
+  function insertAiSuggestionIntoEmail() {
+    const clean = aiSuggestion.trim()
+    if (!clean) return
+    setFeedbackNote(clean)
+    if (composerMode === 'custom') {
+      setBody(prev => {
+        if (prev.includes('{{feedback}}')) return prev.replaceAll('{{feedback}}', clean).trim()
+        return `${prev.trimEnd()}\n\n${clean}`.trim()
+      })
+    }
+    setAiSuggestion('')
   }
 
   async function handleSubmit(event) {
@@ -137,10 +197,14 @@ export default function DecisionEmailDialog({
     try {
       const apiDecision = decisionKind === 'INVITE' ? 'SHORTLISTED' : 'NOT_SUITABLE'
       const cleanSubject = subject.trim().slice(0, 300)
-      const cleanBody = body.trim().slice(0, 10000)
-      const cleanBodyWithoutToken = cleanBody.replaceAll('{{feedback}}', '').trim()
-      const feedbackText = (feedbackNote.trim() || cleanBodyWithoutToken || cleanSubject).slice(0, 5000)
-      const resolvedCustomBody = feedbackNote.trim() ? cleanBody : (cleanBodyWithoutToken || cleanSubject)
+      const note = feedbackNote.trim()
+      const hydratedBody = note
+        ? body.replaceAll('{{feedback}}', note)
+        : body.replaceAll('{{feedback}}', '')
+      const cleanBody = hydratedBody.replace(/\n{3,}/g, '\n\n').trim().slice(0, 10000)
+      const feedbackText = (note || body.replaceAll('{{feedback}}', '').trim() || cleanSubject).slice(0, 5000)
+      const resolvedCustomBody = cleanBody || cleanSubject
+      const resolvedTemplateId = composerMode === 'template' ? (selectedTemplateId || null) : null
 
       if (mode === 'bulk') {
         const res = await command('/v2/enterprise/applications/bulk-decision', {
@@ -148,7 +212,7 @@ export default function DecisionEmailDialog({
           decision: apiDecision,
           feedbackText,
           sendEmail,
-          templateId: selectedTemplateId || null,
+          templateId: resolvedTemplateId,
           customSubject: cleanSubject,
           customBody: resolvedCustomBody,
         })
@@ -160,7 +224,7 @@ export default function DecisionEmailDialog({
             decision: apiDecision,
             feedbackText,
             sendEmail,
-            templateId: selectedTemplateId || null,
+            templateId: resolvedTemplateId,
             customSubject: cleanSubject,
             customBody: resolvedCustomBody,
           },
@@ -176,6 +240,13 @@ export default function DecisionEmailDialog({
   }
 
   const emailNotConfigured = emailConfig && (!emailConfig.configured || emailConfig.provider === 'DISABLED' || emailConfig.provider === 'NONE')
+
+  const previewVariables = useMemo(() => ({
+    candidateName: previewTarget?.applicantName || previewTarget?.displayName || t('Candidate'),
+    jobTitle: previewTarget?.targetRole || previewTarget?.scenarioTitle || jobTitle || t('Target Role'),
+    companyName: previewTarget?.companyName || companyName || t('Hiring Team'),
+    feedback: feedbackNote.trim() || t('Optional feedback note'),
+  }), [previewTarget, jobTitle, companyName, feedbackNote, t])
 
   return (
     <Dialog
@@ -206,31 +277,31 @@ export default function DecisionEmailDialog({
           ? (emailFailedCount > 0 || failedCount > 0 ? 'FAILED' : sentCount > 0 ? 'SENT' : 'IN_APP_ONLY')
           : (result.emailStatus || 'IN_APP_ONLY')
         return (
-        <div className="enterprise-modal-form">
-          <div className={effectiveEmailStatus === 'FAILED' ? 'wizard-warning-box' : 'enterprise-form-success'}>
-            {effectiveEmailStatus === 'FAILED' ? <AlertTriangle size={18} aria-hidden="true" /> : <CheckCircle2 size={18} aria-hidden="true" />}
-            <div>
-              <strong>
-                {effectiveEmailStatus === 'SENT'
-                  ? t('Real email sent and in-app notification delivered.')
-                  : effectiveEmailStatus === 'FAILED'
-                    ? t('In-app notification delivered, but external email delivery failed.')
-                    : t('Decision saved and in-app notification delivered to candidate.')}
-              </strong>
-              {result.emailError && <p style={{ margin: '4px 0 0', fontSize: '0.85rem' }}>{result.emailError}</p>}
-              {mode === 'bulk' && Number.isFinite(succeededCount) && (
-                <p style={{ margin: '4px 0 0', fontSize: '0.85rem' }}>
-                  {t('Processed')}: {succeededCount} / {totalCount}
-                  {sentCount > 0 ? ` · ${t('Email sent')}: ${sentCount}` : ''}
-                  {failedCount > 0 ? ` · ${t('Some candidates failed to process.')} (${failedCount})` : ''}
-                </p>
-              )}
+          <div className="enterprise-modal-form">
+            <div className={effectiveEmailStatus === 'FAILED' ? 'wizard-warning-box' : 'enterprise-form-success'}>
+              {effectiveEmailStatus === 'FAILED' ? <AlertTriangle size={18} aria-hidden="true" /> : <CheckCircle2 size={18} aria-hidden="true" />}
+              <div>
+                <strong>
+                  {effectiveEmailStatus === 'SENT'
+                    ? t('Real email sent and in-app notification delivered.')
+                    : effectiveEmailStatus === 'FAILED'
+                      ? t('In-app notification delivered, but external email delivery failed.')
+                      : t('Decision saved and in-app notification delivered to candidate.')}
+                </strong>
+                {result.emailError && <p style={{ margin: '4px 0 0', fontSize: '0.85rem' }}>{result.emailError}</p>}
+                {mode === 'bulk' && Number.isFinite(succeededCount) && (
+                  <p style={{ margin: '4px 0 0', fontSize: '0.85rem' }}>
+                    {t('Processed')}: {succeededCount} / {totalCount}
+                    {sentCount > 0 ? ` · ${t('Email sent')}: ${sentCount}` : ''}
+                    {failedCount > 0 ? ` · ${t('Some candidates failed to process.')} (${failedCount})` : ''}
+                  </p>
+                )}
+              </div>
+            </div>
+            <div className="enterprise-modal-actions">
+              <Button type="button" variant="primary" onClick={onClose}>{t('Done')}</Button>
             </div>
           </div>
-          <div className="enterprise-modal-actions">
-            <Button type="button" variant="primary" onClick={onClose}>{t('Done')}</Button>
-          </div>
-        </div>
         )
       })() : (
         <form onSubmit={handleSubmit} className="enterprise-modal-form">
@@ -259,44 +330,150 @@ export default function DecisionEmailDialog({
             </button>
           </div>
 
-          <div className="enterprise-modal-grid2">
-            <label className="cs-field">
-              <span>{t('Saved email template')}</span>
-              <select value={selectedTemplateId} onChange={e => applyTemplateChoice(e.target.value)}>
-                <option value="">{t('Custom message / starter copy')}</option>
-                {matchingTemplates.map(tpl => (
-                  <option key={tpl.id} value={tpl.id}>{tpl.name}</option>
-                ))}
-              </select>
-            </label>
-            <div className="enterprise-decision-tools">
-              <input
-                ref={fileRef}
-                type="file"
-                accept=".txt,.html,.htm"
-                style={{ display: 'none' }}
-                onChange={e => handleUploadTemplateFile(e.target.files?.[0])}
-              />
-              <Button type="button" icon={<FileUp size={14} />} onClick={() => fileRef.current?.click()}>
-                {t('Upload .txt / .html')}
-              </Button>
-              {mode === 'single' && (
-                <Button type="button" icon={<Sparkles size={14} />} busy={draftingAi} onClick={handleGenerateAi}>
-                  {t('Draft feedback with AI')}
-                </Button>
-              )}
+          <div className="decision-mode-bar">
+            <div className="wizard-mode-pills" role="tablist" aria-label={t('Email composer mode')}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={composerMode === 'template'}
+                className={`wizard-mode-pill${composerMode === 'template' ? ' is-active' : ''}`}
+                onClick={() => switchComposerMode('template')}
+              >
+                {t('Use Email Template')}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={composerMode === 'custom'}
+                className={`wizard-mode-pill${composerMode === 'custom' ? ' is-active' : ''}`}
+                onClick={() => switchComposerMode('custom')}
+              >
+                {t('Write Custom Message')}
+              </button>
             </div>
+            {mode === 'single' && (
+              <Button type="button" icon={<Sparkles size={14} />} busy={draftingAi} onClick={handleGenerateAi}>
+                {t('Generate AI feedback')}
+              </Button>
+            )}
           </div>
 
-          <label className="cs-field">
-            <span>{t('Email subject')}</span>
-            <input required maxLength={240} value={subject} onChange={e => setSubject(e.target.value)} />
-          </label>
+          {aiSuggestion && (
+            <div className="evidence-ai-suggestion-card" role="region" aria-label={t('AI Feedback Suggestion')}>
+              <div className="evidence-ai-suggestion-head">
+                <strong>
+                  <Sparkles size={14} aria-hidden="true" /> {t('AI Feedback Suggestion')}
+                </strong>
+              </div>
+              <p>{aiSuggestion}</p>
+              <div className="evidence-ai-suggestion-actions">
+                <Button type="button" variant="secondary" onClick={insertAiSuggestionIntoEmail}>
+                  {t('Insert into email')}
+                </Button>
+                <Button type="button" variant="quiet" onClick={() => setAiSuggestion('')}>
+                  {t('Dismiss')}
+                </Button>
+              </div>
+            </div>
+          )}
 
-          <label className="cs-field">
-            <span>{t('Message content')}</span>
-            <textarea required rows={7} value={body} onChange={e => setBody(e.target.value)} />
-          </label>
+          {composerMode === 'template' ? (
+            <div className="enterprise-modal-grid2">
+              <label className="cs-field">
+                <span>{t('Saved email template')}</span>
+                <select value={selectedTemplateId} onChange={e => applyTemplateChoice(e.target.value)}>
+                  <option value="">{t('Starter template')}</option>
+                  {matchingTemplates.map(tpl => (
+                    <option key={tpl.id} value={tpl.id}>
+                      {tpl.name}{tpl.defaultTemplate ? ` (${t('Default')})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="cs-field">
+                <span>{t('Candidate feedback note')}</span>
+                <textarea
+                  rows={2}
+                  value={feedbackNote}
+                  maxLength={500}
+                  placeholder={t('Optional personalized note inserted at {{feedback}}')}
+                  onChange={e => setFeedbackNote(e.target.value)}
+                />
+              </label>
+            </div>
+          ) : (
+            <>
+              <div className="enterprise-decision-tools" style={{ justifyContent: 'space-between' }}>
+                <div className="enterprise-tpl-chips">
+                  <button
+                    type="button"
+                    className="enterprise-tpl-fmt-btn"
+                    aria-label={t('Bold')}
+                    onClick={() => applyTextFormatting(customBodyRef.current, body, setBody, 'bold')}
+                  >
+                    <Bold size={13} aria-hidden="true" />
+                    <span>{t('Bold')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="enterprise-tpl-fmt-btn"
+                    aria-label={t('Bullets')}
+                    onClick={() => applyTextFormatting(customBodyRef.current, body, setBody, 'bullets')}
+                  >
+                    <List size={13} aria-hidden="true" />
+                    <span>{t('Bullets')}</span>
+                  </button>
+                  {PLACEHOLDERS.map(token => (
+                    <button key={token} type="button" className="enterprise-tpl-chip" onClick={() => insertToken(token)}>
+                      {token}
+                    </button>
+                  ))}
+                </div>
+                <div>
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept=".txt,.html,.htm"
+                    style={{ display: 'none' }}
+                    onChange={e => handleUploadTemplateFile(e.target.files?.[0])}
+                  />
+                  <Button type="button" icon={<FileUp size={14} />} onClick={() => fileRef.current?.click()}>
+                    {t('Upload .txt / .html')}
+                  </Button>
+                </div>
+              </div>
+
+              <label className="cs-field">
+                <span>{t('Email subject')}</span>
+                <input required maxLength={240} value={subject} onChange={e => setSubject(e.target.value)} />
+              </label>
+
+              <label className="cs-field">
+                <span>{t('Message content')}</span>
+                <textarea ref={customBodyRef} required rows={6} value={body} onChange={e => setBody(e.target.value)} />
+              </label>
+            </>
+          )}
+
+          <section className="decision-preview-card" aria-label={t('Live Email Preview')}>
+            <div className="decision-preview-head">
+              <strong>{t('Live Email Preview')}</strong>
+              {mode === 'bulk' && (
+                <span className="cs-caption">
+                  {t('Sample shown for first selected applicant')}
+                </span>
+              )}
+            </div>
+            <div className="decision-preview-subject">
+              <span className="cs-caption">{t('Subject')}: </span>
+              <strong>
+                <InterpolatedText text={subject} variables={previewVariables} />
+              </strong>
+            </div>
+            <div className="decision-preview-body">
+              <InterpolatedText text={body} variables={previewVariables} />
+            </div>
+          </section>
 
           <label className="enterprise-check-inline">
             <input type="checkbox" checked={sendEmail} onChange={e => setSendEmail(e.target.checked)} />

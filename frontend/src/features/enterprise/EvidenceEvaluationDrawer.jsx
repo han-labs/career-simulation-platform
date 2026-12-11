@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ExternalLink, FileText, MailPlus, ShieldCheck, Sparkles, XCircle } from 'lucide-react'
+import { FileText, MailPlus, ShieldCheck, Sparkles, XCircle } from 'lucide-react'
 import { apiRequest } from '../../shared/api/httpClient.js'
 import { command } from '../../shared/api/coreApi.js'
 import { useI18n } from '../../shared/i18n/useI18n.js'
@@ -22,11 +22,52 @@ const STAGE_OPTIONS = [
   ['NOT_SUITABLE', 'Not suitable'],
 ]
 
+function MatchDonut({ percent, label }) {
+  const { t } = useI18n()
+  const safePercent = Math.max(0, Math.min(100, Number(percent) || 0))
+  const radius = 34
+  const circumference = 2 * Math.PI * radius
+  const dashOffset = circumference - (safePercent / 100) * circumference
+  const toneClass =
+    safePercent >= 70
+      ? 'evidence-donut--high'
+      : safePercent >= 45
+        ? 'evidence-donut--medium'
+        : 'evidence-donut--low'
+
+  return (
+    <div
+      className={`evidence-donut ${toneClass}`}
+      role="img"
+      aria-label={`${label}: ${safePercent}%`}
+    >
+      <svg viewBox="0 0 88 88" className="evidence-donut-svg" aria-hidden="true">
+        <circle className="evidence-donut-track" cx="44" cy="44" r={radius} />
+        <circle
+          className="evidence-donut-arc"
+          cx="44"
+          cy="44"
+          r={radius}
+          strokeDasharray={circumference}
+          strokeDashoffset={dashOffset}
+          transform="rotate(-90 44 44)"
+        />
+      </svg>
+      <div className="evidence-donut-center">
+        <strong>{safePercent}%</strong>
+        <span>{t('CV match')}</span>
+      </div>
+    </div>
+  )
+}
+
 export default function EvidenceEvaluationDrawer({
   candidateRow,
   candidateName,
   onClose,
   onEvaluated,
+  onOpenCv,
+  onOpenWorkSample,
   onInvite,
   onReject,
   onUpdated,
@@ -36,6 +77,7 @@ export default function EvidenceEvaluationDrawer({
   const activeRef = candidateRow?.reference || null
   const [evalState, setEvalState] = useState({ ref: null, data: null, error: '' })
   const [draftState, setDraftState] = useState({ ref: null, feedback: null, stage: null })
+  const [aiSuggestion, setAiSuggestion] = useState({ ref: null, text: '' })
   const [actionState, setActionState] = useState({ ref: null, error: '', notice: '' })
   const [sendEmail, setSendEmail] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -76,6 +118,7 @@ export default function EvidenceEvaluationDrawer({
     : (evaluation?.feedbackDraft || '')
   const error = (actionState.ref === activeRef && actionState.error) || (evalState.ref === activeRef ? evalState.error : '')
   const saveNotice = actionState.ref === activeRef ? actionState.notice : ''
+  const currentSuggestion = aiSuggestion.ref === activeRef ? aiSuggestion.text : ''
 
   const cvHref = getCandidateCvHref(candidateRow)
   const attemptNum = evaluation?.attemptNumber || candidateRow.attemptNumber || 1
@@ -115,12 +158,12 @@ export default function EvidenceEvaluationDrawer({
         `/v2/enterprise/applications/${encodeURIComponent(activeRef)}/feedback-draft`,
         { hrDecision },
       )
-      setEvalState({ ref: activeRef, data: updated, error: '' })
-      setDraftState(prev => ({
+      setEvalState(prev => ({
         ref: activeRef,
-        stage: prev.ref === activeRef ? prev.stage : null,
-        feedback: updated.feedbackDraft || '',
+        data: prev.ref === activeRef && prev.data ? { ...prev.data, ...updated, feedbackDraft: prev.data.feedbackDraft } : updated,
+        error: '',
       }))
+      setAiSuggestion({ ref: activeRef, text: updated.feedbackDraft || '' })
     } catch (failure) {
       setActionState({ ref: activeRef, error: failure.message || t('Could not draft feedback.'), notice: '' })
     } finally {
@@ -167,38 +210,39 @@ export default function EvidenceEvaluationDrawer({
     >
       <div style={{ display: 'grid', gap: 16 }}>
         <div className="evidence-drawer-header">
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
-            {resubmitted && (
-              <span className="evidence-attempt-badge">
-                {t('Re-applied')} #{attemptNum}
-              </span>
-            )}
-            <span className="cs-caption">{t('Submitted')}: {submittedDate}</span>
-            {cvHref && (
-              <a
-                className="cs-button cs-button--secondary"
-                target="_blank"
-                rel="noreferrer"
-                href={cvHref}
-              >
-                <FileText size={15} aria-hidden="true" />
-                <span>{t('View original CV (PDF)')}</span>
-                <ExternalLink size={13} aria-hidden="true" />
-              </a>
-            )}
-          </div>
+          <div className="evidence-drawer-toprow">
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+              {resubmitted && (
+                <span className="evidence-attempt-badge">
+                  {t('Re-applied')} #{attemptNum}
+                </span>
+              )}
+              <span className="cs-caption">{t('Submitted')}: {submittedDate}</span>
+              {cvHref && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  icon={<FileText size={15} />}
+                  onClick={() => (onOpenCv ? onOpenCv(candidateRow) : window.open(cvHref, '_blank', 'noreferrer'))}
+                >
+                  {t('View CV')}
+                </Button>
+              )}
+            </div>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
             <select
               aria-label={t('Application status')}
+              className="evidence-stage-select"
               value={reviewStage}
               onChange={e => handleStageChange(e.target.value)}
-              style={{ minHeight: 40, padding: '6px 10px', borderRadius: 8, border: '1px solid #cbd5e1' }}
             >
               {STAGE_OPTIONS.map(([val, lbl]) => (
                 <option key={val} value={val}>{t(lbl)}</option>
               ))}
             </select>
+          </div>
+
+          <div className="evidence-drawer-actions-row">
             {(candidateRow.canInvite !== false) && (
               <Button variant="primary" icon={<MailPlus size={16} />} onClick={() => onInvite(candidateRow, feedbackText)}>
                 {t('Invite to interview')}
@@ -263,46 +307,55 @@ export default function EvidenceEvaluationDrawer({
           {/* Pillar 1: CV-JD Match */}
           {!loading && (
             <section className="evidence-panel">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div className="evidence-panel-head">
                 <h3>{t('1. CV–JD Match (Reference)')}</h3>
-                <strong>{evaluation?.cvMatchPercent != null ? `${evaluation.cvMatchPercent}%` : '—'}</strong>
+                {evaluation?.fitSignal && (
+                  <span className={`evidence-signal-pill evidence-signal-pill--${String(evaluation.fitSignal).toLowerCase()}`}>
+                    {t(FIT_SIGNAL_LABELS[evaluation.fitSignal] || evaluation.fitSignal)}
+                  </span>
+                )}
               </div>
-              {evaluation?.cvMatchPercent != null && (
-                <div className="evidence-match-bar">
-                  <div className="evidence-match-fill" style={{ width: `${evaluation.cvMatchPercent}%` }} />
+              <div className="evidence-pillar1-layout">
+                {evaluation?.cvMatchPercent != null ? (
+                  <MatchDonut percent={evaluation.cvMatchPercent} label={t('1. CV–JD Match (Reference)')} />
+                ) : (
+                  <span className="cs-caption">—</span>
+                )}
+                <div className="evidence-skills-split">
+                  {evaluation?.cvMatchBreakdown?.matchedOnCv?.length > 0 && (
+                    <div>
+                      <strong style={{ fontSize: '0.825rem' }}>{t('Matched on CV')}</strong>
+                      <div className="evidence-chip-list">
+                        {evaluation.cvMatchBreakdown.matchedOnCv.map((item, idx) => (
+                          <span key={idx} className="evidence-chip evidence-chip--match">{item}</span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {evaluation?.cvMatchBreakdown?.missingOnCvOrVerifyInWorkSample?.length > 0 && (
+                    <div>
+                      <strong style={{ fontSize: '0.825rem' }}>{t('Verify in work sample / interview')}</strong>
+                      <div className="evidence-chip-list">
+                        {evaluation.cvMatchBreakdown.missingOnCvOrVerifyInWorkSample.map((item, idx) => (
+                          <span key={idx} className="evidence-chip evidence-chip--gap">{item}</span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
-              )}
-              <div className="evidence-skills-split">
-                {evaluation?.cvMatchBreakdown?.matchedOnCv?.length > 0 && (
-                  <div>
-                    <strong style={{ fontSize: '0.825rem' }}>{t('Matched on CV')}</strong>
-                    <div className="evidence-chip-list">
-                      {evaluation.cvMatchBreakdown.matchedOnCv.map((item, idx) => (
-                        <span key={idx} className="evidence-chip evidence-chip--match">{item}</span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                {evaluation?.cvMatchBreakdown?.missingOnCvOrVerifyInWorkSample?.length > 0 && (
-                  <div>
-                    <strong style={{ fontSize: '0.825rem' }}>{t('Verify in work sample / interview')}</strong>
-                    <div className="evidence-chip-list">
-                      {evaluation.cvMatchBreakdown.missingOnCvOrVerifyInWorkSample.map((item, idx) => (
-                        <span key={idx} className="evidence-chip evidence-chip--gap">{item}</span>
-                      ))}
-                    </div>
-                  </div>
-                )}
               </div>
             </section>
           )}
 
-          {/* Pillar 2: Job Explore Summary + Verbatim Original Candidate Work Right Underneath */}
+          {/* Pillar 2: Job Explore Summary + Collapsible Original Candidate Work */}
           <section className="evidence-panel">
             <h3>{t('2. Candidate work sample (Original)')}</h3>
             <p className="cs-caption" style={{ margin: 0 }}>
               {t('Completed tasks')}: {candidateRow.finalizedTasks ?? 0} / {candidateRow.requiredTasks ?? 0}
             </p>
+            {evaluation?.workTakeaway && (
+              <p className="evidence-quiz-takeaway">{evaluation.workTakeaway}</p>
+            )}
             {evaluation?.objectiveWorkSummary?.length > 0 && (
               <ul style={{ margin: 0, paddingLeft: 18, fontSize: '0.875rem', color: '#1e293b' }}>
                 {evaluation.objectiveWorkSummary.map((line, idx) => <li key={idx}>{line}</li>)}
@@ -316,7 +369,12 @@ export default function EvidenceEvaluationDrawer({
                 {item.gapNote && <p className="cs-caption" style={{ margin: '4px 0 0' }}>{item.gapNote}</p>}
               </div>
             ))}
-            <OriginalWorkBlocks originalWorkSample={evaluation?.originalWorkSample || []} showQuiz={false} />
+            <details className="evidence-toggle">
+              <summary>{t('View detailed candidate answers')}</summary>
+              <div className="evidence-toggle-body">
+                <OriginalWorkBlocks originalWorkSample={evaluation?.originalWorkSample || []} showQuiz={false} />
+              </div>
+            </details>
             {evaluation?.suggestedInterviewQuestions?.length > 0 && (
               <div>
                 <strong style={{ fontSize: '0.825rem' }}>{t('Suggested interview probes')}</strong>
@@ -329,14 +387,26 @@ export default function EvidenceEvaluationDrawer({
 
           {/* Pillar 3: Quick Screening Quiz */}
           <section className="evidence-panel">
-            <h3>{t('3. Quick screening quiz')}</h3>
+            <div className="evidence-panel-head">
+              <h3>{t('3. Quick screening quiz')}</h3>
+              {onOpenWorkSample && candidateRow.hasExploreWork !== false && (
+                <Button type="button" variant="quiet" onClick={() => onOpenWorkSample(candidateRow)}>
+                  {t('Open work modal')}
+                </Button>
+              )}
+            </div>
             {evaluation?.quizTakeaway && (
               <p className="evidence-quiz-takeaway">{evaluation.quizTakeaway}</p>
             )}
-            <QuizAnswersBlocks
-              quizAnswers={evaluation?.quizAnswers}
-              emptyMessage={t('Availability, interview schedule preferences, and candidate questions for HR.')}
-            />
+            <details className="evidence-toggle">
+              <summary>{t('View detailed quiz responses')}</summary>
+              <div className="evidence-toggle-body">
+                <QuizAnswersBlocks
+                  quizAnswers={evaluation?.quizAnswers}
+                  emptyMessage={t('Availability, interview schedule preferences, and candidate questions for HR.')}
+                />
+              </div>
+            </details>
           </section>
 
           {integritySection}
@@ -348,11 +418,44 @@ export default function EvidenceEvaluationDrawer({
                 <input type="checkbox" checked={sendEmail} onChange={e => setSendEmail(e.target.checked)} />
                 <span>{t('Send feedback email with learning suggestions')}</span>
               </label>
-              <div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
                 <Button type="button" icon={<Sparkles size={15} />} busy={busy} onClick={handleDraftWithAi}>
                   {t('Draft feedback with AI')}
                 </Button>
               </div>
+              {currentSuggestion && (
+                <div className="evidence-ai-suggestion-card" role="region" aria-label={t('AI Feedback Suggestion')}>
+                  <div className="evidence-ai-suggestion-head">
+                    <strong>
+                      <Sparkles size={14} aria-hidden="true" /> {t('AI Feedback Suggestion')}
+                    </strong>
+                  </div>
+                  <p>{currentSuggestion}</p>
+                  <div className="evidence-ai-suggestion-actions">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => {
+                        setDraftState(prev => ({
+                          ref: activeRef,
+                          stage: prev.ref === activeRef ? prev.stage : null,
+                          feedback: currentSuggestion,
+                        }))
+                        setAiSuggestion({ ref: activeRef, text: '' })
+                      }}
+                    >
+                      {t('Use in email / Add to feedback')}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="quiet"
+                      onClick={() => setAiSuggestion({ ref: activeRef, text: '' })}
+                    >
+                      {t('Dismiss')}
+                    </Button>
+                  </div>
+                </div>
+              )}
               <textarea
                 rows={4}
                 aria-label={t('Feedback draft')}

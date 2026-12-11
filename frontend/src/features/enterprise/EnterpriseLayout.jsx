@@ -20,7 +20,7 @@ function isMobileViewport() {
 }
 
 const navItems = [
-  { to: '/enterprise', label: 'Recruitment management', icon: <Briefcase size={18} />, end: true },
+  { to: '/enterprise', label: 'Job Posts', icon: <Briefcase size={18} />, end: true },
   { to: '/enterprise/analytics', label: 'Candidates & evaluation', icon: <Users size={18} /> },
   { to: '/enterprise/profile', label: 'Company profile', icon: <Building2 size={18} /> },
 ]

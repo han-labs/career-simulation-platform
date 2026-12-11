@@ -4,7 +4,7 @@ import { useI18n } from '../i18n/useI18n.js'
 
 const jobs = { label: 'Jobs', to: '/simulations' }
 const quizzes = { label: 'Career quizzes', to: '/assessment' }
-const enterprise = { label: 'Enterprise workspace', to: '/enterprise' }
+const enterprise = { label: 'Job Posts', to: '/enterprise' }
 const admin = { label: 'Admin studio', to: '/admin' }
 const profile = { label: 'My profile', to: '/dashboard' }
 

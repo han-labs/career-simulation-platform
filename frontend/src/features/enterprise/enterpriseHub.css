@@ -195,6 +195,21 @@
   white-space: nowrap;
 }
 
+.enterprise-th-num,
+.enterprise-td-index {
+  width: 44px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: #64748b;
+  font-weight: 600;
+}
+
+.enterprise-th-applicants,
+.enterprise-td-applicants {
+  text-align: center;
+  white-space: nowrap;
+}
+
 .enterprise-th-actions {
   text-align: right;
   width: 1%;
@@ -227,25 +242,28 @@
   color: #991b1b;
 }
 
-.enterprise-applicant-link {
+.enterprise-applicant-count {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  min-width: 38px;
   min-height: 36px;
-  padding: 5px 12px;
+  padding: 4px 12px;
   border-radius: 999px;
-  background: #eaf5fd;
-  font-size: 0.85rem;
-  font-weight: 600;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  font-size: 0.875rem;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: #0072bd;
+  color: #1d4ed8;
   text-decoration: none;
-  white-space: nowrap;
 }
 
-.enterprise-applicant-link:hover {
-  background: #d7ecfb;
-  text-decoration: underline;
+.enterprise-applicant-count:hover,
+.enterprise-applicant-count:focus-visible {
+  background: #dbeafe;
+  border-color: #2563eb;
+  color: #103458;
 }
 
 .enterprise-actions-cell {
@@ -413,42 +431,45 @@
   text-decoration: underline;
 }
 
-.enterprise-inline-btn {
+.enterprise-icon-action-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  min-height: 34px;
-  padding: 5px 10px;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  min-height: 38px;
+  padding: 0;
   border-radius: 8px;
   border: 1px solid #cbd5e1;
   background: #ffffff;
-  color: #1e293b;
-  font-size: 0.8125rem;
-  font-weight: 600;
+  color: #334155;
   text-decoration: none;
   cursor: pointer;
-  white-space: nowrap;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
-.enterprise-inline-btn:hover:not(:disabled) {
-  background: #f0f7ff;
-  border-color: #93c5fd;
-  color: #0d2444;
+.enterprise-icon-action-btn:hover:not(:disabled),
+.enterprise-icon-action-btn:focus-visible {
+  background: #eff6ff;
+  border-color: #2563eb;
+  color: #103458;
 }
 
-.enterprise-inline-btn:disabled {
+.enterprise-icon-action-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
 
-.enterprise-inline-btn--danger {
+.enterprise-icon-action-btn--danger {
   color: #b91c1c;
   border-color: #fecaca;
   background: #fff5f5;
 }
 
-.enterprise-inline-btn--danger:hover:not(:disabled) {
+.enterprise-icon-action-btn--danger:hover:not(:disabled),
+.enterprise-icon-action-btn--danger:focus-visible {
   background: #fee2e2;
-  border-color: #f87171;
+  border-color: #ef4444;
   color: #991b1b;
 }
