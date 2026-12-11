@@ -107,12 +107,16 @@ it('renders Evidence-First drawer with original work first, AI reference, and fe
 
   const onInvite = vi.fn()
   const onReject = vi.fn()
+  const onOpenCv = vi.fn()
+  const onOpenWorkSample = vi.fn()
   render(
     <I18nProvider initialLocale="en">
       <EvidenceEvaluationDrawer
         candidateRow={rowWithMeta}
         candidateName="Minh Anh"
         onClose={() => {}}
+        onOpenCv={onOpenCv}
+        onOpenWorkSample={onOpenWorkSample}
         onInvite={onInvite}
         onReject={onReject}
       />
@@ -123,8 +127,18 @@ it('renders Evidence-First drawer with original work first, AI reference, and fe
   expect(screen.getByText('3. Quick screening quiz')).toBeTruthy()
   expect(screen.getByText('Re-applied #2')).toBeTruthy()
   expect(screen.getByText(/Excited about distributed Java teams/)).toBeTruthy()
-  expect(await screen.findByText('78%')).toBeTruthy()
+  expect(await screen.findByRole('img', { name: '1. CV–JD Match (Reference): 78%' })).toBeTruthy()
+  expect(screen.getByText('78%')).toBeTruthy()
   expect(screen.getByText('78 / 100%')).toBeTruthy()
+
+  // Verbatim answers & quiz responses are collapsed by default inside <details>
+  const workDetails = screen.getByText('View detailed candidate answers').closest('details')
+  const quizDetails = screen.getByText('View detailed quiz responses').closest('details')
+  expect(workDetails.open).toBe(false)
+  expect(quizDetails.open).toBe(false)
+  fireEvent.click(screen.getByText('View detailed candidate answers'))
+  fireEvent.click(screen.getByText('View detailed quiz responses'))
+
   expect(screen.getByText('Use unique index + idempotency key header.')).toBeTruthy()
   expect(screen.getByRole('link', { name: 'https://github.com/example/orders-api' }).getAttribute('href')).toBe('https://github.com/example/orders-api')
   expect(screen.queryByRole('link', { name: 'javascript:alert(1)' })).toBeNull()
@@ -133,15 +147,23 @@ it('renders Evidence-First drawer with original work first, AI reference, and fe
   expect(screen.getByText('Immediately')).toBeTruthy()
   expect(screen.getByText('Used unique constraint on request_id')).toBeTruthy()
 
+  fireEvent.click(screen.getByRole('button', { name: 'View CV' }))
+  expect(onOpenCv).toHaveBeenCalledWith(rowWithMeta)
+
+  fireEvent.click(screen.getByRole('button', { name: 'Open work modal' }))
+  expect(onOpenWorkSample).toHaveBeenCalledWith(rowWithMeta)
+
   fireEvent.change(screen.getByRole('combobox', { name: 'Application status' }), { target: { value: 'REVIEWED' } })
   await waitFor(() =>
     expect(command).toHaveBeenCalledWith('/v2/enterprise/applications/88/stage', { stage: 'REVIEWED' }, undefined, 'PATCH'),
   )
 
   fireEvent.click(screen.getByRole('button', { name: 'Draft feedback with AI' }))
-  await waitFor(() =>
-    expect(screen.getByDisplayValue('Thank you for completing the practical job experience.')).toBeTruthy(),
-  )
+  const suggestionCard = await screen.findByRole('region', { name: 'AI Feedback Suggestion' })
+  expect(suggestionCard.textContent).toContain('Thank you for completing the practical job experience.')
+  expect(screen.getByLabelText('Feedback draft').value).toBe('')
+  fireEvent.click(screen.getByRole('button', { name: 'Use in email / Add to feedback' }))
+  expect(screen.getByDisplayValue('Thank you for completing the practical job experience.')).toBeTruthy()
 
   fireEvent.click(screen.getByRole('button', { name: 'Invite to interview' }))
   expect(onInvite).toHaveBeenCalledWith(rowWithMeta, 'Thank you for completing the practical job experience.')

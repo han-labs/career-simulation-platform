@@ -61,6 +61,7 @@ export default function JobWizardPage() {
   const [editingVersion, setEditingVersion] = useState(null)
   const [wizardState, setWizardState] = useState(() => createBlankWizardState())
   const [publishedInfo, setPublishedInfo] = useState(null)
+  const [savedDraftInfo, setSavedDraftInfo] = useState(null)
   const [restoredDraftAt, setRestoredDraftAt] = useState(null)
   const [lastAutosavedAt, setLastAutosavedAt] = useState(null)
   const hasUserEditedRef = useRef(false)
@@ -149,10 +150,11 @@ export default function JobWizardPage() {
     setWizardState(serverResetRef.current || createBlankWizardState())
   }
 
-  async function persistDraft(forPublish = false) {
+  async function persistDraft(forPublish = false, { showCompletion = false } = {}) {
     setBusy(true)
     setError('')
     setSaveNotice('')
+    if (forPublish) setSavedDraftInfo(null)
     try {
       const needsResetIds = !editingVersion || editingVersion.status !== 'DRAFT'
       const payload = buildScenarioDraftPayload(
@@ -187,7 +189,15 @@ export default function JobWizardPage() {
         )
       }
       setEditingVersion(saved)
-      setSaveNotice(t('Draft saved.'))
+      if (!forPublish && showCompletion) {
+        setSavedDraftInfo({
+          scenarioId: saved.scenarioId,
+          versionId: saved.id,
+          slug: saved.slug || wizardState.slug,
+        })
+      } else if (!forPublish) {
+        setSaveNotice(t('Draft saved.'))
+      }
       clearAutosavedDraft(storageKey)
       setRestoredDraftAt(null)
       setLastAutosavedAt(null)
@@ -238,22 +248,17 @@ export default function JobWizardPage() {
   const step3Check = validateStep3(wizardState)
   const includeExp = wizardState.includeExperience !== false
 
-  const visibleSteps = includeExp
-    ? [
-        { id: 1, badge: 1, label: t('1. Job details (JD)') },
-        { id: 2, badge: 2, label: t('2. Job experience & Rubric') },
-        { id: 3, badge: 3, label: t('3. Quick screening quiz') },
-        { id: 4, badge: 4, label: t('4. Preview & publish') },
-      ]
-    : [
-        { id: 1, badge: 1, label: t('1. Job details (JD)') },
-        { id: 4, badge: 2, label: t('Preview & publish') },
-      ]
+  const visibleSteps = [
+    { id: 1, badge: 1, label: t('1. Job details (JD)'), skipped: false },
+    { id: 2, badge: 2, label: t('2. Job experience & Rubric'), skipped: !includeExp },
+    { id: 3, badge: 3, label: t('3. Quick screening quiz'), skipped: !includeExp },
+    { id: 4, badge: 4, label: t('4. Preview & publish'), skipped: false },
+  ]
 
   const effectiveStep = !includeExp && (step === 2 || step === 3) ? 4 : step
 
   function canAccessStep(targetStep) {
-    if (publishedInfo) return false
+    if (publishedInfo || savedDraftInfo) return false
     if (targetStep === 1) return true
     if (!includeExp) return targetStep === 4 && step1Check.valid
     if (targetStep === 2) return step1Check.valid
@@ -267,7 +272,7 @@ export default function JobWizardPage() {
       <header className="wizard-header">
         <Link className="back-link" to="/enterprise">
           <ArrowLeft size={16} aria-hidden="true" />
-          <span>{t('Recruitment management')}</span>
+          <span>{t('Job Posts')}</span>
         </Link>
         <h1 style={{ marginTop: 8 }}>
           {editingVersion ? t('Edit job post & experience') : t('Create job from JD')}
@@ -276,15 +281,16 @@ export default function JobWizardPage() {
 
       <nav className="wizard-stepper" aria-label={t('Wizard steps')}>
         {visibleSteps.map(item => {
-          const isActive = effectiveStep === item.id
-          const isDone = effectiveStep > item.id || Boolean(publishedInfo)
+          const isActive = effectiveStep === item.id && !publishedInfo && !savedDraftInfo
+          const isDone = Boolean(publishedInfo) || (!item.skipped && effectiveStep > item.id)
           const accessible = canAccessStep(item.id)
           return (
             <button
               key={item.id}
               type="button"
-              className={`wizard-step-item ${isActive ? 'wizard-step-item--active' : ''} ${isDone ? 'wizard-step-item--done' : ''}`}
+              className={`wizard-step-item${isActive ? ' wizard-step-item--active' : ''}${isDone ? ' wizard-step-item--done' : ''}${item.skipped ? ' wizard-step-item--skipped' : ''}`}
               disabled={!accessible}
+              title={item.skipped ? t('Skipped in CV-only mode') : undefined}
               onClick={() => { if (accessible) setStep(item.id) }}
             >
               <span className="wizard-step-badge">{item.badge}</span>
@@ -294,6 +300,37 @@ export default function JobWizardPage() {
         })}
       </nav>
 
+      {!loading && !publishedInfo && !savedDraftInfo && (
+        <div className="wizard-mode-bar" role="region" aria-label={t('Hiring mode')}>
+          <div className="wizard-mode-bar-copy">
+            <strong>{t('Hiring mode')}</strong>
+            <span className="profile-muted">
+              {includeExp
+                ? t('Candidates submit CV plus practical tasks & screening quiz.')
+                : t('CV-only mode: Steps 2 & 3 are skipped for fast direct CV applications.')}
+            </span>
+          </div>
+          <div className="wizard-mode-pills" role="group" aria-label={t('Hiring mode')}>
+            <button
+              type="button"
+              className={`wizard-mode-pill${includeExp ? ' is-active' : ''}`}
+              aria-pressed={includeExp}
+              onClick={() => updateWizardState(prev => ({ ...prev, includeExperience: true }))}
+            >
+              {t('CV + Job Explore')}
+            </button>
+            <button
+              type="button"
+              className={`wizard-mode-pill${!includeExp ? ' is-active' : ''}`}
+              aria-pressed={!includeExp}
+              onClick={() => updateWizardState(prev => ({ ...prev, includeExperience: false }))}
+            >
+              {t('CV-only')}
+            </button>
+          </div>
+        </div>
+      )}
+
       {error && (
         <div role="alert" className="wizard-warning-box">
           <AlertTriangle size={18} aria-hidden="true" />
@@ -301,7 +338,7 @@ export default function JobWizardPage() {
         </div>
       )}
 
-      {restoredDraftAt && !publishedInfo && (
+      {restoredDraftAt && !publishedInfo && !savedDraftInfo && (
         <div role="status" className="wizard-autosave-banner">
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
             <Clock3 size={16} aria-hidden="true" />
@@ -321,11 +358,11 @@ export default function JobWizardPage() {
         </div>
       )}
 
-      {saveNotice && !error && (
+      {saveNotice && !error && !publishedInfo && !savedDraftInfo && (
         <div role="status" className="wizard-info-box">{saveNotice}</div>
       )}
 
-      {!saveNotice && lastAutosavedAt && !publishedInfo && (
+      {!saveNotice && lastAutosavedAt && !publishedInfo && !savedDraftInfo && (
         <div className="wizard-autosave-meta" aria-live="polite">
           <Clock3 size={13} aria-hidden="true" />
           <span>
@@ -384,9 +421,12 @@ export default function JobWizardPage() {
             <WizardStepPreview
               state={wizardState}
               publishedInfo={publishedInfo}
+              savedDraftInfo={savedDraftInfo}
               busy={busy}
               onChange={updateWizardState}
               onBack={() => setStep(includeExp ? 3 : 1)}
+              onSaveDraft={() => persistDraft(false, { showCompletion: true })}
+              onContinueEditing={() => setSavedDraftInfo(null)}
               onPublish={handlePublish}
             />
           )}

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { CheckCircle2, FileUp, Plus, Trash2 } from 'lucide-react'
+import { Bold, CheckCircle2, FileUp, List, Plus, Star, Trash2 } from 'lucide-react'
 import { apiRequest } from '../../shared/api/httpClient.js'
 import { command } from '../../shared/api/coreApi.js'
 import { useI18n } from '../../shared/i18n/useI18n.js'
 import Dialog from '../../shared/ui/Dialog.jsx'
 import Button from '../../shared/ui/Button.jsx'
-import { parseUploadedTemplateFile } from './recruitmentApi.js'
+import { applyTextFormatting, parseUploadedTemplateFile } from './recruitmentApi.js'
 
 const PLACEHOLDERS = ['{{candidateName}}', '{{jobTitle}}', '{{companyName}}', '{{feedback}}']
 
@@ -131,6 +131,31 @@ export default function EmailTemplatesDialog({ initialKind = 'INVITE', onClose, 
     }
   }
 
+  async function handleSetDefault(item) {
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const payload = {
+        templateType: item.templateType || 'INVITE',
+        name: item.name || '',
+        subjectTemplate: item.subjectTemplate || '',
+        bodyTemplate: item.bodyTemplate || '',
+        defaultTemplate: true,
+      }
+      await command(`/v2/enterprise/email-templates/${encodeURIComponent(item.id)}`, payload, undefined, 'PUT')
+      const list = await loadTemplates()
+      setTemplates(list)
+      if (editingId === item.id) setDefaultTemplate(true)
+      setNotice(t('Default email template updated.'))
+      onSaved?.(list)
+    } catch (failure) {
+      setError(failure.message || t('Could not set default email template.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function handleDelete(id) {
     setBusy(true)
     setError('')
@@ -195,17 +220,35 @@ export default function EmailTemplatesDialog({ initialKind = 'INVITE', onClose, 
                         {t(item.templateType === 'INVITE' ? 'Invite' : 'Reject')}
                       </span>
                       <strong>{item.name}</strong>
-                      {item.defaultTemplate && <small>{t('Default')}</small>}
+                      {item.defaultTemplate && (
+                        <small className="enterprise-tpl-default-badge">
+                          <Star size={11} aria-hidden="true" />
+                          <span>{t('Default')}</span>
+                        </small>
+                      )}
                     </button>
-                    <button
-                      type="button"
-                      className="enterprise-icon-btn"
-                      aria-label={`${t('Delete template')} ${item.name}`}
-                      disabled={busy}
-                      onClick={() => handleDelete(item.id)}
-                    >
-                      <Trash2 size={14} aria-hidden="true" />
-                    </button>
+                    <div className="enterprise-tpl-item-actions">
+                      {!item.defaultTemplate && (
+                        <button
+                          type="button"
+                          className="enterprise-tpl-default-btn"
+                          aria-label={`${t('Set as default')} ${item.name}`}
+                          disabled={busy}
+                          onClick={() => handleSetDefault(item)}
+                        >
+                          {t('Set as default')}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="enterprise-icon-btn"
+                        aria-label={`${t('Delete template')} ${item.name}`}
+                        disabled={busy}
+                        onClick={() => handleDelete(item.id)}
+                      >
+                        <Trash2 size={14} aria-hidden="true" />
+                      </button>
+                    </div>
                   </div>
                 ))
               )}
@@ -242,6 +285,26 @@ export default function EmailTemplatesDialog({ initialKind = 'INVITE', onClose, 
 
             <div className="enterprise-tpl-tools">
               <div className="enterprise-tpl-chips">
+                <button
+                  type="button"
+                  className="enterprise-tpl-fmt-btn"
+                  aria-label={t('Bold')}
+                  title={t('Bold')}
+                  onClick={() => applyTextFormatting(bodyRef.current, bodyTemplate, setBodyTemplate, 'bold')}
+                >
+                  <Bold size={13} aria-hidden="true" />
+                  <span>{t('Bold')}</span>
+                </button>
+                <button
+                  type="button"
+                  className="enterprise-tpl-fmt-btn"
+                  aria-label={t('Bullets')}
+                  title={t('Bullets')}
+                  onClick={() => applyTextFormatting(bodyRef.current, bodyTemplate, setBodyTemplate, 'bullets')}
+                >
+                  <List size={13} aria-hidden="true" />
+                  <span>{t('Bullets')}</span>
+                </button>
                 {PLACEHOLDERS.map(token => (
                   <button key={token} type="button" className="enterprise-tpl-chip" onClick={() => insertPlaceholder(token)}>
                     {token}

@@ -32,7 +32,7 @@ const ROLE_LINKS = {
     { label: 'Activity', to: '/dashboard?tab=activity', Icon: Activity },
   ],
   ENTERPRISE: [
-    { label: 'Recruitment management', to: '/enterprise', Icon: Briefcase },
+    { label: 'Job Posts', to: '/enterprise', Icon: Briefcase },
     { label: 'Candidates & evaluation', to: '/enterprise/analytics', Icon: Users },
     { label: 'Company profile', to: '/enterprise/profile', Icon: Building2 },
     { label: 'Employer Guide', to: '/enterprise/guide', Icon: HelpCircle },

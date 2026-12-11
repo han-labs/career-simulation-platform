@@ -5,7 +5,6 @@ import { apiRequest } from '../../../shared/api/httpClient.js'
 import { command } from '../../../shared/api/coreApi.js'
 import Button from '../../../shared/ui/Button.jsx'
 import Dialog from '../../../shared/ui/Dialog.jsx'
-import WizardSkillEditor from './WizardSkillEditor.jsx'
 import { getExploreFrameworks } from './exploreTemplates.js'
 import { defaultRubric, defaultScreeningQuestions, normalizeSkills, rubricTotalWeight, sanitizeResourceUrl } from './wizardUtils.js'
 
@@ -294,27 +293,7 @@ export default function WizardStepExperience({
           {[state.experienceLevel, state.workMode, state.location].filter(Boolean).join(' · ')}
           {state.applicationDeadline ? ` · ${t('Deadline')}: ${state.applicationDeadline}` : ''}
         </span>
-        <div className="wizard-mode-switch-row">
-          <div className="wizard-mode-pills" role="group" aria-label={t('Hiring mode')}>
-            <button
-              type="button"
-              className={`wizard-mode-pill${state.includeExperience !== false ? ' is-active' : ''}`}
-              aria-pressed={state.includeExperience !== false}
-              onClick={() => onChange({ ...state, includeExperience: true })}
-            >
-              {t('CV + Job Explore')}
-            </button>
-            <button
-              type="button"
-              className={`wizard-mode-pill${state.includeExperience === false ? ' is-active' : ''}`}
-              aria-pressed={state.includeExperience === false}
-              onClick={() => onChange({ ...state, includeExperience: false })}
-            >
-              {t('CV-only')}
-            </button>
-          </div>
-          <Button type="button" onClick={onEditJd}>{t('Edit JD')}</Button>
-        </div>
+        <Button type="button" onClick={onEditJd}>{t('Edit JD')}</Button>
       </div>
 
       {sourceMode !== 'editor' ? (
@@ -580,18 +559,12 @@ export default function WizardStepExperience({
               </div>
 
               <div className="wizard-field">
-                <label htmlFor="wizard-mode">{t('Experience mode')}</label>
-                <select
-                  id="wizard-mode"
-                  value={state.researchAllowed ? 'allowed' : 'restricted'}
-                  onChange={e => onChange({ ...state, researchAllowed: e.target.value === 'allowed' })}
-                >
-                  <option value="allowed">{t('Open-book')}</option>
-                  <option value="restricted">{t('Closed-book')}</option>
-                </select>
-                <div className="wizard-integrity-cards" role="group" aria-label={t('Exam integrity mode comparison')}>
+                <span className="wizard-field-label">{t('Experience mode')}</span>
+                <div className="wizard-integrity-cards" role="radiogroup" aria-label={t('Experience mode')}>
                   <button
                     type="button"
+                    role="radio"
+                    aria-checked={state.researchAllowed}
                     className={`wizard-integrity-card${state.researchAllowed ? ' is-selected' : ''}`}
                     onClick={() => onChange({ ...state, researchAllowed: true })}
                   >
@@ -603,6 +576,8 @@ export default function WizardStepExperience({
                   </button>
                   <button
                     type="button"
+                    role="radio"
+                    aria-checked={!state.researchAllowed}
                     className={`wizard-integrity-card${!state.researchAllowed ? ' is-selected' : ''}`}
                     onClick={() => onChange({ ...state, researchAllowed: false })}
                   >
@@ -646,16 +621,6 @@ export default function WizardStepExperience({
                   onChange={e => onChange({ ...state, introduction: e.target.value })}
                 />
               </div>
-
-              <WizardSkillEditor
-                title={t('Confirm tech stack & skills')}
-                skills={state.skills}
-                jobDescription={state.jobDescription}
-                targetRole={state.targetRole}
-                careerTrack={state.careerTrack}
-                inputId="wizard-step2-skills"
-                onChange={nextSkills => onChange({ ...state, skills: nextSkills })}
-              />
 
               {state.tasks.map((task, idx) => (
                 <section key={idx} className="wizard-task-card" aria-label={`${t('Task')} ${idx + 1}`}>
@@ -823,22 +788,30 @@ export default function WizardStepExperience({
               )}
 
               {(state.experienceRubric?.criteria || []).map((criterion, cIdx) => (
-                <div key={cIdx} className="wizard-task-card">
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 84px auto', gap: 8, alignItems: 'center' }}>
-                    <input
-                      aria-label={`${t('Criterion name')} ${cIdx + 1}`}
-                      placeholder={t('Criterion name')}
-                      value={criterion.name}
-                      onChange={e => updateCriterion(cIdx, { name: e.target.value })}
-                    />
-                    <input
-                      aria-label={`${t('Weight %')} ${cIdx + 1}`}
-                      type="number"
-                      min="0"
-                      max="100"
-                      value={criterion.weightPercent}
-                      onChange={e => updateCriterion(cIdx, { weightPercent: Number(e.target.value) })}
-                    />
+                <div key={cIdx} className="wizard-rubric-card">
+                  <div className="wizard-rubric-grid">
+                    <div className="wizard-field">
+                      <label htmlFor={`rubric-name-${cIdx}`}>{t('Criterion name')}</label>
+                      <input
+                        id={`rubric-name-${cIdx}`}
+                        aria-label={`${t('Criterion name')} ${cIdx + 1}`}
+                        placeholder={t('Criterion name')}
+                        value={criterion.name}
+                        onChange={e => updateCriterion(cIdx, { name: e.target.value })}
+                      />
+                    </div>
+                    <div className="wizard-field">
+                      <label htmlFor={`rubric-weight-${cIdx}`}>{t('Weight %')}</label>
+                      <input
+                        id={`rubric-weight-${cIdx}`}
+                        aria-label={`${t('Weight %')} ${cIdx + 1}`}
+                        type="number"
+                        min="0"
+                        max="100"
+                        value={criterion.weightPercent}
+                        onChange={e => updateCriterion(cIdx, { weightPercent: Number(e.target.value) })}
+                      />
+                    </div>
                     {(state.experienceRubric?.criteria?.length || 0) > 1 && (
                       <Button
                         type="button"
@@ -848,12 +821,17 @@ export default function WizardStepExperience({
                       />
                     )}
                   </div>
-                  <input
-                    aria-label={`${t('Criterion description')} ${cIdx + 1}`}
-                    placeholder={t('What HR should look for in the work sample...')}
-                    value={criterion.description}
-                    onChange={e => updateCriterion(cIdx, { description: e.target.value })}
-                  />
+                  <div className="wizard-field">
+                    <label htmlFor={`rubric-desc-${cIdx}`}>{t('Evaluation notes / guide')}</label>
+                    <textarea
+                      id={`rubric-desc-${cIdx}`}
+                      aria-label={`${t('Criterion description')} ${cIdx + 1}`}
+                      rows={2}
+                      placeholder={t('What HR should look for in the work sample...')}
+                      value={criterion.description}
+                      onChange={e => updateCriterion(cIdx, { description: e.target.value })}
+                    />
+                  </div>
                 </div>
               ))}
 

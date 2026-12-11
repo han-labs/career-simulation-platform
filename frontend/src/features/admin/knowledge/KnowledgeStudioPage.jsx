@@ -62,7 +62,7 @@ export default function KnowledgeStudioPage() {
       <div><h1>{t('Knowledge bases')}</h1><p>{t('Manage and test reviewed sources.')}</p></div>
       <div className="cs-actions">
         {bases.some(base => base.status === 'ARCHIVED') && <Button variant="quiet" aria-pressed={showArchived} onClick={() => setShowArchived(value => !value)}>{t('Show archived')}</Button>}
-        <Button onClick={load} aria-label={t('Refresh knowledge bases')} busy={refreshing} icon={<RefreshCw size={17} />}>{t('Reload')}</Button>
+        <Button variant="primary" className="kb-refresh-icon-btn" onClick={load} aria-label={t('Refresh knowledge bases')} title={t('Refresh knowledge bases')} busy={refreshing} icon={<RefreshCw size={17} />} />
         <Button variant="primary" disabled={me?.role !== 'ADMIN'} onClick={() => setCreating(true)} icon={<Plus size={17} />}>{t('Create knowledge base')}</Button>
       </div>
     </header> : <Link className="cs-button cs-button--quiet kb-back" to="/admin/knowledge"><ArrowLeft size={18} aria-hidden="true" />{t('Back to knowledge bases')}</Link>}
@@ -300,7 +300,7 @@ function KnowledgeWorkspace({ owner, id, options, tab, onTabChange, onChanged, o
           {readyCount > 0 && active && <Button variant="quiet" onClick={() => inspect(rows.find(row => row.ready).ready)}>{t('Review pending documents')}</Button>}
         </section>
       </div></div>
-      <div className="cs-actions"><Button icon={<RefreshCw size={17} />} aria-label={t('Reload knowledge base')} title={t('Reload knowledge base')} disabled={busy} onClick={() => action(async () => {})}>{t('Reload')}</Button>
+      <div className="cs-actions"><Button variant="primary" className="kb-refresh-icon-btn" icon={<RefreshCw size={17} />} aria-label={t('Reload knowledge base')} title={t('Reload knowledge base')} disabled={busy} onClick={() => action(async () => {})} />
         <Button variant="quiet" className="kb-icon-action" title={t('Edit knowledge base')} aria-label={t('Edit knowledge base')} disabled={busy} onClick={() => setEditing(true)} icon={<Pencil size={18} />} /></div>
     </header>
     {error && !archiving && <FeedbackPanel kind="error">{t(error)}</FeedbackPanel>}

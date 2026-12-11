@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import { ArrowRight, Briefcase, Mail, Search, Settings, SlidersHorizontal, Users } from 'lucide-react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { ArrowRight, Mail, Search, Settings, SlidersHorizontal } from 'lucide-react'
 import { useAnalyticsRead } from './useAnalyticsRead.js'
 import { useI18n } from '../../shared/i18n/useI18n.js'
 import Button from '../../shared/ui/Button.jsx'
@@ -66,6 +66,7 @@ function Metrics({ data }) {
 
 function PublishedPrograms({ programs, companyName }) {
   const { t, locale } = useI18n()
+  const navigate = useNavigate()
   const [search, setSearch] = useState('')
   const [listingStatus, setListingStatus] = useState('')
   const [order, setOrder] = useState('NAME_ASC')
@@ -115,41 +116,67 @@ function PublishedPrograms({ programs, companyName }) {
       </div>
 
       {rows.length ? (
-        <ul className="analytics-jobs-level1-list">
-          {rows.map((job, idx) => {
-            const count = Number.isFinite(job.applicantsCount) ? job.applicantsCount : null
-            const deadlineLabel = job.applicationDeadline ? `${t('Deadline')}: ${dateFmt.format(new Date(job.applicationDeadline))}` : ''
-            return (
-              <li key={job.scenarioId}>
-                <Link to={'/enterprise/analytics/' + job.scenarioId} className="analytics-level1-row">
-                  <span className="analytics-icon" aria-hidden="true">
-                    <Briefcase size={17} />
-                  </span>
-                  <span className="analytics-level1-main">
-                    <span className="analytics-level1-title-line">
-                      <span className="analytics-id-tag">#{currentPage * JOB_PAGE_SIZE + idx + 1} · ID {job.scenarioId}</span>
-                      <strong>{job.targetRole || job.title}</strong>
-                    </span>
-                    <span className="cs-caption">
-                      {[job.companyName || companyName, job.careerTrack, deadlineLabel].filter(Boolean).join(' · ')}
-                    </span>
-                  </span>
-                  {job.availability && (
-                    <span className="analytics-job-state cs-caption">{t(LISTING_STATUS[job.availability] || job.availability)}</span>
-                  )}
-                  <span className="analytics-program-link">
-                    <Users size={15} aria-hidden="true" />
-                    <span>
-                      {count != null ? `${number.format(count)} ${t('applicants')}` : t('View participants')}
-                    </span>
-                    <span className="sr-only">{t('View participants')}</span>
-                    <ArrowRight size={15} aria-hidden="true" />
-                  </span>
-                </Link>
-              </li>
-            )
-          })}
-        </ul>
+        <div className="analytics-table-scroll">
+          <table className="analytics-level1-table">
+            <thead>
+              <tr>
+                <th scope="col" className="analytics-th-num">#</th>
+                <th scope="col">{t('ID')}</th>
+                <th scope="col">{t('Jobs')}</th>
+                <th scope="col">{t('Deadline')}</th>
+                <th scope="col">{t('Status')}</th>
+                <th scope="col">{t('Applicants')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((job, idx) => {
+                const count = Number.isFinite(job.applicantsCount) ? job.applicantsCount : null
+                const targetPath = `/enterprise/analytics/${job.scenarioId}`
+                const deadlineText = job.applicationDeadline ? dateFmt.format(new Date(job.applicationDeadline)) : '—'
+                const metaLine = [job.companyName || companyName, job.careerTrack].filter(Boolean).join(' · ')
+                return (
+                  <tr
+                    key={job.scenarioId}
+                    className="analytics-level1-tr"
+                    onClick={event => {
+                      if (!event.target.closest('a,button')) navigate(targetPath)
+                    }}
+                  >
+                    <td className="analytics-td-num">{number.format(currentPage * JOB_PAGE_SIZE + idx + 1)}</td>
+                    <td className="analytics-td-nowrap">
+                      <span className="analytics-id-tag">#{job.scenarioId}</span>
+                    </td>
+                    <td>
+                      <Link to={targetPath} className="analytics-job-title-link">
+                        <strong>{job.targetRole || job.title}</strong>
+                      </Link>
+                      {metaLine && <span className="cs-caption">{metaLine}</span>}
+                    </td>
+                    <td className="analytics-td-nowrap">{deadlineText}</td>
+                    <td>
+                      {job.availability ? (
+                        <span className="analytics-job-state cs-caption" data-state={job.availability}>
+                          {t(LISTING_STATUS[job.availability] || job.availability)}
+                        </span>
+                      ) : (
+                        <span className="cs-caption">—</span>
+                      )}
+                    </td>
+                    <td>
+                      <Link to={targetPath} className="analytics-program-pill">
+                        <span>
+                          {count != null ? `${number.format(count)} ${t('applicants')}` : t('View participants')}
+                        </span>
+                        <span className="sr-only">{t('View participants')}</span>
+                        <ArrowRight size={14} aria-hidden="true" />
+                      </Link>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
       ) : (
         <p className="cs-feedback">{t(programs.length ? 'No jobs match these filters.' : 'Published job experiences will appear here.')}</p>
       )}
@@ -306,6 +333,8 @@ function Analytics({ member, scenarioId }) {
           key={tableEpoch}
           path={path}
           query={query}
+          jobTitle={program?.targetRole || program?.title || ''}
+          companyName={program?.companyName || member.name || ''}
           ReadError={ReadError}
         />
       )}

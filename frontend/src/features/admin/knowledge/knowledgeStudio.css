@@ -14,7 +14,7 @@
 .cs-ui .kb-collection-name:hover .kb-item-title { text-decoration: underline; text-underline-offset: 2px; }
 .cs-ui .kb-collection-name .cs-caption { margin-top: 4px; }
 .cs-ui .kb-collection-bottom { padding: 0 var(--studio-card-padding, 14px) 8px; }
-.cs-ui .kb-item-title { color: var(--cs-primary); font-weight: 700; font-size: 1rem; }
+.cs-ui .kb-item-title { color: #0f172a; font-weight: 700; font-size: 1rem; }
 .cs-ui.knowledge-studio .kb-icon-action { padding: 8px; }
 .cs-ui .kb-document-icon,.cs-ui .kb-upload-symbol { display: grid; place-items: center; width: 38px; height: 38px; flex: 0 0 38px; border-radius: var(--cs-radius-control); background: var(--cs-selected-bg); color: var(--cs-primary); }
 .cs-ui .kb-back { margin-bottom: var(--cs-space-2); padding-inline-start: 0; }
@@ -119,6 +119,24 @@
 .cs-ui .kb-collection-name { padding: var(--studio-card-padding, 14px) var(--studio-card-padding, 14px) 8px; }
 .cs-ui .kb-collection-name .cs-caption { overflow-wrap: anywhere; }
 .cs-ui .kb-workspace > .cs-tabs > .cs-tablist { gap: 8px; }
+.cs-ui .cs-button.kb-refresh-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid #1d4ed8;
+  background: #2563eb;
+  color: #ffffff;
+}
+.cs-ui .cs-button.kb-refresh-icon-btn:hover:not(:disabled) {
+  background: #1d4ed8;
+  border-color: #1e40af;
+}
 @media(max-width: 420px) {
   .cs-ui .kb-document-row { grid-template-columns: minmax(0, 1fr); }
   .cs-ui .kb-document-row > .cs-badge { justify-self: start; }

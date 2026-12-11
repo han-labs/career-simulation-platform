@@ -342,3 +342,10 @@ it('renders NotificationBell for STUDENT with unread badge, marks all read, and 
   fireEvent.keyDown(document, { key: 'Escape' })
   expect(screen.queryByRole('dialog', { name: 'Notifications' })).toBeNull()
 })
+
+it('does not render duplicate Admin Studio header pill outside account dropdown on /admin routes', async () => {
+  apiRequest.mockResolvedValue({ id: '1', role: 'ADMIN', displayName: 'Admin User' })
+  page('/admin')
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Account menu' })).toBeTruthy())
+  expect(document.querySelector('header .admin-header-label')).toBeNull()
+})

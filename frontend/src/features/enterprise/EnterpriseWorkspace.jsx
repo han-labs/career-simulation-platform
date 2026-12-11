@@ -4,14 +4,14 @@ import {
   AlertTriangle,
   CheckCircle2,
   CircleDot,
+  Compass,
   ExternalLink,
+  Eye,
   EyeOff,
   Pencil,
   Plus,
-  RotateCcw,
   Search,
   Trash2,
-  Users,
   XCircle,
 } from 'lucide-react'
 import { apiRequest } from '../../shared/api/httpClient.js'
@@ -54,6 +54,16 @@ function formatWorkMode(mode, t) {
   if (mode === 'HYBRID') return t('Hybrid')
   if (mode === 'REMOTE') return t('Remote')
   return ''
+}
+
+function formatExploreCompact(minutes) {
+  const mins = Number(minutes)
+  if (!Number.isFinite(mins) || mins <= 0) return '30m'
+  if (mins >= 60) {
+    const hrs = mins / 60
+    return Number.isInteger(hrs) ? `${hrs}h` : `${Number(hrs.toFixed(1))}h`
+  }
+  return `${Math.round(mins)}m`
 }
 
 function formatDeadline(isoString, locale) {
@@ -226,10 +236,10 @@ export default function EnterpriseWorkspace() {
   }
 
   return (
-    <section className="cs-ui enterprise-hub" aria-label={t('Recruitment management')}>
+    <section className="cs-ui enterprise-hub" aria-label={t('Job Posts')}>
       <header className="enterprise-hub-header">
         <div>
-          <h1>{t('Recruitment management')}</h1>
+          <h1>{t('Job Posts')}</h1>
           <p>{t('Job posts paired with practical job experiences')}</p>
         </div>
         <Link className="cs-button cs-button--primary" to="/enterprise/jobs/new">
@@ -254,7 +264,7 @@ export default function EnterpriseWorkspace() {
 
       {error ? (
         <div role="alert" className="enterprise-hub-panel enterprise-hub-empty">
-          <h2>{t('Unable to load recruitment management')}</h2>
+          <h2>{t('Unable to load job posts')}</h2>
           <p>{t(error)}</p>
           <Button variant="primary" onClick={() => loadHub()}>{t('Retry')}</Button>
         </div>
@@ -321,15 +331,16 @@ export default function EnterpriseWorkspace() {
                   <table className="enterprise-table">
                     <thead>
                       <tr>
+                        <th scope="col" className="enterprise-th-num">#</th>
                         <th scope="col">{t('Jobs')}</th>
                         <th scope="col">{t('Status')}</th>
-                        <th scope="col">{t('Applicants')}</th>
+                        <th scope="col" className="enterprise-th-applicants">{t('Applicants')}</th>
                         <th scope="col">{t('Deadline')}</th>
                         <th scope="col" className="enterprise-th-actions">{t('Actions')}</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {pagedJobs.map(job => {
+                      {pagedJobs.map((job, idx) => {
                         const m = job.metadata || {}
                         const roleName = m.targetRole || m.title
                         const subLine = [
@@ -340,6 +351,7 @@ export default function EnterpriseWorkspace() {
                         const isDraft = job.jobStatus === 'DRAFT'
                         const isOpen = job.jobStatus === 'OPEN'
                         const isCvOnly = m.experienceMode === 'CV_ONLY'
+                        const rowNumber = (safePage - 1) * PAGE_SIZE + idx + 1
                         const editTarget = `/enterprise/jobs/${job.scenarioId}/edit?version=${encodeURIComponent(job.id)}`
                         const analyticsTarget = `/enterprise/analytics/${job.scenarioId}`
                         return (
@@ -351,6 +363,7 @@ export default function EnterpriseWorkspace() {
                               navigate(editTarget)
                             }}
                           >
+                            <td className="enterprise-td-index">{rowNumber}</td>
                             <td>
                               <Link className="enterprise-cell-title enterprise-cell-title-link" to={editTarget}>
                                 {roleName}
@@ -358,11 +371,12 @@ export default function EnterpriseWorkspace() {
                               <span className="enterprise-cell-sub">{subLine}</span>
                               {isCvOnly ? (
                                 <span className="enterprise-exp-tag enterprise-exp-tag--cv">
-                                  {t('CV-only')} · V{job.versionNumber}
+                                  {t('CV-only')}
                                 </span>
                               ) : (
-                                <span className="enterprise-exp-tag">
-                                  {m.title} · V{job.versionNumber} · {m.estimatedMinutes || 30}m
+                                <span className="enterprise-exp-tag" title={m.title || t('Job Explore')}>
+                                  <Compass size={13} aria-hidden="true" />
+                                  <span>{formatExploreCompact(m.estimatedMinutes)}</span>
                                 </span>
                               )}
                             </td>
@@ -386,17 +400,17 @@ export default function EnterpriseWorkspace() {
                                 </span>
                               )}
                             </td>
-                            <td>
+                            <td className="enterprise-td-applicants">
                               {isDraft ? (
                                 <span className="enterprise-cell-muted">—</span>
                               ) : (
                                 <Link
-                                  className="enterprise-applicant-link"
+                                  className="enterprise-applicant-count"
                                   to={analyticsTarget}
-                                  aria-label={`${t('Applicants')} (${job.applicantsCount}) — ${roleName}`}
+                                  title={`${job.applicantsCount} ${t('applicants')} — ${roleName}`}
+                                  aria-label={`${job.applicantsCount} ${t('applicants')} — ${roleName}`}
                                 >
-                                  <Users size={14} aria-hidden="true" />
-                                  <span>{t('Applicants')} ({job.applicantsCount})</span>
+                                  {job.applicantsCount}
                                 </Link>
                               )}
                             </td>
@@ -404,46 +418,46 @@ export default function EnterpriseWorkspace() {
                             <td className="enterprise-cell-nowrap">
                               <div className="enterprise-actions-cell">
                                 <Link
-                                  className="enterprise-inline-btn"
+                                  className="enterprise-icon-action-btn"
                                   to={editTarget}
+                                  title={t('Edit')}
                                   aria-label={`${t('Edit')} (${roleName})`}
                                 >
-                                  <Pencil size={14} aria-hidden="true" />
-                                  <span>{t('Edit')}</span>
+                                  <Pencil size={15} aria-hidden="true" />
                                 </Link>
                                 {!isDraft && job.slug && (
                                   <a
-                                    className="enterprise-inline-btn"
+                                    className="enterprise-icon-action-btn"
                                     href={`/simulations/${encodeURIComponent(job.slug)}`}
                                     target="_blank"
                                     rel="noreferrer"
+                                    title={t('Preview')}
                                     aria-label={`${t('Preview')} (${roleName})`}
                                   >
-                                    <ExternalLink size={14} aria-hidden="true" />
-                                    <span>{t('Preview')}</span>
+                                    <ExternalLink size={15} aria-hidden="true" />
                                   </a>
                                 )}
                                 {!isDraft && (
                                   <button
                                     type="button"
-                                    className="enterprise-inline-btn"
+                                    className="enterprise-icon-action-btn"
                                     disabled={busyId === job.id}
                                     onClick={() => toggleAvailability(job)}
+                                    title={t(isOpen ? 'Hide' : 'Reopen')}
                                     aria-label={`${t(isOpen ? 'Hide' : 'Reopen')} (${roleName})`}
                                   >
-                                    {isOpen ? <EyeOff size={14} aria-hidden="true" /> : <RotateCcw size={14} aria-hidden="true" />}
-                                    <span>{t(isOpen ? 'Hide' : 'Reopen')}</span>
+                                    {isOpen ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
                                   </button>
                                 )}
                                 <button
                                   type="button"
-                                  className="enterprise-inline-btn enterprise-inline-btn--danger"
+                                  className="enterprise-icon-action-btn enterprise-icon-action-btn--danger"
                                   disabled={busyId === job.id}
                                   onClick={() => { setDeleteError(''); setDeleteTarget(job) }}
+                                  title={t('Delete')}
                                   aria-label={`${t('Delete')} (${roleName})`}
                                 >
-                                  <Trash2 size={14} aria-hidden="true" />
-                                  <span>{t('Delete')}</span>
+                                  <Trash2 size={15} aria-hidden="true" />
                                 </button>
                               </div>
                             </td>

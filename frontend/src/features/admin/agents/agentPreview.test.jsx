@@ -89,10 +89,28 @@ it('distinguishes an execution limit from provider quota failure without retryin
  expect(post('/messages')).toHaveLength(1);expect(screen.getByText('View run details').closest('details').open).toBe(false);
 });
 
-it('warns when a resumed chat keeps older limits until a new chat pins the selected version',async()=>{
+ it('warns when a resumed chat keeps older limits until a new chat pins the selected version',async()=>{
  const state=fixture();const view=page();await newChat();view.update({selected:{id:'c2',versionNumber:2,contentHash:'hash2'}});
- await screen.findByText('This chat uses a different saved version. Start a new chat to test the selected configuration and limits.');
+ await screen.findByText(/This chat uses a different saved version/);
  expect(state.chats[0].configurationId).toBe('c1');expect(post('/messages')).toHaveLength(0);
  await newChat();expect(state.chats[1].configurationId).toBe('c2');
- expect(screen.queryByText('This chat uses a different saved version. Start a new chat to test the selected configuration and limits.')).toBeNull();
+ expect(screen.queryByText(/This chat uses a different saved version/)).toBeNull();
+});
+
+it('allows immediate typing & sending without an existing chat and auto-creates a new preview chat for the latest selected version',async()=>{
+ const state=fixture();const view=page();
+ await waitFor(()=>expect(screen.getByLabelText('Message').disabled).toBe(false));
+ expect(screen.getByRole('button',{name:'Start preview chat'})).toBeTruthy();
+ await send('Instant first question');
+ await screen.findByText('Validated answer 1');
+ expect(state.chats).toHaveLength(1);
+ expect(state.chats[0].configurationId).toBe('c1');
+
+ view.update({selected:{id:'c2',versionNumber:2,contentHash:'hash2'}});
+ await screen.findByRole('button',{name:'Start preview for v2'});
+ expect(screen.getByLabelText('Message').disabled).toBe(false);
+ await send('Question on v2');
+ await screen.findByText('Validated answer 2');
+ expect(state.chats).toHaveLength(2);
+ expect(state.chats[1].configurationId).toBe('c2');
 });

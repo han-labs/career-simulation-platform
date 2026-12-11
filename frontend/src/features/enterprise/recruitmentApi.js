@@ -17,6 +17,12 @@ export function getCandidateCvHref(candidateRow) {
   return null
 }
 
+export function getCandidateCvInlineHref(candidateRow) {
+  const href = getCandidateCvHref(candidateRow)
+  if (!href) return null
+  return `${href}${href.includes('?') ? '&' : '?'}inline=true`
+}
+
 export function parseUploadedTemplateFile(fileName, rawText) {
   const cleanText = String(rawText || '').trim()
   const baseName = fileName.replace(/\.(txt|html?)$/i, '').replace(/[_-]+/g, ' ').trim()
@@ -70,4 +76,67 @@ export function flattenQuizQuestions(quizAnswers = []) {
     }
   })
   return items
+}
+
+export function applyTextFormatting(textareaEl, currentValue, setter, kind) {
+  const value = String(currentValue || '')
+  const start = textareaEl && typeof textareaEl.selectionStart === 'number' ? textareaEl.selectionStart : value.length
+  const end = textareaEl && typeof textareaEl.selectionEnd === 'number' ? textareaEl.selectionEnd : value.length
+  const selected = value.slice(start, end)
+
+  let inserted
+  let nextCaret
+  if (kind === 'bold') {
+    const inner = selected || 'important text'
+    inserted = `**${inner}**`
+    nextCaret = start + inserted.length
+  } else if (kind === 'bullets') {
+    if (selected.trim()) {
+      inserted = selected
+        .split(/\r?\n/)
+        .map(line => (line.trim().startsWith('- ') ? line : `- ${line.trim()}`))
+        .join('\n')
+    } else {
+      const prefix = start > 0 && value[start - 1] !== '\n' ? '\n' : ''
+      inserted = `${prefix}- `
+    }
+    nextCaret = start + inserted.length
+  } else {
+    inserted = selected
+  }
+
+  const next = value.slice(0, start) + inserted + value.slice(end)
+  setter(next)
+  window.requestAnimationFrame(() => {
+    if (!textareaEl) return
+    textareaEl.focus()
+    textareaEl.setSelectionRange(nextCaret, nextCaret)
+  })
+}
+
+export function renderInterpolatedSegments(templateText, values = {}) {
+  const source = String(templateText || '')
+  const pattern = /(\{\{candidateName\}\}|\{\{jobTitle\}\}|\{\{companyName\}\}|\{\{feedback\}\})/g
+  const segments = []
+  let lastIdx = 0
+  let match = pattern.exec(source)
+  while (match) {
+    if (match.index > lastIdx) {
+      segments.push({ type: 'text', text: source.slice(lastIdx, match.index) })
+    }
+    const token = match[0]
+    const key = token.slice(2, -2)
+    const rawVal = values[key]
+    segments.push({
+      type: 'var',
+      token,
+      text: rawVal != null && String(rawVal).trim() !== '' ? String(rawVal) : token,
+    })
+    lastIdx = match.index + token.length
+    match = pattern.exec(source)
+  }
+  if (lastIdx < source.length) {
+    segments.push({ type: 'text', text: source.slice(lastIdx) })
+  }
+  return segments
 }

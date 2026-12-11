@@ -89,7 +89,7 @@ it('distinguishes empty and small segments with compact totals', async () => {
   })
   open()
   expect(await screen.findByText('Insufficient data for the selected segment.')).toBeTruthy()
-  expect(screen.getByText('—')).toBeTruthy()
+  expect(within(screen.getByLabelText('Participation summary')).getByText('—')).toBeTruthy()
   expect(screen.queryByRole('heading', { name: 'Progress by task' })).toBeNull()
   expect(screen.queryByText('Unique participants · 5')).toBeNull()
   expect(screen.getByText('6')).toBeTruthy()
@@ -228,12 +228,16 @@ it('opens an owned job and keeps CV, WorkSample, 3-pillar Fit analysis, and Deci
     <Route path="/enterprise/analytics" element={<EnterpriseAnalyticsPage />} />
     <Route path="/enterprise/analytics/:scenarioId" element={<EnterpriseAnalyticsPage />} />
   </Routes></I18nProvider></MemoryRouter>)
-  fireEvent.click(await screen.findByRole('link', { name: /Example Program.*View participants/ }))
+  fireEvent.click(await screen.findByRole('link', { name: 'Example Program' }))
   const shared = await screen.findByRole('row', { name: /Shared Candidate/ })
-  expect(within(shared).getByRole('link', { name: 'PDF' }).getAttribute('href')).toBe('/api/v2/enterprise/applications/24/cv')
+  fireEvent.click(within(shared).getByRole('button', { name: /View CV/ }))
+  const cvDialog = await screen.findByRole('dialog', { name: /Candidate CV · Shared Candidate/ })
+  expect(cvDialog.querySelector('iframe').getAttribute('src')).toBe('/api/v2/enterprise/applications/24/cv?inline=true')
+  expect(within(cvDialog).getByRole('link', { name: 'Download PDF' }).getAttribute('href')).toBe('/api/v2/enterprise/applications/24/cv')
+  fireEvent.keyDown(cvDialog, { key: 'Escape' })
   expect(within(shared).getByText('0901234567')).toBeTruthy()
   const anonymous = screen.getByRole('row', { name: /Candidate · #25/ })
-  expect(within(anonymous).queryByRole('link', { name: 'PDF' })).toBeNull()
+  expect(within(anonymous).queryByRole('button', { name: /View CV/ })).toBeNull()
   expect(within(anonymous).queryByRole('button', { name: 'Invite' })).toBeNull()
 
   fireEvent.click(within(shared).getByRole('button', { name: 'View work' }))
@@ -253,6 +257,10 @@ it('opens an owned job and keeps CV, WorkSample, 3-pillar Fit analysis, and Deci
   expect(within(shared).getByRole('checkbox').checked).toBe(true)
   fireEvent.click(screen.getByRole('button', { name: 'Bulk invite (1)' }))
   const emailDialog = await screen.findByRole('dialog', { name: 'Bulk candidate decision' })
+  expect(within(emailDialog).getByRole('region', { name: 'Live Email Preview' }).textContent).toContain('Shared Candidate')
+  fireEvent.click(within(emailDialog).getByRole('tab', { name: 'Write Custom Message' }))
+  fireEvent.change(within(emailDialog).getByLabelText('Email subject'), { target: { value: 'Interview Invite · {{candidateName}}' } })
+  expect(within(emailDialog).getByRole('region', { name: 'Live Email Preview' }).textContent).toContain('Interview Invite · Shared Candidate')
   fireEvent.click(within(emailDialog).getByRole('button', { name: 'Send invitation' }))
   expect(await within(emailDialog).findByText(/Real email sent and in-app notification delivered/)).toBeTruthy()
   fireEvent.click(within(emailDialog).getByRole('button', { name: 'Done' }))
@@ -280,7 +288,7 @@ it('renders recruitment hub KPIs and links without requesting analytics details'
     '/v2/enterprises/11/participation-summary': [],
   }[url]))
   open(EnterpriseWorkspace)
-  expect(await screen.findByRole('heading', { name: 'Recruitment management' })).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'Job Posts' })).toBeTruthy()
   expect(screen.getAllByRole('link', { name: 'Create job from JD' })[0].getAttribute('href')).toBe('/enterprise/jobs/new')
   await waitFor(() => expect(apiRequest).toHaveBeenCalledTimes(3))
   expect(apiRequest.mock.calls.some(([url]) => url === path)).toBe(false)
@@ -310,6 +318,11 @@ it('opens Email Settings and Email Templates modals cleanly from Candidates & ev
         subjectTemplate: 'Welcome {{candidateName}}', bodyTemplate: 'Hi!', defaultTemplate: true,
       }])
     }
+    if (url === '/v2/enterprise/email-templates/t2' && options?.method === 'PUT') {
+      const payload = JSON.parse(options.body)
+      expect(payload.defaultTemplate).toBe(true)
+      return Promise.resolve({ id: 't2', enterpriseId: '11', ...payload })
+    }
     if (url === '/v2/enterprise/email-templates' && options?.method === 'POST') {
       const payload = JSON.parse(options.body)
       expect(payload.templateType).toBe('INVITE')
@@ -338,4 +351,6 @@ it('opens Email Settings and Email Templates modals cleanly from Candidates & ev
   fireEvent.change(within(tplDialog).getByLabelText('Email body'), { target: { value: 'Best' } })
   fireEvent.click(within(tplDialog).getByRole('button', { name: 'Create template' }))
   expect(await within(tplDialog).findByText('Email template saved.')).toBeTruthy()
+  fireEvent.click(within(tplDialog).getByRole('button', { name: 'Bold' }))
+  expect(within(tplDialog).getByLabelText('Email body').value).toContain('**important text**')
 })
