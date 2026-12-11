@@ -60,6 +60,9 @@ public class GuidanceServiceImpl implements GuidanceService {
     @org.springframework.beans.factory.annotation.Autowired
     private edu.hcmute.careersim.simulation.access.ParticipationEvidenceAccess participation;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private edu.hcmute.careersim.common.ai.AiFeatureRegionAccess aiRegions;
+
     @org.springframework.beans.factory.annotation.Autowired
     public GuidanceServiceImpl(
             StudentAccountAccess a,
@@ -117,20 +120,59 @@ public class GuidanceServiceImpl implements GuidanceService {
                                     admission,
                                     student.id())
                             .withParticipation(work)) {
+                boolean regionAllowsAi =
+                        aiRegions == null
+                                || aiRegions
+                                        .runtimeConfig(
+                                                edu.hcmute.careersim.common.ai.AiRegionKey
+                                                        .CAREER_GUIDANCE)
+                                        .map(c -> !c.isExplicitlyDisabled())
+                                        .orElse(true);
                 var result =
                         synAgentOrchestrator.respond(
                                 student.id(),
-                                student.consentedToAiAt() != null,
+                                student.consentedToAiAt() != null && regionAllowsAi,
                                 request.withSession(turn.sessionId()),
                                 dashboard,
                                 requestedAttemptId);
-                return lifecycle.finish(
-                        authenticatedEmail,
-                        turn,
-                        result,
-                        (int) ((System.nanoTime() - startedAt) / 1_000_000),
-                        student.privacyVersion());
+                int latencyMs = (int) ((System.nanoTime() - startedAt) / 1_000_000);
+                var reply =
+                        lifecycle.finish(
+                                authenticatedEmail,
+                                turn,
+                                result,
+                                latencyMs,
+                                student.privacyVersion());
+                if (aiRegions != null) {
+                    boolean usedAi = "AI".equals(result.auditSource());
+                    aiRegions.recordBestEffort(
+                            new edu.hcmute.careersim.common.ai.AiRegionUsageRecord(
+                                    edu.hcmute.careersim.common.ai.AiRegionKey.CAREER_GUIDANCE,
+                                    usedAi ? "AI" : (regionAllowsAi ? "STANDARD" : "DISABLED"),
+                                    result.modelName() == null
+                                            ? "standard-policy"
+                                            : result.modelName(),
+                                    usedAi ? "SUCCEEDED" : "FALLBACK",
+                                    latencyMs,
+                                    student.id(),
+                                    "turn:" + turn.id(),
+                                    "Career guidance turn (" + result.auditSource() + ")"));
+                }
+                return reply;
             } catch (RuntimeException exception) {
+                if (aiRegions != null) {
+                    int latencyMs = (int) ((System.nanoTime() - startedAt) / 1_000_000);
+                    aiRegions.recordBestEffort(
+                            new edu.hcmute.careersim.common.ai.AiRegionUsageRecord(
+                                    edu.hcmute.careersim.common.ai.AiRegionKey.CAREER_GUIDANCE,
+                                    "SYSTEM_DEFAULT",
+                                    "standard-policy",
+                                    "FAILED",
+                                    latencyMs,
+                                    student.id(),
+                                    "turn:" + turn.id(),
+                                    "Career guidance turn failed"));
+                }
                 lifecycle.failed(student.id(), turn.id());
                 throw exception;
             }

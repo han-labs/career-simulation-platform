@@ -116,8 +116,8 @@ class AgentExperienceUpgradeTest {
                 Flyway.configure()
                         .dataSource(pg.getJdbcUrl(), pg.getUsername(), pg.getPassword())
                         .load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(9);
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("52");
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(10);
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("53");
         flyway.validate();
         assertThat(db.queryForObject("SELECT credential_id FROM agent_voice_selection", UUID.class))
                 .isEqualTo(oldVoice);

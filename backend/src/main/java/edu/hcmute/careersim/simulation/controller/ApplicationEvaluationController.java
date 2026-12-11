@@ -30,10 +30,13 @@ public class ApplicationEvaluationController {
 
     @GetMapping("/{enrollmentId}/cv")
     public ResponseEntity<byte[]> applicationCv(
-            Principal principal, @PathVariable String enrollmentId) {
+            Principal principal,
+            @PathVariable String enrollmentId,
+            @RequestParam(defaultValue = "false") boolean inline) {
         return ProfileFileResponse.of(
                 service.readApplicationCv(
-                        actors.require(principal).id(), CoreValues.id(enrollmentId)));
+                        actors.require(principal).id(), CoreValues.id(enrollmentId)),
+                inline);
     }
 
     @PostMapping("/{enrollmentId}/feedback-draft")

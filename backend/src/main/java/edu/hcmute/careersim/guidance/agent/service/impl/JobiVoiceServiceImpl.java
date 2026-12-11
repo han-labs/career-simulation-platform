@@ -1,5 +1,9 @@
 package edu.hcmute.careersim.guidance.agent.service.impl;
 
+import edu.hcmute.careersim.common.ai.AiFeatureRegionAccess;
+import edu.hcmute.careersim.common.ai.AiRegionKey;
+import edu.hcmute.careersim.common.ai.AiRegionRuntimeConfig;
+import edu.hcmute.careersim.common.ai.AiRegionUsageRecord;
 import edu.hcmute.careersim.common.exception.ApiException;
 import edu.hcmute.careersim.common.exception.ErrorCode;
 import edu.hcmute.careersim.guidance.agent.domain.VoiceProvider;
@@ -14,6 +18,7 @@ import java.util.UUID;
 import java.util.concurrent.Semaphore;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
@@ -26,9 +31,18 @@ public class JobiVoiceServiceImpl implements JobiVoiceService {
     private final StudentAgentService sessions;
     private final VoiceTranscriber transcriber;
     private final Semaphore capacity = new Semaphore(3);
+    private AiFeatureRegionAccess aiRegions;
+
+    @Autowired(required = false)
+    public void setAiRegions(AiFeatureRegionAccess aiRegions) {
+        this.aiRegions = aiRegions;
+    }
 
     @Override
     public VoiceProvider provider() {
+        if (isRegionDisabled()) {
+            return null;
+        }
         return transcriber.activeProvider();
     }
 
@@ -69,13 +83,66 @@ public class JobiVoiceServiceImpl implements JobiVoiceService {
         sessions.session(student, session);
         return dispatch(
                 () -> {
+                    long startedAtNanos = System.nanoTime();
                     var connection = requireConnection();
                     if (connection.provider() != consent)
                         throw new ApiException(
                                 ErrorCode.CONFLICT,
                                 "The voice provider changed. Confirm again before recording.");
-                    return transcriber.transcribe(connection, bytes, mime, extension);
+                    try {
+                        String transcript =
+                                transcriber.transcribe(connection, bytes, mime, extension);
+                        recordVoiceUsage(
+                                connection.provider().name(),
+                                connection.model(),
+                                "SUCCEEDED",
+                                startedAtNanos,
+                                student,
+                                session,
+                                "Voice transcription completed");
+                        return transcript;
+                    } catch (RuntimeException ex) {
+                        recordVoiceUsage(
+                                connection.provider().name(),
+                                connection.model(),
+                                "FAILED",
+                                startedAtNanos,
+                                student,
+                                session,
+                                "Voice transcription failed");
+                        throw ex;
+                    }
                 });
+    }
+
+    private boolean isRegionDisabled() {
+        return aiRegions != null
+                && aiRegions
+                        .runtimeConfig(AiRegionKey.JOBI_VOICE)
+                        .map(AiRegionRuntimeConfig::isExplicitlyDisabled)
+                        .orElse(false);
+    }
+
+    private void recordVoiceUsage(
+            String usedProvider,
+            String modelName,
+            String outcome,
+            long startedAtNanos,
+            long student,
+            UUID session,
+            String summary) {
+        if (aiRegions == null) return;
+        int latencyMs = (int) Math.max(0L, (System.nanoTime() - startedAtNanos) / 1_000_000L);
+        aiRegions.recordBestEffort(
+                new AiRegionUsageRecord(
+                        AiRegionKey.JOBI_VOICE,
+                        usedProvider,
+                        modelName,
+                        outcome,
+                        latencyMs,
+                        student,
+                        session == null ? null : "session:" + session,
+                        summary));
     }
 
     @Override

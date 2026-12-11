@@ -1,0 +1,452 @@
+package edu.hcmute.careersim.guidance.agent.dao;
+
+import edu.hcmute.careersim.common.ai.AiRegionKey;
+import edu.hcmute.careersim.common.ai.AiRegionUsageRecord;
+import edu.hcmute.careersim.guidance.agent.dto.AdminAiRegionContracts.RegionLogEntry;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Repository;
+
+@Repository
+@RequiredArgsConstructor
+public class AdminAiFeatureRegionDao {
+    private static final Set<String> ALLOWED_OUTCOMES =
+            Set.of("SUCCEEDED", "FALLBACK", "FAILED", "REFUSED");
+
+    private final JdbcTemplate jdbc;
+
+    public record ConfigRow(
+            String regionKey,
+            String displayName,
+            String description,
+            String provider,
+            String modelName,
+            String baseUrl,
+            String apiKeyCiphertext,
+            boolean enabled,
+            int timeoutMs,
+            Instant updatedAt) {}
+
+    public record RegionStats(
+            long requests,
+            long succeeded,
+            long fallback,
+            long failed,
+            long avgLatencyMs,
+            Instant lastUsedAt) {
+        public static RegionStats empty() {
+            return new RegionStats(0L, 0L, 0L, 0L, 0L, null);
+        }
+
+        public RegionStats mergeWith(RegionStats other) {
+            if (other == null || other.requests() == 0L) return this;
+            if (this.requests == 0L) return other;
+            long totalReqs = this.requests + other.requests();
+            long combinedLatency =
+                    Math.round(
+                            ((this.avgLatencyMs * (double) this.requests)
+                                            + (other.avgLatencyMs() * (double) other.requests()))
+                                    / totalReqs);
+            Instant latest = this.lastUsedAt;
+            if (latest == null
+                    || (other.lastUsedAt() != null && other.lastUsedAt().isAfter(latest))) {
+                latest = other.lastUsedAt();
+            }
+            return new RegionStats(
+                    totalReqs,
+                    this.succeeded + other.succeeded(),
+                    this.fallback + other.fallback(),
+                    this.failed + other.failed(),
+                    combinedLatency,
+                    latest);
+        }
+    }
+
+    public List<ConfigRow> findAllConfigs() {
+        return jdbc.query(
+                """
+                SELECT region_key, display_name, description, provider,
+                       COALESCE(model_name, '') AS model_name,
+                       COALESCE(base_url, '') AS base_url,
+                       api_key_ciphertext, enabled, timeout_ms, updated_at
+                FROM public.ai_feature_region_config
+                ORDER BY CASE region_key
+                    WHEN 'JOBI_AGENT' THEN 1
+                    WHEN 'ENTERPRISE_JD_GENERATOR' THEN 2
+                    WHEN 'HR_FIT_EVALUATION' THEN 3
+                    WHEN 'JOBI_VOICE' THEN 4
+                    WHEN 'CAREER_GUIDANCE' THEN 5
+                    ELSE 99
+                END, region_key
+                """,
+                (rs, n) -> mapConfig(rs));
+    }
+
+    public Optional<ConfigRow> findConfig(String regionKey) {
+        return jdbc
+                .query(
+                        """
+                        SELECT region_key, display_name, description, provider,
+                               COALESCE(model_name, '') AS model_name,
+                               COALESCE(base_url, '') AS base_url,
+                               api_key_ciphertext, enabled, timeout_ms, updated_at
+                        FROM public.ai_feature_region_config
+                        WHERE region_key = ?
+                        """,
+                        (rs, n) -> mapConfig(rs),
+                        regionKey)
+                .stream()
+                .findFirst();
+    }
+
+    public int updateConfig(
+            String regionKey,
+            String provider,
+            String modelName,
+            String baseUrl,
+            String apiKeyCiphertext,
+            boolean enabled,
+            int timeoutMs,
+            long updatedBy) {
+        return jdbc.update(
+                """
+                UPDATE public.ai_feature_region_config
+                SET provider = ?,
+                    model_name = ?,
+                    base_url = ?,
+                    api_key_ciphertext = ?,
+                    enabled = ?,
+                    timeout_ms = ?,
+                    updated_by = ?,
+                    updated_at = NOW()
+                WHERE region_key = ?
+                """,
+                provider,
+                modelName,
+                baseUrl,
+                apiKeyCiphertext,
+                enabled,
+                timeoutMs,
+                updatedBy,
+                regionKey);
+    }
+
+    public void insertUsageLog(AiRegionUsageRecord record) {
+        String outcome =
+                record.outcome() != null && ALLOWED_OUTCOMES.contains(record.outcome())
+                        ? record.outcome()
+                        : "FALLBACK";
+        jdbc.update(
+                """
+                INSERT INTO public.ai_feature_usage_log (
+                    region_key, provider, model_name, outcome, latency_ms,
+                    actor_user_id, reference_id, summary
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                truncate(record.regionKey(), 64),
+                truncate(record.provider(), 64),
+                truncate(record.modelName(), 160),
+                outcome,
+                record.latencyMs(),
+                record.actorUserId(),
+                truncate(record.referenceId(), 120),
+                truncate(record.summary(), 500));
+    }
+
+    public Map<String, RegionStats> aggregateStats(Instant since) {
+        Timestamp sinceTs = Timestamp.from(since);
+        Map<String, RegionStats> stats = new HashMap<>();
+
+        jdbc.query(
+                """
+                SELECT region_key,
+                       count(*) AS requests,
+                       count(*) FILTER (WHERE outcome = 'SUCCEEDED') AS succeeded,
+                       count(*) FILTER (WHERE outcome = 'FALLBACK') AS fallback,
+                       count(*) FILTER (WHERE outcome IN ('FAILED', 'REFUSED')) AS failed,
+                       COALESCE(round(avg(latency_ms) FILTER (WHERE latency_ms IS NOT NULL))::bigint, 0) AS avg_latency,
+                       max(created_at) AS last_used_at
+                FROM public.ai_feature_usage_log
+                WHERE created_at >= ?
+                GROUP BY region_key
+                """,
+                rs -> {
+                    Timestamp last = rs.getTimestamp("last_used_at");
+                    stats.put(
+                            rs.getString("region_key"),
+                            new RegionStats(
+                                    rs.getLong("requests"),
+                                    rs.getLong("succeeded"),
+                                    rs.getLong("fallback"),
+                                    rs.getLong("failed"),
+                                    rs.getLong("avg_latency"),
+                                    last == null ? null : last.toInstant()));
+                },
+                sinceTs);
+
+        RegionStats agentExecStats =
+                jdbc.queryForObject(
+                        """
+                        SELECT count(*) AS requests,
+                               count(*) FILTER (WHERE status = 'SUCCEEDED') AS succeeded,
+                               count(*) FILTER (WHERE status IN ('FAILED', 'REFUSED')) AS failed,
+                               COALESCE(round(avg(latency_ms) FILTER (WHERE latency_ms IS NOT NULL))::bigint, 0) AS avg_latency,
+                               max(started_at) AS last_used_at
+                        FROM public.agent_execution
+                        WHERE started_at >= ?
+                        """,
+                        (rs, n) -> {
+                            Timestamp last = rs.getTimestamp("last_used_at");
+                            return new RegionStats(
+                                    rs.getLong("requests"),
+                                    rs.getLong("succeeded"),
+                                    0L,
+                                    rs.getLong("failed"),
+                                    rs.getLong("avg_latency"),
+                                    last == null ? null : last.toInstant());
+                        },
+                        sinceTs);
+        if (agentExecStats != null) {
+            stats.put(AiRegionKey.JOBI_AGENT, agentExecStats);
+        }
+
+        RegionStats hrLogStats =
+                stats.getOrDefault(AiRegionKey.HR_FIT_EVALUATION, RegionStats.empty());
+        if (hrLogStats.requests() == 0L) {
+            RegionStats hrHistorical =
+                    jdbc.queryForObject(
+                            """
+                            SELECT count(*) AS requests,
+                                   count(*) FILTER (WHERE provenance = 'AI') AS succeeded,
+                                   count(*) FILTER (WHERE provenance = 'FALLBACK') AS fallback,
+                                   max(updated_at) AS last_used_at
+                            FROM public.application_ai_evaluation
+                            WHERE updated_at >= ?
+                            """,
+                            (rs, n) -> {
+                                Timestamp last = rs.getTimestamp("last_used_at");
+                                return new RegionStats(
+                                        rs.getLong("requests"),
+                                        rs.getLong("succeeded"),
+                                        rs.getLong("fallback"),
+                                        0L,
+                                        0L,
+                                        last == null ? null : last.toInstant());
+                            },
+                            sinceTs);
+            if (hrHistorical != null && hrHistorical.requests() > 0L) {
+                stats.put(AiRegionKey.HR_FIT_EVALUATION, hrHistorical);
+            }
+        }
+
+        RegionStats guidanceLegacy =
+                jdbc.queryForObject(
+                        """
+                        SELECT count(*) AS requests,
+                               count(*) FILTER (WHERE source = 'AI' AND status = 'READY') AS succeeded,
+                               count(*) FILTER (WHERE source = 'FALLBACK' OR status = 'REPLACED_BY_FALLBACK') AS fallback,
+                               count(*) FILTER (WHERE source = 'AI' AND status = 'FAILED') AS failed,
+                               COALESCE(round(avg(NULLIF(to_jsonb(g)->>'generation_ms', '')::integer))::bigint, 0) AS avg_latency,
+                               max(created_at) AS last_used_at
+                        FROM public.guidance_reports g
+                        WHERE created_at >= ?
+                        """,
+                        (rs, n) -> {
+                            Timestamp last = rs.getTimestamp("last_used_at");
+                            return new RegionStats(
+                                    rs.getLong("requests"),
+                                    rs.getLong("succeeded"),
+                                    rs.getLong("fallback"),
+                                    rs.getLong("failed"),
+                                    rs.getLong("avg_latency"),
+                                    last == null ? null : last.toInstant());
+                        },
+                        sinceTs);
+        if (guidanceLegacy != null && guidanceLegacy.requests() > 0L) {
+            stats.put(
+                    AiRegionKey.CAREER_GUIDANCE,
+                    stats.getOrDefault(AiRegionKey.CAREER_GUIDANCE, RegionStats.empty())
+                            .mergeWith(guidanceLegacy));
+        }
+
+        return stats;
+    }
+
+    public List<RegionLogEntry> logsForRegion(String regionKey, int limit) {
+        if (AiRegionKey.JOBI_AGENT.equals(regionKey)) {
+            return jdbc.query(
+                    """
+                    SELECT id::text AS id,
+                           'JOBI_AGENT' AS region_key,
+                           CASE
+                               WHEN position('/' IN COALESCE(model_key, '')) > 0
+                               THEN split_part(model_key, '/', 1)
+                               ELSE 'AGENT_BUILDER'
+                           END AS provider,
+                           COALESCE(model_key, 'Agent Builder Managed') AS model_name,
+                           CASE
+                               WHEN status IN ('SUCCEEDED', 'REFUSED', 'FAILED') THEN status
+                               ELSE 'FAILED'
+                           END AS outcome,
+                           latency_ms::integer AS latency_ms,
+                           CASE
+                               WHEN session_id IS NOT NULL THEN 'session:' || session_id::text
+                               ELSE 'exec:' || id::text
+                           END AS reference_id,
+                           execution_mode || ' · ' || task_type ||
+                               COALESCE(' (' || refusal_or_error_code || ')', '') AS summary,
+                           started_at AS created_at
+                    FROM public.agent_execution
+                    ORDER BY started_at DESC
+                    LIMIT ?
+                    """,
+                    (rs, n) -> mapLogEntry(rs),
+                    limit);
+        }
+
+        if (AiRegionKey.HR_FIT_EVALUATION.equals(regionKey)) {
+            return jdbc.query(
+                    """
+                    SELECT id, region_key, provider, model_name, outcome,
+                           latency_ms, reference_id, summary, created_at
+                    FROM (
+                        SELECT id::text AS id,
+                               region_key,
+                               COALESCE(provider, '') AS provider,
+                               COALESCE(model_name, '') AS model_name,
+                               outcome,
+                               latency_ms,
+                               reference_id,
+                               COALESCE(summary, '') AS summary,
+                               created_at
+                        FROM public.ai_feature_usage_log
+                        WHERE region_key = 'HR_FIT_EVALUATION'
+                        UNION ALL
+                        SELECT 'eval-' || e.id::text AS id,
+                               'HR_FIT_EVALUATION' AS region_key,
+                               CASE WHEN e.provenance = 'AI' THEN 'GEMINI' ELSE 'FALLBACK' END AS provider,
+                               CASE WHEN e.provenance = 'AI' THEN 'gemini-2.5-flash' ELSE 'deterministic-rubric-v2' END AS model_name,
+                               CASE WHEN e.provenance = 'AI' THEN 'SUCCEEDED' ELSE 'FALLBACK' END AS outcome,
+                               NULL::integer AS latency_ms,
+                               'enrollment:' || e.enrollment_id::text AS reference_id,
+                               '3-pillar fit evaluation' ||
+                                   CASE WHEN e.cv_match_percent IS NOT NULL
+                                        THEN ' (CV match ' || e.cv_match_percent || '%)'
+                                        ELSE ''
+                                   END AS summary,
+                               e.updated_at AS created_at
+                        FROM public.application_ai_evaluation e
+                        WHERE NOT EXISTS (
+                            SELECT 1 FROM public.ai_feature_usage_log u
+                            WHERE u.region_key = 'HR_FIT_EVALUATION'
+                              AND u.reference_id = 'enrollment:' || e.enrollment_id::text
+                        )
+                    ) combined
+                    ORDER BY created_at DESC
+                    LIMIT ?
+                    """,
+                    (rs, n) -> mapLogEntry(rs), limit);
+        }
+
+        if (AiRegionKey.CAREER_GUIDANCE.equals(regionKey)) {
+            return jdbc.query(
+                    """
+                    SELECT id, region_key, provider, model_name, outcome,
+                           latency_ms, reference_id, summary, created_at
+                    FROM (
+                        SELECT id::text AS id,
+                               region_key,
+                               COALESCE(provider, '') AS provider,
+                               COALESCE(model_name, '') AS model_name,
+                               outcome,
+                               latency_ms,
+                               reference_id,
+                               COALESCE(summary, '') AS summary,
+                               created_at
+                        FROM public.ai_feature_usage_log
+                        WHERE region_key = 'CAREER_GUIDANCE'
+                        UNION ALL
+                        SELECT 'rep-' || g.id::text AS id,
+                               'CAREER_GUIDANCE' AS region_key,
+                               g.source AS provider,
+                               COALESCE(g.model_name, 'standard-policy') AS model_name,
+                               CASE
+                                   WHEN g.source = 'AI' AND g.status = 'READY' THEN 'SUCCEEDED'
+                                   WHEN g.status = 'FAILED' THEN 'FAILED'
+                                   ELSE 'FALLBACK'
+                               END AS outcome,
+                               NULLIF(to_jsonb(g)->>'generation_ms', '')::integer AS latency_ms,
+                               COALESCE('assess:' || g.assessment_attempt_id::text, 'sim:' || g.simulation_attempt_id::text) AS reference_id,
+                               COALESCE(to_jsonb(g)->>'action_type', 'CAREER_GUIDANCE') AS summary,
+                               g.created_at AS created_at
+                        FROM public.guidance_reports g
+                    ) combined
+                    ORDER BY created_at DESC
+                    LIMIT ?
+                    """,
+                    (rs, n) -> mapLogEntry(rs),
+                    limit);
+        }
+
+        return jdbc.query(
+                """
+                SELECT id::text AS id,
+                       region_key,
+                       COALESCE(provider, '') AS provider,
+                       COALESCE(model_name, '') AS model_name,
+                       outcome,
+                       latency_ms,
+                       reference_id,
+                       COALESCE(summary, '') AS summary,
+                       created_at
+                FROM public.ai_feature_usage_log
+                WHERE region_key = ?
+                ORDER BY created_at DESC, id DESC
+                LIMIT ?
+                """,
+                (rs, n) -> mapLogEntry(rs),
+                regionKey,
+                limit);
+    }
+
+    private static ConfigRow mapConfig(java.sql.ResultSet rs) throws java.sql.SQLException {
+        Timestamp updated = rs.getTimestamp("updated_at");
+        return new ConfigRow(
+                rs.getString("region_key"),
+                rs.getString("display_name"),
+                rs.getString("description"),
+                rs.getString("provider"),
+                rs.getString("model_name"),
+                rs.getString("base_url"),
+                rs.getString("api_key_ciphertext"),
+                rs.getBoolean("enabled"),
+                rs.getInt("timeout_ms"),
+                updated == null ? Instant.now() : updated.toInstant());
+    }
+
+    private static RegionLogEntry mapLogEntry(java.sql.ResultSet rs) throws java.sql.SQLException {
+        Timestamp created = rs.getTimestamp("created_at");
+        return new RegionLogEntry(
+                rs.getString("id"),
+                rs.getString("region_key"),
+                rs.getString("provider"),
+                rs.getString("model_name"),
+                rs.getString("outcome"),
+                rs.getObject("latency_ms", Integer.class),
+                rs.getString("reference_id"),
+                rs.getString("summary"),
+                created == null ? null : created.toInstant());
+    }
+
+    private static String truncate(String s, int max) {
+        if (s == null) return null;
+        return s.length() <= max ? s : s.substring(0, max);
+    }
+}
