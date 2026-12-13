@@ -186,3 +186,89 @@
 | [TASK-12](tasks/TASK-12-frontend-student-hr-ai-guards-polish.md) | DEV2 | DEV1 | `DONE` | `frontend/**` (Quick Quiz radio cards, Completion screen redesign + in-app Submission Summary modal + Activity link + tucked sharing disclosure, `CvJdCompareModal` + 4-bar ATS + Rubric score/rating cards + Quiz Quick Facts + hide generic AI feedback draft, Bulk safe-skip & Single reversal guard, Expired job UI, Archive tab & friendly Delete-with-applicants modal, Admin Enterprise AI Metering table + i18n & tests — merged via `4268e3c` + Coordinator `deriveJobStatus` archived-with-draft fix) |
 
 > **ZERO OVERLAP RULE:** DEV1 touches ONLY `backend/**` (+ `.agent/coord/handoffs/TASK-11-dev1.md`). DEV2 touches ONLY `frontend/**` (+ `.agent/coord/handoffs/TASK-12-dev2.md`). `V1–V53` immutable!
+
+
+---
+
+## Wave 7 — Jobi Agent Intelligence & Memory Overhaul, Hybrid 3-Tier AI Recommendation Engine, Model/Key Pool + STT/TTS Config, and SSRF/Secret/Quota Security
+
+- **Base commit:** `main@9efcf72` (synced onto `jobvibe_refactor_plan`)
+- **Immutable migrations:** `V1–V54` MUST NOT BE MODIFIED. Wave 7 adds append-only `V55__wave7_agent_reco_tts_security.sql` (if schema updates needed, e.g., TTS config table/columns + `agent_model_credential` key reuse metadata).
+
+### Locked Shared API Contracts (Wave 7 — DEV1 produces, DEV2 consumes)
+
+#### 1. Jobi Agent Live Tools, Natural Prompt, Memory & Admin Preview Sandbox
+- **Fix `simulation.myEvidence(scope=APPLICATIONS)`:**
+  - Queries ALL candidate enrollments/applications newest-first (`ORDER BY COALESCE(e.completed_at, e.started_at, e.created_at) DESC, e.id DESC`, limit 10), including CV-only & newly submitted applications even without legacy `COMPLETION_SHARE` consent.
+  - Each entry includes: `enrollmentId`, `slug`, `title`, `company`, `experienceMode`, `attemptNumber`, `resubmittedAfterReview`, `appliedAt`, `completedAt`, `jobAvailability`, `status` (`INVITED` | `NOT_SUITABLE` | `REVIEWED` | `REVIEWING` | `SUBMITTED` | `IN_PROGRESS` | `ENROLLED`), `hrDecision`, `hasFeedback`, `currentlyShared`.
+- **Enrich `simulation.explore` & `WF:apply`:**
+  - `publicScenario()` / `publicJobExperience()` include `location`, `workMode`, `experienceLevel`, `experienceMode`, `salaryMin`, `salaryMax`, `salaryCurrency`, `salaryNegotiable`, `applicationDeadline`, `skills`, `publishedAt` (ordered newest-first).
+  - Supports additive optional filters: `location`, `workMode`, `experienceMode`, `experienceLevel`.
+  - Updates `WF:apply` copy to match live JobVibe (CV-only vs CV + Job Explore, pre-filled CV, 4-stage live Application Tracker + Notification Bell, evidence-first 3-pillar HR review).
+- **2 New Read-Only Tools (total allowlist = 6: `kb.search`, `assessment.lookup`, `simulation.explore`, `simulation.myEvidence`, `profile.me`, `jobs.recommend`):**
+  - `profile.me` (owner-only `STUDENT`, NEVER exposes private `phone`/`email`/passwords): `headline`, `about`, `location`, `skills`, `projectTitles`, `schoolName`, `major`, `educationLevel`, `graduationYear`, `careerGoal`, `declaredInterests`, `defaultCvTitle`, `hasDefaultCv`, `savedJobsCount`, `followedCompanies`.
+  - `jobs.recommend` (optional args `query`, `limit` 1..6): calls `JobRecommendationService` returning top ranked open unexpired IT jobs with `matchScore`, `fitTier`, `matchedSkills`, `missingSkills`, `reasons`, `slug`, `title`, `company`, `location`, `workMode`, `experienceLevel`, `experienceMode`, `salarySummary`.
+  - `AgentConfigurationPolicy` allows up to 6 enabled tools (backward-compatible with existing 4-tool configs!).
+- **Natural Host Prompt (`student-actions-v7.txt`) & Proactive `memorySuggestions`:**
+  - Keep `agent-platform-v1.txt`, `agent-platform-v2.txt`, `student-actions-v6.txt` untouched for historical compatibility!
+  - Optional additive output field on chat response JSON (`content.memorySuggestions`): `[{ "field": "goal"|"preferredRole"|"preferredLocation", "value": "...", "reason": "..." }]` (validated, max 3 items, sanitized plain text, never persisted automatically until user clicks Save!).
+- **Admin Preview Sandbox Mode:**
+  - `POST /v2/admin/agents/{agent}/preview-conversations/{chat}/messages`: additive optional `boolean simulateStudent` (defaults `false` — preserves existing strict `"No Student context exists in Admin preview."` tests!).
+  - When `simulateStudent: true`, `StudentEvidenceTools.previewSandbox(...)` supplies clearly labeled synthetic demo student fixtures (`SANDBOX_DEMO_STUDENT`) + live public IT catalog/recommendations so Admin can preview the complete candidate experience cleanly.
+
+#### 2. Hybrid 3-Tier AI Recommendation Engine
+- **`GET /v2/me/recommendations?limit=6&refreshAi=false`** (`STUDENT` only):
+  - Response `RecommendationContracts.RecommendationFeed`:
+    ```json
+    {
+      "coldStart": false,
+      "provenance": "DETERMINISTIC",
+      "signalSummary": { "profileSkillsCount": 8, "hasCv": true, "hasQuiz": true, "hasMemory": false, "topRiasec": ["I","C"] },
+      "items": [
+        {
+          "scenarioId": "12", "scenarioVersionId": "34", "slug": "...", "title": "...", "company": "...", "companyId": "5",
+          "location": "TP. Hồ Chí Minh", "workMode": "HYBRID", "experienceLevel": "Intern", "experienceMode": "RECRUITMENT",
+          "salaryMin": 10000000, "salaryMax": 15000000, "salaryCurrency": "VND", "salaryNegotiable": false,
+          "estimatedMinutes": 90, "applicationDeadline": "2027-06-30T16:59:59Z",
+          "matchScore": 84, "fitTier": "STRONG_FIT",
+          "matchedSkills": ["Python","RAG"], "missingSkills": ["Evaluation"],
+          "reasons": ["..."], "aiReason": null, "exploreTip": null, "alreadyApplied": false,
+          "breakdown": { "skill": 80, "roleLevel": 90, "location": 100, "affinity": 75, "freshness": 85 },
+          "translations": { "vi": { "title": "...", "location": "..." } }
+        }
+      ]
+    }
+    ```
+- **`GET /v2/scenarios/{slug}/fit-preview`** (`STUDENT` only):
+  - Response `RecommendationContracts.JobFitPreview`: `{ "slug", "matchScore", "fitTier", "matchedSkills", "missingSkills", "reasons", "breakdown", "coldStart", "alreadyApplied" }`.
+
+#### 3. Flexible Model & Shared/Individual API Key Pool + STT/TTS Config
+- **Model Key Sharing (`AgentModelContracts.ModelInput`):**
+  - Additive optional field `String reuseKeyFromModelKey` on `POST /v2/admin/agent-platform/models` and `POST /v2/admin/agent-platform/models/test`!
+  - When `reuseKeyFromModelKey` is set (matching an existing managed connection of the same provider) and `apiKey` is blank, backend reuses that connection's encrypted secret for the newly added free-text `model` ID without re-entering the key!
+  - Allow free-text `model` IDs for `gemini`, `openai`, and `groq` (if supported by `NativeAgentModelProvider` OpenAI-compatible path; otherwise keep `gemini`/`openai` clean and well-tested).
+  - Support cross-provider fallback models cleanly (relax `startsWith(provider)` check in `AgentConfigurationPolicy` ONLY if `AgentModelFailover` & `NativeAgentModelProvider` dispatch per-key cleanly; verify all existing `AgentModelFailoverTest` & `AgentPlatformIntegrationTest` pass!).
+- **TTS (Text-to-Speech) Endpoints alongside STT:**
+  - `GET /v2/admin/jobi-voice/tts` → `{ "mode": "BROWSER" | "OPENAI" | "DISABLED", "model": "gpt-4o-mini-tts", "voice": "alloy", "stored": false, "canReuseOpenAiKey": true }`
+  - `PUT /v2/admin/jobi-voice/tts` → body `{ "mode", "model", "voice", "apiKey", "reuseVoiceKey" }`
+  - `POST /v2/admin/jobi-voice/tts/test` → body `{ "mode", "model", "voice", "apiKey", "reuseVoiceKey", "text" }` → returns `audio/mpeg` (for `OPENAI`) or JSON `{ "ok": true, "mode": "BROWSER" }`.
+  - Student endpoints:
+    - `GET /v2/agent-sessions/{id}/tts/config` → `{ "mode": "BROWSER" | "OPENAI" | "DISABLED", "voice": "alloy" }`
+    - `POST /v2/agent-sessions/{id}/tts` → `{ "text": "..." }` (max 1200 chars) → `audio/mpeg` when `OPENAI` enabled (`409` if not `OPENAI`).
+
+#### 4. Security, SSRF/Key Exfiltration Guard, Daily Quota & Sanitized Export
+- **SSRF & Key Exfiltration Fix:**
+  - `AiProviderHttpClient.validateSafeBaseUrl(rawUrl, allowLoopback)` blocks non-HTTPS, loopback/private/link-local IPs (`127.*`, `10.*`, `172.16-31.*`, `192.168.*`, `169.254.*`, `::1`, `.internal`, `.local`), controlled by `app.ai.allow-local-base-url` (default `false`; `true` in WireMock tests).
+  - `AdminAiFeatureRegionServiceImpl.updateConfig`: if `baseUrl` OR `provider` changes without a newly supplied `apiKey`, **clear `api_key_ciphertext = NULL`**!
+- **Daily AI Quota Guard (`AiQuotaGuard`):** `app.ai.quota.daily-user-limit` (default `100`), `app.ai.quota.daily-global-limit` (default `1000`); returns clean `429` + deterministic fallback.
+- **Prod `SecretCipher` Strict Key Check:** refuses `JWT_SIGNING_KEY` fallback when `prod`/`production` profile is active.
+- **Scripts:** `scripts/Export-SanitizedSeed.ps1` (scrubs all secret columns before SQL export) & `scripts/Check-NoSecrets.ps1` (pre-push secret scanner).
+
+## Wave 7 Task Status & Strict File Ownership
+
+| Task ID | Owner | Reviewer | Status | Exclusive File Ownership |
+|---|---|---|---|---|
+| [TASK-13](tasks/TASK-13-backend-agent-reco-security.md) | DEV1 | DEV2 | `READY` | `backend/**`, `scripts/Export-SanitizedSeed.ps1`, `scripts/Check-NoSecrets.ps1`, `.agent/coord/handoffs/TASK-13-dev1.md` |
+| [TASK-14](tasks/TASK-14-frontend-agent-reco-ux.md) | DEV2 | DEV1 | `READY` | `frontend/**`, `.agent/coord/handoffs/TASK-14-dev2.md` |
+
+> **ZERO OVERLAP RULE:** DEV1 touches ONLY `backend/**` + the two new PowerShell hygiene scripts. DEV2 touches ONLY `frontend/**`. `V1–V54` are immutable!
