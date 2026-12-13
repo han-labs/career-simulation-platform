@@ -146,7 +146,7 @@ function AgentWorkspace({ owner, id, bases, options, addedModels, onModelAdded, 
   async function refresh(){const [a,versions]=await readWorkspace();if(!alive.current)return;setAgent(a);setConfigs(versions);setSelected(current=>versions.find(c=>c.id===current?.id) ?? current);return a}
   async function action(work){if(inFlight.current)return;inFlight.current=true;setBusy(true);setError('');setNotice('');try{await work()}catch(f){if(alive.current){setError(f.status===409?'This Agent has changed. Reload the latest Agent before saving. Your draft is preserved.':f.message);if(f.status===409)setConflict(true)}}finally{inFlight.current=false;if(alive.current)setBusy(false)}}
   async function save(event){
-    event.preventDefault();if(conflict)return
+    event?.preventDefault?.();if(conflict)return
     const invalid=validateConfiguration(draft,modelOptions,bases)
     if(!draft.experienceConfig.name.trim()||!draft.experienceConfig.description.trim())invalid.identity='Agent name and purpose are required.'
     setErrors(invalid)
@@ -205,7 +205,7 @@ function AgentWorkspace({ owner, id, bases, options, addedModels, onModelAdded, 
           {value:'publication',label:t('Publish'),content:<PublishAssignPanel key={id} active={tab==='publication'} agent={agent} selected={selected} published={published} dirty={hasEdits} execution={proof} onChanged={async()=>{const a=await refresh();if(a&&alive.current)setExpectedRevision(a.revision);await onChanged()}}/>},
         ]}/>
       </section>
-      <div id={`${id}-preview-pane`} className={'agent-preview-pane'+(pane!=='preview'?' agent-pane--inactive':'')}><AgentPreview owner={owner} agent={agent} selected={selected} hasEdits={hasEdits} onExecution={setProof}/></div>
+      <div id={`${id}-preview-pane`} className={'agent-preview-pane'+(pane!=='preview'?' agent-pane--inactive':'')}><AgentPreview owner={owner} agent={agent} selected={selected} hasEdits={hasEdits} onExecution={setProof} onRequestSave={agent.status==='ARCHIVED'?undefined:save} savingConfig={busy}/></div>
     </div>
     {pendingSelection&&<Dialog title={t('Discard unsaved configuration changes?')} description={t('The selected saved configuration is unchanged. Discarding restores saved settings.')} closeLabel={t('Keep editing')} onRequestClose={()=>setPendingSelection(null)} footer={<><Button onClick={()=>setPendingSelection(null)}>{t('Keep editing')}</Button><Button variant="danger" onClick={()=>{select(pendingSelection.config);setPendingSelection(null)}}>{t('Discard and restore')}</Button></>}/>}
   </div>

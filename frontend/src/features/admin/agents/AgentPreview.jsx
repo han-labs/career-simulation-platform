@@ -14,14 +14,14 @@ import { agentPath, executionPath, platformCommand } from '../agentPlatform/plat
 
 const active = execution => execution && ['ACCEPTED','RUNNING'].includes(execution.status)
 // Selection and unsent account/chat-scoped drafts are local; authoritative transcripts stay on the server.
-export default function AgentPreview({ owner, agent, selected, hasEdits, onExecution }) {
+export default function AgentPreview({ owner, agent, selected, hasEdits, onExecution, onRequestSave, savingConfig = false }) {
   const { t } = useI18n(), base = `${agentPath(agent.id)}/preview-conversations`, selectionKey = `careersim_preview_chat_${owner}_${agent.id}`
   const [chatId,setChatId]=useState(()=>{try{return sessionStorage.getItem(selectionKey)}catch{return null}})
   const [list,setList]=useState({items:[],nextOffset:null}),[offset,setOffset]=useState(0),[listError,setListError]=useState('')
   const [acceptedRun,setAcceptedRun]=useState(null)
   const [transcript,setTranscript]=useState(null),[loading,setLoading]=useState(false),[error,setError]=useState('')
   const [message,setMessage]=useState(()=>readDraft(draftKey(owner,'admin-preview-message',`${agent.id}:${chatId}`))?.text ?? ''),[busy,setBusy]=useState(false),[sending,setSending]=useState(false),[confirmation,setConfirmation]=useState(null),[expanded,setExpanded]=useState(false)
-  const [historyOpen,setHistoryOpen]=useState(false),[sent,setSent]=useState(null)
+  const [historyOpen,setHistoryOpen]=useState(false),[sent,setSent]=useState(null),[simulateStudent,setSimulateStudent]=useState(false)
   const initialResume=useRef(false),listSequence=useRef(0),historyDrawer=useRef(null),historyTrigger=useRef(null),composer=useRef(null),draftRevision=useRef(0)
   const {viewport:messages,tail,following,markSent,observeScroll,jump}=useChatViewport({ready:Boolean(transcript||sent),scope:chatId,content:transcript,pending:sent,layout:expanded})
   const root=useRef(null), toggle=useRef(null), composing=useRef(false), alive=useRef(true), sequence=useRef(0), mutation=useRef(false)
@@ -70,7 +70,7 @@ export default function AgentPreview({ owner, agent, selected, hasEdits, onExecu
       if(!pendingMessage.current||pendingMessage.current.query!==query||pendingMessage.current.chatId!==target)pendingMessage.current={chatId:target,query,requestId:crypto.randomUUID()}
       const requestId=pendingMessage.current.requestId;setSent({key:requestId,query,executionId:null});markSent(requestId)
       let accepted
-      try{accepted=await platformCommand(`${base}/${target}/messages`,{query,requestId})}catch(f){if(alive.current)setSent(null);throw f}
+      try{accepted=await platformCommand(`${base}/${target}/messages`,{query,requestId,simulateStudent})}catch(f){if(alive.current)setSent(null);throw f}
       const cleared=draftRevision.current===submittedRevision
       if(cleared)writeDraft(draftKey(owner,'admin-preview-message',`${agent.id}:${target}`),{text:''})
       if(!alive.current||currentChat.current!==target)return
@@ -101,7 +101,11 @@ export default function AgentPreview({ owner, agent, selected, hasEdits, onExecu
       {expanded&&<Button className="agent-chat-icon" aria-label={t('Close preview')} title={t('Close preview')} icon={<X size={19}/>} onClick={()=>setExpanded(false)}/>}
     </div></div>
       <p className="cs-caption">{t('Saved configuration')} {selected?`v${selected.versionNumber}`:'—'}{version?` · ${t('Chat pinned to')} v${version}`:''}</p>
-      {hasEdits&&<p className="cs-caption agent-draft-warning">{t('Unsaved changes are not used in Preview. Save the configuration to test the new settings.')}</p>}
+      <label className="agent-preview-sandbox">
+        <input type="checkbox" checked={simulateStudent} onChange={event => setSimulateStudent(event.target.checked)} />
+        <span>{t('Test as Demo Candidate (Sandbox)')}</span>
+      </label>
+      {hasEdits&&<div className="agent-draft-bar"><p className="cs-caption agent-draft-warning">{t('Unsaved changes are not used in Preview. Save the configuration to test the new settings.')}</p>{onRequestSave&&<Button type="button" variant="secondary" disabled={busy||savingConfig} busy={savingConfig} onClick={onRequestSave}>{t('Save & apply to preview')}</Button>}</div>}
       {isVersionMismatch&&<p className="cs-caption agent-draft-warning" role="status">{t('This chat uses a different saved version. Start a new chat to test the selected configuration and limits.')} <Button type="button" variant="quiet" disabled={busy||agent.status==='ARCHIVED'} onClick={newChat}>{t('Start preview for')} v{selected.versionNumber}</Button></p>}
     </header>
     <div className="agent-chat-viewport">

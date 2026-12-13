@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { apiRequest } from '../../../shared/api/httpClient.js'
 import { command } from '../../../shared/api/coreApi.js'
+import { STT_MODEL_SUGGESTIONS } from '../../agents/ttsPlayer.js'
+import AdminVoiceTtsCard from './AdminVoiceTtsCard.jsx'
 import { voiceProviders } from '../../agents/jobiVoiceApi.js'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
 import Button from '../../../shared/ui/Button.jsx'
@@ -77,7 +79,8 @@ export default function AdminVoiceCheck() {
     }
   }
 
-  return <section className="cs-surface cs-stack agent-settings">
+  return <div className="agent-voice-sections">
+  <section className="cs-surface cs-stack agent-settings">
     <div className="agent-voice-heading">
       <h2>{t('Speech to text')}</h2>
       {loaded && settings.activeProvider && <span className="agent-connection-status">
@@ -95,10 +98,13 @@ export default function AdminVoiceCheck() {
           </select>
         </FormField>
         <FormField label={t('Model ID')} required>
-          <input value={model} required maxLength={128} disabled={!loaded || disabled} autoComplete="off" spellCheck={false}
+          <input value={model} required maxLength={128} list="stt-model-suggestions" disabled={!loaded || disabled} autoComplete="off" spellCheck={false}
             onChange={event => { setModel(event.target.value); setResults(emptyResults) }} />
         </FormField>
       </div>
+      <datalist id="stt-model-suggestions">
+        {STT_MODEL_SUGGESTIONS.map(item => <option key={item} value={item} />)}
+      </datalist>
       <FormField label={t('API key')} hint={loaded && settings.stored ? t('A key is stored. Enter a new key to replace it.') : undefined}>
         <input type="password" value={apiKey} maxLength={4096} autoComplete="new-password" disabled={!loaded || disabled}
           onCopy={event => event.preventDefault()} onCut={event => event.preventDefault()}
@@ -116,4 +122,6 @@ export default function AdminVoiceCheck() {
     {results.transcript && <FeedbackPanel kind="success" title={t('Sample transcript')}>{results.transcript}</FeedbackPanel>}
     {results.saved && <FeedbackPanel kind="success">{t('Voice input is configured.')}</FeedbackPanel>}
   </section>
+  <AdminVoiceTtsCard />
+  </div>
 }

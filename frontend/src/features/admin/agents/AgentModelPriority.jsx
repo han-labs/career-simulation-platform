@@ -50,12 +50,11 @@ export default function AgentModelPriority({ models, keys, onChange, onRegistere
     <div className="agent-model-add">
       <Button icon={<Plus size={16} />} disabled={!secure || rows.length >= 4}
         onClick={() => setEditing({ index: rows.length })}>{t('Add model')}</Button>
-      <span className="cs-caption">{t('Fallback models use the primary provider.')}</span>
+      <span className="cs-caption">{t('You can mix Gemini and OpenAI connections across primary and fallback models.')}</span>
     </div>
     {error && <FeedbackPanel kind="error">{t(error)}</FeedbackPanel>}
     {!secure && <p className="cs-caption">{t('Use HTTPS or localhost to enter model keys.')}</p>}
-    {editing && <ModelConnectionDialog selection={editing.model} initialProvider={primary?.provider}
-      lockProvider={editing.index > 0 || (editing.index === 0 && rows.length > 1)}
+    {editing && <ModelConnectionDialog selection={editing.model} initialProvider={primary?.provider} existingModels={models}
       onClose={() => setEditing(null)} onSaved={model => {
         onRegistered(model)
         const next = [...rows]

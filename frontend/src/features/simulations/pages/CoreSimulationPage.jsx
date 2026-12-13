@@ -342,6 +342,7 @@ export default function CoreSimulationPage() {
         isSaved={isSaved}
         isAuthenticated={role === 'STUDENT' || Boolean(savedList.data)}
         canBookmark={!role || role === 'STUDENT'}
+        role={role}
         busy={busy}
         onApply={() => {
           if (existingEnrollment?.status === 'COMPLETED') {
