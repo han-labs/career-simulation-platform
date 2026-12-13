@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, History, Maximize2, Minimize2, Plus, Square, Trash2, X, FileText, Download } from 'lucide-react'
+import { ArrowDown, ArrowUp, Brain, History, Maximize2, Minimize2, Plus, Square, Trash2, X, FileText, Download } from 'lucide-react'
 import { apiRequest } from '../../shared/api/httpClient.js'
 import { command, draftKey, readDraft, writeDraft } from '../../shared/api/coreApi.js'
 import { useI18n } from '../../shared/i18n/useI18n.js'
 import { runPath, sessionPath, streamExecution } from './studentAgentApi.js'
 import AgentQuickActions from './AgentQuickActions.jsx'
+import ApplicantMemoryDialog from './ApplicantMemoryDialog.jsx'
+import StudentMessageExtras from './StudentMessageExtras.jsx'
+import { createTtsController, fetchStudentTtsConfig, isBrowserTtsSupported, normalizeSpeechMode } from './ttsPlayer.js'
 import StudentVoiceInput from './StudentVoiceInput.jsx'
 import useChatViewport from './useChatViewport.js'
 import InsightReportView, { SavedInsightReports } from './InsightReportView.jsx'
@@ -18,7 +21,7 @@ import './studentAgent.css'
 
 export default function StudentAgentChat({ owner, agent, jobSlug, id, onSessionChange, onClose, visible = true, expanded = false, onExpand }) {
   const { t } = useI18n()
-  const [sessions, setSessions] = useState(null), [session, setSession] = useState(null), [historyOpen, setHistoryOpen] = useState(false)
+  const [sessions, setSessions] = useState(null), [session, setSession] = useState(null), [historyOpen, setHistoryOpen] = useState(false), [memoryOpen, setMemoryOpen] = useState(false)
   const [error, setError] = useState(''), [busy, setBusy] = useState(false), [deleting, setDeleting] = useState(null)
   const alive = useRef(false), pending = useRef(false), createRequest = useRef(null), historyTrigger = useRef(null), drawer = useRef(null), initialised = useRef(false)
   const refresh = useCallback(async () => { const rows = await apiRequest(`/v2/agent-sessions?agentId=${encodeURIComponent(agent.id)}&limit=100`); if (alive.current) setSessions(rows) }, [agent.id])
@@ -63,13 +66,14 @@ export default function StudentAgentChat({ owner, agent, jobSlug, id, onSessionC
   const name = session?.id === id ? session.agentName ?? agent.name : agent.name
   return <section className="student-agent-chat cs-ui" aria-label={t('Career Agent conversation')} onKeyDown={event => { if (event.key === 'Escape' && !event.defaultPrevented && !deleting) { if (historyOpen) setHistoryOpen(false); else onClose?.() } }}>
     <header className="student-chat-header"><h2 title={name}>{name}</h2><div className="student-header-actions">
+      <Button className="student-icon-button" aria-label={t('Memory')} title={t('Memory')} icon={<Brain size={17} />} onClick={() => setMemoryOpen(true)} />
       <Button ref={historyTrigger} className="student-icon-button" aria-label={t('History')} title={t('History')} icon={<History size={18} />} aria-expanded={historyOpen} disabled={busy} onClick={() => { setHistoryOpen(true); refresh().catch(failure => { if (alive.current) setError(failure.message) }) }} />
       <Button className="student-icon-button" aria-label={t('New Chat')} title={t('New Chat')} icon={<Plus size={19} />} disabled={busy} busy={busy} onClick={() => create()} />
       {onExpand && <Button className="student-icon-button" aria-label={t(expanded ? 'Restore' : 'Expand')} title={t(expanded ? 'Restore' : 'Expand')} icon={expanded ? <Minimize2 size={17} /> : <Maximize2 size={17} />} aria-pressed={expanded} onClick={onExpand} />}
       {onClose && <Button className="student-icon-button" aria-label={t('Close')} title={t('Close')} icon={<X size={19} />} onClick={onClose} />}
     </div></header>
     {error && <FeedbackPanel kind="error">{t(error)}</FeedbackPanel>}
-    {id ? <Conversation key={`${owner}:${id}`} owner={owner} id={id} agentName={name} jobSlug={jobSlug} visible={visible} expanded={expanded} onSessionLoaded={setSession} /> : <div className="student-chat-empty"><p>{t('Start a conversation with the published Agent.')}</p><Button variant="primary" disabled={busy} onClick={() => create()}>{t('Start conversation')}</Button></div>}
+    {id ? <Conversation key={`${owner}:${id}`} owner={owner} agentId={agent.id} id={id} agentName={name} jobSlug={jobSlug} visible={visible} expanded={expanded} onSessionLoaded={setSession} /> : <div className="student-chat-empty"><p>{t('Start a conversation with the published Agent.')}</p><Button variant="primary" disabled={busy} onClick={() => create()}>{t('Start conversation')}</Button></div>}
     {historyOpen && <div className="student-history-overlay"><section ref={drawer} className="student-history-drawer" role="dialog" aria-modal="true" aria-label={t('Conversation history')} onKeyDown={drawerKeys}>
       <header><h3>{t('Conversation history')}</h3><Button className="student-icon-button" aria-label={t('Close history')} title={t('Close history')} icon={<X size={18} />} onClick={() => setHistoryOpen(false)} /></header>
       {id && <Button disabled={busy} onClick={() => create(id)}>{t('Continue in a new chat')}</Button>}
@@ -77,16 +81,43 @@ export default function StudentAgentChat({ owner, agent, jobSlug, id, onSessionC
       <ul>{sessions?.map(row => <li key={row.id} className={row.id === id ? 'student-history-row student-history-row--active' : 'student-history-row'}><Button className="student-history-resume" title={row.title} aria-label={`${t('Resume')} · ${row.title}`} aria-pressed={row.id === id} onClick={() => { onSessionChange(row.id); setHistoryOpen(false) }}>{row.title}</Button><Button className="student-icon-button student-history-delete" aria-label={`${t('Delete')} · ${row.title}`} title={t('Delete')} icon={<Trash2 size={16} />} disabled={busy} onClick={() => setDeleting(row)} /></li>)}</ul>
     </section></div>}
     {deleting && <Dialog title={t('Confirm conversation deletion')} closeLabel={t('Close dialog')} busy={busy} onRequestClose={() => { if (!pending.current) setDeleting(null) }} footer={<><Button disabled={busy} onClick={() => setDeleting(null)}>{t('Keep conversation')}</Button><Button variant="danger" busy={busy} onClick={remove}>{t('Confirm deletion')}</Button></>}><p>{deleting.title}</p><p>{t('Deletion also invalidates dependent summaries and stops pending responses. Preserved local drafts remain private to this account.')}</p></Dialog>}
+    {memoryOpen && <ApplicantMemoryDialog agentId={agent.id} onClose={() => setMemoryOpen(false)} />}
   </section>
 }
-function Conversation({ owner, id, agentName, jobSlug, visible, expanded, onSessionLoaded }) {
+function Conversation({ owner, agentId, id, agentName, jobSlug, visible, expanded, onSessionLoaded }) {
   const { t } = useI18n(), key = draftKey(owner, 'agent-message', id)
   const [saved] = useState(() => readDraft(key) ?? {}), [text, setText] = useState(saved.text ?? ''), [requestId, setRequestId] = useState(saved.requestId ?? crypto.randomUUID())
   const [session, setSession] = useState(null), [history, setHistory] = useState([]), [run, setRun] = useState(null), [streamId, setStreamId] = useState(saved.executionId ?? null), [segments, setSegments] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false), [retry, setRetry] = useState(0), [requestTask, setRequestTask] = useState(saved.requestTask ?? null), [requestText, setRequestText] = useState(saved.requestText ?? null)
   const mounted = useRef(true), cursor = useRef(0), pending = useRef(false), composing = useRef(false), composer = useRef(null), morePending = useRef(false), draftRevision = useRef(0)
   const [sent, setSent] = useState(null), [historyLoaded, setHistoryLoaded] = useState(false), [hasMore, setHasMore] = useState(false), [loadingMore, setLoadingMore] = useState(false), [reportsOpen, setReportsOpen] = useState(false)
+  const [ttsMode, setTtsMode] = useState('DISABLED'), [ttsState, setTtsState] = useState({ id: null, status: 'idle', error: '' })
+  const ttsController = useRef(null)
   const { viewport: transcript, tail, following, markSent, observeScroll, jump } = useChatViewport({ ready: historyLoaded, visible, scope: id, content: history, stream: segments, pending: sent, status: run?.status, layout: expanded })
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
+  useEffect(() => {
+    mounted.current = true
+    ttsController.current = createTtsController({ onStateChange: state => { if (mounted.current) setTtsState(state) } })
+    const stopSpeech = () => ttsController.current?.stop()
+    window.addEventListener('careersim:account-changed', stopSpeech)
+    return () => {
+      mounted.current = false
+      window.removeEventListener('careersim:account-changed', stopSpeech)
+      stopSpeech()
+    }
+  }, [])
+  useEffect(() => { if (!visible) ttsController.current?.stop() }, [visible])
+  useEffect(() => {
+    let active = true
+    fetchStudentTtsConfig(id).then(cfg => {
+      if (!active) return
+      const mode = normalizeSpeechMode(cfg?.mode)
+      if (mode === 'OPENAI' && cfg?.available === false) {
+        setTtsMode(isBrowserTtsSupported() ? 'BROWSER' : 'DISABLED')
+      } else {
+        setTtsMode(mode)
+      }
+    }).catch(() => { if (active) setTtsMode('DISABLED') })
+    return () => { active = false }
+  }, [id])
   const reload = useCallback(async () => { const [s, rows] = await Promise.all([apiRequest(sessionPath(id)), apiRequest(`${sessionPath(id)}/interactions`)]); if (mounted.current) { setSession(s); onSessionLoaded(s); setHistory(rows); setHasMore(rows.length === 100); setHistoryLoaded(true) } }, [id, onSessionLoaded])
   useEffect(() => { let active = true; Promise.all([apiRequest(sessionPath(id)), apiRequest(`${sessionPath(id)}/interactions`)]).then(([s, rows]) => { if (active) { setSession(s); onSessionLoaded(s); setHistory(rows); setHasMore(rows.length === 100); setHistoryLoaded(true) } }).catch(e => { if (active) setError(e.message) }); return () => { active = false } }, [id, onSessionLoaded])
   useEffect(() => {
@@ -153,11 +184,11 @@ function Conversation({ owner, id, agentName, jobSlug, visible, expanded, onSess
       {error && <FeedbackPanel kind="error">{t(error)}</FeedbackPanel>}
       {history.length === 0 && <p className="cs-caption">{t('Ask how to apply, understand a job description or check your application.')}</p>}
       <ol className="student-chat-history">{history.map(item => <li data-chat-anchor={item.actorType === 'USER' && sent?.executionId && item.executionId === sent.executionId ? sent?.key : undefined} className={`student-chat-turn student-chat-turn--${item.actorType === 'USER' ? 'user' : 'agent'}`} key={item.id}>
-        {item.actorType === 'USER' ? <article className="student-chat-bubble"><strong className="student-chat-speaker">{t('You')}</strong><p>{item.content.text}</p></article> : <AssistantMessage name={name} item={item} reportId={item.executionId === run?.id ? run?.reportId : null} />}
+        {item.actorType === 'USER' ? <article className="student-chat-bubble"><strong className="student-chat-speaker">{t('You')}</strong><p>{item.content.text}</p></article> : <AssistantMessage name={name} agentId={agentId} item={item} reportId={item.executionId === run?.id ? run?.reportId : null} ttsMode={ttsMode} ttsState={ttsState} onSpeak={(msgId, msgText) => ttsController.current?.play({ id: msgId, text: msgText, mode: ttsMode, sessionId: id })} onStopSpeech={() => ttsController.current?.stop()} />}
       </li>)}</ol>
       {sent && !history.some(item => item.actorType === 'USER' && item.executionId && item.executionId === sent.executionId) && <div data-chat-anchor={sent.key} className="student-chat-turn student-chat-turn--user"><article className="student-chat-bubble"><strong className="student-chat-speaker">{t('You')}</strong><p>{sent.text}</p>{!sent.executionId && <small role="status">{t('Sending...')}</small>}</article></div>}
       {working && <div className="student-chat-turn student-chat-turn--agent"><div className="student-chat-bubble"><strong className="student-chat-speaker">{name}</strong>{segments && <p>{segments}</p>}<AgentActivity /><Button className="student-icon-button student-stop" aria-label={t('Cancel execution')} title={t('Cancel execution')} icon={<Square size={12} fill="currentColor" />} onClick={async () => { try { setRun(await command(`${runPath(run.id)}/cancel`, {})) } catch (failure) { setError(failure.message) } }} /></div></div>}
-      {!running && run && !hasAssistant && <div className="student-chat-turn student-chat-turn--agent"><AssistantMessage name={name} item={{ id: run.id, executionId: run.id, content: run.output ?? { text: '' } }} reportId={run.reportId} /></div>}
+      {!running && run && !hasAssistant && <div className="student-chat-turn student-chat-turn--agent"><AssistantMessage name={name} agentId={agentId} item={{ id: run.id, executionId: run.id, content: run.output ?? { text: '' } }} reportId={run.reportId} ttsMode={ttsMode} ttsState={ttsState} onSpeak={(msgId, msgText) => ttsController.current?.play({ id: msgId, text: msgText, mode: ttsMode, sessionId: id })} onStopSpeech={() => ttsController.current?.stop()} /></div>}
       {run?.status === 'FAILED' && <FeedbackPanel kind="error" title={t('Request failed')}>{t(run.errorCode === 'CONTEXT_LIMIT' ? 'This request has too much context. Try a shorter question or split the job description into parts.' : run.errorCode === 'ITERATION_LIMIT' ? 'This request reached the Agent execution limit. Try a more focused question; your conversation is still saved.' : run.errorCode === 'MALFORMED_OUTPUT' ? 'The model response did not pass validation. No answer was accepted.' : 'AI assistance is temporarily unavailable. Please try again later.')}</FeedbackPanel>}
       {streamId && error && !busy && <Button onClick={() => setRetry(value => value + 1)}>{t('Reconnect saved execution')}</Button>}
       {hasMore && <Button className="student-text-button" busy={loadingMore} onClick={more}>{t('Show next messages')}</Button>}
@@ -175,9 +206,22 @@ function Conversation({ owner, id, agentName, jobSlug, visible, expanded, onSess
     {reportsOpen && <SavedInsightReports onClose={() => setReportsOpen(false)} />}
   </>
 }
-function AssistantMessage({ name, item, reportId }) {
+function AssistantMessage({ name, agentId, item, reportId, ttsMode, ttsState, onSpeak, onStopSpeech }) {
   const { t } = useI18n(), citations = item.unavailable ? [] : item.content?.citations ?? []
+  const messageId = item.id ?? item.executionId
   return <article className="student-chat-bubble"><strong className="student-chat-speaker">{name}</strong><p>{item.unavailable ? t('This response is no longer available under the current authorization.') : item.content?.text}</p>
+    {!item.unavailable && (
+      <StudentMessageExtras
+        agentId={agentId}
+        messageId={messageId}
+        text={item.content?.text}
+        suggestions={item.content?.memorySuggestions}
+        ttsMode={ttsMode}
+        ttsState={ttsState}
+        onSpeak={onSpeak}
+        onStopSpeech={onStopSpeech}
+      />
+    )}
     {citations.length > 0 && <details className="student-chat-citation"><summary>{citations.length} {t('sources')}</summary>{citations.map((source, index) => <blockquote key={`${source.referenceId}:${index}`}><cite>{source.referenceId}</cite><p>{source.quote}</p></blockquote>)}</details>}
     {!item.unavailable && item.executionId && <MessageRunDetails key={item.executionId} executionId={item.executionId} />}
     {!item.unavailable && (item.content?.report || reportId) && <ReportActions reportId={reportId} report={item.content?.report} executionId={item.executionId} />}

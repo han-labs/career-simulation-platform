@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
 import { Bookmark, Briefcase, Building2, Camera, FileText, LayoutDashboard, Link2, MapPin, Pencil, Plus, UserRound } from 'lucide-react'
 import Button from '../../shared/ui/Button.jsx'
 import { apiRequest, API_BASE_URL } from '../../shared/api/httpClient.js'
@@ -15,6 +15,7 @@ import CvLibrary from './CvLibrary.jsx'
 import ProfileHero from './ProfileHero.jsx'
 import { followedCompanies, followedCompany, ownCandidate, profileAsset, savedExperiences, sharedCandidate } from './profileApi.js'
 import useProfileRead from './useProfileRead.js'
+import RecommendedJobsSection from '../simulations/components/RecommendedJobsSection.jsx'
 
 const tabs = [
   ['overview', 'Overview', UserRound],
@@ -230,6 +231,8 @@ function ExtraSections({ sections = [], onEdit }) {
 }
 
 export default function CandidateProfilePage() {
+  const outlet = useOutletContext()
+  const role = outlet?.role
   const { t } = useI18n()
   const [search, setSearch] = useSearchParams()
   const rawTab = search.get('tab')
@@ -284,6 +287,7 @@ export default function CandidateProfilePage() {
           preventScrollReset><Icon aria-hidden="true" />{t(label)}</Link>)}
       </nav>
       {tab === 'overview' && <>
+        <RecommendedJobsSection enabled={role === 'STUDENT'} limit={3} variant="dashboard" />
         <CandidateSummary signedIn about={details.about} education={education} skills={details.skills} projects={details.projects} />
         <ExtraSections sections={details.extraSections} onEdit={sectionIndex => setDialog({ mode: 'section', sectionIndex })} />
       </>}

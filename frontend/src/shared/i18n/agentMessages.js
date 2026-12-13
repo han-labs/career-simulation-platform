@@ -855,4 +855,68 @@ Model attempts ⇢ Các lần gọi model
 Validation check ⇢ Kiểm tra phản hồi
 The model response did not pass validation. No answer was accepted. ⇢ Phản hồi model không vượt qua kiểm tra hợp lệ. Chưa có câu trả lời nào được chấp nhận.
 Fallback reason ⇢ Lý do dự phòng
+Recommend IT jobs ⇢ Gợi ý việc làm IT
+Recommend open IT jobs suited to my skills and career direction right now. ⇢ Gợi ý các việc làm IT đang tuyển phù hợp với kỹ năng và định hướng của tôi.
+Check my applications ⇢ Xem hồ sơ ứng tuyển
+Analyze my profile ⇢ Phân tích hồ sơ
+Analyze my profile, CVs, skills, and explore how well I fit open IT roles. ⇢ Phân tích hồ sơ, CV, kỹ năng của tôi và mức độ phù hợp với các việc làm IT đang mở.
+Recommend open IT roles for a Backend or AI Intern. ⇢ Gợi ý các vị trí IT đang mở cho thực tập sinh Backend hoặc AI.
+Explain how to apply with CV and Job Explore on JobVibe. ⇢ Giải thích cách ứng tuyển bằng CV và Job Explore trên JobVibe.
+What is the latest status of my job applications? ⇢ Trạng thái mới nhất các hồ sơ ứng tuyển của tôi là gì?
+Summarize the career quiz options available on JobVibe. ⇢ Tóm tắt các bài trắc nghiệm nghề nghiệp hiện có trên JobVibe.
+Memory ⇢ Ghi nhớ Jobi
+Synced from your Profile ⇢ Đồng bộ từ Hồ sơ của bạn
+Edit in profile ⇢ Sửa trong hồ sơ
+Stop reading response ⇢ Dừng đọc phản hồi
+Read response aloud ⇢ Nghe Jobi đọc phản hồi
+Stop ⇢ Dừng
+Listen ⇢ Nghe
+Memory suggestions ⇢ Đề xuất ghi nhớ
+Remember preference ⇢ Ghi nhớ lựa chọn
+Career goal ⇢ Mục tiêu nghề nghiệp
+Preferred role ⇢ Vị trí mong muốn
+Preferred location ⇢ Địa điểm ưu tiên
+Preference ⇢ Tùy chọn
+Save to Jobi memory ⇢ Lưu vào bộ nhớ Jobi
+Dismiss preference suggestion ⇢ Bỏ qua đề xuất ghi nhớ
+Dismiss ⇢ Bỏ qua
+Could not save this preference right now. ⇢ Chưa thể lưu tùy chọn này lúc này.
+Browser speech playback is unavailable in this browser. ⇢ Trình duyệt này chưa hỗ trợ đọc giọng nói trực tiếp.
+Could not read this response aloud. ⇢ Không thể đọc phản hồi này.
+Could not play audio for this response. ⇢ Không phát được âm thanh cho phản hồi này.
+Candidate profile & CV ⇢ Hồ sơ ứng viên & CV
+Read the applicant’s own profile skills, location, major and CVs. Unavailable in Admin Preview. ⇢ Đọc kỹ năng hồ sơ, địa điểm, chuyên ngành và CV của chính ứng viên. Không có trong Xem thử của quản trị viên.
+Personalized job matching ⇢ Gợi ý việc làm cá nhân hóa
+Rank open IT roles by skill match, level, location and career quiz signals. ⇢ Xếp hạng vị trí IT theo mức khớp kỹ năng, cấp độ, địa điểm và kết quả trắc nghiệm.
+Choose at most six tools. ⇢ Chọn tối đa sáu công cụ.
+Replace any missing fallback connections. ⇢ Thay các kết nối dự phòng bị thiếu.
+You can mix Gemini and OpenAI connections across primary and fallback models. ⇢ Bạn có thể kết hợp kết nối Gemini và OpenAI giữa mô hình chính và mô hình dự phòng.
+Credential source ⇢ Nguồn khóa API
+Enter dedicated API key ⇢ Nhập khóa API riêng
+Reuse saved provider API key ⇢ Dùng lại khóa API đã lưu của nhà cung cấp
+Reuse key from connection ⇢ Dùng khóa từ kết nối
+Uses the encrypted API key already saved for this provider. ⇢ Sử dụng khóa API đã mã hóa và lưu sẵn cho nhà cung cấp này.
+Test as Demo Candidate (Sandbox) ⇢ Thử với dữ liệu Ứng viên mẫu (Sandbox)
+Save & apply to preview ⇢ Lưu & áp dụng vào xem trước
+Text to speech (Read Replies Aloud) ⇢ Chuyển văn bản thành giọng nói (Đọc phản hồi)
+Choose how Jobi reads answers aloud for candidates. ⇢ Chọn cách Jobi đọc thành tiếng câu trả lời cho ứng viên.
+Browser speech (Free) ⇢ Giọng nói trình duyệt (Miễn phí)
+OpenAI Audio ⇢ Âm thanh OpenAI
+Disabled ⇢ Tắt
+Speech output mode ⇢ Chế độ phát giọng nói
+Voice profile ⇢ Giọng đọc
+TTS Model ID ⇢ Mã mô hình TTS
+OpenAI TTS API key ⇢ Khóa API OpenAI TTS
+Reuse saved OpenAI API key from model pool ⇢ Dùng lại khóa OpenAI đã lưu trong danh sách mô hình
+Sample phrase to read aloud ⇢ Câu mẫu để đọc thử
+Test TTS playback ⇢ Nghe thử TTS
+Save TTS settings ⇢ Lưu cài đặt TTS
+Text-to-speech settings saved. ⇢ Đã lưu cài đặt đọc thành tiếng.
+Could not save text-to-speech settings. ⇢ Không thể lưu cài đặt đọc thành tiếng.
+Text-to-speech playback succeeded. ⇢ Kiểm tra phát giọng nói thành công.
+Text-to-speech test failed. ⇢ Kiểm tra phát giọng nói thất bại.
+Daily AI usage quota reached. Try again later. ⇢ Đã đạt hạn mức sử dụng AI trong ngày. Hãy thử lại sau.
+Enter text to synthesize. ⇢ Nhập nội dung cần đọc thành tiếng.
+Text-to-speech is disabled. ⇢ Tính năng đọc thành tiếng đang tắt.
+Could not test browser speech. ⇢ Không thể thử giọng nói trình duyệt.
 `.trim().split('\n').map(line => line.split(' ⇢ ')))

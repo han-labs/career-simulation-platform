@@ -38,7 +38,7 @@ const input=value=>fireEvent.change(screen.getByLabelText('Message'),{target:{va
 async function newChat(){fireEvent.click(screen.getByRole('button',{name:'New chat'}));await screen.findByRole('article',{name:'Configured greeting'});await waitFor(()=>expect(screen.getByLabelText('Message').disabled).toBe(false))}
 it('Quick Actions fills the same Preview composer without creating an execution',async()=>{
  const state=fixture();page();await newChat();expect(screen.getByRole('region',{name:'Quick Actions'})).toBeTruthy()
- const suggestion='How many items are in the incident summary checklist in the source?'
+ const suggestion='Recommend open IT roles for a Backend or AI Intern.'
  fireEvent.click(screen.getByText(suggestion));expect(screen.getByLabelText('Message').value).toBe(suggestion)
  expect(document.activeElement).toBe(screen.getByLabelText('Message'));expect(post('/messages')).toHaveLength(0);expect(state.runs).toHaveLength(0)
 })

@@ -55,17 +55,38 @@ export function SavedModelTest({ model, testLabel, disabled, children }) {
   return <>{children(testButton, testing)}<TestResult result={result} /></>
 }
 
-export function ModelConnectionDialog({ initialProvider, selection, lockProvider = false, onClose, onSaved }) {
+const MODEL_SUGGESTIONS = {
+  gemini: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash', 'gemini-3.5-flash-lite', 'gemini-3.6-flash'],
+  openai: ['gpt-4o-mini', 'gpt-4.1-mini', 'gpt-4.1'],
+  groq: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'],
+}
+
+export function ModelConnectionDialog({ initialProvider, selection, existingModels = [], onClose, onSaved }) {
   const { t } = useI18n()
   const formId = useId()
-  const [provider, setProvider] = useState(selection?.provider ?? (initialProvider === 'openai' ? 'openai' : 'gemini'))
+  const datalistId = `${formId}-suggestions`
+  const [provider, setProvider] = useState(
+    selection?.provider ?? (['gemini', 'openai', 'groq'].includes(initialProvider) ? initialProvider : 'gemini'),
+  )
   const [model, setModel] = useState(selection?.model ?? '')
+  const [keyMode, setKeyMode] = useState('manual')
+  const [reuseKeyFromModelKey, setReuseKeyFromModelKey] = useState('')
   const [apiKey, setApiKey] = useState('')
   const [busy, setBusy] = useState('')
   const [test, setTest] = useState(null)
   const [error, setError] = useState('')
-  const ready = Boolean(model.trim() && apiKey.trim())
   const rotation = selection?.managed && selection.provider === provider && selection.model === model.trim()
+  const reusableSources = existingModels.filter(item =>
+    Boolean(item?.managed)
+    && item?.provider === provider
+    && item?.available
+    && (!rotation || item.key !== selection?.key),
+  )
+  const effectiveReuseKey = reusableSources.some(item => item.key === reuseKeyFromModelKey)
+    ? reuseKeyFromModelKey
+    : (reusableSources[0]?.key ?? '')
+  const usingReuse = !rotation && keyMode === 'reuse' && Boolean(effectiveReuseKey)
+  const ready = Boolean(model.trim() && (usingReuse || apiKey.trim()))
 
   function update(setter, value) {
     setter(value)
@@ -78,7 +99,9 @@ export function ModelConnectionDialog({ initialProvider, selection, lockProvider
     setBusy(operation)
     setError('')
     if (operation === 'test') setTest(null)
-    const input = { provider, model: model.trim(), apiKey: apiKey.trim() }
+    const input = usingReuse
+      ? { provider, model: model.trim(), reuseKeyFromModelKey: effectiveReuseKey }
+      : { provider, model: model.trim(), apiKey: apiKey.trim() }
     try {
       if (operation === 'test') {
         setTest(await platformCommand(modelsPath + '/test', input))
@@ -104,18 +127,67 @@ export function ModelConnectionDialog({ initialProvider, selection, lockProvider
     <form className="cs-stack" id={formId} onSubmit={event => { event.preventDefault(); void submit('save') }}>
       <div className="agent-form-columns">
         <FormField label={t('Provider')}>
-          <select value={provider} disabled={lockProvider || Boolean(busy)} onChange={event => update(setProvider, event.target.value)}>
+          <select value={provider} disabled={Boolean(busy)} onChange={event => update(setProvider, event.target.value)}>
             <option value="gemini">Google Gemini</option>
             <option value="openai">OpenAI</option>
+            <option value="groq">Groq</option>
           </select>
         </FormField>
         <FormField label={t('Model ID')} required>
-          <input required maxLength={128} value={model} autoComplete="off" spellCheck={false} disabled={Boolean(busy)} onChange={event => update(setModel, event.target.value)} />
+          <input required maxLength={128} list={datalistId} value={model} autoComplete="off" spellCheck={false} disabled={Boolean(busy)} onChange={event => update(setModel, event.target.value)} />
         </FormField>
       </div>
-      <FormField label={t('API key')} required hint={t('Saved securely on the server. The key is never shown again.')}>
-        <input required type="password" autoComplete="new-password" maxLength={4096} value={apiKey} disabled={Boolean(busy)} onCopy={event => event.preventDefault()} onCut={event => event.preventDefault()} onChange={event => update(setApiKey, event.target.value)} />
-      </FormField>
+      <datalist id={datalistId}>
+        {(MODEL_SUGGESTIONS[provider] ?? []).map(name => <option key={name} value={name} />)}
+      </datalist>
+      {!rotation && reusableSources.length > 0 && (
+        <fieldset className="agent-builder-fields">
+          <legend className="cs-caption" style={{ fontWeight: 600, marginBottom: 4 }}>{t('Credential source')}</legend>
+          <div className="agent-key-mode-group">
+            <label className="agent-key-mode-option">
+              <input
+                type="radio"
+                name={`${formId}-keymode`}
+                value="manual"
+                checked={keyMode === 'manual'}
+                disabled={Boolean(busy)}
+                onChange={() => update(setKeyMode, 'manual')}
+              />
+              <span>{t('Enter dedicated API key')}</span>
+            </label>
+            <label className="agent-key-mode-option">
+              <input
+                type="radio"
+                name={`${formId}-keymode`}
+                value="reuse"
+                checked={keyMode === 'reuse'}
+                disabled={Boolean(busy)}
+                onChange={() => update(setKeyMode, 'reuse')}
+              />
+              <span>{t('Reuse saved provider API key')}</span>
+            </label>
+          </div>
+        </fieldset>
+      )}
+      {usingReuse ? (
+        <FormField label={t('Reuse key from connection')} required hint={t('Uses the encrypted API key already saved for this provider.')}>
+          <select
+            value={effectiveReuseKey}
+            disabled={Boolean(busy)}
+            onChange={event => update(setReuseKeyFromModelKey, event.target.value)}
+          >
+            {reusableSources.map(item => (
+              <option key={item.key} value={item.key}>
+                {item.model}{item.managed ? ` · ${t('Saved')}` : ` · ${t('Server key')}`}
+              </option>
+            ))}
+          </select>
+        </FormField>
+      ) : (
+        <FormField label={t('API key')} required hint={t('Saved securely on the server. The key is never shown again.')}>
+          <input required type="password" autoComplete="new-password" maxLength={4096} value={apiKey} disabled={Boolean(busy)} onCopy={event => event.preventDefault()} onCut={event => event.preventDefault()} onChange={event => update(setApiKey, event.target.value)} />
+        </FormField>
+      )}
       <TestResult result={test} />
       {error && <FeedbackPanel kind="error">{t(error)}</FeedbackPanel>}
     </form>

@@ -30,6 +30,7 @@ import { useI18n } from '../../../shared/i18n/useI18n.js'
 import Button from '../../../shared/ui/Button.jsx'
 import CompanyAvatar from './CompanyAvatar.jsx'
 import FormattedJobDescription from './FormattedJobDescription.jsx'
+import JobFitPreviewCard from './JobFitPreviewCard.jsx'
 import TaskRichText from './TaskRichText.jsx'
 import {
   formatDeadline,
@@ -74,6 +75,7 @@ export default function JobDetailView({
   isSaved,
   isAuthenticated = Boolean(savedList?.data),
   canBookmark = true,
+  role,
   busy,
   onApply,
   onReapply,
@@ -509,6 +511,7 @@ export default function JobDetailView({
         </div>
 
         <aside className="job-detail-sidebar" aria-label={t('Position and company information')}>
+          <JobFitPreviewCard slug={catalog?.slug} role={role} />
           <section className="job-sidebar-card job-company-summary-card">
             <div className="job-company-card-head">
               <CompanyAvatar name={companyNameDisplay} logoUrl={companyLogoSrc} size="lg" />

@@ -41,7 +41,7 @@ export default function PreviewResult({ id, execution, error, reload, showStop =
         ['Requested model', execution.modelKey], ['Effective model', attempts.at(-1)?.effectiveModel],
       ].filter(([,value]) => value != null).map(([label,value]) => <div key={label}><dt>{t(label)}</dt><dd>{t(String(value))}</dd></div>)}</dl>
         <p className="cs-caption">{t('Actual tool calls')}: {steps.filter(step => step.type === 'ACTUAL_NATIVE_CALL').length}</p>
-        {steps.length>0&&<ol className="agent-safe-timeline">{steps.map((step,index) => <li key={index}>{t(step.type)} {['kb.search','assessment.lookup','simulation.explore','simulation.myEvidence'].includes(step.name) ? step.name : ''} · {t(step.status)}{step.elapsedMs != null ? ` · ${step.elapsedMs} ms` : ''}</li>)}</ol>}
+        {steps.length>0&&<ol className="agent-safe-timeline">{steps.map((step,index) => <li key={index}>{t(step.type)} {['kb.search','assessment.lookup','simulation.explore','simulation.myEvidence','profile.me','jobs.recommend'].includes(step.name) ? step.name : ''} · {t(step.status)}{step.elapsedMs != null ? ` · ${step.elapsedMs} ms` : ''}</li>)}</ol>}
         {attempts.length>0&&<details className="cs-disclosure"><summary>{t('Model attempts')}</summary><ol>{attempts.map((attempt,index)=><li key={index}>{attempt.effectiveModel} · {t(attempt.status)} · {t(attempt.reason)} · {attempt.elapsedMs} ms</li>)}</ol></details>}
         {passages.some(p=>!execution.outputSnapshot?.citations?.some(c=>c.referenceId===p.referenceId))&&<SourcePassages presentation="studio" passages={passages.filter(p => !execution.outputSnapshot?.citations?.some(c => c.referenceId === p.referenceId))} onUnavailable={reload} />}
       </>}

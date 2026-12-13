@@ -53,7 +53,7 @@
 .student-agent-chat .agent-quick-action-chips { display:flex; flex-wrap:nowrap; gap:5px; max-width:100%; overflow-x:auto; padding:0 0 3px; scrollbar-width:thin; scrollbar-color:#dce3ed transparent; }
 .student-agent-chat .agent-quick-action-chips::-webkit-scrollbar { height:3px; }
 .student-agent-chat .agent-quick-action-chips::-webkit-scrollbar-thumb { background:#dce3ed; border-radius:8px; }
-.student-agent-chat .agent-quick-action-chips button { flex:0 0 auto; display:inline-flex; align-items:center; gap:5px; min-width:0; min-height:28px; max-width:160px; padding:4px 9px; border:1px solid #e2e8f0; border-radius:16px; background:#fff; color:#526178; font:inherit; font-size:11px; line-height:18px; white-space:nowrap; cursor:pointer; }
+.student-agent-chat .agent-quick-action-chips button { flex:0 0 auto; display:block; text-align:start; overflow:hidden; text-overflow:ellipsis; min-width:0; min-height:28px; max-width:180px; padding:4px 10px; border:1px solid #e2e8f0; border-radius:16px; background:#fff; color:#526178; font:inherit; font-size:11px; line-height:18px; white-space:nowrap; cursor:pointer; }
 .student-agent-chat .agent-quick-action-chips button:hover:not(:disabled) { background:#f1f5f9; color:#1e40af; }
 .student-agent-chat .agent-quick-action-chips button:disabled { opacity:.5; cursor:not-allowed; }
 .student-agent-widget .cs-button.student-jump-latest { position:absolute; bottom:12px; right:18px; width:30px; height:30px; min-width:30px; min-height:30px; background:#fff; border:1px solid #e2e8f0; border-radius:50%; box-shadow:0 2px 8px #172b4d18; }
@@ -99,3 +99,18 @@
 .student-agent-popup[data-state="closed"] { animation:none; opacity:0; transform:translateY(12px) scale(.98); visibility:hidden; pointer-events:none; transition-delay:0s,0s,0s,0s,200ms; }
 .student-agent-widget .student-chat-header .cs-button.student-icon-button { color:#305b90; }
 .student-agent-widget .student-chat-header .cs-button.student-icon-button:hover:not(:disabled) { background:#d9e7fa; color:#193f73; }
+.student-agent-chat .student-bubble-tools { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:6px; }
+.student-agent-chat .cs-button.student-tts-button { display:inline-flex; align-items:center; gap:5px; min-height:28px; min-width:28px; padding:3px 9px; border:1px solid #dbe7f8; border-radius:999px; background:#f8fbff; color:#244a80; font-size:11px; font-weight:600; line-height:1.2; }
+.student-agent-chat .cs-button.student-tts-button:hover:not(:disabled) { background:#eaf2fd; border-color:#bfdbfe; }
+.student-agent-chat .cs-button.student-tts-button[aria-pressed="true"] { background:#1d4ed8; border-color:#1d4ed8; color:#fff; }
+.student-agent-chat .student-tts-error { margin:4px 0 0; font-size:11px; color:#991b1b; }
+.student-agent-chat .student-memory-suggestions { display:grid; gap:6px; margin-top:8px; }
+.student-agent-chat .student-memory-chip { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 8px; padding:7px 10px; border:1px solid #dbe7f8; border-radius:10px; background:#f8fbff; font-size:12px; }
+.student-agent-chat .student-memory-chip__copy { display:grid; gap:2px; min-width:0; flex:1 1 180px; }
+.student-agent-chat .student-memory-chip__copy strong { font-size:12px; color:#1e3a8a; }
+.student-agent-chat .student-memory-chip__copy span { font-size:11px; color:#475569; }
+.student-agent-chat .student-memory-chip__actions { display:flex; align-items:center; gap:4px; flex:none; }
+.student-memory-synced { display:grid; gap:6px; padding:10px 12px; margin-bottom:10px; border:1px solid #dbe7f8; border-radius:10px; background:#f8fbff; }
+.student-memory-synced__head { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12px; }
+.student-memory-synced__chips { display:flex; flex-wrap:wrap; gap:6px; }
+.student-memory-synced__chip { display:inline-flex; align-items:center; padding:2px 8px; border-radius:999px; background:#eff6ff; border:1px solid #bfdbfe; color:#1e3a8a; font-size:12px; font-weight:600; }
