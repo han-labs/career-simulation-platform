@@ -52,7 +52,7 @@ export default function AdminVoiceTtsCard() {
         if (data.voice) setVoice(data.voice)
         setStored(Boolean(data.stored))
         setCanReuseOpenAiKey(Boolean(data.canReuseOpenAiKey))
-        if (data.canReuseOpenAiKey && !data.stored) setReuseVoiceKey(true)
+        setReuseVoiceKey(Boolean(data.reuseVoiceKey))
         setLoaded(true)
       })
       .catch(() => {
@@ -81,6 +81,7 @@ export default function AdminVoiceTtsCard() {
       if (saved?.voice) setVoice(saved.voice)
       setStored(Boolean(saved?.stored))
       if (saved?.canReuseOpenAiKey !== undefined) setCanReuseOpenAiKey(Boolean(saved.canReuseOpenAiKey))
+      if (saved?.reuseVoiceKey !== undefined) setReuseVoiceKey(Boolean(saved.reuseVoiceKey))
       setApiKey('')
       setStatusMessage('Text-to-speech settings saved.')
     } catch (failure) {
@@ -96,7 +97,7 @@ export default function AdminVoiceTtsCard() {
     setStatusMessage('')
     setBusy('test')
     try {
-      await controllerRef.current?.play({
+      const result = await controllerRef.current?.play({
         id: 'admin-tts-test',
         text: sampleText,
         mode,
@@ -110,7 +111,11 @@ export default function AdminVoiceTtsCard() {
           text: sampleText.trim(),
         },
       })
-      setStatusMessage('Text-to-speech playback succeeded.')
+      if (result?.ok) {
+        setStatusMessage('Text-to-speech playback succeeded.')
+      } else if (result && !result.aborted) {
+        setError(result.error || 'Text-to-speech test failed.')
+      }
     } catch (failure) {
       setError(failure?.message || 'Text-to-speech test failed.')
     } finally {
@@ -176,6 +181,8 @@ export default function AdminVoiceTtsCard() {
                     maxLength={4096}
                     value={apiKey}
                     disabled={Boolean(busy)}
+                    onCopy={e => e.preventDefault()}
+                    onCut={e => e.preventDefault()}
                     onChange={e => setApiKey(e.target.value)}
                   />
                 </FormField>
@@ -220,7 +227,7 @@ export default function AdminVoiceTtsCard() {
           </Button>
         </div>
 
-        {playback.status === 'error' && playback.error && <FeedbackPanel kind="error">{t(playback.error)}</FeedbackPanel>}
+        {playback.status === 'error' && playback.error && !error && <FeedbackPanel kind="error">{t(playback.error)}</FeedbackPanel>}
         {error && <FeedbackPanel kind="error">{t(error)}</FeedbackPanel>}
         {statusMessage && !error && <FeedbackPanel kind="success">{t(statusMessage)}</FeedbackPanel>}
 

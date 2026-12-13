@@ -35,7 +35,7 @@ const recommendationFeedFixture = {
     hasCv: true,
     hasQuiz: true,
     hasMemory: true,
-    topRiasec: 'IR',
+    topRiasec: ['I', 'R'],
   },
   items: [
     {
@@ -128,7 +128,7 @@ it('renders personalized recommendations for a signed-in student, supports Why-t
   expect(screen.getByText('88% · Strong match')).toBeTruthy()
   expect(screen.getByText('Profile & skill match')).toBeTruthy()
   expect(screen.getByText('4 profile skills')).toBeTruthy()
-  expect(screen.getByText('Career quiz: IR')).toBeTruthy()
+  expect(screen.getByText('Career quiz: I · R')).toBeTruthy()
   expect(screen.getByText('Applied')).toBeTruthy()
 
   // Expand "Why this job?" for first recommendation
@@ -143,6 +143,40 @@ it('renders personalized recommendations for a signed-in student, supports Why-t
   fireEvent.click(screen.getByRole('button', { name: 'AI Coaching Insights' }))
   expect(await screen.findByText('Strong Java & SQL core for your first fintech backend internship.')).toBeTruthy()
   expect(screen.getByText('AI coaching insights')).toBeTruthy()
+})
+
+it('shows non-blocking fallback hint when refreshAi returns DETERMINISTIC and surfaces 429 quota error cleanly', async () => {
+  apiRequest.mockImplementation(async path => {
+    if (path === '/v2/me/recommendations?limit=4&refreshAi=false') {
+      return {
+        ...recommendationFeedFixture,
+        signalSummary: { profileSkillsCount: 2, hasCv: false, hasQuiz: true, hasMemory: false, topRiasec: [] },
+      }
+    }
+    if (path === '/v2/me/recommendations?limit=4&refreshAi=true') {
+      return {
+        ...recommendationFeedFixture,
+        provenance: 'DETERMINISTIC',
+      }
+    }
+    throw new Error(`Unexpected path ${path}`)
+  })
+
+  render(
+    <I18nProvider initialLocale="en">
+      <MemoryRouter>
+        <RecommendedJobsSection enabled limit={4} variant="catalog" />
+      </MemoryRouter>
+    </I18nProvider>,
+  )
+
+  expect(await screen.findByText('Career quiz completed')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'AI Coaching Insights' }))
+  expect(await screen.findByText(/AI coaching insights are unavailable right now/)).toBeTruthy()
+
+  apiRequest.mockRejectedValueOnce(Object.assign(new Error('Rate limited'), { status: 429 }))
+  fireEvent.click(screen.getByRole('button', { name: 'AI Coaching Insights' }))
+  expect(await screen.findByText('Daily AI usage quota reached. Deterministic job matches remain available.')).toBeTruthy()
 })
 
 it('shows cold-start guidance with links to profile and optional Career Quiz', async () => {

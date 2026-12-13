@@ -3,8 +3,8 @@
 ## 1. Task ID & Trạng thái
 - **Task ID:** `TASK-14` (`Wave 7 — TASK-14-frontend-agent-reco-ux.md`)
 - **Người thực hiện:** DEV2
-- **Nhánh:** `dev2_initialization_ready` (merged from `jobvibe_refactor_plan@80c250c`)
-- **Trạng thái:** **DONE — READY FOR REVIEW** (frontend unit/integration suite, lint, build & local Chromium E2E against fixture server PASS; end-to-end integration against DEV1 `TASK-13` backend PENDING merge)
+- **Nhánh:** `dev2_initialization_ready` (tách từ `jobvibe_refactor_plan@80c250c`)
+- **Trạng thái:** **DONE — FIX_READY FOR INTEGRATION** (đã fix toàn bộ 2 P0 + 3 P1 + 3 P2 sau cross-review DEV1/Coordinator; frontend `npm run check` + Chromium E2E pass 100%)
 
 ## 2. Nội dung đã triển khai
 ### Part 1 — AI Job Recommendations & Job Fit Preview
@@ -44,6 +44,16 @@
   - Thêm nút **Save & apply to preview** ngay trong banner draft của Preview khi `hasEdits` là `true` (`onRequestSave`).
   - Bổ sung `profile.me` và `jobs.recommend` vào danh sách hiển thị step name trong `PreviewResult.jsx`.
 - Bổ sung đầy đủ key song ngữ EN/VI tại `discoveryMessages.js` và `agentMessages.js` (`translate.test.js` pass 100%).
+
+### Integration Polish Pass (Post-Review — 2 P0 + 3 P1 + 3 P2)
+- **[P0-1] Memory Revision in Body (`ttsPlayer.js`):** Gửi kèm `revision: Number(current?.revision ?? 0)` ngay trong JSON body của `PUT /v2/agents/{agent}/memory` cùng header `If-Match` để tránh `409 CONFLICT` khi `current.revision >= 1`.
+- **[P0-2] Strict Managed Key Filtering (`AgentModelControls.jsx`):** Lọc `reusableSources` theo `Boolean(item?.managed)` (chỉ cho phép chọn key `(openai|gemini|groq)/managed-<uuid>` lưu trong DB, loại bỏ server env key `managed: false`).
+- **[P1-3] `topRiasec` Array Handling (`RecommendedJobsSection.jsx`):** Chuẩn hóa an toàn `topRiasec` dạng `List<String>` (`join(' · ')`) hoặc rỗng (`Career quiz completed`).
+- **[P1-4] TTS Test Return Status & `reuseVoiceKey` Hydration (`AdminVoiceTtsCard.jsx`, `ttsPlayer.js`):** `createTtsController.play()` trả `{ ok, error, aborted }` giúp `testPlayback()` không bao giờ hiện thông báo thành công khi `POST /tts/test` lỗi; hydrate `reuseVoiceKey` trực tiếp từ `Boolean(data?.reuseVoiceKey)` trên `GET`/`PUT`.
+- **[P1-5] TTS 1200-Char Truncation & `available` Check (`ttsPlayer.js`, `StudentAgentChat.jsx`):** `truncateSpeechText(..., 1200)` cắt gọn ở ranh giới câu/từ trước khi gọi TTS/speech; kiểm tra `cfg.available === false` khi `mode === 'OPENAI'` để fallback an toàn sang `BROWSER` hoặc ẩn nút thay vì bắn request chắc chắn `409`.
+- **[P2-6] Groq Chat Provider (`AgentModelControls.jsx`, `AgentModelPriority.jsx`):** Thêm `<option value="groq">Groq</option>` kèm gợi ý `llama-3.3-70b-versatile`, `llama-3.1-8b-instant` và label `Groq`.
+- **[P2-7] Sandbox Idempotency Key (`AgentPreview.jsx`):** Bao gồm `simulateStudent` trong điều kiện kiểm tra `pendingMessage.current` để tránh lỗi `409` khi bật/tắt Sandbox lúc thử gửi lại.
+- **[P2-8] Hygiene & Quota Feedback (`AdminVoiceTtsCard.jsx`, `ttsPlayer.js`, `RecommendedJobsSection.jsx`):** Thêm `onCopy`/`onCut` guard cho ô API key TTS; xử lý thông báo thân thiện cho HTTP `429`; hiển thị ghi chú nhẹ nếu `refreshAi=true` rơi về `provenance: "DETERMINISTIC"`.
 
 ## 3. Danh sách file thay đổi
 ### File mới
@@ -110,8 +120,8 @@
 ## 6. Kết quả & Evidence
 - **`npm run check`:** **PASS**
   - `eslint . --max-warnings=0`: 0 errors, 0 warnings.
-  - `vitest run`: **59 test files passed (59), 580 tests passed (580)** (bao gồm 4 test mới trong `recommendations.test.jsx`, 6 test mới trong `agentWave7.test.jsx`, 7 test trong `translate.test.js`, 33 test trong `studentAgentIntegration.test.jsx`, 41 test trong `agentBuilder.test.jsx`, 23 test trong `agentPreview.test.jsx`).
-  - `vite build`: **PASS** (`✓ built in 1.56s`, `2082 modules transformed`).
+  - `vitest run`: **59 test files passed (59), 581 tests passed (581)** (bao gồm 5 test trong `recommendations.test.jsx`, 6 test mở rộng trong `agentWave7.test.jsx`, 7 test trong `translate.test.js`, 33 test trong `studentAgentIntegration.test.jsx`, 41 test trong `agentBuilder.test.jsx`, 23 test trong `agentPreview.test.jsx`).
+  - `vite build`: **PASS** (`✓ built in 1.98s`, `2082 modules transformed`).
 - **Real Chromium Playwright E2E (trên `dist/` + stateful API fixture server):** **PASS (Flows 1–5)**
   - `[LAYOUT] Desktop /simulations`: `scrollWidth=1440 <= innerWidth=1440`
   - `[PASS] Flow 1`: Catalog Recommendations + `Why this job?` + `AI Coaching Insights` + EN/VI switch + khử trùng pill Remote

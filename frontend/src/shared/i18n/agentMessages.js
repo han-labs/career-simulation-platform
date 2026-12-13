@@ -915,4 +915,8 @@ Text-to-speech settings saved. ⇢ Đã lưu cài đặt đọc thành tiếng.
 Could not save text-to-speech settings. ⇢ Không thể lưu cài đặt đọc thành tiếng.
 Text-to-speech playback succeeded. ⇢ Kiểm tra phát giọng nói thành công.
 Text-to-speech test failed. ⇢ Kiểm tra phát giọng nói thất bại.
+Daily AI usage quota reached. Try again later. ⇢ Đã đạt hạn mức sử dụng AI trong ngày. Hãy thử lại sau.
+Enter text to synthesize. ⇢ Nhập nội dung cần đọc thành tiếng.
+Text-to-speech is disabled. ⇢ Tính năng đọc thành tiếng đang tắt.
+Could not test browser speech. ⇢ Không thể thử giọng nói trình duyệt.
 `.trim().split('\n').map(line => line.split(' ⇢ ')))

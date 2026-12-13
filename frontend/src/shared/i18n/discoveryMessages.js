@@ -696,4 +696,7 @@ export const discoveryMessages = {
   'Could not load your fit preview.': 'Không tải được bản xem nhanh mức độ phù hợp.',
   'Add technical skills in your profile to make this fit estimate more specific.': 'Hãy bổ sung kỹ năng chuyên môn trong hồ sơ để đánh giá phù hợp chính xác hơn.',
   'Edit skills': 'Cập nhật kỹ năng',
+  'Daily AI usage quota reached. Please try again later.': 'Đã đạt hạn mức sử dụng AI trong ngày. Vui lòng thử lại sau.',
+  'Daily AI usage quota reached. Deterministic job matches remain available.': 'Đã đạt hạn mức AI trong ngày. Các gợi ý phù hợp từ dữ liệu hồ sơ vẫn khả dụng.',
+  'AI coaching insights are unavailable right now (daily limit or AI settings inactive). Showing deterministic job matches.': 'Phân tích AI hiện chưa khả dụng (đạt hạn mức ngày hoặc tính năng AI đang tắt). Đang hiển thị kết quả khớp từ hồ sơ.',
 }

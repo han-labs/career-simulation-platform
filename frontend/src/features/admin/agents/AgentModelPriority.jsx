@@ -5,6 +5,8 @@ import Button from '../../../shared/ui/Button.jsx'
 import FeedbackPanel from '../../../shared/ui/FeedbackPanel.jsx'
 import { ModelConnectionDialog, SavedModelTest } from './AgentModelControls.jsx'
 
+const PROVIDER_LABELS = { gemini: 'Gemini', openai: 'OpenAI', groq: 'Groq' }
+
 export default function AgentModelPriority({ models, keys, onChange, onRegistered, error }) {
   const { t } = useI18n()
   const [editing, setEditing] = useState(null)
@@ -29,7 +31,7 @@ export default function AgentModelPriority({ models, keys, onChange, onRegistere
             <div className="agentModelIdentity">
               <div className="agentModelRank">{label}<span>{t(model?.managed ? 'Stored key' : 'Server key')}</span></div>
               <strong>{model?.model ?? t('Unavailable')}</strong>
-              {model?.provider && <span className="cs-caption">{model.provider === 'gemini' ? 'Gemini' : 'OpenAI'}</span>}
+              {model?.provider && <span className="cs-caption">{PROVIDER_LABELS[model.provider] ?? model.provider}</span>}
             </div>
             <div className="agent-model-moves">
               {testButton}

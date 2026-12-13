@@ -67,7 +67,7 @@ export default function AgentPreview({ owner, agent, selected, hasEdits, onExecu
         const created=await platformCommand(base,pendingChat.current);if(!alive.current)return
         pendingChat.current=null;target=created.id;currentChat.current=created.id;setTranscript(null);setOffset(0);setChatId(created.id)
       }
-      if(!pendingMessage.current||pendingMessage.current.query!==query||pendingMessage.current.chatId!==target)pendingMessage.current={chatId:target,query,requestId:crypto.randomUUID()}
+      if(!pendingMessage.current||pendingMessage.current.query!==query||pendingMessage.current.chatId!==target||pendingMessage.current.simulateStudent!==simulateStudent)pendingMessage.current={chatId:target,query,simulateStudent,requestId:crypto.randomUUID()}
       const requestId=pendingMessage.current.requestId;setSent({key:requestId,query,executionId:null});markSent(requestId)
       let accepted
       try{accepted=await platformCommand(`${base}/${target}/messages`,{query,requestId,simulateStudent})}catch(f){if(alive.current)setSent(null);throw f}

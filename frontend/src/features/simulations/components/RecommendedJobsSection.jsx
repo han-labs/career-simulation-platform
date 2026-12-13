@@ -36,9 +36,10 @@ export default function RecommendedJobsSection({
   const [collapsed, setCollapsed] = useState(false)
   const [refreshingAi, setRefreshingAi] = useState(false)
   const [aiError, setAiError] = useState('')
+  const [aiFallbackNote, setAiFallbackNote] = useState('')
   const [expandedSlug, setExpandedSlug] = useState('')
   const [reloadNonce, setReloadNonce] = useState(0)
-  const [state, setState] = useState({ requestKey: '', status: 'idle', feed: null })
+  const [state, setState] = useState({ requestKey: '', status: 'idle', feed: null, errorMessage: '' })
 
   const requestKey = enabled ? `${limit}:${reloadNonce}` : ''
 
@@ -49,15 +50,19 @@ export default function RecommendedJobsSection({
     apiRequest(`/v2/me/recommendations?limit=${encodeURIComponent(limit)}&refreshAi=false`)
       .then(result => {
         if (!active) return
-        setState({ requestKey, status: 'ready', feed: result })
+        setState({ requestKey, status: 'ready', feed: result, errorMessage: '' })
         setAiError('')
+        setAiFallbackNote('')
       })
-      .catch(() => {
+      .catch(failure => {
         if (!active) return
         setState(current => ({
           requestKey,
           status: 'error',
           feed: current.feed,
+          errorMessage: failure?.status === 429
+            ? 'Daily AI usage quota reached. Please try again later.'
+            : 'Could not load personalized job recommendations right now.',
         }))
       })
 
@@ -71,7 +76,7 @@ export default function RecommendedJobsSection({
   const loading = state.requestKey !== requestKey
   const feed = state.feed
   const loadError = state.requestKey === requestKey && state.status === 'error'
-    ? 'Could not load personalized job recommendations right now.'
+    ? (state.errorMessage || 'Could not load personalized job recommendations right now.')
     : ''
   const error = aiError || loadError
 
@@ -79,11 +84,19 @@ export default function RecommendedJobsSection({
     if (refreshingAi) return
     setRefreshingAi(true)
     setAiError('')
+    setAiFallbackNote('')
     try {
       const result = await apiRequest(`/v2/me/recommendations?limit=${encodeURIComponent(limit)}&refreshAi=true`)
-      setState({ requestKey, status: 'ready', feed: result })
-    } catch {
-      setAiError('Could not generate AI coaching insights right now. Showing your latest matches.')
+      setState({ requestKey, status: 'ready', feed: result, errorMessage: '' })
+      if (result?.provenance !== 'AI') {
+        setAiFallbackNote('AI coaching insights are unavailable right now (daily limit or AI settings inactive). Showing deterministic job matches.')
+      }
+    } catch (failure) {
+      setAiError(
+        failure?.status === 429
+          ? 'Daily AI usage quota reached. Deterministic job matches remain available.'
+          : 'Could not generate AI coaching insights right now. Showing your latest matches.',
+      )
     } finally {
       setRefreshingAi(false)
     }
@@ -92,6 +105,9 @@ export default function RecommendedJobsSection({
   const items = Array.isArray(feed?.items) ? feed.items : []
   const signalSummary = feed?.signalSummary ?? null
   const provenanceAi = feed?.provenance === 'AI'
+  const topRiasecLabel = Array.isArray(signalSummary?.topRiasec)
+    ? signalSummary.topRiasec.filter(Boolean).join(' · ')
+    : (typeof signalSummary?.topRiasec === 'string' ? signalSummary.topRiasec.trim() : '')
 
   return (
     <section
@@ -154,8 +170,8 @@ export default function RecommendedJobsSection({
               )}
               {signalSummary.hasQuiz && (
                 <span className="reco-signal-pill">
-                  {signalSummary.topRiasec
-                    ? `${t('Career quiz')}: ${signalSummary.topRiasec}`
+                  {topRiasecLabel
+                    ? `${t('Career quiz')}: ${topRiasecLabel}`
                     : t('Career quiz completed')}
                 </span>
               )}
@@ -163,6 +179,12 @@ export default function RecommendedJobsSection({
                 <span className="reco-signal-pill">{t('Jobi preferences synced')}</span>
               )}
             </div>
+          )}
+
+          {aiFallbackNote && !error && (
+            <p className="reco-section__caption" role="status">
+              {t(aiFallbackNote)}
+            </p>
           )}
 
           {error && (

@@ -7,7 +7,7 @@ import { runPath, sessionPath, streamExecution } from './studentAgentApi.js'
 import AgentQuickActions from './AgentQuickActions.jsx'
 import ApplicantMemoryDialog from './ApplicantMemoryDialog.jsx'
 import StudentMessageExtras from './StudentMessageExtras.jsx'
-import { createTtsController, fetchStudentTtsConfig, normalizeSpeechMode } from './ttsPlayer.js'
+import { createTtsController, fetchStudentTtsConfig, isBrowserTtsSupported, normalizeSpeechMode } from './ttsPlayer.js'
 import StudentVoiceInput from './StudentVoiceInput.jsx'
 import useChatViewport from './useChatViewport.js'
 import InsightReportView, { SavedInsightReports } from './InsightReportView.jsx'
@@ -107,7 +107,15 @@ function Conversation({ owner, agentId, id, agentName, jobSlug, visible, expande
   useEffect(() => { if (!visible) ttsController.current?.stop() }, [visible])
   useEffect(() => {
     let active = true
-    fetchStudentTtsConfig(id).then(cfg => { if (active) setTtsMode(normalizeSpeechMode(cfg?.mode)) }).catch(() => { if (active) setTtsMode('DISABLED') })
+    fetchStudentTtsConfig(id).then(cfg => {
+      if (!active) return
+      const mode = normalizeSpeechMode(cfg?.mode)
+      if (mode === 'OPENAI' && cfg?.available === false) {
+        setTtsMode(isBrowserTtsSupported() ? 'BROWSER' : 'DISABLED')
+      } else {
+        setTtsMode(mode)
+      }
+    }).catch(() => { if (active) setTtsMode('DISABLED') })
     return () => { active = false }
   }, [id])
   const reload = useCallback(async () => { const [s, rows] = await Promise.all([apiRequest(sessionPath(id)), apiRequest(`${sessionPath(id)}/interactions`)]); if (mounted.current) { setSession(s); onSessionLoaded(s); setHistory(rows); setHasMore(rows.length === 100); setHistoryLoaded(true) } }, [id, onSessionLoaded])

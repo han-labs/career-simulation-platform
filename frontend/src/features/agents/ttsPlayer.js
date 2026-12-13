@@ -30,7 +30,9 @@ export async function saveAgentMemorySuggestion(agentId, suggestion) {
   }
   const memoryPath = `/v2/agents/${encodeURIComponent(agentId)}/memory`
   const current = await httpClient.apiRequest(memoryPath)
+  const revision = Number(current?.revision ?? 0)
   const payload = {
+    revision,
     enabled: true,
     goal: current?.goal ?? '',
     preferredRole: current?.preferredRole ?? '',
@@ -41,7 +43,7 @@ export async function saveAgentMemorySuggestion(agentId, suggestion) {
     method: 'PUT',
     headers: {
       'Content-Type': 'application/json',
-      ...(current?.revision !== undefined ? { 'If-Match': String(current.revision) } : {}),
+      'If-Match': String(revision),
     },
     body: JSON.stringify(payload),
   })
@@ -60,15 +62,39 @@ export function detectTtsLanguage(text) {
     : 'en-US'
 }
 
+export const MAX_TTS_CHARS = 1200
+
+export function truncateSpeechText(text, maxLength = MAX_TTS_CHARS) {
+  if (typeof text !== 'string') return ''
+  const trimmed = text.trim()
+  if (trimmed.length <= maxLength) return trimmed
+  const slice = trimmed.slice(0, maxLength)
+  const sentenceEnd = Math.max(
+    slice.lastIndexOf('. '),
+    slice.lastIndexOf('! '),
+    slice.lastIndexOf('? '),
+    slice.lastIndexOf('… '),
+  )
+  if (sentenceEnd >= Math.floor(maxLength * 0.5)) {
+    return slice.slice(0, sentenceEnd + 1).trim()
+  }
+  const wordEnd = slice.lastIndexOf(' ')
+  if (wordEnd >= Math.floor(maxLength * 0.6)) {
+    return slice.slice(0, wordEnd).trim()
+  }
+  return slice.trim()
+}
+
 export function stripMarkdownForSpeech(text) {
   if (typeof text !== 'string') return ''
-  return text
+  const stripped = text
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/`([^`]+)`/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     .replace(/[*_~>#]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
+  return truncateSpeechText(stripped)
 }
 
 export function normalizeSpeechMode(mode) {
@@ -98,7 +124,10 @@ async function fetchSpeechAudio(path, body, signal) {
       payload = await response.json().catch(() => null)
     }
     const ApiError = httpClient.ApiError ?? Error
-    throw new ApiError(payload?.message ?? 'Speech synthesis failed.', { status: response.status, payload })
+    const fallbackMsg = response.status === 429
+      ? 'Daily AI usage quota reached. Try again later.'
+      : payload?.message ?? 'Speech synthesis failed.'
+    throw new ApiError(fallbackMsg, { status: response.status, payload })
   }
 
   if (contentType.includes('application/json')) {
@@ -164,8 +193,9 @@ export function createTtsController({ onStateChange } = {}) {
 
   function playBrowserSpeech(id, cleanText, token) {
     if (!isBrowserTtsSupported()) {
-      emit({ id, status: 'error', error: 'Browser speech playback is unavailable in this browser.' })
-      return false
+      const error = 'Browser speech playback is unavailable in this browser.'
+      emit({ id, status: 'error', error })
+      return { ok: false, error }
     }
     try {
       const lang = detectTtsLanguage(cleanText)
@@ -183,16 +213,17 @@ export function createTtsController({ onStateChange } = {}) {
       }
       emit({ id, status: 'playing', error: '' })
       window.speechSynthesis.speak(utterance)
-      return true
+      return { ok: true }
     } catch {
-      emit({ id, status: 'error', error: 'Could not read this response aloud.' })
-      return false
+      const error = 'Could not read this response aloud.'
+      emit({ id, status: 'error', error })
+      return { ok: false, error }
     }
   }
 
   async function play({ id, text, mode, sessionId, testPath, testBody }) {
     const cleanText = stripMarkdownForSpeech(text)
-    if (!cleanText) return
+    if (!cleanText) return { ok: false, error: 'Enter text to synthesize.' }
 
     activeToken += 1
     const token = activeToken
@@ -200,23 +231,22 @@ export function createTtsController({ onStateChange } = {}) {
 
     if (mode === 'OPENAI') {
       const targetPath = testPath || `/v2/agent-sessions/${encodeURIComponent(sessionId)}/tts`
-      const targetBody = testBody || { text: cleanText }
+      const targetBody = testBody ? { ...testBody, text: cleanText } : { text: cleanText }
       const controller = new AbortController()
       currentAbort = controller
       emit({ id, status: 'loading', error: '' })
 
       try {
         const result = await fetchSpeechAudio(targetPath, targetBody, controller.signal)
-        if (activeToken !== token) return
+        if (activeToken !== token) return { ok: false, aborted: true }
         currentAbort = null
 
         if (result.kind === 'json') {
           if (result.data?.mode === 'BROWSER') {
-            playBrowserSpeech(id, cleanText, token)
-            return
+            return playBrowserSpeech(id, cleanText, token)
           }
           emit({ id: null, status: 'idle', error: '' })
-          return
+          return { ok: true }
         }
 
         const url = URL.createObjectURL(result.blob)
@@ -239,16 +269,16 @@ export function createTtsController({ onStateChange } = {}) {
         }
         emit({ id, status: 'playing', error: '' })
         await audio.play()
-        return
+        return { ok: true }
       } catch (failure) {
-        if (activeToken !== token || failure?.name === 'AbortError') return
+        if (activeToken !== token || failure?.name === 'AbortError') return { ok: false, aborted: true }
         currentAbort = null
         if (!testPath && isBrowserTtsSupported()) {
-          playBrowserSpeech(id, cleanText, token)
-          return
+          return playBrowserSpeech(id, cleanText, token)
         }
-        emit({ id, status: 'error', error: failure?.message || 'Could not play audio for this response.' })
-        return
+        const error = failure?.message || 'Could not play audio for this response.'
+        emit({ id, status: 'error', error })
+        return { ok: false, error }
       }
     }
 
@@ -258,20 +288,22 @@ export function createTtsController({ onStateChange } = {}) {
         currentAbort = controller
         emit({ id, status: 'loading', error: '' })
         try {
-          await fetchSpeechAudio(testPath, testBody, controller.signal)
-          if (activeToken !== token) return
+          await fetchSpeechAudio(testPath, { ...testBody, text: cleanText }, controller.signal)
+          if (activeToken !== token) return { ok: false, aborted: true }
           currentAbort = null
-          playBrowserSpeech(id, cleanText, token)
-          return
+          return playBrowserSpeech(id, cleanText, token)
         } catch (failure) {
-          if (activeToken !== token || failure?.name === 'AbortError') return
+          if (activeToken !== token || failure?.name === 'AbortError') return { ok: false, aborted: true }
           currentAbort = null
-          emit({ id, status: 'error', error: failure?.message || 'Could not test browser speech.' })
-          return
+          const error = failure?.message || 'Could not test browser speech.'
+          emit({ id, status: 'error', error })
+          return { ok: false, error }
         }
       }
-      playBrowserSpeech(id, cleanText, token)
+      return playBrowserSpeech(id, cleanText, token)
     }
+
+    return { ok: false, error: 'Text-to-speech is disabled.' }
   }
 
   return { play, stop }

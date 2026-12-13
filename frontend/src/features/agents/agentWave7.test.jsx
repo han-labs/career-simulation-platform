@@ -102,7 +102,7 @@ it('opens unified Jobi Memory from chat header, renders non-PII synced profile s
   await screen.findByText('Saved')
   expect(putPayloads[0]).toEqual({
     headers: { 'Content-Type': 'application/json', 'If-Match': '3' },
-    body: { enabled: true, goal: 'Land Backend Intern', preferredRole: '', preferredLocation: 'Ho Chi Minh City' },
+    body: { revision: 3, enabled: true, goal: 'Land Backend Intern', preferredRole: '', preferredLocation: 'Ho Chi Minh City' },
   })
 
   const dismissButtons = screen.getAllByRole('button', { name: 'Dismiss preference suggestion' })
@@ -185,8 +185,18 @@ it('speaks assistant messages via Browser SpeechSynthesis when TTS mode is BROWS
   expect(cancelSpy).toHaveBeenCalled()
   unmount()
 
-  // Verify OPENAI mode calls /v2/agent-sessions/s1/tts binary fetch and plays object URL cleanly
+  // Verify OPENAI mode truncates speech >1200 chars, calls /v2/agent-sessions/s1/tts binary fetch, and plays object URL cleanly
   ttsMode = 'OPENAI'
+  const longText = `${'Java Backend Intern '.repeat(70)}end.`
+  apiRequest.mockImplementation(async path => {
+    if (path === '/v2/agent-sessions?agentId=jobi&limit=100') return [{ id: 's1', title: 'Chat', configurationVersion: 1 }]
+    if (path === '/v2/agent-sessions/s1') return { id: 's1', agentName: 'Jobi', title: 'Chat', configurationVersion: 1 }
+    if (path === '/v2/agent-sessions/s1/tts/config') return { mode: ttsMode, voice: 'alloy', available: true }
+    if (path === '/v2/agent-sessions/s1/interactions') {
+      return [{ id: 'a1', actorType: 'ASSISTANT', content: { text: longText } }]
+    }
+    throw new Error(`Unexpected path ${path}`)
+  })
   const createObjectUrl = vi.fn(() => 'blob:tts-audio')
   const revokeObjectUrl = vi.fn()
   vi.stubGlobal('URL', { createObjectURL: createObjectUrl, revokeObjectURL: revokeObjectUrl })
@@ -202,7 +212,7 @@ it('speaks assistant messages via Browser SpeechSynthesis when TTS mode is BROWS
     blob: async () => new Blob(['fake-mp3'], { type: 'audio/mpeg' }),
   })
 
-  render(
+  const { unmount: unmountOpenAi } = render(
     <I18nProvider initialLocale="en">
       <MemoryRouter>
         <StudentAgentChat owner="7" agent={{ id: 'jobi', name: 'Jobi' }} id="s1" onSessionChange={() => {}} />
@@ -214,13 +224,44 @@ it('speaks assistant messages via Browser SpeechSynthesis when TTS mode is BROWS
   fireEvent.click(openAiListen)
   await waitFor(() => expect(fetchMock).toHaveBeenCalled())
   expect(fetchMock.mock.calls[0][0]).toBe('/api/v2/agent-sessions/s1/tts')
+  const spokenPayload = JSON.parse(fetchMock.mock.calls[0][1].body)
+  expect(spokenPayload.text.length).toBeLessThanOrEqual(1200)
   await waitFor(() => expect(audioPlay).toHaveBeenCalledWith('blob:tts-audio'))
+  unmountOpenAi()
+
+  // Verify OPENAI mode with available: false falls back cleanly to browser TTS without calling /tts
+  apiRequest.mockImplementation(async path => {
+    if (path === '/v2/agent-sessions?agentId=jobi&limit=100') return [{ id: 's1', title: 'Chat', configurationVersion: 1 }]
+    if (path === '/v2/agent-sessions/s1') return { id: 's1', agentName: 'Jobi', title: 'Chat', configurationVersion: 1 }
+    if (path === '/v2/agent-sessions/s1/tts/config') return { mode: 'OPENAI', voice: 'alloy', available: false }
+    if (path === '/v2/agent-sessions/s1/interactions') {
+      return [{ id: 'a1', actorType: 'ASSISTANT', content: { text: 'Fallback browser check' } }]
+    }
+    throw new Error(`Unexpected path ${path}`)
+  })
+  speakSpy.mockClear()
+  fetchMock.mockClear()
+
+  render(
+    <I18nProvider initialLocale="en">
+      <MemoryRouter>
+        <StudentAgentChat owner="7" agent={{ id: 'jobi', name: 'Jobi' }} id="s1" onSessionChange={() => {}} />
+      </MemoryRouter>
+    </I18nProvider>,
+  )
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Read response aloud' }))
+  expect(fetchMock).not.toHaveBeenCalled()
+  expect(speakSpy).toHaveBeenCalledTimes(1)
 })
 
-it('supports reusing saved provider API keys and cross-provider fallbacks in ModelConnectionDialog and validateConfiguration', async () => {
+it('supports reusing saved managed provider API keys, Groq chat option, and cross-provider fallbacks in ModelConnectionDialog and validateConfiguration', async () => {
+  const managedGeminiKey = 'gemini/managed-11111111-1111-1111-1111-111111111111'
+  const managedOpenAiKey = 'openai/managed-22222222-2222-2222-2222-222222222222'
   const models = [
-    { key: 'gemini/gemini-2.5-flash', provider: 'gemini', model: 'gemini-2.5-flash', available: true, managed: true },
-    { key: 'openai/gpt-4o-mini', provider: 'openai', model: 'gpt-4o-mini', available: true, managed: true },
+    { key: 'gemini/gemini-3.5-flash-lite', provider: 'gemini', model: 'gemini-3.5-flash-lite', available: true, managed: false },
+    { key: managedGeminiKey, provider: 'gemini', model: 'gemini-2.5-flash', available: true, managed: true },
+    { key: managedOpenAiKey, provider: 'openai', model: 'gpt-4o-mini', available: true, managed: true },
   ]
   const options = {
     models,
@@ -237,12 +278,12 @@ it('supports reusing saved provider API keys and cross-provider fallbacks in Mod
   expect(jobiDraft.toolPolicy.enabled).toContain('jobs.recommend')
 
   // Cross-provider fallback passes validateConfiguration without provider-lock error
-  jobiDraft.experienceConfig.fallbackModelKeys = ['openai/gpt-4o-mini']
+  jobiDraft.experienceConfig.fallbackModelKeys = [managedOpenAiKey]
   jobiDraft.toolPolicy.enabled = options.tools.map(t => t.code)
   expect(validateConfiguration(jobiDraft, options, [])).toEqual({})
 
   const onSaved = vi.fn()
-  apiRequest.mockResolvedValue({ key: 'gemini/gemini-2.5-pro', provider: 'gemini', model: 'gemini-2.5-pro', available: true, managed: true })
+  apiRequest.mockResolvedValue({ key: 'gemini/managed-33333333-3333-3333-3333-333333333333', provider: 'gemini', model: 'gemini-2.5-pro', available: true, managed: true })
 
   render(
     <I18nProvider initialLocale="en">
@@ -250,8 +291,15 @@ it('supports reusing saved provider API keys and cross-provider fallbacks in Mod
     </I18nProvider>,
   )
 
+  expect(screen.getByRole('option', { name: 'Groq' })).toBeTruthy()
   fireEvent.change(screen.getByLabelText(/Model ID/), { target: { value: 'gemini-2.5-pro' } })
   fireEvent.click(screen.getByLabelText('Reuse saved provider API key'))
+
+  // Ensure non-managed Server key ('gemini-3.5-flash-lite') is excluded from reuse dropdown
+  const reuseSelect = screen.getByLabelText(/Reuse key from connection/)
+  expect(within(reuseSelect).queryByText(/gemini-3.5-flash-lite/)).toBeNull()
+  expect(within(reuseSelect).getByText(/gemini-2.5-flash/)).toBeTruthy()
+
   fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
   await waitFor(() => expect(onSaved).toHaveBeenCalled())
@@ -259,11 +307,11 @@ it('supports reusing saved provider API keys and cross-provider fallbacks in Mod
   expect(JSON.parse(req.body)).toEqual({
     provider: 'gemini',
     model: 'gemini-2.5-pro',
-    reuseKeyFromModelKey: 'gemini/gemini-2.5-flash',
+    reuseKeyFromModelKey: managedGeminiKey,
   })
 })
 
-it('renders Admin Voice STT & TTS sections, reuses saved OpenAI key when enabled, and updates TTS settings', async () => {
+it('renders Admin Voice STT & TTS sections, hydrates reuseVoiceKey accurately, handles failed test cleanly, and updates TTS settings', async () => {
   const putTtsBodies = []
   apiRequest.mockImplementation(async (path, options = {}) => {
     if (path.startsWith('/v2/admin/jobi-voice/connection')) {
@@ -275,7 +323,7 @@ it('renders Admin Voice STT & TTS sections, reuses saved OpenAI key when enabled
         putTtsBodies.push(body)
         return { ...body, stored: true, canReuseOpenAiKey: true }
       }
-      return { mode: 'BROWSER', model: 'gpt-4o-mini-tts', voice: 'alloy', stored: false, canReuseOpenAiKey: true }
+      return { mode: 'BROWSER', model: 'gpt-4o-mini-tts', voice: 'alloy', stored: false, reuseVoiceKey: false, canReuseOpenAiKey: true }
     }
     throw new Error(`Unexpected path ${path}`)
   })
@@ -291,7 +339,22 @@ it('renders Admin Voice STT & TTS sections, reuses saved OpenAI key when enabled
 
   fireEvent.change(screen.getByLabelText('Speech output mode'), { target: { value: 'OPENAI' } })
   fireEvent.change(screen.getByLabelText('Voice profile'), { target: { value: 'nova' } })
-  expect(screen.getByLabelText('Reuse saved OpenAI API key from model pool').checked).toBe(true)
+  const reuseCheckbox = screen.getByLabelText('Reuse saved OpenAI API key from model pool')
+  expect(reuseCheckbox.checked).toBe(false)
+  fireEvent.click(reuseCheckbox)
+  expect(reuseCheckbox.checked).toBe(true)
+
+  // Verify failed /tts/test never displays success banner alongside error
+  const fetchFail = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+    ok: false,
+    status: 429,
+    headers: new Headers({ 'content-type': 'application/json' }),
+    json: async () => ({ message: 'Rate limited' }),
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Test TTS playback' }))
+  expect(await screen.findByText('Daily AI usage quota reached. Try again later.')).toBeTruthy()
+  expect(screen.queryByText('Text-to-speech playback succeeded.')).toBeNull()
+  fetchFail.mockRestore()
 
   fireEvent.click(screen.getByRole('button', { name: 'Save TTS settings' }))
   expect(await screen.findByText('Text-to-speech settings saved.')).toBeTruthy()

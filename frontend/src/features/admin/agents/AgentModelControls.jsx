@@ -58,13 +58,16 @@ export function SavedModelTest({ model, testLabel, disabled, children }) {
 const MODEL_SUGGESTIONS = {
   gemini: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash', 'gemini-3.5-flash-lite', 'gemini-3.6-flash'],
   openai: ['gpt-4o-mini', 'gpt-4.1-mini', 'gpt-4.1'],
+  groq: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'],
 }
 
 export function ModelConnectionDialog({ initialProvider, selection, existingModels = [], onClose, onSaved }) {
   const { t } = useI18n()
   const formId = useId()
   const datalistId = `${formId}-suggestions`
-  const [provider, setProvider] = useState(selection?.provider ?? (initialProvider === 'openai' ? 'openai' : 'gemini'))
+  const [provider, setProvider] = useState(
+    selection?.provider ?? (['gemini', 'openai', 'groq'].includes(initialProvider) ? initialProvider : 'gemini'),
+  )
   const [model, setModel] = useState(selection?.model ?? '')
   const [keyMode, setKeyMode] = useState('manual')
   const [reuseKeyFromModelKey, setReuseKeyFromModelKey] = useState('')
@@ -74,7 +77,8 @@ export function ModelConnectionDialog({ initialProvider, selection, existingMode
   const [error, setError] = useState('')
   const rotation = selection?.managed && selection.provider === provider && selection.model === model.trim()
   const reusableSources = existingModels.filter(item =>
-    item?.provider === provider
+    Boolean(item?.managed)
+    && item?.provider === provider
     && item?.available
     && (!rotation || item.key !== selection?.key),
   )
@@ -126,6 +130,7 @@ export function ModelConnectionDialog({ initialProvider, selection, existingMode
           <select value={provider} disabled={Boolean(busy)} onChange={event => update(setProvider, event.target.value)}>
             <option value="gemini">Google Gemini</option>
             <option value="openai">OpenAI</option>
+            <option value="groq">Groq</option>
           </select>
         </FormField>
         <FormField label={t('Model ID')} required>
