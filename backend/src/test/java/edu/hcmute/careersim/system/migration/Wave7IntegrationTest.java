@@ -522,12 +522,38 @@ class Wave7IntegrationTest {
         // Create a student chat session manually to test TTS config & 409 in BROWSER mode
         UUID cfgId =
                 UUID.fromString(json.readTree(saveCfg.body()).path("data").path("id").asText());
+        String cfgHash =
+                jdbc.queryForObject(
+                        "SELECT content_hash FROM public.agent_configuration WHERE id = ?",
+                        String.class,
+                        cfgId);
         jdbc.update(
-                "UPDATE public.agent_configuration SET status = 'PUBLISHED', published_at = CURRENT_TIMESTAMP WHERE id = ?",
+                """
+                INSERT INTO public.agent_execution (
+                    id, execution_mode, task_type, initiated_by_user_id, configuration_id,
+                    input_snapshot, request_id, request_hash, status, output_snapshot,
+                    configuration_hash, cost_status, finished_at, privacy_version
+                ) VALUES (
+                    ?, 'ADMIN_PREVIEW', 'CHAT', ?, ?,
+                    '{"message":"verify"}'::jsonb, ?, ?, 'SUCCEEDED', '{"answer":"ok"}'::jsonb,
+                    ?, 'NOT_APPLICABLE', CURRENT_TIMESTAMP, 0
+                )
+                """,
+                UUID.randomUUID(),
+                adminId,
+                cfgId,
+                UUID.randomUUID(),
+                "0".repeat(64),
+                cfgHash);
+        jdbc.update(
+                "UPDATE public.agent_configuration SET status = 'PUBLISHED', sealed = true, published_at = CURRENT_TIMESTAMP WHERE id = ?",
                 cfgId);
         jdbc.update(
                 "UPDATE public.agent SET published_configuration_id = ?, status = 'ACTIVE' WHERE id = ?",
                 cfgId,
+                UUID.fromString(agentId));
+        jdbc.update(
+                "UPDATE public.agent_role_binding SET agent_id = ?, row_version = row_version + 1, updated_at = CURRENT_TIMESTAMP WHERE role = 'STUDENT'",
                 UUID.fromString(agentId));
         UUID sessionId = UUID.randomUUID();
         jdbc.update(

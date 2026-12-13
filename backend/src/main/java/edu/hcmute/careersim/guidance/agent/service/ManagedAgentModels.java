@@ -159,11 +159,15 @@ public class ManagedAgentModels {
 
     public AgentModelProvider.Model add(long actor, ModelInput input) {
         validateNew(input);
-        if (dao.list().stream()
-                .anyMatch(
-                        existing ->
-                                existing.provider().equals(input.provider())
-                                        && existing.model().equals(input.model().strip()))) {
+        boolean isReusingKey =
+                input.reuseKeyFromModelKey() != null && !input.reuseKeyFromModelKey().isBlank();
+        if (isReusingKey
+                && dao.list().stream()
+                        .anyMatch(
+                                existing ->
+                                        existing.provider().equals(input.provider())
+                                                && existing.model()
+                                                        .equals(input.model().strip()))) {
             throw new ApiException(
                     ErrorCode.CONFLICT,
                     "A managed credential already exists for this provider and model ID.");

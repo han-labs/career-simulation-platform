@@ -737,7 +737,7 @@ class StudentAgentIntegrationTest {
                             if (history.isEmpty()) {
                                 assertThat(call.getArgument(1, String.class))
                                         .contains(
-                                                "JobVibe candidate application actions contract v6");
+                                                "JobVibe candidate advisor & exploration prompt policy v7");
                                 return new AgentModelProvider.Decision(
                                         CoreValues.tree(Map.of("role", "model")),
                                         List.of(
@@ -1165,7 +1165,7 @@ class StudentAgentIntegrationTest {
         verify(model, atLeastOnce())
                 .streamStructured(
                         anyString(),
-                        contains("JobVibe candidate application actions contract v6"),
+                        contains("JobVibe candidate advisor & exploration prompt policy v7"),
                         anyString(),
                         anyList(),
                         anyList(),
