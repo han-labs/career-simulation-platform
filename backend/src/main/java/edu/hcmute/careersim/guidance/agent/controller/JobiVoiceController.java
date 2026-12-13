@@ -52,6 +52,24 @@ public class JobiVoiceController {
         }
     }
 
+    @GetMapping("/v2/agent-sessions/{id}/tts/config")
+    public ResponseEntity<ApiResponse<JobiVoiceService.StudentTtsConfig>> ttsConfig(
+            Principal principal, @PathVariable UUID id) {
+        long student = actors.student(principal).id();
+        return privateResponse(voice.studentTtsConfig(student, id));
+    }
+
+    @PostMapping("/v2/agent-sessions/{id}/tts")
+    public ResponseEntity<byte[]> synthesizeTts(
+            Principal principal, @PathVariable UUID id, @RequestBody SpeakRequest input) {
+        long student = actors.student(principal).id();
+        byte[] audio = voice.synthesizeStudentTts(student, id, input == null ? null : input.text());
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("audio/mpeg"))
+                .cacheControl(CacheControl.noStore())
+                .body(audio);
+    }
+
     @GetMapping("/v2/admin/jobi-voice")
     public ResponseEntity<ApiResponse<Availability>> adminAvailable(Principal principal) {
         actors.admin(principal);
@@ -77,4 +95,6 @@ public class JobiVoiceController {
     public record Availability(boolean available, String provider) {}
 
     public record Transcript(String text) {}
+
+    public record SpeakRequest(String text) {}
 }

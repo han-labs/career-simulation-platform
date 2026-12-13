@@ -3,6 +3,7 @@ package edu.hcmute.careersim.guidance.agent.service.impl;
 import static edu.hcmute.careersim.guidance.agent.dto.AgentContracts.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import edu.hcmute.careersim.common.ai.AiQuotaGuard;
 import edu.hcmute.careersim.common.exception.*;
 import edu.hcmute.careersim.common.value.CoreValues;
 import edu.hcmute.careersim.guidance.agent.dao.*;
@@ -43,6 +44,12 @@ public class ExecutionServiceImpl implements ExecutionService {
     private final SynUsagePricing pricing;
     private final ExecutorService workers;
     private final TransactionTemplate tx;
+    private AiQuotaGuard quotaGuard;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setQuotaGuard(AiQuotaGuard quotaGuard) {
+        this.quotaGuard = quotaGuard;
+    }
 
     public ExecutionServiceImpl(
             AgentExecutionDao dao,
@@ -100,9 +107,15 @@ public class ExecutionServiceImpl implements ExecutionService {
                                                 "code",
                                                 n,
                                                 "description",
-                                                n.equals("simulation.myEvidence")
-                                                        ? "Owner-only Student evidence; denied in Admin preview"
-                                                        : "Read-only authorized evidence",
+                                                switch (n) {
+                                                    case "simulation.myEvidence" ->
+                                                            "Owner-only Student applications & evidence; requires Sandbox Demo Student mode in Admin preview";
+                                                    case "profile.me" ->
+                                                            "Owner-only Student profile summary; requires Sandbox Demo Student mode in Admin preview";
+                                                    case "jobs.recommend" ->
+                                                            "Personalized IT job ranking; uses Sandbox Demo Student in Admin preview";
+                                                    default -> "Read-only authorized evidence";
+                                                },
                                                 "readOnly",
                                                 true))
                         .toList(),
@@ -257,22 +270,38 @@ public class ExecutionServiceImpl implements ExecutionService {
             snapshot.put("previewConversation", previewScope.conversation().toString());
             snapshot.put("previewEpoch", previewScope.epoch());
             snapshot.put("requestFingerprint", CoreValues.hash(query));
+            if (previewScope.simulateStudent()) {
+                snapshot.put("simulateStudent", true);
+            }
         }
         String hash =
                 previewScope == null
                         ? CoreValues.hash(
                                 Arrays.asList(mode, cid, kb, query, retrievalOnly, topK, modelKey))
-                        : CoreValues.hash(
-                                Arrays.asList(
-                                        mode,
-                                        cid,
-                                        kb,
-                                        query,
-                                        retrievalOnly,
-                                        topK,
-                                        modelKey,
-                                        previewScope.conversation(),
-                                        previewScope.epoch()));
+                        : previewScope.simulateStudent()
+                                ? CoreValues.hash(
+                                        Arrays.asList(
+                                                mode,
+                                                cid,
+                                                kb,
+                                                query,
+                                                retrievalOnly,
+                                                topK,
+                                                modelKey,
+                                                previewScope.conversation(),
+                                                previewScope.epoch(),
+                                                true))
+                                : CoreValues.hash(
+                                        Arrays.asList(
+                                                mode,
+                                                cid,
+                                                kb,
+                                                query,
+                                                retrievalOnly,
+                                                topK,
+                                                modelKey,
+                                                previewScope.conversation(),
+                                                previewScope.epoch()));
         Instant admittedAt = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         String promptHash =
                 CoreValues.bytesHash(
@@ -295,6 +324,9 @@ public class ExecutionServiceImpl implements ExecutionService {
                                             ErrorCode.CONFLICT,
                                             "Request ID already has different execution input.");
                                 return new Admission(prior.get(), false);
+                            }
+                            if (!retrievalOnly && quotaGuard != null) {
+                                quotaGuard.checkQuota(admin);
                             }
                             return new Admission(
                                     dao.accept(
@@ -597,6 +629,13 @@ public class ExecutionServiceImpl implements ExecutionService {
                                                                         validationCheck);
                                             String actualPrompt = prompt;
                                             String actualRequest = request;
+                                            boolean sandboxPreview =
+                                                    c.previewScope() != null
+                                                            && c.previewScope().simulateStudent();
+                                            String previewContextPrompt =
+                                                    sandboxPreview
+                                                            ? "\nADMIN_PREVIEW (Sandbox Demo Student Mode): Synthetic SANDBOX_DEMO_STUDENT persona is enabled for read-only simulation of profile.me, jobs.recommend, simulation.myEvidence, and assessment.lookup. Clearly note in your reply that metrics shown come from the Demo Candidate sandbox while open jobs come from the live JobVibe catalog."
+                                                            : "\nADMIN_PREVIEW has public catalogue context only. Student identity/evidence/history is unavailable and private tools are denied.";
                                             return failover.call(
                                                     effectiveModel ->
                                                             c.configuration() != null
@@ -619,7 +658,7 @@ public class ExecutionServiceImpl implements ExecutionService {
                                                                     ? model.streamStructured(
                                                                             effectiveModel,
                                                                             actualPrompt
-                                                                                    + "\nADMIN_PREVIEW has public catalogue context only. Student identity/evidence/history is unavailable and private tools are denied.",
+                                                                                    + previewContextPrompt,
                                                                             actualRequest,
                                                                             List.copyOf(exchanges),
                                                                             allowTool
@@ -741,9 +780,17 @@ public class ExecutionServiceImpl implements ExecutionService {
                                                                 "Tool is not enabled.");
                                                     if (!"kb.search".equals(call.name())) {
                                                         var found =
-                                                                domainTools.preview(
-                                                                        call.name(),
-                                                                        call.arguments());
+                                                                c.previewScope() != null
+                                                                                && c.previewScope()
+                                                                                        .simulateStudent()
+                                                                        ? domainTools
+                                                                                .previewSandbox(
+                                                                                        call.name(),
+                                                                                        call
+                                                                                                .arguments())
+                                                                        : domainTools.preview(
+                                                                                call.name(),
+                                                                                call.arguments());
                                                         found.forEach(
                                                                 d ->
                                                                         domainEvidence.put(

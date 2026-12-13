@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.hcmute.careersim.common.ai.AiFeatureRegionAccess;
 import edu.hcmute.careersim.common.ai.AiProviderHttpClient;
+import edu.hcmute.careersim.common.ai.AiQuotaGuard;
 import edu.hcmute.careersim.common.ai.AiRegionKey;
 import edu.hcmute.careersim.common.ai.AiRegionRuntimeConfig;
 import edu.hcmute.careersim.common.ai.AiRegionUsageRecord;
@@ -189,6 +190,7 @@ public class ApplicationEvaluationAiAdapter {
     private final String apiKey;
     private final String model;
     private AiFeatureRegionAccess aiRegions;
+    private AiQuotaGuard quotaGuard;
 
     @Autowired
     public ApplicationEvaluationAiAdapter(
@@ -225,6 +227,11 @@ public class ApplicationEvaluationAiAdapter {
     @Autowired(required = false)
     public void setAiRegions(AiFeatureRegionAccess aiRegions) {
         this.aiRegions = aiRegions;
+    }
+
+    @Autowired(required = false)
+    public void setQuotaGuard(AiQuotaGuard quotaGuard) {
+        this.quotaGuard = quotaGuard;
     }
 
     public int estimateDeterministicCvMatch(
@@ -435,7 +442,9 @@ public class ApplicationEvaluationAiAdapter {
                         ? Optional.empty()
                         : aiRegions.runtimeConfig(AiRegionKey.HR_FIT_EVALUATION);
         EffectiveRuntime runtime = resolveRuntime(regionConfig);
-        if (!runtime.enabled() || runtime.apiKey().isBlank()) {
+        if (!runtime.enabled()
+                || runtime.apiKey().isBlank()
+                || (quotaGuard != null && !quotaGuard.tryConsume(null))) {
             ApplicationEvaluation fallback =
                     deterministicFallback(
                             enrollmentId,

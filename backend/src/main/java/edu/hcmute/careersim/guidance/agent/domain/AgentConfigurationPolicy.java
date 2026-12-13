@@ -29,7 +29,7 @@ public class AgentConfigurationPolicy {
                 repairPolicy = new String(repair.readAllBytes(), StandardCharsets.UTF_8);
             }
             try (var actions =
-                    new ClassPathResource("guidance/prompts/student-actions-v6.txt")
+                    new ClassPathResource("guidance/prompts/student-actions-v7.txt")
                             .getInputStream()) {
                 studentActions = new String(actions.readAllBytes(), StandardCharsets.UTF_8);
             }
@@ -83,14 +83,12 @@ public class AgentConfigurationPolicy {
             seen.add(r.modelKey());
             if (!fallbacks.isArray() || fallbacks.size() > 3)
                 CoreValues.invalid("Choose at most three ordered fallback models.");
-            String provider = r.modelKey().split("/", 2)[0] + "/";
             for (var fallback : fallbacks)
                 if (!fallback.isTextual()
                         || !models.contains(fallback.asText())
-                        || !fallback.asText().startsWith(provider)
                         || !seen.add(fallback.asText()))
                     CoreValues.invalid(
-                            "Fallback models must be unique, compatible and use the primary provider.");
+                            "Fallback models must be unique and belong to allowlisted connections.");
         }
         if (r.promptTemplate()
                 .matches(
@@ -105,7 +103,7 @@ public class AgentConfigurationPolicy {
                 Set.of("enabled", "maxRounds", "maxToolCalls", "topK", "timeoutSeconds"));
         var enabled = r.toolPolicy().path("enabled");
         if (!enabled.isArray()
-                || enabled.size() > 4
+                || enabled.size() > 6
                 || java.util.stream.StreamSupport.stream(enabled.spliterator(), false)
                         .anyMatch(
                                 n ->
@@ -114,7 +112,9 @@ public class AgentConfigurationPolicy {
                                                                 "kb.search",
                                                                 "assessment.lookup",
                                                                 "simulation.explore",
-                                                                "simulation.myEvidence")
+                                                                "simulation.myEvidence",
+                                                                "profile.me",
+                                                                "jobs.recommend")
                                                         .contains(n.asText())))
             CoreValues.invalid("Only implemented read-only tools may be enabled.");
         integer(r.toolPolicy(), "maxRounds", 1, 4);

@@ -9,7 +9,12 @@ public final class AgentModelContracts {
             String modelKey,
             String provider,
             String model,
-            @JsonProperty(access = JsonProperty.Access.WRITE_ONLY) String apiKey) {
+            @JsonProperty(access = JsonProperty.Access.WRITE_ONLY) String apiKey,
+            String reuseKeyFromModelKey) {
+        public ModelInput(String modelKey, String provider, String model, String apiKey) {
+            this(modelKey, provider, model, apiKey, null);
+        }
+
         @Override
         public String toString() {
             return "ModelInput[redacted]";

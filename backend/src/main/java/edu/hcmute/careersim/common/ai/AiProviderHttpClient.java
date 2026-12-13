@@ -5,7 +5,9 @@ import edu.hcmute.careersim.common.exception.ApiException;
 import edu.hcmute.careersim.common.exception.ErrorCode;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.net.InetAddress;
 import java.net.URI;
+import java.net.UnknownHostException;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.LinkedHashMap;
@@ -13,6 +15,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
@@ -27,11 +30,28 @@ public final class AiProviderHttpClient {
     public static final String DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1";
     public static final String DEFAULT_GROQ_BASE_URL = "https://api.groq.com/openai/v1";
     private static final Set<String> BLOCKED_HOSTS =
-            Set.of("metadata.google.internal", "169.254.169.254", "0.0.0.0", "::", "[::]");
+            Set.of(
+                    "metadata.google.internal",
+                    "metadata",
+                    "169.254.169.254",
+                    "100.100.100.200",
+                    "0.0.0.0",
+                    "::",
+                    "[::]");
+    private static final Pattern IPV4_LITERAL = Pattern.compile("^(?:[0-9]{1,3}\\.){3}[0-9]{1,3}$");
+    private static volatile boolean allowLocalBaseUrlDefault = false;
 
     private AiProviderHttpClient() {}
 
+    public static void setAllowLocalBaseUrlDefault(boolean allow) {
+        allowLocalBaseUrlDefault = allow;
+    }
+
     public static String validateSafeBaseUrl(String rawUrl) {
+        return validateSafeBaseUrl(rawUrl, allowLocalBaseUrlDefault);
+    }
+
+    public static String validateSafeBaseUrl(String rawUrl, boolean allowLoopback) {
         if (rawUrl == null || rawUrl.isBlank()) {
             return "";
         }
@@ -46,23 +66,98 @@ public final class AiProviderHttpClient {
             throw new ApiException(ErrorCode.DOMAIN_VALIDATION, "Invalid provider base URL.");
         }
         String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
-        if (!"https".equals(scheme) && !"http".equals(scheme)) {
+        if (!"https".equals(scheme) && !(allowLoopback && "http".equals(scheme))) {
             throw new ApiException(
-                    ErrorCode.DOMAIN_VALIDATION, "Provider base URL must use http:// or https://.");
+                    ErrorCode.DOMAIN_VALIDATION, "Provider base URL must use https://.");
         }
-        String host = uri.getHost() == null ? "" : uri.getHost().trim().toLowerCase(Locale.ROOT);
+        String rawHost = uri.getHost() == null ? "" : uri.getHost().trim().toLowerCase(Locale.ROOT);
+        String host =
+                rawHost.startsWith("[") && rawHost.endsWith("]")
+                        ? rawHost.substring(1, rawHost.length() - 1)
+                        : rawHost;
         if (host.isBlank()
                 || uri.getRawUserInfo() != null
                 || uri.getRawQuery() != null
                 || uri.getRawFragment() != null
+                || BLOCKED_HOSTS.contains(rawHost)
                 || BLOCKED_HOSTS.contains(host)
-                || host.startsWith("169.254.")) {
+                || host.startsWith("169.254.")
+                || host.endsWith(".internal")
+                || host.endsWith(".local")) {
             throw new ApiException(ErrorCode.DOMAIN_VALIDATION, "Disallowed provider base URL.");
+        }
+        boolean isLoopbackHost =
+                "localhost".equals(host)
+                        || host.endsWith(".localhost")
+                        || "127.0.0.1".equals(host)
+                        || "::1".equals(host);
+        if (isLoopbackHost && !allowLoopback) {
+            throw new ApiException(ErrorCode.DOMAIN_VALIDATION, "Disallowed provider base URL.");
+        }
+        if ("http".equals(scheme) && !isLoopbackHost) {
+            throw new ApiException(
+                    ErrorCode.DOMAIN_VALIDATION, "Provider base URL must use https://.");
+        }
+        if (!isLoopbackHost && !host.contains(".") && !host.contains(":")) {
+            throw new ApiException(ErrorCode.DOMAIN_VALIDATION, "Disallowed provider base URL.");
+        }
+        try {
+            InetAddress[] resolved = InetAddress.getAllByName(host);
+            for (InetAddress addr : resolved) {
+                if (isBlockedAddress(addr, allowLoopback)) {
+                    throw new ApiException(
+                            ErrorCode.DOMAIN_VALIDATION, "Disallowed provider base URL.");
+                }
+                if ("http".equals(scheme) && !addr.isLoopbackAddress()) {
+                    throw new ApiException(
+                            ErrorCode.DOMAIN_VALIDATION, "Provider base URL must use https://.");
+                }
+            }
+        } catch (UnknownHostException ex) {
+            if (isIpLiteral(host)) {
+                throw new ApiException(
+                        ErrorCode.DOMAIN_VALIDATION, "Disallowed provider base URL.");
+            }
         }
         while (trimmed.endsWith("/")) {
             trimmed = trimmed.substring(0, trimmed.length() - 1);
         }
         return trimmed;
+    }
+
+    private static boolean isIpLiteral(String host) {
+        return IPV4_LITERAL.matcher(host).matches() || host.contains(":");
+    }
+
+    private static boolean isBlockedAddress(InetAddress addr, boolean allowLoopback) {
+        if (addr.isLoopbackAddress()) {
+            return !allowLoopback;
+        }
+        if (addr.isAnyLocalAddress()
+                || addr.isLinkLocalAddress()
+                || addr.isSiteLocalAddress()
+                || addr.isMulticastAddress()) {
+            return true;
+        }
+        byte[] bytes = addr.getAddress();
+        if (bytes.length == 4) {
+            int b0 = Byte.toUnsignedInt(bytes[0]);
+            int b1 = Byte.toUnsignedInt(bytes[1]);
+            if (b0 == 0 || b0 == 10 || b0 == 127) {
+                return !(allowLoopback && b0 == 127);
+            }
+            if (b0 == 169 && b1 == 254) return true;
+            if (b0 == 172 && b1 >= 16 && b1 <= 31) return true;
+            if (b0 == 192 && b1 == 168) return true;
+            if (b0 == 100 && (b1 & 0xC0) == 64) return true; // CGNAT 100.64.0.0/10
+            if (b0 == 198 && (b1 == 18 || b1 == 19)) return true; // Benchmark 198.18.0.0/15
+        } else if (bytes.length == 16) {
+            int b0 = Byte.toUnsignedInt(bytes[0]);
+            int b1 = Byte.toUnsignedInt(bytes[1]);
+            if ((b0 & 0xFE) == 0xFC) return true; // Unique local fc00::/7
+            if (b0 == 0xFE && (b1 & 0xC0) == 0x80) return true; // Link-local fe80::/10
+        }
+        return false;
     }
 
     public static String defaultBaseUrl(String provider) {
@@ -87,6 +182,11 @@ public final class AiProviderHttpClient {
 
     public static RestClient buildRestClient(
             RestClient.Builder builder, String baseUrl, int timeoutMs) {
+        return buildRestClient(builder, baseUrl, timeoutMs, allowLocalBaseUrlDefault);
+    }
+
+    public static RestClient buildRestClient(
+            RestClient.Builder builder, String baseUrl, int timeoutMs, boolean allowLoopback) {
         int clampedTimeout = Math.max(1000, Math.min(timeoutMs, 120000));
         int connectSeconds = Math.max(2, Math.min(5, clampedTimeout / 1000));
         var httpClient =
@@ -96,7 +196,7 @@ public final class AiProviderHttpClient {
                         .build();
         var factory = new JdkClientHttpRequestFactory(httpClient);
         factory.setReadTimeout(Duration.ofMillis(clampedTimeout));
-        String safeBase = validateSafeBaseUrl(baseUrl);
+        String safeBase = validateSafeBaseUrl(baseUrl, allowLoopback);
         return builder.clone().baseUrl(safeBase).requestFactory(factory).build();
     }
 

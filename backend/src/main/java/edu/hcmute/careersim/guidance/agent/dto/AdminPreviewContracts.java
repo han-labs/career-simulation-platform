@@ -19,7 +19,11 @@ public final class AdminPreviewContracts {
 
     public record NewChat(UUID requestId, UUID configurationId) {}
 
-    public record Message(UUID requestId, String query) {}
+    public record Message(UUID requestId, String query, boolean simulateStudent) {
+        public Message(UUID requestId, String query) {
+            this(requestId, query, false);
+        }
+    }
 
     public record Change(boolean confirmed) {}
 
@@ -39,5 +43,9 @@ public final class AdminPreviewContracts {
 
     public record Page(List<Conversation> items, Integer nextOffset) {}
 
-    public record Scope(UUID conversation, long epoch, String history) {}
+    public record Scope(UUID conversation, long epoch, String history, boolean simulateStudent) {
+        public Scope(UUID conversation, long epoch, String history) {
+            this(conversation, epoch, history, false);
+        }
+    }
 }

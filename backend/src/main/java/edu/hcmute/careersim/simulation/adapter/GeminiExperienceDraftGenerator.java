@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.hcmute.careersim.common.ai.AiFeatureRegionAccess;
 import edu.hcmute.careersim.common.ai.AiProviderHttpClient;
+import edu.hcmute.careersim.common.ai.AiQuotaGuard;
 import edu.hcmute.careersim.common.ai.AiRegionKey;
 import edu.hcmute.careersim.common.ai.AiRegionRuntimeConfig;
 import edu.hcmute.careersim.common.ai.AiRegionUsageRecord;
@@ -91,6 +92,7 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
     private final boolean webSearchEnabled;
     private final boolean resolveGroundingRedirects;
     private AiFeatureRegionAccess aiRegions;
+    private AiQuotaGuard quotaGuard;
 
     @Autowired
     public GeminiExperienceDraftGenerator(
@@ -183,6 +185,11 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
         this.aiRegions = aiRegions;
     }
 
+    @Autowired(required = false)
+    public void setQuotaGuard(AiQuotaGuard quotaGuard) {
+        this.quotaGuard = quotaGuard;
+    }
+
     private static RestClient buildClient(
             RestClient.Builder restClientBuilder, String baseUrl, int timeoutSeconds) {
         var httpClient =
@@ -249,7 +256,7 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
                     cfg.apiKey() != null && !cfg.apiKey().isBlank()
                             ? cfg.apiKey().strip()
                             : ("GEMINI".equals(effProvider) ? apiKey : "");
-            if (effKey.isBlank()) {
+            if (effKey.isBlank() || (quotaGuard != null && !quotaGuard.tryConsume(null))) {
                 recordUsage(
                         effProvider,
                         effModel,

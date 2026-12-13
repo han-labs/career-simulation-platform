@@ -19,7 +19,7 @@ public class ApplicantMemory {
     private static final Pattern MARKS = Pattern.compile("\\p{M}+");
     private static final Pattern PREFERENCE_REQUEST =
             Pattern.compile(
-                    "\\b(?:recommend|suggest|preferences?|suitable|fit|looking for|goi y|so thich|phu hop|tim viec|tim vi tri|uu tien)\\b");
+                    "\\b(?:recommend|suggest|preferences?|suitable|fit|looking for|job|jobs|role|roles|career|intern|internship|fresher|junior|profile|cv|resume|skill|skills|apply|company|work mode|remote|hybrid|salary|riasec|quiz|goi y|so thich|phu hop|tim viec|tim vi tri|viec lam|thuc tap|nghe nghiep|ky nang|ho so|cong ty|lo trinh|muc tieu|uu tien)\\b");
 
     private final ApplicantMemoryDao dao;
     private final ActorAccess actors;

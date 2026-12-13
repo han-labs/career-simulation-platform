@@ -2,6 +2,7 @@ package edu.hcmute.careersim.guidance.agent.service.impl;
 
 import edu.hcmute.careersim.common.ai.AiFeatureRegionAccess;
 import edu.hcmute.careersim.common.ai.AiProviderHttpClient;
+import edu.hcmute.careersim.common.ai.AiQuotaGuard;
 import edu.hcmute.careersim.common.ai.AiRegionKey;
 import edu.hcmute.careersim.common.ai.AiRegionRuntimeConfig;
 import edu.hcmute.careersim.common.ai.AiRegionUsageRecord;
@@ -45,6 +46,8 @@ public class AdminAiFeatureRegionServiceImpl
     private final String geminiEnvKey;
     private final String openAiEnvKey;
     private final String groqVoiceEnvKey;
+    private AiQuotaGuard quotaGuard;
+    private boolean allowLocalBaseUrl;
 
     @Autowired
     public AdminAiFeatureRegionServiceImpl(
@@ -62,6 +65,17 @@ public class AdminAiFeatureRegionServiceImpl
         this.geminiEnvKey = geminiEnvKey == null ? "" : geminiEnvKey.strip();
         this.openAiEnvKey = openAiEnvKey == null ? "" : openAiEnvKey.strip();
         this.groqVoiceEnvKey = groqVoiceEnvKey == null ? "" : groqVoiceEnvKey.strip();
+    }
+
+    @Autowired(required = false)
+    public void setQuotaGuard(AiQuotaGuard quotaGuard) {
+        this.quotaGuard = quotaGuard;
+    }
+
+    @Autowired(required = false)
+    public void setAllowLocalBaseUrl(
+            @Value("${app.ai.allow-local-base-url:false}") boolean allowLocalBaseUrl) {
+        this.allowLocalBaseUrl = allowLocalBaseUrl;
     }
 
     @Override
@@ -104,7 +118,15 @@ public class AdminAiFeatureRegionServiceImpl
         if (!AiRegionKey.VALID_PROVIDERS.contains(provider)) {
             throw new ApiException(ErrorCode.DOMAIN_VALIDATION, "Unsupported AI provider.");
         }
-        String safeBaseUrl = AiProviderHttpClient.validateSafeBaseUrl(request.baseUrl());
+        String safeBaseUrl =
+                AiProviderHttpClient.validateSafeBaseUrl(request.baseUrl(), allowLocalBaseUrl);
+        String existingProvider =
+                existing.provider() == null
+                        ? "SYSTEM_DEFAULT"
+                        : existing.provider().trim().toUpperCase(Locale.ROOT);
+        String existingBaseUrl = normalizeStoredBase(existing.baseUrl());
+        boolean providerChanged = !provider.equals(existingProvider);
+        boolean baseUrlChanged = !safeBaseUrl.equals(existingBaseUrl);
         String modelName =
                 request.modelName() != null && !request.modelName().isBlank()
                         ? request.modelName().strip()
@@ -118,10 +140,12 @@ public class AdminAiFeatureRegionServiceImpl
                         ? existing.timeoutMs()
                         : Math.max(1000, Math.min(request.timeoutMs(), 120000));
 
+        boolean hasNewKey = request.apiKey() != null && !request.apiKey().isBlank();
         String nextCiphertext = existing.apiKeyCiphertext();
-        if (Boolean.TRUE.equals(request.clearApiKey())) {
+        if (Boolean.TRUE.equals(request.clearApiKey())
+                || (!hasNewKey && (providerChanged || baseUrlChanged))) {
             nextCiphertext = null;
-        } else if (request.apiKey() != null && !request.apiKey().isBlank()) {
+        } else if (hasNewKey) {
             nextCiphertext =
                     cipher.encrypt(request.apiKey().strip(), "ai-region:" + existing.regionKey());
         }
@@ -181,6 +205,9 @@ public class AdminAiFeatureRegionServiceImpl
                     elapsedMs(startNanos),
                     "API key is required for custom provider.");
         }
+        if (quotaGuard != null) {
+            quotaGuard.checkQuota(actor);
+        }
 
         String samplePrompt =
                 request != null
@@ -197,7 +224,7 @@ public class AdminAiFeatureRegionServiceImpl
                                 : row.baseUrl();
                 RestClient client =
                         AiProviderHttpClient.buildRestClient(
-                                restClientBuilder, baseUrl, row.timeoutMs());
+                                restClientBuilder, baseUrl, row.timeoutMs(), allowLocalBaseUrl);
                 client.get()
                         .uri("/models")
                         .header("Authorization", "Bearer " + apiKey)
@@ -354,6 +381,17 @@ public class AdminAiFeatureRegionServiceImpl
             case "366d" -> now.minus(Duration.ofDays(366));
             default -> now.minus(Duration.ofDays(7));
         };
+    }
+
+    private static String normalizeStoredBase(String rawUrl) {
+        if (rawUrl == null || rawUrl.isBlank()) {
+            return "";
+        }
+        String trimmed = rawUrl.strip();
+        while (trimmed.endsWith("/")) {
+            trimmed = trimmed.substring(0, trimmed.length() - 1);
+        }
+        return trimmed;
     }
 
     private static int elapsedMs(long startNanos) {

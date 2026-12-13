@@ -51,13 +51,15 @@ class AgentFallbackConfigurationTest {
     }
 
     @Test
-    void rejectsDuplicatesPrimaryUnsupportedCrossProviderTooManyAndWrongType() {
+    void acceptsCrossProviderFallbackAndRejectsDuplicatesPrimaryUnsupportedTooManyAndWrongType() {
+        policy.validate(
+                input(List.of("openai/secondary"), true),
+                Set.of("gemini/primary", "openai/secondary"));
         for (Object value :
                 List.of(
                         List.of("gemini/primary"),
                         List.of("gemini/secondary", "gemini/secondary"),
                         List.of("gemini/missing"),
-                        List.of("openai/secondary"),
                         List.of("gemini/a", "gemini/b", "gemini/c", "gemini/d"),
                         "not-an-array"))
             assertThatThrownBy(

@@ -4,6 +4,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.util.Arrays;
 import java.util.Base64;
 import javax.crypto.Cipher;
 import javax.crypto.SecretKey;
@@ -11,6 +12,7 @@ import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 
 /** AES-256-GCM cipher for encrypting sensitive per-tenant secrets at rest. */
@@ -24,6 +26,7 @@ public class SecretCipher {
     private final String agentKey;
     private final String jwtSigningKey;
     private final boolean allowEphemeral;
+    private final boolean prodProfile;
     private volatile SecretKey cachedKey;
 
     @Autowired
@@ -31,11 +34,37 @@ public class SecretCipher {
             @Value("${app.email.encryption-key:}") String emailKey,
             @Value("${app.agent-model-credential-key:}") String agentKey,
             @Value("${app.auth.jwt.signing-key:}") String jwtSigningKey,
-            @Value("${app.auth.jwt.allow-ephemeral-key:false}") boolean allowEphemeral) {
+            @Value("${app.auth.jwt.allow-ephemeral-key:false}") boolean allowEphemeral,
+            Environment environment) {
+        this(
+                emailKey,
+                agentKey,
+                jwtSigningKey,
+                allowEphemeral,
+                environment != null
+                        && Arrays.stream(environment.getActiveProfiles())
+                                .anyMatch(
+                                        p ->
+                                                "prod".equalsIgnoreCase(p)
+                                                        || "production".equalsIgnoreCase(p)));
+    }
+
+    public SecretCipher(
+            String emailKey, String agentKey, String jwtSigningKey, boolean allowEphemeral) {
+        this(emailKey, agentKey, jwtSigningKey, allowEphemeral, false);
+    }
+
+    public SecretCipher(
+            String emailKey,
+            String agentKey,
+            String jwtSigningKey,
+            boolean allowEphemeral,
+            boolean prodProfile) {
         this.emailKey = emailKey;
         this.agentKey = agentKey;
         this.jwtSigningKey = jwtSigningKey;
         this.allowEphemeral = allowEphemeral;
+        this.prodProfile = prodProfile;
     }
 
     public String encrypt(String plaintext, String aad) {
@@ -111,9 +140,13 @@ public class SecretCipher {
             return decode32ByteKey(agentKey, "app.agent-model-credential-key");
         }
         if (jwtSigningKey != null && !jwtSigningKey.isBlank()) {
+            if (prodProfile) {
+                throw new IllegalStateException(
+                        "Dedicated app.email.encryption-key or app.agent-model-credential-key is required in production; JWT signing key fallback is forbidden.");
+            }
             return sha256("jobvibe:enterprise-email-secret:" + jwtSigningKey.strip());
         }
-        if (allowEphemeral) {
+        if (allowEphemeral && !prodProfile) {
             byte[] ephemeral = new byte[32];
             random.nextBytes(ephemeral);
             return ephemeral;

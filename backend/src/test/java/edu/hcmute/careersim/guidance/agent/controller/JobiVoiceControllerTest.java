@@ -169,4 +169,62 @@ class JobiVoiceControllerTest {
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.data.text").value("Hello Jobi."));
     }
+
+    @Test
+    void adminAndStudentTtsEndpointsEnforceAuthCsrfAndModes() throws Exception {
+        mvc.perform(get("/v2/admin/jobi-voice/tts").with(user("STUDENT").roles("STUDENT")))
+                .andExpect(status().isForbidden());
+
+        when(voice.adminTtsConfig())
+                .thenReturn(
+                        new JobiVoiceService.AdminTtsConfig(
+                                "BROWSER",
+                                "gpt-4o-mini-tts",
+                                "gpt-4o-mini-tts",
+                                "alloy",
+                                false,
+                                false,
+                                false,
+                                true,
+                                true,
+                                java.util.List.of("alloy", "coral")));
+        mvc.perform(get("/v2/admin/jobi-voice/tts").with(user("ADMIN").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.mode").value("BROWSER"))
+                .andExpect(jsonPath("$.data.canReuseOpenAiKey").value(true));
+
+        when(voice.testAdminTts(eq(7L), any()))
+                .thenReturn(
+                        new JobiVoiceService.TtsTestOutcome(
+                                "OPENAI", "alloy", new byte[] {1, 2, 3}));
+        mvc.perform(
+                        post("/v2/admin/jobi-voice/tts/test")
+                                .with(user("ADMIN").roles("ADMIN"))
+                                .with(csrf())
+                                .contentType("application/json")
+                                .content(
+                                        "{\"mode\":\"OPENAI\",\"voice\":\"alloy\",\"text\":\"Hi\"}"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(content().contentType("audio/mpeg"))
+                .andExpect(content().bytes(new byte[] {1, 2, 3}));
+
+        when(voice.studentTtsConfig(7L, SESSION))
+                .thenReturn(new JobiVoiceService.StudentTtsConfig("BROWSER", "alloy", true));
+        mvc.perform(
+                        get("/v2/agent-sessions/" + SESSION + "/tts/config")
+                                .with(user("STUDENT").roles("STUDENT")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.mode").value("BROWSER"));
+
+        when(voice.synthesizeStudentTts(7L, SESSION, "Hello Jobi"))
+                .thenThrow(new ApiException(ErrorCode.CONFLICT, "Browser mode active"));
+        mvc.perform(
+                        post("/v2/agent-sessions/" + SESSION + "/tts")
+                                .with(user("STUDENT").roles("STUDENT"))
+                                .with(csrf())
+                                .contentType("application/json")
+                                .content("{\"text\":\"Hello Jobi\"}"))
+                .andExpect(status().isConflict());
+    }
 }

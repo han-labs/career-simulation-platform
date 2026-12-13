@@ -75,18 +75,25 @@ public class AgentRegistryServiceImpl implements AgentRegistryService {
 
     public ModelTest testModel(long admin, ModelInput input) {
         admin(admin);
+        String resolvedApiKey = input == null ? null : input.apiKey();
         if (input == null || input.modelKey() == null) {
             ManagedAgentModels.validateNew(input);
+            resolvedApiKey = managedModels.resolveSecretForNew(input);
         } else if (input.modelKey().isBlank()
                 || input.modelKey().length() > 150
                 || input.provider() != null
                 || input.model() != null
-                || input.apiKey() != null) {
+                || input.apiKey() != null
+                || input.reuseKeyFromModelKey() != null) {
             throw new ApiException(ErrorCode.DOMAIN_VALIDATION, "Choose one model to test.");
         }
         long started = System.nanoTime();
         try {
-            provider.testModel(input.modelKey(), input.provider(), input.model(), input.apiKey());
+            provider.testModel(
+                    input.modelKey(),
+                    input.provider(),
+                    input.model() == null ? null : input.model().strip(),
+                    resolvedApiKey);
             return new ModelTest(true, "CONNECTED", (System.nanoTime() - started) / 1_000_000);
         } catch (ProviderException failure) {
             return new ModelTest(

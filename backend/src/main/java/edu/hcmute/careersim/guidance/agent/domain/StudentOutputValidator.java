@@ -28,6 +28,8 @@ public final class StudentOutputValidator {
             requestedAction = action.asText();
             if (!"NONE".equals(requestedAction)) task = requestedAction;
         }
+        JsonNode rawMemorySuggestions =
+                output.has("memorySuggestions") ? output.remove("memorySuggestions") : null;
         String extra =
                 switch (task) {
                     case "INSIGHT_REPORT" -> "report";
@@ -61,20 +63,29 @@ public final class StudentOutputValidator {
         var validated = AgentOutputValidator.validate(output, passages, policy, scores(domain));
         if (!"ANSWER".equals(validated.path("outcome").asText())) {
             if (artifact != null) invalid();
+            if (rawMemorySuggestions != null
+                    && !(rawMemorySuggestions.isArray() && rawMemorySuggestions.isEmpty()))
+                invalid();
             if (requestedAction != null)
                 ((ObjectNode) validated).put("requestedAction", requestedAction);
             return validated;
+        }
+        List<Integer> domainScores = scores(domain);
+        if (rawMemorySuggestions != null && !rawMemorySuggestions.isNull()) {
+            validateMemorySuggestions(rawMemorySuggestions, domainScores);
         }
         Set<String> inlineRefs = new HashSet<>();
         passages.forEach(p -> inlineRefs.add(p.referenceId()));
         var inline =
                 java.util.regex.Pattern.compile(
-                                "\\[(K[0-9]+|(?:AR|AT|SC|EN|SE|CO|QR|OV|JE|WF|AP):[a-zA-Z0-9:-]+)\\]")
+                                "\\[(K[0-9]+|(?:AR|AT|SC|EN|SE|CO|QR|OV|JE|WF|AP|PM|JR):[a-zA-Z0-9:-]+)\\]")
                         .matcher(validated.path("text").asText());
         while (inline.find()) if (!inlineRefs.contains(inline.group(1))) invalid();
         if (extra == null) {
             if (requestedAction != null)
                 ((ObjectNode) validated).put("requestedAction", requestedAction);
+            if (rawMemorySuggestions != null && !rawMemorySuggestions.isNull())
+                ((ObjectNode) validated).set("memorySuggestions", rawMemorySuggestions);
             return validated;
         }
         if (artifact == null || !artifact.isObject()) invalid();
@@ -149,9 +160,32 @@ public final class StudentOutputValidator {
         var result = (ObjectNode) validated;
         result.set(extra, artifact);
         if (requestedAction != null) result.put("requestedAction", requestedAction);
+        if (rawMemorySuggestions != null && !rawMemorySuggestions.isNull())
+            result.set("memorySuggestions", rawMemorySuggestions);
         if (task.equals("PLAN_SUGGESTION"))
             result.put("planContentHash", CoreValues.hash(artifact));
         return result;
+    }
+
+    private static void validateMemorySuggestions(JsonNode suggestions, List<Integer> scores) {
+        if (!suggestions.isArray() || suggestions.size() > 3) invalid();
+        var seenFields = new HashSet<String>();
+        for (var item : suggestions) {
+            fields(item, Set.of("field", "value", "reason"));
+            String field = item.path("field").asText("");
+            if (!Set.of("goal", "preferredRole", "preferredLocation").contains(field)
+                    || !seenFields.add(field)) {
+                invalid();
+            }
+            text(item.path("value"), 160);
+            text(item.path("reason"), 240);
+            edu.hcmute.careersim.guidance.domain.SynReplyValidator.checkEvidence(
+                    new SynGuidanceProvider.AiReply(item.path("value").asText(), List.of()),
+                    scores);
+            edu.hcmute.careersim.guidance.domain.SynReplyValidator.checkEvidence(
+                    new SynGuidanceProvider.AiReply(item.path("reason").asText(), List.of()),
+                    scores);
+        }
     }
 
     public static List<Integer> scores(Collection<DomainEvidence> evidence) {

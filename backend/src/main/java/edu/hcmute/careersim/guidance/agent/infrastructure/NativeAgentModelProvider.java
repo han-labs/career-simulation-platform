@@ -20,16 +20,20 @@ public class NativeAgentModelProvider implements AgentModelProvider {
     private final ObjectMapper json;
     private static final String MANAGED_GEMINI = "https://generativelanguage.googleapis.com/v1beta";
     private static final String MANAGED_OPENAI = "https://api.openai.com/v1";
-    private final RestClient gemini, openai, managedGemini, managedOpenai;
+    private static final String MANAGED_GROQ = "https://api.groq.com/openai/v1";
+    private final RestClient gemini, openai, groq, managedGemini, managedOpenai, managedGroq;
     private final RestClient.Builder builder;
     private final ManagedAgentModels managedModels;
     private final String googleKey,
             openaiKey,
+            groqKey,
             googleModel,
             openaiModel,
+            groqModel,
             selected,
             googleBase,
-            openaiBase;
+            openaiBase,
+            groqBase;
 
     public NativeAgentModelProvider(
             ObjectMapper json,
@@ -66,20 +70,55 @@ public class NativeAgentModelProvider implements AgentModelProvider {
             @Value("${app.ai.gemini.base-url}") String googleBase,
             @Value("${app.ai.base-url}") String openaiBase,
             ManagedAgentModels managedModels) {
+        this(
+                json,
+                builder,
+                selected,
+                googleKey,
+                openaiKey,
+                "",
+                googleModel,
+                openaiModel,
+                "llama-3.3-70b-versatile",
+                googleBase,
+                openaiBase,
+                MANAGED_GROQ,
+                managedModels);
+    }
+
+    public NativeAgentModelProvider(
+            ObjectMapper json,
+            RestClient.Builder builder,
+            String selected,
+            String googleKey,
+            String openaiKey,
+            String groqKey,
+            String googleModel,
+            String openaiModel,
+            String groqModel,
+            String googleBase,
+            String openaiBase,
+            String groqBase,
+            ManagedAgentModels managedModels) {
         this.json = json;
         this.builder = builder.clone();
         this.managedModels = managedModels;
         this.googleBase = googleBase;
         this.openaiBase = openaiBase;
+        this.groqBase = groqBase;
         this.selected = selected;
         this.googleKey = googleKey;
         this.openaiKey = openaiKey;
+        this.groqKey = groqKey == null ? "" : groqKey;
         this.googleModel = googleModel;
         this.openaiModel = openaiModel;
+        this.groqModel = groqModel;
         gemini = runtimeClient(googleBase, "gemini");
         openai = runtimeClient(openaiBase, "openai");
+        groq = runtimeClient(groqBase, "groq");
         managedGemini = runtimeClient(MANAGED_GEMINI, "gemini");
         managedOpenai = runtimeClient(MANAGED_OPENAI, "openai");
+        managedGroq = runtimeClient(MANAGED_GROQ, "groq");
     }
 
     public List<Model> models() {
@@ -105,6 +144,9 @@ public class NativeAgentModelProvider implements AgentModelProvider {
                         "openai",
                         openaiModel,
                         "openai".equals(selected) && !openaiKey.isBlank()));
+        if ("groq".equals(selected) && !groqKey.isBlank()) {
+            result.add(new Model("groq/" + groqModel, "groq", groqModel, true));
+        }
         if (managedModels != null) result.addAll(managedModels.models());
         return List.copyOf(result);
     }
@@ -133,18 +175,24 @@ public class NativeAgentModelProvider implements AgentModelProvider {
             probe(
                     provider,
                     name,
-                    "gemini".equals(provider) ? MANAGED_GEMINI : MANAGED_OPENAI,
+                    "gemini".equals(provider)
+                            ? MANAGED_GEMINI
+                            : "groq".equals(provider) ? MANAGED_GROQ : MANAGED_OPENAI,
                     apiKey);
         }
     }
 
     private Connection connection(Model model) {
         boolean google = "gemini".equals(model.provider());
+        boolean isGroq = "groq".equals(model.provider());
         if (model.managed()) {
             return new Connection(
-                    google ? managedGemini : managedOpenai,
-                    google ? MANAGED_GEMINI : MANAGED_OPENAI,
+                    google ? managedGemini : isGroq ? managedGroq : managedOpenai,
+                    google ? MANAGED_GEMINI : isGroq ? MANAGED_GROQ : MANAGED_OPENAI,
                     managedModels.apiKey(model));
+        }
+        if (isGroq) {
+            return new Connection(groq, groqBase, groqKey);
         }
         return google
                 ? new Connection(gemini, googleBase, googleKey)
@@ -299,7 +347,11 @@ public class NativeAgentModelProvider implements AgentModelProvider {
         }
         if (!m.provider().equals(selected))
             throw safeFailure(SynGuidanceProvider.FailureKind.PROVIDER_DISABLED, false, Map.of());
-        if (!(m.provider().equals("gemini") ? !googleKey.isBlank() : !openaiKey.isBlank()))
+        boolean hasKey =
+                "gemini".equals(m.provider())
+                        ? !googleKey.isBlank()
+                        : "groq".equals(m.provider()) ? !groqKey.isBlank() : !openaiKey.isBlank();
+        if (!hasKey)
             throw safeFailure(
                     SynGuidanceProvider.FailureKind.PROVIDER_NOT_CONFIGURED, false, Map.of());
         return m;
@@ -611,7 +663,7 @@ public class NativeAgentModelProvider implements AgentModelProvider {
         if (response == null) throw failure(SynGuidanceProvider.FailureKind.MALFORMED_OUTPUT);
         var usage = response.path("usage");
         SynExecutionScope.recordUsage(
-                "openai",
+                model.provider(),
                 model.model(),
                 usage.path("prompt_tokens").numberValue(),
                 usage.path("completion_tokens").numberValue(),
@@ -863,7 +915,9 @@ public class NativeAgentModelProvider implements AgentModelProvider {
                                 "kb_search",
                                 "assessment_lookup",
                                 "simulation_explore",
-                                "simulation_myEvidence")
+                                "simulation_myEvidence",
+                                "profile_me",
+                                "jobs_recommend")
                         .contains(name)
                 ? name.replaceFirst("_", ".")
                 : name;

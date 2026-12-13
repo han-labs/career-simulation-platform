@@ -3,32 +3,36 @@ package edu.hcmute.careersim.guidance.agent.controller;
 import edu.hcmute.careersim.common.response.ApiResponse;
 import edu.hcmute.careersim.guidance.agent.domain.VoiceProvider;
 import edu.hcmute.careersim.guidance.agent.service.JobiVoiceService;
+import edu.hcmute.careersim.guidance.agent.service.JobiVoiceService.AdminTtsConfig;
+import edu.hcmute.careersim.guidance.agent.service.JobiVoiceService.AdminTtsTest;
+import edu.hcmute.careersim.guidance.agent.service.JobiVoiceService.AdminTtsUpdate;
 import edu.hcmute.careersim.guidance.agent.service.ManagedAgentModels;
 import edu.hcmute.careersim.identity.access.ActorAccess;
 import java.security.Principal;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/v2/admin/jobi-voice/connection")
 @ConditionalOnProperty(name = "app.agent-platform-enabled", havingValue = "true")
 public class VoiceConnectionController {
     private final ManagedAgentModels models;
     private final JobiVoiceService voice;
     private final ActorAccess actors;
 
-    @GetMapping
+    @GetMapping("/v2/admin/jobi-voice/connection")
     public ResponseEntity<ApiResponse<Connection>> connection(
             Principal actor, @RequestParam(required = false) String provider) {
         actors.admin(actor);
         return privateResponse(view(provider == null ? null : VoiceProvider.require(provider)));
     }
 
-    @PutMapping
+    @PutMapping("/v2/admin/jobi-voice/connection")
     public ResponseEntity<ApiResponse<Connection>> save(Principal actor, @RequestBody Input input) {
         long admin = actors.admin(actor).id();
         var provider =
@@ -39,7 +43,7 @@ public class VoiceConnectionController {
         return privateResponse(view(provider));
     }
 
-    @PostMapping("/test-key")
+    @PostMapping("/v2/admin/jobi-voice/connection/test-key")
     public ResponseEntity<ApiResponse<KeyCheck>> checkKey(
             Principal actor, @RequestBody Input input) {
         actors.admin(actor);
@@ -47,7 +51,7 @@ public class VoiceConnectionController {
         return privateResponse(new KeyCheck(true));
     }
 
-    @PostMapping("/test-voice")
+    @PostMapping("/v2/admin/jobi-voice/connection/test-voice")
     public ResponseEntity<ApiResponse<JobiVoiceController.Transcript>> checkVoice(
             Principal actor, @RequestBody Input input) {
         actors.admin(actor);
@@ -57,6 +61,32 @@ public class VoiceConnectionController {
                                 VoiceProvider.require(input.provider()),
                                 input.model(),
                                 input.apiKey())));
+    }
+
+    @GetMapping("/v2/admin/jobi-voice/tts")
+    public ResponseEntity<ApiResponse<AdminTtsConfig>> ttsConfig(Principal actor) {
+        actors.admin(actor);
+        return privateResponse(voice.adminTtsConfig());
+    }
+
+    @PutMapping("/v2/admin/jobi-voice/tts")
+    public ResponseEntity<ApiResponse<AdminTtsConfig>> saveTtsConfig(
+            Principal actor, @RequestBody AdminTtsUpdate input) {
+        long admin = actors.admin(actor).id();
+        return privateResponse(voice.saveAdminTtsConfig(admin, input));
+    }
+
+    @PostMapping("/v2/admin/jobi-voice/tts/test")
+    public ResponseEntity<?> testTts(Principal actor, @RequestBody AdminTtsTest input) {
+        long admin = actors.admin(actor).id();
+        var result = voice.testAdminTts(admin, input);
+        if ("OPENAI".equals(result.mode())) {
+            return ResponseEntity.ok()
+                    .contentType(MediaType.parseMediaType("audio/mpeg"))
+                    .cacheControl(CacheControl.noStore())
+                    .body(result.audioMp3());
+        }
+        return privateResponse(Map.of("ok", true, "mode", result.mode(), "voice", result.voice()));
     }
 
     private Connection view(VoiceProvider selected) {

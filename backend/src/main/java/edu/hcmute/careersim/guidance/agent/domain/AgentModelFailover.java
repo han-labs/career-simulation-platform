@@ -8,7 +8,10 @@ import java.time.Duration;
 import java.util.*;
 import java.util.function.*;
 
-/** Per execution, same-provider model attempts only. Never invokes or replays a tool. */
+/**
+ * Per execution ordered failover across configured models (same- or cross-provider). Never invokes
+ * or replays a tool.
+ */
 public final class AgentModelFailover {
     public static final int MAX_ATTEMPTS = 6;
     private final List<String> models;

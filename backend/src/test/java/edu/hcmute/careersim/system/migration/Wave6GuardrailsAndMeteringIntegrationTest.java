@@ -51,6 +51,7 @@ import org.testcontainers.utility.DockerImageName;
             "app.legacy-write-enabled=false",
             "app.ai.provider=disabled",
             "app.syn.cleanup-enabled=false",
+            "app.ai.allow-local-base-url=true",
             "server.servlet.session.cookie.secure=false"
         })
 @Testcontainers

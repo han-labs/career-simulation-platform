@@ -25,7 +25,7 @@ public class SynUsagePricing {
             if (values == null || values.length > 30) throw new IllegalArgumentException();
             for (Rate rate : values) {
                 if (rate == null
-                        || !Set.of("gemini", "openai").contains(rate.provider())
+                        || !Set.of("gemini", "openai", "groq").contains(rate.provider())
                         || rate.model() == null
                         || rate.model().isBlank()
                         || rate.model().length() > 180

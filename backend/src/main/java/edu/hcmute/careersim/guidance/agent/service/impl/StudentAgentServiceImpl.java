@@ -3,6 +3,7 @@ package edu.hcmute.careersim.guidance.agent.service.impl;
 import static edu.hcmute.careersim.guidance.agent.dto.StudentAgentContracts.*;
 
 import com.fasterxml.jackson.databind.*;
+import edu.hcmute.careersim.common.ai.AiQuotaGuard;
 import edu.hcmute.careersim.common.exception.*;
 import edu.hcmute.careersim.common.value.CoreValues;
 import edu.hcmute.careersim.guidance.agent.dao.*;
@@ -50,6 +51,12 @@ public class StudentAgentServiceImpl implements StudentAgentService {
     private final ApplicantMemory memory;
     private final ExecutorService workers;
     private final TransactionTemplate tx;
+    private AiQuotaGuard quotaGuard;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setQuotaGuard(AiQuotaGuard quotaGuard) {
+        this.quotaGuard = quotaGuard;
+    }
 
     public StudentAgentServiceImpl(
             AgentSessionDao sessions,
@@ -299,6 +306,9 @@ public class StudentAgentServiceImpl implements StudentAgentService {
                                     throw new ApiException(ErrorCode.CONFLICT, "Request changed.");
                                 return new Accepted(existing.get(), false);
                             }
+                            if (quotaGuard != null) {
+                                quotaGuard.checkQuota(owner);
+                            }
                             expire(owner, id);
                             if (sessions.activeExecution(id).isPresent())
                                 throw new ApiException(
@@ -404,6 +414,26 @@ public class StudentAgentServiceImpl implements StudentAgentService {
 
     private String provider(Execution e) {
         return e.modelKey().split("/", 2)[0];
+    }
+
+    private static boolean providerPermitted(
+            String executionProvider, Configuration config, String candidateProvider) {
+        if (candidateProvider == null) return false;
+        if (candidateProvider.equals(executionProvider) || "gemini".equals(candidateProvider)) {
+            return true;
+        }
+        if (config != null
+                && config.experienceConfig() != null
+                && config.experienceConfig().has("fallbackModelKeys")) {
+            for (JsonNode fk : config.experienceConfig().path("fallbackModelKeys")) {
+                String key = fk.asText("");
+                int slash = key.indexOf('/');
+                if (slash > 0 && key.substring(0, slash).equals(candidateProvider)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private Configuration check(long owner, Execution e, boolean lock, boolean external) {
@@ -750,12 +780,13 @@ public class StudentAgentServiceImpl implements StudentAgentService {
         var domain = new LinkedHashMap<String, DomainEvidence>();
         JsonNode output = null;
         String status = "FAILED", error = null;
+        var configSnapshot = registry.configuration(UUID.fromString(e.configurationId()));
         var remaining =
                 Duration.between(
                         Instant.now(),
                         e.startedAt()
                                 .plusSeconds(
-                                        registry.configuration(UUID.fromString(e.configurationId()))
+                                        configSnapshot
                                                 .toolPolicy()
                                                 .path("timeoutSeconds")
                                                 .asInt()));
@@ -766,7 +797,7 @@ public class StudentAgentServiceImpl implements StudentAgentService {
                 SynExecutionScope.open(
                                 remaining,
                                 () -> active(e),
-                                p -> p.equals(provider(e)) || p.equals("gemini"))
+                                p -> providerPermitted(provider(e), configSnapshot, p))
                         .withDispatchAdmission(
                                 new SynExecutionScope.DispatchAdmission() {
                                     public <T> T admit(java.util.function.Supplier<T> start) {
@@ -981,7 +1012,7 @@ public class StudentAgentServiceImpl implements StudentAgentService {
                                                             "status",
                                                             "VALIDATED",
                                                             "policyRef",
-                                                            "student-actions-v6"));
+                                                            "student-actions-v7"));
                                         return validated;
                                     }
 

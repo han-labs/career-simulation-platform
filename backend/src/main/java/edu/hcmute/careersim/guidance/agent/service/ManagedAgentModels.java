@@ -118,17 +118,39 @@ public class ManagedAgentModels {
     }
 
     public static void validateNew(ModelInput input) {
+        boolean hasDirectKey =
+                input != null
+                        && input.apiKey() != null
+                        && !input.apiKey().isBlank()
+                        && input.apiKey().strip().matches("[!-~]{1,4096}");
+        boolean hasReuseRef =
+                input != null
+                        && input.provider() != null
+                        && input.reuseKeyFromModelKey() != null
+                        && !input.reuseKeyFromModelKey().isBlank()
+                        && input.reuseKeyFromModelKey()
+                                .strip()
+                                .matches("(openai|gemini|groq)/managed-[0-9a-f-]{36}")
+                        && input.reuseKeyFromModelKey()
+                                .strip()
+                                .startsWith(input.provider() + MARKER);
+        boolean validModel =
+                input != null
+                        && input.model() != null
+                        && !input.model().contains("..")
+                        && input.model()
+                                .strip()
+                                .matches(
+                                        "gemini".equals(input.provider())
+                                                ? "[A-Za-z0-9][A-Za-z0-9._-]{0,127}"
+                                                : "[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}");
         if (input == null
                 || input.modelKey() != null
-                || !("openai".equals(input.provider()) || "gemini".equals(input.provider()))
-                || input.model() == null
-                || !input.model()
-                        .matches(
-                                "gemini".equals(input.provider())
-                                        ? "[A-Za-z0-9][A-Za-z0-9._-]{0,127}"
-                                        : "[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")
-                || input.apiKey() == null
-                || !input.apiKey().matches("[!-~]{1,4096}")) {
+                || !("openai".equals(input.provider())
+                        || "gemini".equals(input.provider())
+                        || "groq".equals(input.provider()))
+                || !validModel
+                || (!hasDirectKey && !hasReuseRef)) {
             throw new ApiException(
                     ErrorCode.DOMAIN_VALIDATION,
                     "Select a provider and enter a valid model ID and API key.");
@@ -137,9 +159,52 @@ public class ManagedAgentModels {
 
     public AgentModelProvider.Model add(long actor, ModelInput input) {
         validateNew(input);
-        var entry = new Entry(UUID.randomUUID(), input.provider(), input.model());
-        dao.insert(entry, encrypted(entry, input.apiKey()), actor);
+        if (dao.list().stream()
+                .anyMatch(
+                        existing ->
+                                existing.provider().equals(input.provider())
+                                        && existing.model().equals(input.model().strip()))) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT,
+                    "A managed credential already exists for this provider and model ID.");
+        }
+        String rawSecret = resolveSecretForNew(input);
+        var entry = new Entry(UUID.randomUUID(), input.provider(), input.model().strip());
+        dao.insert(entry, encrypted(entry, rawSecret), actor);
         return model(entry);
+    }
+
+    public String resolveSecretForNew(ModelInput input) {
+        validateNew(input);
+        if (input.apiKey() != null && !input.apiKey().isBlank()) {
+            return input.apiKey().strip();
+        }
+        String ref = input.reuseKeyFromModelKey();
+        if (ref == null || ref.isBlank()) {
+            throw new ApiException(
+                    ErrorCode.DOMAIN_VALIDATION,
+                    "Enter an API key or choose an existing connection to reuse.");
+        }
+        String[] parts = ref.strip().split(MARKER, 2);
+        if (parts.length != 2 || !input.provider().equals(parts[0])) {
+            throw new ApiException(
+                    ErrorCode.DOMAIN_VALIDATION,
+                    "Shared API key must reference a managed connection of the same provider.");
+        }
+        UUID sourceId;
+        try {
+            sourceId = UUID.fromString(parts[1]);
+        } catch (IllegalArgumentException invalid) {
+            throw new ApiException(ErrorCode.DOMAIN_VALIDATION, "Invalid source connection.");
+        }
+        Entry source =
+                dao.find(sourceId, parts[0])
+                        .orElseThrow(
+                                () ->
+                                        new edu.hcmute.careersim.common.exception.NotFoundException(
+                                                "Source model connection was not found."));
+        byte[] stored = dao.encryptedKey(source).orElseThrow(ManagedAgentModels::unavailable);
+        return decrypted(source, stored);
     }
 
     public AgentModelProvider.Model rotate(ModelInput input) {
@@ -147,7 +212,7 @@ public class ManagedAgentModels {
                 || input.provider() != null
                 || input.model() != null
                 || input.modelKey() == null
-                || !input.modelKey().matches("(openai|gemini)/managed-[0-9a-f-]{36}")
+                || !input.modelKey().matches("(openai|gemini|groq)/managed-[0-9a-f-]{36}")
                 || input.apiKey() == null
                 || !input.apiKey().matches("[!-~]{1,4096}"))
             throw new ApiException(
@@ -235,6 +300,34 @@ public class ManagedAgentModels {
                 (entry.id() + "|" + entry.provider() + "|" + entry.model())
                         .getBytes(StandardCharsets.UTF_8));
         return cipher;
+    }
+
+    public boolean canReuseOpenAiKey() {
+        return dao.findVoice(VoiceProvider.OPENAI.id).isPresent()
+                || dao.list().stream().anyMatch(e -> "openai".equals(e.provider()));
+    }
+
+    public Optional<String> resolveReusableOpenAiKey() {
+        var voiceSaved = dao.findVoice(VoiceProvider.OPENAI.id);
+        if (voiceSaved.isPresent()) {
+            return Optional.of(voiceKey(voiceSaved.get()));
+        }
+        return dao.list().stream()
+                .filter(e -> "openai".equals(e.provider()))
+                .findFirst()
+                .flatMap(e -> dao.encryptedKey(e).map(bytes -> decrypted(e, bytes)));
+    }
+
+    public byte[] encryptSecretForPurpose(Entry entry, String secret) {
+        return encrypted(entry, secret);
+    }
+
+    public Optional<String> decryptStoredCredential(Entry entry, byte[] stored) {
+        try {
+            return Optional.of(decrypted(entry, stored));
+        } catch (ProviderException ignored) {
+            return Optional.empty();
+        }
     }
 
     private static ProviderException unavailable() {

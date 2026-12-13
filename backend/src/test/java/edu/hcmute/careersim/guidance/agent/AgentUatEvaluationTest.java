@@ -249,7 +249,9 @@ class AgentUatEvaluationTest {
                                     "kb.search",
                                     "assessment.lookup",
                                     "simulation.explore",
-                                    "simulation.myEvidence");
+                                    "simulation.myEvidence",
+                                    "profile.me",
+                                    "jobs.recommend");
                 }
                 return true;
             }

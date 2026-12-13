@@ -119,11 +119,13 @@ public class AdminPreviewConversationServiceImpl implements AdminPreviewConversa
         var prior = runs.request(owner, "ADMIN_PREVIEW", input.requestId());
         if (prior.isPresent()) {
             var e = prior.get();
+            boolean prevSandbox = e.inputSnapshot().path("simulateStudent").asBoolean(false);
             if (!chats.contains(id, chat.epoch(), UUID.fromString(e.id()))
                     || !e.inputSnapshot()
                             .path("requestFingerprint")
                             .asText()
-                            .equals(CoreValues.hash(input.query())))
+                            .equals(CoreValues.hash(input.query()))
+                    || prevSandbox != input.simulateStudent())
                 throw new ApiException(
                         ErrorCode.CONFLICT,
                         "Message request changed or belongs to an old chat epoch.");
@@ -170,7 +172,11 @@ public class AdminPreviewConversationServiceImpl implements AdminPreviewConversa
                         agent,
                         UUID.fromString(chat.configurationId()),
                         new Preview(input.requestId(), input.query()),
-                        new Scope(id, chat.epoch(), CoreValues.write(previous)));
+                        new Scope(
+                                id,
+                                chat.epoch(),
+                                CoreValues.write(previous),
+                                input.simulateStudent()));
         chats.link(id, chat.epoch(), UUID.fromString(execution.id()));
         return execution;
     }

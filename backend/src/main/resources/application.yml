@@ -82,6 +82,10 @@ app:
       tool-planning-enabled: ${AI_GEMINI_TOOL_PLANNING_ENABLED:false}
     timeout-seconds: ${AI_TIMEOUT_SECONDS:8}
     max-output-tokens: ${AI_MAX_OUTPUT_TOKENS:450}
+    allow-local-base-url: ${AI_ALLOW_LOCAL_BASE_URL:false}
+    quota:
+      daily-user-limit: ${AI_DAILY_USER_LIMIT:100}
+      daily-global-limit: ${AI_DAILY_GLOBAL_LIMIT:1000}
 
 logging:
   level:
