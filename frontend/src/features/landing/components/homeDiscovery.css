@@ -145,6 +145,26 @@
   background: rgb(9 26 52 / 46%);
 }
 
+.home-discovery-tracks__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: default;
+  pointer-events: none;
+  text-align: left;
+}
+
+.home-discovery-tracks__chevron {
+  display: none;
+  color: #dbeafe;
+  transition: transform 160ms ease;
+}
+
 .hcmute-home .home-discovery-tracks h2 {
   font-size: 0.875rem;
   font-weight: 700;
@@ -818,6 +838,8 @@
   line-height: 1.55;
   color: #475569;
   flex: 1 1 auto;
+  text-align: justify;
+  text-justify: inter-word;
 }
 
 .recruitment-step-card__action {
@@ -909,6 +931,30 @@
   }
   .home-discovery-tracks {
     order: 1;
+    padding: 12px 14px;
+  }
+  .home-discovery-tracks__toggle {
+    cursor: pointer;
+    pointer-events: auto;
+    min-height: 36px;
+  }
+  .hcmute-home .home-discovery-tracks h2 {
+    margin: 0;
+  }
+  .home-discovery-tracks__chevron {
+    display: inline-block;
+  }
+  .home-discovery-tracks.is-open .home-discovery-tracks__chevron {
+    transform: rotate(180deg);
+  }
+  .home-discovery-tracks ul {
+    display: none;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid rgb(255 255 255 / 15%);
+  }
+  .home-discovery-tracks.is-open ul {
+    display: grid;
   }
   .home-role-slide {
     min-height: 205px;

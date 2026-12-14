@@ -154,9 +154,7 @@ export default function JobDetailView({
         ? t('Continue Job Explore')
         : t('Apply now')
 
-  const exploreTabLabel = exploreHours
-    ? `${t('Job Explore')} (${exploreHours})`
-    : t('Job Explore')
+  const exploreTabLabel = t('Job Explore')
 
   function switchToExploreTab() {
     setActiveTab('explore')
@@ -291,7 +289,7 @@ export default function JobDetailView({
               onKeyDown={handleTabKeyDown}
               onClick={() => setActiveTab('jd')}
             >
-              {t('Job Description (JD)')}
+              {t('Job Description')}
             </button>
             {!isCvOnly && (
               <button
@@ -319,7 +317,7 @@ export default function JobDetailView({
               role="tabpanel"
               aria-labelledby={`${tabIdBase}-tab-jd`}
             >
-              <h2 className="job-detail-sr-heading">{t('Job Description (JD)')}</h2>
+              <h2 className="job-detail-sr-heading">{t('Job Description')}</h2>
 
               <FormattedJobDescription value={jdRawText} />
 

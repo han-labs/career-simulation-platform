@@ -94,7 +94,7 @@
 .profile-summary-grid, .profile-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .profile-summary-grid { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); align-items: start; }
 .profile-stack, .profile-activity { display: grid; gap: 16px; min-width: 0; align-content: start; }
-.profile-copy { white-space: pre-wrap; overflow-wrap: anywhere; }
+.profile-copy { white-space: pre-wrap; overflow-wrap: anywhere; text-align: justify; text-justify: inter-word; }
 .profile-muted { color: var(--muted); }
 .profile-panel > :last-child { margin-bottom: 0; }
 .profile-detail-row { display: flex; align-items: flex-start; min-width: 0; gap: 12px; }
@@ -118,6 +118,7 @@
 .profile-tags { display: flex; flex-wrap: wrap; gap: 8px; }
 .profile-tags li { padding: 5px 12px; max-width: 100%; overflow-wrap: anywhere; border-radius: 999px; background: var(--tech-soft); color: var(--tech-deep); }
 .profile-project + .profile-project { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 16px; }
+.profile-project p { text-align: justify; text-justify: inter-word; }
 .profile-form, .profile-form fieldset, .profile-projects { display: grid; min-width: 0; gap: 16px; }
 .profile-form fieldset { border: 0; margin: 0; padding: 0; }
 .profile-form .cs-field { font-weight: 600; }

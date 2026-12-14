@@ -118,8 +118,8 @@ it('renders editorial JD without task outline mixed in Tab 1 and switches cleanl
   // Company monogram rendered when logo URL is absent
   expect(screen.getAllByText('VS').length).toBeGreaterThanOrEqual(1)
 
-  const jdTab = screen.getByRole('tab', { name: 'Job Description (JD)' })
-  const exploreTab = screen.getByRole('tab', { name: 'Job Explore (~1.5h)' })
+  const jdTab = screen.getByRole('tab', { name: 'Job Description' })
+  const exploreTab = screen.getByRole('tab', { name: 'Job Explore' })
   expect(jdTab.getAttribute('aria-selected')).toBe('true')
 
   // Keyboard navigation moves focus and Enter/click activates Tab 2
@@ -134,11 +134,11 @@ it('renders editorial JD without task outline mixed in Tab 1 and switches cleanl
   fireEvent.click(screen.getByRole('button', { name: 'Switch to Vietnamese' }))
 
   expect(screen.getByRole('heading', { level: 1, name: 'Kỹ sư Frontend React' })).toBeTruthy()
-  expect(screen.getByRole('tab', { name: 'Khám phá công việc (~1,5 giờ)' })).toBeTruthy()
+  expect(screen.getByRole('tab', { name: 'Khám phá công việc' })).toBeTruthy()
   expect(screen.getAllByText('18 – 28 triệu').length).toBeGreaterThanOrEqual(2)
   expect(screen.getByText('Tối ưu khả năng tiếp cận thẻ việc làm')).toBeTruthy()
 
-  fireEvent.click(screen.getByRole('tab', { name: 'Mô tả công việc (JD)' }))
+  fireEvent.click(screen.getByRole('tab', { name: 'Mô tả công việc' }))
   expect(screen.getByText('Phát triển giao diện React chuẩn mực')).toBeTruthy()
 })
 

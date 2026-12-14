@@ -6,7 +6,7 @@
       "destination": "https://jobvibe.eastasia.cloudapp.azure.com/api/:path*"
     },
     {
-      "source": "/((?!api/|assets/|service-worker\\.js|manifest\\.webmanifest|favicon).*)",
+      "source": "/((?!api/|assets/|pwa/|images/|service-worker\\.js|manifest\\.webmanifest|favicon).*)",
       "destination": "/index.html"
     }
   ],

@@ -112,7 +112,7 @@ export default function AuthenticationForm({ google, providerError = false, onRe
               </button></div>
             {registering && <small id="identity-password-hint">{t('Use between 12 and 128 characters.')}</small>}{fieldError('password')}
           </div>
-          {registering && <><div><label htmlFor="identity-role">{t('Role')} *</label><select {...attributes('role')} value={role} onChange={e => { setRole(e.target.value); setFields({}); setError('') }}><option value="STUDENT">{t('Student')}</option><option value="ENTERPRISE">{t('Enterprise')}</option></select></div>
+          {registering && <><div><label htmlFor="identity-role">{t('Role')} *</label><select {...attributes('role')} value={role} onChange={e => { setRole(e.target.value); setFields({}); setError('') }}><option value="STUDENT">{t('Candidate')}</option><option value="ENTERPRISE">{t('Enterprise')}</option></select></div>
             {role === 'ENTERPRISE' && <div><label htmlFor="identity-enterpriseName">{t('Enterprise name')} *</label><input {...attributes('enterpriseName')} required maxLength={240} autoComplete="organization" />{fieldError('enterpriseName')}</div>}</>}
           <button className="button button--primary" type="submit">{t(busy ? (registering ? 'Creating account…' : 'Signing in…') : registering ? 'Create account' : 'Sign in')}</button>
         </fieldset>

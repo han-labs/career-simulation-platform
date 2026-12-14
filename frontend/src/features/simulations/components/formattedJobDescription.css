@@ -30,6 +30,8 @@
 .job-jd-paragraph {
   margin: 0;
   color: #334155;
+  text-align: justify;
+  text-justify: inter-word;
 }
 
 .job-jd-bullet-list,

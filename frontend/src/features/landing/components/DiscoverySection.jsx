@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
+  ChevronDown,
   Compass,
   MapPin,
   Pause,
@@ -175,6 +176,7 @@ export default function DiscoverySection({ simulations, catalogStatus, onRetry }
   const navigate = useNavigate()
   const [locationFilter, setLocationFilter] = useState('')
   const [featuredSort, setFeaturedSort] = useState('DEFAULT')
+  const [specialtyOpen, setSpecialtyOpen] = useState(false)
 
   const tracks = useMemo(
     () => [...new Set(simulations.map(item => item.careerTrack).filter(Boolean))],
@@ -262,9 +264,18 @@ export default function DiscoverySection({ simulations, catalogStatus, onRetry }
           </form>
 
           <div className="home-discovery-shortcuts">
-            <div className="home-discovery-tracks">
-              <h2>{t('Explore by specialty')}</h2>
-              <ul>
+            <div className={`home-discovery-tracks${specialtyOpen ? ' is-open' : ''}`}>
+              <button
+                type="button"
+                className="home-discovery-tracks__toggle"
+                aria-expanded={specialtyOpen}
+                aria-controls="home-specialty-list"
+                onClick={() => setSpecialtyOpen(open => !open)}
+              >
+                <h2>{t('Explore by specialty')}</h2>
+                <ChevronDown size={16} className="home-discovery-tracks__chevron" aria-hidden="true" />
+              </button>
+              <ul id="home-specialty-list">
                 {tracks.slice(0, 5).map(track => (
                   <li key={track}>
                     <Link to={'/simulations?' + new URLSearchParams({ careerTrack: track })}>

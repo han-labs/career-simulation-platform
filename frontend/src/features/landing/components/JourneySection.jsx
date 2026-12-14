@@ -6,7 +6,6 @@ import {
   ClipboardCheck,
   Compass,
   MessageSquareCheck,
-  Sparkles,
   Trophy,
   UserRound,
 } from 'lucide-react'
@@ -109,22 +108,6 @@ function JourneySection({ recruitment = false }) {
           ),
         )}
       </ol>
-
-      {recruitment && (
-        <aside className="recruitment-roadmap">
-          <span className="recruitment-roadmap__badge" aria-hidden="true">
-            <Sparkles size={16} />
-          </span>
-          <div>
-            <strong>{t('Feedback that helps candidates improve')}</strong>
-            <p>
-              {t(
-                'HR reviews your work sample alongside structured AI-assisted draft notes to provide transparent, constructive feedback before making a hiring decision.',
-              )}
-            </p>
-          </div>
-        </aside>
-      )}
 
       <AuthPromptDialog
         open={authOpen}
