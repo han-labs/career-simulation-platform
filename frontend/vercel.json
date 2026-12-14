@@ -3,7 +3,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://jobvibe.eastasia.cloudapp.azure.com/api/:path*"
+      "destination": "https://jobvibe.japaneast.cloudapp.azure.com/api/:path*"
     },
     {
       "source": "/((?!api/|assets/|pwa/|images/|service-worker\\.js|manifest\\.webmanifest|favicon).*)",
