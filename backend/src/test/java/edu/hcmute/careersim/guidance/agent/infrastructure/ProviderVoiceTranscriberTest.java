@@ -9,6 +9,7 @@ import edu.hcmute.careersim.common.exception.ApiException;
 import edu.hcmute.careersim.common.exception.ErrorCode;
 import edu.hcmute.careersim.guidance.agent.domain.VoiceProvider;
 import edu.hcmute.careersim.guidance.agent.service.VoiceTranscriber.Connection;
+import java.io.IOException;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -120,6 +121,23 @@ class ProviderVoiceTranscriberTest {
                         failure ->
                                 assertThat(failure.getErrorCode())
                                         .isEqualTo(ErrorCode.DOMAIN_VALIDATION));
+        server.verify();
+    }
+
+    @Test
+    void retriesOnceOnTransientTransportResetForGroqKeyProbe() {
+        var selected = new Connection(VoiceProvider.GROQ, "whisper-large-v3-turbo", "groq-fixture");
+        server.expect(requestTo(VoiceProvider.GROQ.baseUrl + "/models/whisper-large-v3-turbo"))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header("Authorization", "Bearer groq-fixture"))
+                .andRespond(withException(new IOException("Connection reset")));
+        server.expect(requestTo(VoiceProvider.GROQ.baseUrl + "/models/whisper-large-v3-turbo"))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header("Authorization", "Bearer groq-fixture"))
+                .andRespond(
+                        withSuccess(
+                                "{\"id\":\"whisper-large-v3-turbo\"}", MediaType.APPLICATION_JSON));
+        enabled().checkKey(selected);
         server.verify();
     }
 

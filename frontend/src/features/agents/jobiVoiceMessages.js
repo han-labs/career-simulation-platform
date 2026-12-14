@@ -20,6 +20,7 @@ export const jobiVoiceMessages = {
   'Check voice availability': 'Kiểm tra trạng thái giọng nói',
   'Voice input is disabled or the server key is missing.': 'Tính năng giọng nói đang tắt hoặc máy chủ thiếu khóa.',
   'Voice input is configured.': 'Tính năng giọng nói đã được cấu hình.',
+  'Platform-wide voice setting — saving here activates immediately without needing a new Agent version.': 'Cấu hình giọng nói dùng chung toàn hệ thống — lưu tại đây sẽ kích hoạt ngay, không cần bấm Save/Publish ở đầu trang Agent.',
   'Transcribe sample clip': 'Phiên âm đoạn mẫu',
   'Could not check the voice connection. Try again.': 'Không kiểm tra được kết nối giọng nói. Hãy thử lại.',
 }

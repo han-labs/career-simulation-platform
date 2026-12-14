@@ -9,6 +9,9 @@ import edu.hcmute.careersim.guidance.agent.service.VoiceTranscriber;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Optional;
+import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -25,6 +28,8 @@ import org.springframework.web.client.RestClientResponseException;
 
 @Component
 public class ProviderVoiceTranscriber implements VoiceTranscriber {
+    private static final Logger log = LoggerFactory.getLogger(ProviderVoiceTranscriber.class);
+    private static final String USER_AGENT = "JobVibe-Voice/1.0";
     private final RestClient client;
     private final boolean enabled;
     private final String key;
@@ -52,9 +57,14 @@ public class ProviderVoiceTranscriber implements VoiceTranscriber {
     }
 
     private static JdkClientHttpRequestFactory requestFactory() {
-        var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build();
+        var http =
+                HttpClient.newBuilder()
+                        .version(HttpClient.Version.HTTP_1_1)
+                        .connectTimeout(Duration.ofSeconds(10))
+                        .followRedirects(HttpClient.Redirect.NEVER)
+                        .build();
         var factory = new JdkClientHttpRequestFactory(http);
-        factory.setReadTimeout(Duration.ofSeconds(15));
+        factory.setReadTimeout(Duration.ofSeconds(25));
         return factory;
     }
 
@@ -95,24 +105,26 @@ public class ProviderVoiceTranscriber implements VoiceTranscriber {
 
     @Override
     public void checkKey(Connection connection) {
-        try {
-            var body =
-                    client.get()
-                            .uri(
-                                    connection.provider().baseUrl + "/models/{model}",
-                                    connection.model())
-                            .headers(request -> request.setBearerAuth(connection.apiKey()))
-                            .retrieve()
-                            .body(JsonNode.class);
-            if (body == null || !connection.model().equals(body.path("id").asText()))
-                throw new ApiException(
-                        ErrorCode.SERVICE_UNAVAILABLE,
-                        "The provider returned an invalid model response.");
-        } catch (RestClientResponseException failure) {
-            throw providerError(failure.getStatusCode().value());
-        } catch (RestClientException failure) {
-            throw unavailable();
-        }
+        JsonNode body =
+                executeWithTransportRetry(
+                        connection.provider().id,
+                        "checkKey",
+                        () ->
+                                client.get()
+                                        .uri(
+                                                connection.provider().baseUrl + "/models/{model}",
+                                                connection.model())
+                                        .headers(
+                                                request -> {
+                                                    request.setBearerAuth(connection.apiKey());
+                                                    request.set(HttpHeaders.USER_AGENT, USER_AGENT);
+                                                })
+                                        .retrieve()
+                                        .body(JsonNode.class));
+        if (body == null || !connection.model().equals(body.path("id").asText()))
+            throw new ApiException(
+                    ErrorCode.SERVICE_UNAVAILABLE,
+                    "The provider returned an invalid model response.");
     }
 
     @Override
@@ -132,21 +144,24 @@ public class ProviderVoiceTranscriber implements VoiceTranscriber {
         parts.add("model", connection.model());
         parts.add("response_format", "json");
 
-        JsonNode body;
-        try {
-            body =
-                    client.post()
-                            .uri(connection.provider().baseUrl + "/audio/transcriptions")
-                            .headers(request -> request.setBearerAuth(connection.apiKey()))
-                            .contentType(MediaType.MULTIPART_FORM_DATA)
-                            .body(parts)
-                            .retrieve()
-                            .body(JsonNode.class);
-        } catch (RestClientResponseException failure) {
-            throw providerError(failure.getStatusCode().value());
-        } catch (RestClientException failure) {
-            throw unavailable();
-        }
+        JsonNode body =
+                executeWithTransportRetry(
+                        connection.provider().id,
+                        "transcribe",
+                        () ->
+                                client.post()
+                                        .uri(
+                                                connection.provider().baseUrl
+                                                        + "/audio/transcriptions")
+                                        .headers(
+                                                request -> {
+                                                    request.setBearerAuth(connection.apiKey());
+                                                    request.set(HttpHeaders.USER_AGENT, USER_AGENT);
+                                                })
+                                        .contentType(MediaType.MULTIPART_FORM_DATA)
+                                        .body(parts)
+                                        .retrieve()
+                                        .body(JsonNode.class));
 
         if (body == null || !body.path("text").isTextual()) throw unavailable();
         String text = body.path("text").textValue().strip();
@@ -154,6 +169,35 @@ public class ProviderVoiceTranscriber implements VoiceTranscriber {
             throw new ApiException(
                     ErrorCode.DOMAIN_VALIDATION, "No usable transcript was returned.");
         return text;
+    }
+
+    private <T> T executeWithTransportRetry(
+            String providerId, String operation, Supplier<T> request) {
+        for (int attempt = 1; attempt <= 2; attempt++) {
+            try {
+                return request.get();
+            } catch (RestClientResponseException failure) {
+                int status = failure.getStatusCode().value();
+                log.warn(
+                        "Voice {} rejected by provider={} status={}",
+                        operation,
+                        providerId,
+                        status);
+                throw providerError(status);
+            } catch (RestClientException failure) {
+                log.warn(
+                        "Voice {} transport error for provider={} attempt={}: {}: {}",
+                        operation,
+                        providerId,
+                        attempt,
+                        failure.getClass().getSimpleName(),
+                        failure.getMessage());
+                if (attempt == 2) {
+                    throw unavailable();
+                }
+            }
+        }
+        throw unavailable();
     }
 
     private static ApiException unavailable() {

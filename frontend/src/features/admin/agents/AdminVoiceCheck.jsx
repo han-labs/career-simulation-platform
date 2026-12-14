@@ -87,6 +87,9 @@ export default function AdminVoiceCheck() {
         {t('Active provider')} · {voiceProviders[settings.activeProvider]}
       </span>}
     </div>
+    <p className="cs-caption">
+      {t('Platform-wide voice setting — saving here activates immediately without needing a new Agent version.')}
+    </p>
     {readFailed && <FeedbackPanel kind="error" action={<Button onClick={() => { setReadFailed(false); setReload(n => n + 1) }}>{t('Retry')}</Button>}>
       {t('Could not check the voice connection. Try again.')}
     </FeedbackPanel>}

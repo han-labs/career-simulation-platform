@@ -42,6 +42,8 @@ public class AgentModelCredentialDao {
     }
 
     public void lockVoiceSelection() {
+        jdbc.update(
+                "INSERT INTO public.agent_voice_selection(singleton, credential_id) VALUES (true, NULL) ON CONFLICT (singleton) DO NOTHING");
         jdbc.queryForObject(
                 "SELECT singleton FROM public.agent_voice_selection FOR UPDATE", Boolean.class);
     }

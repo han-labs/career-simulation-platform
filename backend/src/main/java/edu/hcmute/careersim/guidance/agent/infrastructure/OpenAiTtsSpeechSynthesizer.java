@@ -39,11 +39,12 @@ public class OpenAiTtsSpeechSynthesizer implements TtsSpeechSynthesizer {
     private static JdkClientHttpRequestFactory requestFactory() {
         var http =
                 HttpClient.newBuilder()
-                        .connectTimeout(Duration.ofSeconds(4))
+                        .version(HttpClient.Version.HTTP_1_1)
+                        .connectTimeout(Duration.ofSeconds(10))
                         .followRedirects(HttpClient.Redirect.NEVER)
                         .build();
         var factory = new JdkClientHttpRequestFactory(http);
-        factory.setReadTimeout(Duration.ofSeconds(10));
+        factory.setReadTimeout(Duration.ofSeconds(15));
         return factory;
     }
 
