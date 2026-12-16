@@ -43,7 +43,17 @@ export function mapVoiceErrorMessage(failure) {
   if (failure?.message === 'VOICE_SIZE') return 'The recording was empty or too large. Try a shorter clip.'
   if (failure?.message === 'VOICE_FORMAT') return 'This browser audio format is not supported. Try recording again or type your message.'
   if (failure?.status === 503) return 'Speech-to-text service is currently unavailable. Please try again later or type your message.'
-  if (failure?.status === 422) return 'No transcript was available. Try recording again or type your message.'
+  if (failure?.status === 422) {
+    const serverMessage = typeof failure.message === 'string' ? failure.message.trim() : ''
+    if (
+      serverMessage
+      && !/^Request failed with status 422/i.test(serverMessage)
+      && !/No usable transcript was returned/i.test(serverMessage)
+    ) {
+      return serverMessage
+    }
+    return 'No transcript was available. Try recording again or type your message.'
+  }
   if (failure?.status === 400) return failure.message || 'Audio clip could not be processed. Speak clearly for at least 1 second and try again.'
   return 'Could not transcribe the recording. You can still type.'
 }
