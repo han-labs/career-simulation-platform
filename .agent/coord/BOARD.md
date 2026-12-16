@@ -272,3 +272,34 @@
 | [TASK-14](tasks/TASK-14-frontend-agent-reco-ux.md) | DEV2 | DEV1 | `READY` | `frontend/**`, `.agent/coord/handoffs/TASK-14-dev2.md` |
 
 > **ZERO OVERLAP RULE:** DEV1 touches ONLY `backend/**` + the two new PowerShell hygiene scripts. DEV2 touches ONLY `frontend/**`. `V1–V54` are immutable!
+
+
+---
+
+## Wave 8 — Round 1 Pre-Defense Hardening & UX Polish (0 DB Migrations, `V1–V55` Frozen)
+
+- **Tasks:**
+  - `TASK-15` (DEV1 — `backend/**`): `.agent/coord/tasks/TASK-15-backend-round1-predefense-hardening.md`
+  - `TASK-16` (DEV2 — `frontend/**`): `.agent/coord/tasks/TASK-16-frontend-round1-predefense-ux.md`
+- **Locked Product Owner Decisions (2026-12-16):**
+  - **Agent Architecture (F1):** Standardize **4-Stage Bounded ReAct Engine** (`AgentIntentRouter` Live-Freshness Gate → Bounded Tool Loop with newest-first tools → Grounded Output/Citation Validator + Repair → Multi-Model Failover). Keep Port/Adapter clean for Phase 2 KLTN (`LangGraph` / `Spring AI`).
+  - **Closed-Book (CB-1):** Web Soft-Lockdown (`window.blur` → `TAB_HIDDEN`, block external paste / right-click / DevTools shortcuts in restricted workspace, pre-start commitment & visible interruption count; 0 migrations).
+  - **Pinned Agent Config (3a):** Notify candidate via gentle banner when a newer published version exists (`latestPublishedVersion`, `newerConfigAvailable`), preserving audit immutability.
+  - **Staging-First Deployment:** Merge & verify 100% on local Docker (`http://localhost:8080`) before syncing to `origin/main` & `https://jobvibe.cv`.
+
+### Locked Shared API Contracts (Wave 8 — Strictly Additive, Backward-Compatible)
+
+1. **`POST /v2/enterprise/applications/{enrollmentId}/feedback`:**
+   - When `sendEmail == true`, backend dispatches real email via `EnterpriseEmailDispatchAccess` and returns accurate `emailDeliveryStatus` (`SENT` | `FAILED` | `IN_APP_ONLY`) and `emailDeliveryError`.
+2. **`GET /v2/agent-sessions/{id}` & `GET /v2/agent-sessions` (`StudentAgentContracts.Session`):**
+   - Additive fields: `latestPublishedVersion` (`Integer`, nullable), `newerConfigAvailable` (`boolean`, default `false`).
+3. **`POST /v2/admin/jobi-voice/transcribe` (`ADMINISTRATOR`, `multipart/form-data`):**
+   - Parts/params: `audio` (`MultipartFile`), optional `provider`, `model`, `apiKey` (uses unsaved form input when `provider`+`model` supplied, else active saved voice connection).
+   - Response: `ApiResponse<{ text: string }>`.
+   - Candidate & Admin STT accept `audio/webm`, `video/webm`, `audio/mp4`, `audio/m4a`, `audio/ogg`, `audio/wav`, `audio/mpeg`.
+4. **`GET /v2/admin/ai-regions?range=...` (`AdminAiRegionContracts`):**
+   - `RegionSummary` additive fields: `totalTokens` (`long`), `estimatedCostUsd` (`BigDecimal`).
+   - `RegionListResponse` additive field: `summary` (`{ totalRequests, succeeded, fallback, failed, avgLatencyMs, totalTokens, estimatedCostUsd }`).
+   - `GET /v2/admin/ai-regions/{regionKey}/logs?limit=25&outcome=SUCCEEDED|FALLBACK|FAILED|REFUSED` (optional `outcome` filter).
+5. **`ApplicationEvaluationContracts.DeliverableEvidence`:**
+   - Additive field: `inspectionStatus` (`"TEXT_INLINE"` | `"EXTRACTED_TEXT"` | `"BINARY_MANUAL_REVIEW"` | `"URL_REFERENCE"`).
