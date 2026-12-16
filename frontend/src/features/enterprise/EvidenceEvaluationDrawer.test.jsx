@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import I18nProvider from '../../shared/i18n/I18nProvider.jsx'
 import EvidenceEvaluationDrawer from './EvidenceEvaluationDrawer.jsx'
+import EmailSettingsDialog from './EmailSettingsDialog.jsx'
 import { apiRequest } from '../../shared/api/httpClient.js'
 import { command } from '../../shared/api/coreApi.js'
 
@@ -205,4 +206,100 @@ it('renders Evidence-First drawer with original work first, AI reference, and fe
 
   fireEvent.click(screen.getByRole('button', { name: 'Polite rejection' }))
   expect(onReject).toHaveBeenCalledWith(rowWithMeta, 'Thank you for completing the practical job experience.')
+})
+
+it('renders inspectionStatus badges and distinct email delivery banners including Gmail App Password setup tip', async () => {
+  apiRequest.mockResolvedValue({
+    enrollmentId: '88',
+    feedbackDraft: 'Strong backend architecture notes.',
+    hrDecision: 'PENDING',
+    reviewStage: 'REVIEWING',
+    originalWorkSample: [
+      {
+        taskId: '10',
+        position: 1,
+        taskTitle: 'Deliverable inspection',
+        deliverables: [
+          { definitionName: 'Design doc', format: 'FILE', fileName: 'design.pdf', inspectionStatus: 'EXTRACTED_TEXT' },
+          { definitionName: 'App bundle', format: 'FILE', fileName: 'bundle.zip', inspectionStatus: 'BINARY_MANUAL_REVIEW' },
+          { definitionName: 'Inline notes', format: 'TEXT', contentText: 'Plain summary', inspectionStatus: 'TEXT_INLINE' },
+        ],
+      },
+    ],
+    quizAnswers: [],
+  })
+
+  const onOpenEmailSettings = vi.fn()
+  command
+    .mockResolvedValueOnce({
+      enrollmentId: '88',
+      feedbackDraft: 'Strong backend architecture notes.',
+      emailDeliveryStatus: 'FAILED',
+      emailDeliveryError: 'Invalid Gmail App Password',
+    })
+    .mockResolvedValueOnce({
+      enrollmentId: '88',
+      feedbackDraft: 'Strong backend architecture notes.',
+      emailDeliveryStatus: 'SENT',
+      emailDeliveryError: null,
+    })
+    .mockResolvedValueOnce({
+      enrollmentId: '88',
+      feedbackDraft: 'Strong backend architecture notes.',
+      emailDeliveryStatus: 'IN_APP_ONLY',
+      emailDeliveryError: null,
+    })
+
+  render(
+    <I18nProvider initialLocale="en">
+      <EvidenceEvaluationDrawer
+        candidateRow={row}
+        candidateName="Minh Anh"
+        onClose={() => {}}
+        onOpenEmailSettings={onOpenEmailSettings}
+      />
+    </I18nProvider>,
+  )
+
+  fireEvent.click(await screen.findByText('View detailed candidate answers'))
+  expect(screen.getByText('AI Read (Text/PDF)')).toBeTruthy()
+  expect(screen.getByText('Binary File — Manual HR Review')).toBeTruthy()
+
+  // FAILED delivery -> warning banner with exact error + Open Email Settings CTA
+  fireEvent.click(screen.getByRole('button', { name: 'Save & send feedback' }))
+  expect(await screen.findByText(/Feedback saved in-app, but email delivery failed: Invalid Gmail App Password/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Open Email Settings' }))
+  expect(onOpenEmailSettings).toHaveBeenCalledTimes(1)
+
+  // SENT delivery -> green success message
+  fireEvent.click(screen.getByRole('button', { name: 'Save & send feedback' }))
+  expect(await screen.findByText('Feedback saved and email sent to candidate.')).toBeTruthy()
+
+  // IN_APP_ONLY delivery -> neutral info notice
+  fireEvent.click(screen.getByRole('button', { name: 'Save & send feedback' }))
+  expect(await screen.findByText(/Feedback saved in-app only/)).toBeTruthy()
+
+  cleanup()
+  apiRequest.mockResolvedValueOnce({ provider: 'DISABLED', smtpHost: 'smtp.gmail.com', smtpPort: 587, smtpTls: true })
+  command.mockResolvedValueOnce({ provider: 'SMTP', hasSmtpPassword: true })
+  render(
+    <I18nProvider initialLocale="en">
+      <EmailSettingsDialog onClose={() => {}} />
+    </I18nProvider>,
+  )
+
+  fireEvent.click(await screen.findByRole('radio', { name: /SMTP/ }))
+  expect(screen.getByText(/Google Account → Security → 2-Step Verification → App passwords/)).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('Sender name'), { target: { value: 'HR Team' } })
+  fireEvent.change(screen.getByLabelText('Sender email'), { target: { value: 'hr@company.com' } })
+  fireEvent.change(screen.getByLabelText('SMTP username'), { target: { value: 'hr@gmail.com' } })
+  fireEvent.change(screen.getByLabelText('SMTP password / App Password'), { target: { value: 'abcd efgh ijkl mnop' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save email configuration' }))
+
+  await waitFor(() => expect(command).toHaveBeenCalledWith(
+    '/v2/enterprise/email-config',
+    expect.objectContaining({ provider: 'SMTP', smtpPassword: 'abcdefghijklmnop' }),
+    undefined,
+    'PUT',
+  ))
 })

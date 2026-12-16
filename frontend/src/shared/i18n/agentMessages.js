@@ -919,4 +919,7 @@ Daily AI usage quota reached. Try again later. ⇢ Đã đạt hạn mức sử 
 Enter text to synthesize. ⇢ Nhập nội dung cần đọc thành tiếng.
 Text-to-speech is disabled. ⇢ Tính năng đọc thành tiếng đang tắt.
 Could not test browser speech. ⇢ Không thể thử giọng nói trình duyệt.
+Newer version of Jobi (v{version}) is available. Start a new chat to use the latest update. ⇢ Đã có phiên bản Jobi mới (v{version}). Hãy bắt đầu cuộc trò chuyện mới để dùng bản cập nhật mới nhất.
+Newer version of Jobi is available. Start a new chat to use the latest update. ⇢ Đã có phiên bản Jobi mới. Hãy bắt đầu cuộc trò chuyện mới để dùng bản cập nhật mới nhất.
+Start new chat ⇢ Bắt đầu cuộc trò chuyện mới
 `.trim().split('\n').map(line => line.split(' ⇢ ')))

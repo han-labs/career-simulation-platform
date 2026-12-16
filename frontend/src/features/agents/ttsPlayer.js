@@ -149,6 +149,32 @@ function pickVoice(lang) {
     || null
 }
 
+function waitForVoices(synth, timeoutMs = 600) {
+  const initial = typeof synth.getVoices === 'function' ? synth.getVoices() : []
+  if (initial.length > 0 || typeof synth.addEventListener !== 'function') {
+    return Promise.resolve(initial)
+  }
+  return new Promise(resolve => {
+    let settled = false
+    let timer = null
+    function finish() {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      if (typeof synth.removeEventListener === 'function') {
+        synth.removeEventListener('voiceschanged', onVoicesChanged)
+      }
+      resolve(typeof synth.getVoices === 'function' ? synth.getVoices() : [])
+    }
+    function onVoicesChanged() {
+      const voices = typeof synth.getVoices === 'function' ? synth.getVoices() : []
+      if (voices.length > 0) finish()
+    }
+    timer = setTimeout(finish, timeoutMs)
+    synth.addEventListener('voiceschanged', onVoicesChanged)
+  })
+}
+
 export function createTtsController({ onStateChange } = {}) {
   let activeToken = 0
   let currentAudio = null
@@ -191,13 +217,19 @@ export function createTtsController({ onStateChange } = {}) {
     emit({ id: null, status: 'idle', error: '' })
   }
 
-  function playBrowserSpeech(id, cleanText, token) {
+  async function playBrowserSpeech(id, cleanText, token) {
     if (!isBrowserTtsSupported()) {
       const error = 'Browser speech playback is unavailable in this browser.'
       emit({ id, status: 'error', error })
       return { ok: false, error }
     }
     try {
+      const synth = window.speechSynthesis
+      const immediateVoices = typeof synth.getVoices === 'function' ? synth.getVoices() : []
+      if (immediateVoices.length === 0 && typeof synth.addEventListener === 'function') {
+        await waitForVoices(synth, 600)
+        if (activeToken !== token) return { ok: false, aborted: true }
+      }
       const lang = detectTtsLanguage(cleanText)
       const utterance = new window.SpeechSynthesisUtterance(cleanText)
       utterance.lang = lang
@@ -212,7 +244,7 @@ export function createTtsController({ onStateChange } = {}) {
         emit({ id, status: 'error', error: 'Could not read this response aloud.' })
       }
       emit({ id, status: 'playing', error: '' })
-      window.speechSynthesis.speak(utterance)
+      synth.speak(utterance)
       return { ok: true }
     } catch {
       const error = 'Could not read this response aloud.'
@@ -262,7 +294,7 @@ export function createTtsController({ onStateChange } = {}) {
           if (activeToken !== token) return
           cleanup()
           if (isBrowserTtsSupported()) {
-            playBrowserSpeech(id, cleanText, token)
+            void playBrowserSpeech(id, cleanText, token)
           } else {
             emit({ id, status: 'error', error: 'Could not play audio for this response.' })
           }

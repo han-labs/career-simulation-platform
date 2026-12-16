@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle2, Mail, Send, ShieldCheck } from 'lucide-react'
+import { CheckCircle2, Info, Mail, Send, ShieldCheck } from 'lucide-react'
 import { apiRequest } from '../../shared/api/httpClient.js'
 import { command } from '../../shared/api/coreApi.js'
 import { useI18n } from '../../shared/i18n/useI18n.js'
@@ -73,7 +73,9 @@ export default function EmailSettingsDialog({ onClose, onSaved }) {
           smtpHost: provider === 'SMTP' ? smtpHost.trim() : '',
           smtpPort: provider === 'SMTP' ? (Number(smtpPort) || 587) : 587,
           smtpUsername: provider === 'SMTP' ? smtpUsername.trim() : '',
-          smtpPassword: provider === 'SMTP' && smtpPassword ? smtpPassword : '',
+          smtpPassword: provider === 'SMTP' && smtpPassword
+            ? (/^[a-z0-9]{4}(?:\s+[a-z0-9]{4}){3}$/i.test(smtpPassword.trim()) ? smtpPassword.replace(/\s+/g, '') : smtpPassword)
+            : '',
           smtpTls: provider === 'SMTP' ? Boolean(smtpTls) : true,
           resendApiKey: provider === 'RESEND' && resendApiKey ? resendApiKey : '',
         },
@@ -179,6 +181,13 @@ export default function EmailSettingsDialog({ onClose, onSaved }) {
 
           {provider === 'SMTP' && (
             <div className="enterprise-modal-section">
+              <div className="enterprise-secret-note" role="note">
+                <Info size={16} aria-hidden="true" />
+                <div>
+                  <div>{t('Gmail SMTP setup: enable 2-Step Verification and create a 16-character Google App Password (spaces are stripped automatically).')}</div>
+                  <div>{t('Path: Google Account → Security → 2-Step Verification → App passwords')}</div>
+                </div>
+              </div>
               <div className="enterprise-modal-grid2">
                 <label className="cs-field">
                   <span>{t('SMTP host')}</span>

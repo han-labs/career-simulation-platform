@@ -9,6 +9,7 @@ import ApplicantMemoryDialog from './ApplicantMemoryDialog.jsx'
 import StudentMessageExtras from './StudentMessageExtras.jsx'
 import { createTtsController, fetchStudentTtsConfig, isBrowserTtsSupported, normalizeSpeechMode } from './ttsPlayer.js'
 import StudentVoiceInput from './StudentVoiceInput.jsx'
+import SafeChatMarkdown from './SafeChatMarkdown.jsx'
 import useChatViewport from './useChatViewport.js'
 import InsightReportView, { SavedInsightReports } from './InsightReportView.jsx'
 import { downloadInsightReport } from './insightReportHtml.js'
@@ -73,6 +74,18 @@ export default function StudentAgentChat({ owner, agent, jobSlug, id, onSessionC
       {onClose && <Button className="student-icon-button" aria-label={t('Close')} title={t('Close')} icon={<X size={19} />} onClick={onClose} />}
     </div></header>
     {error && <FeedbackPanel kind="error">{t(error)}</FeedbackPanel>}
+    {session?.id === id && session.newerConfigAvailable && (
+      <div className="student-version-banner" role="status">
+        <span>
+          {session.latestPublishedVersion != null
+            ? t('Newer version of Jobi (v{version}) is available. Start a new chat to use the latest update.').replace('{version}', String(session.latestPublishedVersion))
+            : t('Newer version of Jobi is available. Start a new chat to use the latest update.')}
+        </span>
+        <Button type="button" className="student-text-button" disabled={busy} onClick={() => create()}>
+          {t('Start new chat')}
+        </Button>
+      </div>
+    )}
     {id ? <Conversation key={`${owner}:${id}`} owner={owner} agentId={agent.id} id={id} agentName={name} jobSlug={jobSlug} visible={visible} expanded={expanded} onSessionLoaded={setSession} /> : <div className="student-chat-empty"><p>{t('Start a conversation with the published Agent.')}</p><Button variant="primary" disabled={busy} onClick={() => create()}>{t('Start conversation')}</Button></div>}
     {historyOpen && <div className="student-history-overlay"><section ref={drawer} className="student-history-drawer" role="dialog" aria-modal="true" aria-label={t('Conversation history')} onKeyDown={drawerKeys}>
       <header><h3>{t('Conversation history')}</h3><Button className="student-icon-button" aria-label={t('Close history')} title={t('Close history')} icon={<X size={18} />} onClick={() => setHistoryOpen(false)} /></header>
@@ -87,7 +100,7 @@ export default function StudentAgentChat({ owner, agent, jobSlug, id, onSessionC
 function Conversation({ owner, agentId, id, agentName, jobSlug, visible, expanded, onSessionLoaded }) {
   const { t } = useI18n(), key = draftKey(owner, 'agent-message', id)
   const [saved] = useState(() => readDraft(key) ?? {}), [text, setText] = useState(saved.text ?? ''), [requestId, setRequestId] = useState(saved.requestId ?? crypto.randomUUID())
-  const [session, setSession] = useState(null), [history, setHistory] = useState([]), [run, setRun] = useState(null), [streamId, setStreamId] = useState(saved.executionId ?? null), [segments, setSegments] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false), [retry, setRetry] = useState(0), [requestTask, setRequestTask] = useState(saved.requestTask ?? null), [requestText, setRequestText] = useState(saved.requestText ?? null)
+  const [session, setSession] = useState(null), [history, setHistory] = useState([]), [run, setRun] = useState(null), [streamId, setStreamId] = useState(saved.executionId ?? null), [segments, setSegments] = useState(''), [error, setError] = useState(''), [notice, setNotice] = useState(''), [busy, setBusy] = useState(false), [retry, setRetry] = useState(0), [requestTask, setRequestTask] = useState(saved.requestTask ?? null), [requestText, setRequestText] = useState(saved.requestText ?? null)
   const mounted = useRef(true), cursor = useRef(0), pending = useRef(false), composing = useRef(false), composer = useRef(null), morePending = useRef(false), draftRevision = useRef(0)
   const [sent, setSent] = useState(null), [historyLoaded, setHistoryLoaded] = useState(false), [hasMore, setHasMore] = useState(false), [loadingMore, setLoadingMore] = useState(false), [reportsOpen, setReportsOpen] = useState(false)
   const [ttsMode, setTtsMode] = useState('DISABLED'), [ttsState, setTtsState] = useState({ id: null, status: 'idle', error: '' })
@@ -145,7 +158,7 @@ function Conversation({ owner, agentId, id, agentName, jobSlug, visible, expande
   async function submit(task) {
     if (pending.current || !session || (streamId && (!run || ['ACCEPTED', 'RUNNING'].includes(run.status))) || (task === 'messages' && !text.trim())) return
     pending.current = true; const submittedRevision = draftRevision.current
-    setBusy(true); setError(''); const content = task === requestTask && requestText ? requestText : task === 'messages' ? text.trim() : task === 'insight-reports' ? t('Create an evidence-based insight report for me.') : t('Suggest an exploration plan draft for me.')
+    setBusy(true); setError(''); setNotice(''); const content = task === requestTask && requestText ? requestText : task === 'messages' ? text.trim() : task === 'insight-reports' ? t('Create an evidence-based insight report for me.') : t('Suggest an exploration plan draft for me.')
     const actualId = task === requestTask && (task === 'messages' || requestText) ? requestId : crypto.randomUUID(); setRequestId(actualId); setRequestTask(task); setRequestText(content); writeDraft(key, { text, requestId: actualId, requestTask: task, requestText: content, executionId: streamId });
     setSent({ key: actualId, text: content, executionId: null }); markSent(actualId)
     let accepted = false
@@ -164,8 +177,8 @@ function Conversation({ owner, agentId, id, agentName, jobSlug, visible, expande
   }
   async function confirm() {
     if (pending.current) return
-    pending.current = true; setBusy(true); setError('')
-    try { const dashboard = await apiRequest('/v2/guidance/dashboard'); const old = dashboard.activePlan; await command('/v2/exploration-plans/confirm-suggestion', { sourceExecutionId: run.id, requestId: crypto.randomUUID(), contentHash: run.planContentHash, expectedActivePlanId: old?.id ?? null, expectedRevision: old?.revision ?? null }); if (mounted.current) setError(t('Exploration plan confirmed. View it on your dashboard.')) } catch (e) { if (mounted.current) setError(e.message) } finally { pending.current = false; if (mounted.current) setBusy(false) }
+    pending.current = true; setBusy(true); setError(''); setNotice('')
+    try { const dashboard = await apiRequest('/v2/guidance/dashboard'); const old = dashboard.activePlan; await command('/v2/exploration-plans/confirm-suggestion', { sourceExecutionId: run.id, requestId: crypto.randomUUID(), contentHash: run.planContentHash, expectedActivePlanId: old?.id ?? null, expectedRevision: old?.revision ?? null }); if (mounted.current) setNotice('Exploration plan confirmed. View it on your dashboard.') } catch (e) { if (mounted.current) setError(e.message) } finally { pending.current = false; if (mounted.current) setBusy(false) }
   }
   const working = run && ['ACCEPTED', 'RUNNING'].includes(run.status), running = busy || working || Boolean(streamId && !run)
   useLayoutEffect(() => { const node = composer.current; if (node && visible) { node.style.height = '0px'; node.style.height = `${Math.min(104, Math.max(40, node.scrollHeight))}px` } }, [text, expanded, visible])
@@ -182,12 +195,13 @@ function Conversation({ owner, agentId, id, agentName, jobSlug, visible, expande
     <div className="student-transcript-wrap"><div ref={transcript} className="student-chat-transcript" role="region" aria-label={t('Messages')} tabIndex={0} onScroll={observeScroll}>
       {session && <p className="student-conversation-meta">{session.title} · <span title={t('Pinned configuration version')}>v{session.configurationVersion}</span></p>}
       {error && <FeedbackPanel kind="error">{t(error)}</FeedbackPanel>}
+      {notice && <FeedbackPanel kind="success">{t(notice)}</FeedbackPanel>}
       {history.length === 0 && <p className="cs-caption">{t('Ask how to apply, understand a job description or check your application.')}</p>}
       <ol className="student-chat-history">{history.map(item => <li data-chat-anchor={item.actorType === 'USER' && sent?.executionId && item.executionId === sent.executionId ? sent?.key : undefined} className={`student-chat-turn student-chat-turn--${item.actorType === 'USER' ? 'user' : 'agent'}`} key={item.id}>
         {item.actorType === 'USER' ? <article className="student-chat-bubble"><strong className="student-chat-speaker">{t('You')}</strong><p>{item.content.text}</p></article> : <AssistantMessage name={name} agentId={agentId} item={item} reportId={item.executionId === run?.id ? run?.reportId : null} ttsMode={ttsMode} ttsState={ttsState} onSpeak={(msgId, msgText) => ttsController.current?.play({ id: msgId, text: msgText, mode: ttsMode, sessionId: id })} onStopSpeech={() => ttsController.current?.stop()} />}
       </li>)}</ol>
       {sent && !history.some(item => item.actorType === 'USER' && item.executionId && item.executionId === sent.executionId) && <div data-chat-anchor={sent.key} className="student-chat-turn student-chat-turn--user"><article className="student-chat-bubble"><strong className="student-chat-speaker">{t('You')}</strong><p>{sent.text}</p>{!sent.executionId && <small role="status">{t('Sending...')}</small>}</article></div>}
-      {working && <div className="student-chat-turn student-chat-turn--agent"><div className="student-chat-bubble"><strong className="student-chat-speaker">{name}</strong>{segments && <p>{segments}</p>}<AgentActivity /><Button className="student-icon-button student-stop" aria-label={t('Cancel execution')} title={t('Cancel execution')} icon={<Square size={12} fill="currentColor" />} onClick={async () => { try { setRun(await command(`${runPath(run.id)}/cancel`, {})) } catch (failure) { setError(failure.message) } }} /></div></div>}
+      {working && <div className="student-chat-turn student-chat-turn--agent"><div className="student-chat-bubble"><strong className="student-chat-speaker">{name}</strong>{segments && <SafeChatMarkdown text={segments} />}<AgentActivity /><Button className="student-icon-button student-stop" aria-label={t('Cancel execution')} title={t('Cancel execution')} icon={<Square size={12} fill="currentColor" />} onClick={async () => { try { setRun(await command(`${runPath(run.id)}/cancel`, {})) } catch (failure) { setError(failure.message) } }} /></div></div>}
       {!running && run && !hasAssistant && <div className="student-chat-turn student-chat-turn--agent"><AssistantMessage name={name} agentId={agentId} item={{ id: run.id, executionId: run.id, content: run.output ?? { text: '' } }} reportId={run.reportId} ttsMode={ttsMode} ttsState={ttsState} onSpeak={(msgId, msgText) => ttsController.current?.play({ id: msgId, text: msgText, mode: ttsMode, sessionId: id })} onStopSpeech={() => ttsController.current?.stop()} /></div>}
       {run?.status === 'FAILED' && <FeedbackPanel kind="error" title={t('Request failed')}>{t(run.errorCode === 'CONTEXT_LIMIT' ? 'This request has too much context. Try a shorter question or split the job description into parts.' : run.errorCode === 'ITERATION_LIMIT' ? 'This request reached the Agent execution limit. Try a more focused question; your conversation is still saved.' : run.errorCode === 'MALFORMED_OUTPUT' ? 'The model response did not pass validation. No answer was accepted.' : 'AI assistance is temporarily unavailable. Please try again later.')}</FeedbackPanel>}
       {streamId && error && !busy && <Button onClick={() => setRetry(value => value + 1)}>{t('Reconnect saved execution')}</Button>}
@@ -199,7 +213,7 @@ function Conversation({ owner, agentId, id, agentName, jobSlug, visible, expande
     {!following && <Button className="student-icon-button student-jump-latest" aria-label={t('Jump to latest')} title={t('Jump to latest')} icon={<ArrowDown size={17} />} onClick={jump} />}</div>
     <div className="student-chat-composer"><AgentQuickActions kind="student" jobSlug={jobSlug} disabled={running || !session} onChoose={edit} onReport={() => submit('insight-reports')} onPlan={() => submit('plan-suggestions')} onSavedReports={() => setReportsOpen(true)} />
       <form onSubmit={event => { event.preventDefault(); submit('messages') }}><FormField className="student-composer-field" label={t('Message to Agent')}><textarea ref={composer} placeholder={t('Message to Agent')} rows={1} maxLength={2000} value={text} onChange={event => edit(event.target.value)} onCompositionStart={() => { composing.current = true }} onCompositionEnd={() => { composing.current = false }} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && !composing.current && event.keyCode !== 229) { event.preventDefault(); submit('messages') } }} /></FormField>
-        <StudentVoiceInput id={id} visible={visible} disabled={running || !session} onTranscript={appendVoiceTranscript} />
+        <StudentVoiceInput owner={owner} id={id} visible={visible} disabled={running || !session} onTranscript={appendVoiceTranscript} />
         <div className="cs-actions"><Button className="student-icon-button student-send" type="submit" variant="primary" aria-label={t('Send message')} title={t('Send message')} icon={<ArrowUp size={19} />} busy={running} disabled={!session || !text.trim()} /></div>
       </form>
     </div>
@@ -209,7 +223,7 @@ function Conversation({ owner, agentId, id, agentName, jobSlug, visible, expande
 function AssistantMessage({ name, agentId, item, reportId, ttsMode, ttsState, onSpeak, onStopSpeech }) {
   const { t } = useI18n(), citations = item.unavailable ? [] : item.content?.citations ?? []
   const messageId = item.id ?? item.executionId
-  return <article className="student-chat-bubble"><strong className="student-chat-speaker">{name}</strong><p>{item.unavailable ? t('This response is no longer available under the current authorization.') : item.content?.text}</p>
+  return <article className="student-chat-bubble"><strong className="student-chat-speaker">{name}</strong>{item.unavailable ? <p>{t('This response is no longer available under the current authorization.')}</p> : <SafeChatMarkdown text={item.content?.text} />}
     {!item.unavailable && (
       <StudentMessageExtras
         agentId={agentId}

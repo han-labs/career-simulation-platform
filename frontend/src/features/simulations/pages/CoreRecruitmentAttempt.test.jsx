@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import I18nProvider from '../../../shared/i18n/I18nProvider.jsx'
 import { apiRequest } from '../../../shared/api/httpClient.js'
@@ -198,4 +198,78 @@ it('renders C4 completion screen without any numeric score, percentage, or pass/
   fireEvent.click(screen.getByRole('button', { name: 'View submitted work' }))
   expect(await screen.findByRole('dialog', { name: 'Submitted work summary' })).toBeTruthy()
   expect(await screen.findByText('Used unique constraint.')).toBeTruthy()
+})
+
+it('enforces CB-1 closed-book commitment, paste/devtools/contextmenu guards, and 300ms debounced blur without draft loss', async () => {
+  const recordedEvents = []
+  const closedBookEnrollment = {
+    ...recruitmentEnrollment,
+    id: '99',
+    metadata: { ...recruitmentEnrollment.metadata, researchAllowed: false },
+  }
+  apiRequest.mockImplementation(async (url, options) => {
+    if (url === '/v2/me') return { id: '7', role: 'STUDENT' }
+    if (url === '/v2/enrollments/99') return closedBookEnrollment
+    if (url === '/v2/enrollments/99/tasks/10/submission') return { submissionId: '601', status: 'DRAFT', revision: 0, items: [] }
+    if (url === '/v2/enrollments/99/tasks/11/submission') return { submissionId: '602', status: 'DRAFT', revision: 0, items: [] }
+    if (url === '/v2/enrollments/99/results') return { enrollmentId: '99', tasks: [], practicedSkills: [] }
+    if (url === '/v2/enrollments/99/integrity-events') {
+      recordedEvents.push(JSON.parse(options.body))
+      return { recorded: true }
+    }
+    return {}
+  })
+
+  render(
+    <I18nProvider initialLocale="en">
+      <MemoryRouter initialEntries={['/simulations/java-backend?enrollment=99']}>
+        <Routes>
+          <Route path="/simulations/:slug" element={<CoreSimulationPage />} />
+        </Routes>
+      </MemoryRouter>
+    </I18nProvider>,
+  )
+
+  const gateDialog = await screen.findByRole('dialog', { name: 'Restricted attempt' })
+  expect(within(gateDialog).getByText('Closed-Book Commitment')).toBeTruthy()
+  fireEvent.click(within(gateDialog).getByRole('button', { name: 'Enter attempt' }))
+
+  await waitFor(() => expect(screen.getByLabelText('Solution *').disabled).toBe(false))
+  expect(screen.getByText(/Closed-Book Active · Interruptions: 0/)).toBeTruthy()
+
+  // Type a draft, then trigger paste, contextmenu, and F12 -> draft must remain untouched
+  const textarea = screen.getByLabelText('Solution *')
+  fireEvent.change(textarea, { target: { value: 'My original idempotency key design' } })
+  fireEvent.paste(textarea)
+  expect(screen.getByText(/External paste is disabled during Closed-Book mode/)).toBeTruthy()
+  expect(textarea.value).toBe('My original idempotency key design')
+
+  fireEvent.contextMenu(textarea)
+  expect(screen.getByText(/Right-click context menu is disabled during Closed-Book mode/)).toBeTruthy()
+
+  fireEvent.keyDown(window, { key: 'F12' })
+  expect(screen.getByText(/Developer tools shortcuts are disabled during Closed-Book mode/)).toBeTruthy()
+  expect(textarea.value).toBe('My original idempotency key design')
+
+  // Debounced blur < 300ms cancelled by focus -> zero false interruption
+  vi.useFakeTimers()
+  try {
+    fireEvent(window, new Event('blur'))
+    await vi.advanceTimersByTimeAsync(150)
+    fireEvent(window, new Event('focus'))
+    await vi.advanceTimersByTimeAsync(250)
+    expect(recordedEvents).toHaveLength(0)
+
+    // Genuine blur >= 300ms pauses attempt & increments counter
+    fireEvent(window, new Event('blur'))
+    await vi.advanceTimersByTimeAsync(320)
+  } finally {
+    vi.useRealTimers()
+  }
+
+  expect(await screen.findByRole('dialog', { name: 'Attempt paused' })).toBeTruthy()
+  expect(screen.getByText(/Closed-Book Active · Interruptions: 1/)).toBeTruthy()
+  expect(textarea.value).toBe('My original idempotency key design')
+  await waitFor(() => expect(recordedEvents).toHaveLength(1))
+  expect(recordedEvents[0].kind).toBe('TAB_HIDDEN')
 })

@@ -57,7 +57,24 @@ function IntegrityHistory({ path, candidate, scenarioId }) {
   return (
     <section className="cs-stack evidence-panel">
       <h3>{t('Attempt interruptions')}</h3>
-      <p className="cs-caption">{t('Recent browser signals. Review them alongside the submitted work.')}</p>
+      <div className="evidence-integrity-summary">
+        <p className="cs-caption" style={{ margin: 0 }}>
+          {t('Recent browser signals. Review them alongside the submitted work.')}
+        </p>
+        {result.data && (
+          <div className="evidence-integrity-pills">
+            <span className="evidence-integrity-pill">
+              {t('Total interruptions')}: {result.data.length}
+            </span>
+            <span className="evidence-integrity-pill">
+              {t('Tab switches')}: {result.data.filter(ev => ev.kind === 'TAB_HIDDEN').length}
+            </span>
+            <span className="evidence-integrity-pill">
+              {t('Fullscreen exits')}: {result.data.filter(ev => ev.kind === 'FULLSCREEN_EXIT').length}
+            </span>
+          </div>
+        )}
+      </div>
       {result.loading && <p role="status">{t('Loading…')}</p>}
       {result.error && (
         <p role="alert">
@@ -439,6 +456,7 @@ export default function CandidateParticipants({ path, query, isCvOnlyJob = false
           onInvite={(row, draft) => openSingleDecision(row, 'INVITE', draft)}
           onReject={(row, draft) => openSingleDecision(row, 'REJECT', draft)}
           onUpdated={() => { setRowPatches({}); result.refresh() }}
+          onOpenEmailSettings={() => { setSelected(null); setEmailSettingsOpen(true) }}
           integritySection={
             active.researchAllowed === false ? (
               <IntegrityHistory path={path} candidate={active.reference} scenarioId={params.get('scenarioId')} />

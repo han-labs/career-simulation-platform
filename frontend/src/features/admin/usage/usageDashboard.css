@@ -173,7 +173,7 @@
 
 .ai-region-stats {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   margin: 0;
   padding: 10px 12px;
@@ -390,4 +390,90 @@
   .ai-region-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+.usage-range-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.usage-platform-kpis {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.usage-platform-kpis dt {
+  margin: 0;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--cs-text-secondary);
+}
+
+.usage-platform-kpis dd {
+  margin: 0;
+}
+
+@media (max-width: 1120px) {
+  .usage-platform-kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .usage-platform-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.ai-region-modal-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.ai-region-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ai-region-outcome--refused {
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+}
+
+.ai-enterprise-expand-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ai-enterprise-expand-btn:focus-visible {
+  outline: 2px solid var(--cs-primary, #3769b5);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.ai-enterprise-detail-row {
+  background: #f8fafc;
+}
+
+.ai-enterprise-detail-indent {
+  padding-left: 28px !important;
+  color: #64748b;
+  font-size: 0.8rem;
 }

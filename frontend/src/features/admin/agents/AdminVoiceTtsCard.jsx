@@ -145,13 +145,21 @@ export default function AdminVoiceTtsCard() {
             </select>
           </FormField>
 
-          <FormField label={t('Voice profile')}>
-            <select value={voice} disabled={mode === 'DISABLED' || Boolean(busy)} onChange={e => setVoice(e.target.value)}>
-              {TTS_VOICES.map(item => (
-                <option key={item} value={item}>{item}</option>
-              ))}
-            </select>
-          </FormField>
+          {mode === 'OPENAI' ? (
+            <FormField label={t('Voice profile')}>
+              <select value={voice} disabled={Boolean(busy)} onChange={e => setVoice(e.target.value)}>
+                {TTS_VOICES.map(item => (
+                  <option key={item} value={item}>{item}</option>
+                ))}
+              </select>
+            </FormField>
+          ) : mode === 'BROWSER' ? (
+            <FormField label={t('Voice profile')}>
+              <p className="cs-caption" style={{ margin: '6px 0 0' }}>
+                {t('Using the candidate’s browser/system voice automatically.')}
+              </p>
+            </FormField>
+          ) : null}
         </div>
 
         {mode === 'OPENAI' && (

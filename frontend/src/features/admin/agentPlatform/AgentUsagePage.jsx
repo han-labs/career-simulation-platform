@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { Bot, Cpu, FileClock, Settings2 } from 'lucide-react'
+import { Fragment, useEffect, useRef, useState } from 'react'
+import { Bot, ChevronDown, ChevronRight, Cpu, FileClock, Settings2 } from 'lucide-react'
 import { apiRequest, getAccountGeneration } from '../../../shared/api/httpClient.js'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
 import Button from '../../../shared/ui/Button.jsx'
@@ -10,10 +10,16 @@ import AiRegionLogsDialog from '../usage/AiRegionLogsDialog.jsx'
 import UsageTrend from '../usage/UsageTrend.jsx'
 import UsageExecutions from '../usage/UsageExecutions.jsx'
 import { money, number } from '../usage/usageFormat.js'
-import { initialFilters, usageRequest, usageUrl } from '../usage/usageDashboard.js'
+import { buildPlatformRegionSummary, groupEnterpriseUsage, initialFilters, usageRequest, usageUrl } from '../usage/usageDashboard.js'
 import '../usage/usageDashboard.css'
 
 const outcomes = { SUCCEEDED: 'Succeeded', FAILED: 'Failed', REFUSED: 'Refused', CANCELLED: 'Cancelled', ACCEPTED: 'Accepted', RUNNING: 'Running' }
+const rangeChoices = [
+  ['24h', 'Last 24 hours'],
+  ['7d', 'Last 7 days'],
+  ['30d', 'Last 30 days'],
+  ['366d', 'Last 366 days'],
+]
 
 export default function AgentUsagePage() {
   const { t, locale } = useI18n()
@@ -21,7 +27,8 @@ export default function AgentUsagePage() {
   const [request, setRequest] = useState(() => usageRequest(initialFilters))
   const [history, setHistory] = useState([null]), [reload, setReload] = useState(0)
   const [data, setData] = useState(null), [options, setOptions] = useState({ agents: [], models: [] })
-  const [regions, setRegions] = useState([]), [enterpriseUsage, setEnterpriseUsage] = useState([]), [regionsError, setRegionsError] = useState('')
+  const [regions, setRegions] = useState([]), [regionServerSummary, setRegionServerSummary] = useState(null), [enterpriseUsage, setEnterpriseUsage] = useState([]), [regionsError, setRegionsError] = useState('')
+  const [expandedEnterprises, setExpandedEnterprises] = useState({})
   const [logsRegion, setLogsRegion] = useState(null), [configRegion, setConfigRegion] = useState(null)
   const [busy, setBusy] = useState(true), [error, setError] = useState('')
   const sequence = useRef(0)
@@ -41,9 +48,11 @@ export default function AgentUsagePage() {
       setError('')
       if (regOutcome.ok) {
         setRegions(Array.isArray(regOutcome.result?.items) ? regOutcome.result.items : [])
+        setRegionServerSummary(regOutcome.result?.summary ?? null)
         setEnterpriseUsage(Array.isArray(regOutcome.result?.enterpriseUsage) ? regOutcome.result.enterpriseUsage : [])
         setRegionsError('')
       } else {
+        setRegionServerSummary(null)
         setEnterpriseUsage([])
         setRegionsError(regOutcome.failure?.message || 'AI functional regions could not be loaded.')
       }
@@ -54,10 +63,22 @@ export default function AgentUsagePage() {
   }, [request, cursor, reload])
   function start() { setBusy(true); setError(''); setData(null) }
   function apply(event) { event.preventDefault(); start(); setHistory([null]); setRequest(usageRequest(filters)) }
+  function selectGlobalRange(nextRange) {
+    const nextFilters = { ...filters, range: nextRange }
+    setFilters(nextFilters)
+    start()
+    setHistory([null])
+    setRequest(usageRequest(nextFilters))
+  }
+  function toggleEnterprise(key) {
+    setExpandedEnterprises(prev => ({ ...prev, [key]: !prev[key] }))
+  }
   function edit(key, value) { setFilters(current => ({ ...current, [key]: value, ...(key === 'provider' ? { model: '' } : {}) })) }
   function page(next) { start(); setHistory(current => next ? [...current, data.nextCursor] : current.slice(0, -1)) }
   const n = value => number(value, locale)
   const summary = data?.summary
+  const platformSummary = buildPlatformRegionSummary(regionServerSummary, regions)
+  const enterpriseGroups = groupEnterpriseUsage(enterpriseUsage)
   const providers = [...new Set(options.models.map(model => model.provider).filter(Boolean))]
   const dirty = Object.keys(initialFilters).some(key => filters[key] !== request[key])
   const date = value => new Intl.DateTimeFormat(locale === 'vi' ? 'vi-VN' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(value))
@@ -75,11 +96,58 @@ export default function AgentUsagePage() {
       {options.truncated && <p className="cs-caption usage-filter-note">{t('Filter choices are limited to 100. Narrow the time range for other choices.')}</p>}
     </form>
   return <section className="cs-ui ai-usage core-flow">
-    <header className="cs-page-header"><div><h1>{t('AI Usage')}</h1><p>{t('Monitor AI request volume, runtime health, latency and cost.')}</p></div></header>
+    <header className="cs-page-header">
+      <div><h1>{t('AI Usage')}</h1><p>{t('Monitor AI request volume, runtime health, latency and cost.')}</p></div>
+      <div className="usage-range-bar" role="group" aria-label={t('Global reporting window')}>
+        {rangeChoices.map(([value, label]) => (
+          <Button
+            key={value}
+            type="button"
+            variant={request.range === value ? 'primary' : 'quiet'}
+            aria-pressed={request.range === value}
+            onClick={() => selectGlobalRange(value)}
+          >
+            {t(label)}
+          </Button>
+        ))}
+      </div>
+    </header>
 
     {busy && <FeedbackPanel kind="loading">{t('Loading AI usage...')}</FeedbackPanel>}
     {error && <FeedbackPanel kind="error" title={t('AI usage unavailable')} action={<Button onClick={() => { start(); setReload(value => value + 1) }}>{t('Retry')}</Button>}>{t(error)}</FeedbackPanel>}
     {!busy && !error && data && <div className="cs-stack">
+      {platformSummary && (
+        <section className="ai-regions-section" aria-label={t('Platform-wide AI metrics (all 5 regions)')}>
+          <div className="ai-regions-header">
+            <div>
+              <h2>{t('Platform-wide AI metrics (all 5 regions)')}</h2>
+              <p className="cs-caption">{t('Combined volume, fallback resilience, tokens, and estimated USD cost across all AI subsystems.')}</p>
+            </div>
+          </div>
+          <dl className="usage-platform-kpis">
+            <div className="cs-surface usage-kpi">
+              <dt>{t('Total AI requests')}</dt>
+              <dd className="usage-kpi-value">{n(platformSummary.totalRequests)}</dd>
+            </div>
+            <div className="cs-surface usage-kpi">
+              <dt>{t('Succeeded / Fallback / Failed')}</dt>
+              <dd className="usage-kpi-value">{n(platformSummary.succeeded)} / {n(platformSummary.fallback)} / {n(platformSummary.failed)}</dd>
+            </div>
+            <div className="cs-surface usage-kpi">
+              <dt>{t('Total tokens')}</dt>
+              <dd className="usage-kpi-value">{n(platformSummary.totalTokens)}</dd>
+            </div>
+            <div className="cs-surface usage-kpi">
+              <dt>{t('Estimated Cost')}</dt>
+              <dd className="usage-kpi-value">{platformSummary.estimatedCostUsd == null ? '—' : money(platformSummary.estimatedCostUsd, locale, t)}</dd>
+            </div>
+            <div className="cs-surface usage-kpi">
+              <dt>{t('Avg latency')}</dt>
+              <dd className="usage-kpi-value">{platformSummary.avgLatencyMs == null ? '—' : `${n(platformSummary.avgLatencyMs)} ms`}</dd>
+            </div>
+          </dl>
+        </section>
+      )}
       <section className="ai-regions-section" aria-labelledby="ai-regions-heading">
         <div className="ai-regions-header">
           <div>
@@ -136,6 +204,14 @@ export default function AgentUsagePage() {
                       <dt>{t('Avg latency')}</dt>
                       <dd>{region.avgLatencyMs != null ? `${n(region.avgLatencyMs)} ms` : '—'}</dd>
                     </div>
+                    <div>
+                      <dt>{t('Total tokens')}</dt>
+                      <dd>{n(region.totalTokens ?? 0)}</dd>
+                    </div>
+                    <div>
+                      <dt>{t('Estimated Cost')}</dt>
+                      <dd>{region.estimatedCostUsd == null ? '—' : money(region.estimatedCostUsd, locale, t)}</dd>
+                    </div>
                   </dl>
 
                   <div className="ai-region-card-actions">
@@ -161,7 +237,7 @@ export default function AgentUsagePage() {
             </p>
           </div>
         </div>
-        {enterpriseUsage.length > 0 ? (
+        {enterpriseGroups.length > 0 ? (
           <div className="ai-region-logs-scroll">
             <table className="cs-table ai-enterprise-usage-table">
               <thead>
@@ -176,23 +252,55 @@ export default function AgentUsagePage() {
                 </tr>
               </thead>
               <tbody>
-                {enterpriseUsage.map((row, idx) => (
-                  <tr key={`${row.enterpriseId ?? 'ent'}-${row.regionKey ?? idx}`}>
-                    <th scope="row">
-                      {row.enterpriseName || (row.enterpriseId != null ? `#${row.enterpriseId}` : t('Unknown enterprise'))}
-                    </th>
-                    <td>
-                      <span className="ai-region-meta-chip">{row.regionKey || '—'}</span>
-                    </td>
-                    <td className="ai-usage-num">{n(row.totalRequests ?? 0)}</td>
-                    <td className="ai-usage-num">{n(row.aiRequests ?? 0)}</td>
-                    <td className="ai-usage-num">{n(row.fallbackRequests ?? 0)}</td>
-                    <td className="ai-usage-num">{n(row.totalTokens ?? 0)}</td>
-                    <td className="ai-usage-num">
-                      {row.estimatedCostUsd == null ? '—' : money(row.estimatedCostUsd, locale, t)}
-                    </td>
-                  </tr>
-                ))}
+                {enterpriseGroups.map(group => {
+                  const isExpanded = Boolean(expandedEnterprises[group.key])
+                  return (
+                    <Fragment key={group.key}>
+                      <tr className="ai-enterprise-summary-row">
+                        <th scope="row">
+                          <button
+                            type="button"
+                            className="ai-enterprise-expand-btn"
+                            aria-expanded={isExpanded}
+                            onClick={() => toggleEnterprise(group.key)}
+                          >
+                            {isExpanded ? <ChevronDown size={15} aria-hidden="true" /> : <ChevronRight size={15} aria-hidden="true" />}
+                            <span>{group.enterpriseName || (group.enterpriseId != null ? `#${group.enterpriseId}` : t('Unknown enterprise'))}</span>
+                          </button>
+                        </th>
+                        <td>
+                          <span className="ai-region-meta-chip">
+                            {group.regions.length === 1
+                              ? (group.regions[0].regionKey || '—')
+                              : `${group.regions.length} ${t('regions')}`}
+                          </span>
+                        </td>
+                        <td className="ai-usage-num">{n(group.totalRequests)}</td>
+                        <td className="ai-usage-num">{n(group.aiRequests)}</td>
+                        <td className="ai-usage-num">{n(group.fallbackRequests)}</td>
+                        <td className="ai-usage-num">{n(group.totalTokens)}</td>
+                        <td className="ai-usage-num">
+                          {group.estimatedCostUsd == null ? '—' : money(group.estimatedCostUsd, locale, t)}
+                        </td>
+                      </tr>
+                      {isExpanded && group.regions.map((row, idx) => (
+                        <tr key={`${group.key}-${row.regionKey ?? idx}`} className="ai-enterprise-detail-row">
+                          <td className="ai-enterprise-detail-indent">{t('Region breakdown')}</td>
+                          <td>
+                            <span className="ai-region-meta-chip">{row.regionKey || '—'}</span>
+                          </td>
+                          <td className="ai-usage-num">{n(row.totalRequests ?? 0)}</td>
+                          <td className="ai-usage-num">{n(row.aiRequests ?? 0)}</td>
+                          <td className="ai-usage-num">{n(row.fallbackRequests ?? 0)}</td>
+                          <td className="ai-usage-num">{n(row.totalTokens ?? 0)}</td>
+                          <td className="ai-usage-num">
+                            {row.estimatedCostUsd == null ? '—' : money(row.estimatedCostUsd, locale, t)}
+                          </td>
+                        </tr>
+                      ))}
+                    </Fragment>
+                  )
+                })}
               </tbody>
             </table>
           </div>

@@ -50,9 +50,21 @@ export function OriginalWorkBlocks({ originalWorkSample = [], quizAnswers = [], 
                     const safeHref = sanitizeHttpUrl(deliv.contentUrl)
                     return (
                       <div key={`${delivName}-${dIdx}`} className="evidence-deliverable-block">
-                        <span className="evidence-deliverable-label">
-                          {delivName} · {deliv.format}
-                        </span>
+                        <div className="evidence-deliverable-head">
+                          <span className="evidence-deliverable-label">
+                            {delivName} · {deliv.format}
+                          </span>
+                          {deliv.inspectionStatus === 'EXTRACTED_TEXT' && (
+                            <span className="evidence-inspection-badge evidence-inspection-badge--extracted">
+                              {t('AI Read (Text/PDF)')}
+                            </span>
+                          )}
+                          {deliv.inspectionStatus === 'BINARY_MANUAL_REVIEW' && (
+                            <span className="evidence-inspection-badge evidence-inspection-badge--manual">
+                              {t('Binary File — Manual HR Review')}
+                            </span>
+                          )}
+                        </div>
                         {deliv.contentText && (
                           <pre className="evidence-verbatim-text">{deliv.contentText}</pre>
                         )}
