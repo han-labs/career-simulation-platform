@@ -74,7 +74,27 @@ public final class ApplicationEvaluationContracts {
             String contentUrl,
             String fileAssetId,
             String fileName,
-            String mimeType) {}
+            String mimeType,
+            String inspectionStatus) {
+        public DeliverableEvidence(
+                String definitionName,
+                String format,
+                String contentText,
+                String contentUrl,
+                String fileAssetId,
+                String fileName,
+                String mimeType) {
+            this(
+                    definitionName,
+                    format,
+                    contentText,
+                    contentUrl,
+                    fileAssetId,
+                    fileName,
+                    mimeType,
+                    null);
+        }
+    }
 
     public record SubmittedTaskEvidence(
             String taskId,

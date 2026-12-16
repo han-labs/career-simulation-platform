@@ -17,6 +17,7 @@ import edu.hcmute.careersim.guidance.agent.dao.AdminAiFeatureRegionDao.RegionSta
 import edu.hcmute.careersim.guidance.agent.dto.AdminAiRegionContracts.*;
 import edu.hcmute.careersim.guidance.agent.service.AdminAiFeatureRegionService;
 import edu.hcmute.careersim.identity.access.ActorAccess;
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -95,17 +96,25 @@ public class AdminAiFeatureRegionServiceImpl
                                                 stats.getOrDefault(
                                                         row.regionKey(), RegionStats.empty())))
                         .toList();
-        return new RegionListResponse(normalizedRange, items, dao.aggregateEnterpriseUsage(since));
+        GlobalRegionSummary summary = summarizeGlobal(items);
+        return new RegionListResponse(
+                normalizedRange, items, dao.aggregateEnterpriseUsage(since), summary);
     }
 
     @Override
     @Transactional(readOnly = true)
     public RegionLogsResponse regionLogs(long actor, String regionKey, int limit) {
+        return regionLogs(actor, regionKey, limit, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public RegionLogsResponse regionLogs(long actor, String regionKey, int limit, String outcome) {
         requireAdmin(actor, false);
         ConfigRow row = requireRegion(regionKey);
         int boundedLimit = Math.max(1, Math.min(limit, 100));
         return new RegionLogsResponse(
-                row.regionKey(), dao.logsForRegion(row.regionKey(), boundedLimit));
+                row.regionKey(), dao.logsForRegion(row.regionKey(), boundedLimit, outcome));
     }
 
     @Override
@@ -341,6 +350,39 @@ public class AdminAiFeatureRegionServiceImpl
         }
     }
 
+    private static GlobalRegionSummary summarizeGlobal(List<RegionSummary> items) {
+        long totalRequests = 0L;
+        long succeeded = 0L;
+        long fallback = 0L;
+        long failed = 0L;
+        long weightedLatencySum = 0L;
+        long totalTokens = 0L;
+        BigDecimal estimatedCostUsd = BigDecimal.ZERO;
+        for (RegionSummary item : items) {
+            totalRequests += item.requests();
+            succeeded += item.succeeded();
+            fallback += item.fallback();
+            failed += item.failed();
+            weightedLatencySum += item.avgLatencyMs() * item.requests();
+            totalTokens += item.totalTokens();
+            if (item.estimatedCostUsd() != null) {
+                estimatedCostUsd = estimatedCostUsd.add(item.estimatedCostUsd());
+            }
+        }
+        long avgLatencyMs =
+                totalRequests == 0L
+                        ? 0L
+                        : Math.round((double) weightedLatencySum / (double) totalRequests);
+        return new GlobalRegionSummary(
+                totalRequests,
+                succeeded,
+                fallback,
+                failed,
+                avgLatencyMs,
+                totalTokens,
+                estimatedCostUsd);
+    }
+
     private static RegionSummary toSummary(ConfigRow row, RegionStats stats) {
         return new RegionSummary(
                 row.regionKey(),
@@ -359,7 +401,9 @@ public class AdminAiFeatureRegionServiceImpl
                 stats.failed(),
                 stats.avgLatencyMs(),
                 stats.lastUsedAt(),
-                row.updatedAt());
+                row.updatedAt(),
+                stats.totalTokens(),
+                stats.estimatedCostUsd() == null ? BigDecimal.ZERO : stats.estimatedCostUsd());
     }
 
     private static String normalizeRange(String raw) {

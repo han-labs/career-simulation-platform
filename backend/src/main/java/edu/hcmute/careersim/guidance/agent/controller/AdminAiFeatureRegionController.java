@@ -28,9 +28,14 @@ public class AdminAiFeatureRegionController {
     public ApiResponse<RegionLogsResponse> regionLogs(
             Principal principal,
             @PathVariable String regionKey,
-            @RequestParam(defaultValue = "25") int limit) {
-        return ApiResponse.success(
-                service.regionLogs(actors.admin(principal).id(), regionKey, limit));
+            @RequestParam(defaultValue = "25") int limit,
+            @RequestParam(required = false) String outcome) {
+        long adminId = actors.admin(principal).id();
+        RegionLogsResponse response =
+                (outcome == null || outcome.isBlank())
+                        ? service.regionLogs(adminId, regionKey, limit)
+                        : service.regionLogs(adminId, regionKey, limit, outcome);
+        return ApiResponse.success(response);
     }
 
     @PutMapping("/{regionKey}/config")

@@ -466,6 +466,15 @@ public class EnrollmentServiceImpl implements EnrollmentService, ParticipationEv
                 .toList();
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<Enrollment> listRecent(long actor, int limit) {
+        ActorAccess.requireRole(actors.requireId(actor), "STUDENT");
+        return dao.listRecent(actor, Math.max(1, Math.min(limit, 50))).stream()
+                .map(id -> read(actor, id))
+                .toList();
+    }
+
     @Transactional(readOnly = true)
     public List<Participation> readOwned(long actor, int limit) {
         ActorAccess.requireRole(actors.requireId(actor), "STUDENT");

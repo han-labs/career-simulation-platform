@@ -340,4 +340,76 @@ class ApplicationEvaluationAiAdapterTest {
         assertThat(logged.get(0).enterpriseId()).isEqualTo(42L);
         assertThat(logged.get(0).provenance()).isEqualTo("FALLBACK");
     }
+
+    @Test
+    void draftFeedbackIncorporatesPersistedRubricStrengthsGapsAndWorkTakeaway() {
+        var adapter =
+                new ApplicationEvaluationAiAdapter(
+                        objectMapper,
+                        RestClient.builder().baseUrl("https://example.invalid").build(),
+                        "disabled",
+                        "",
+                        "gemini-2.5-flash");
+        var eval =
+                new edu.hcmute.careersim.simulation.dto.ApplicationEvaluationContracts
+                        .ApplicationEvaluation(
+                        "88",
+                        85,
+                        new edu.hcmute.careersim.simulation.dto.ApplicationEvaluationContracts
+                                .CvMatchBreakdown(List.of("Java"), List.of()),
+                        List.of("Submitted backend API"),
+                        List.of(
+                                new edu.hcmute.careersim.simulation.dto
+                                        .ApplicationEvaluationContracts.RubricAssessmentItem(
+                                        "API Error Handling",
+                                        50,
+                                        "9/10",
+                                        "Used RFC7807 ProblemDetail",
+                                        null,
+                                        9,
+                                        "STRONG",
+                                        "Consistent HTTP status mapping"),
+                                new edu.hcmute.careersim.simulation.dto
+                                        .ApplicationEvaluationContracts.RubricAssessmentItem(
+                                        "Caching Strategy",
+                                        50,
+                                        "5/10",
+                                        null,
+                                        "Missing Redis TTL invalidation details",
+                                        5,
+                                        "PARTIAL",
+                                        null)),
+                        List.of("Walk through idempotency"),
+                        null,
+                        "PENDING",
+                        null,
+                        "AI",
+                        java.time.Instant.now(),
+                        "HIGH_FIT",
+                        "Strong backend candidate",
+                        "Strong transactional idempotency implementation",
+                        null,
+                        List.of(),
+                        List.of(),
+                        true,
+                        "cv.pdf",
+                        null,
+                        null);
+
+        String shortlistedDraft = adapter.draftFeedback("Backend Engineer", "SHORTLISTED", eval);
+        assertThat(shortlistedDraft)
+                .contains("invite you to an interview")
+                .contains("API Error Handling")
+                .contains("Consistent HTTP status mapping")
+                .contains("Strong transactional idempotency implementation")
+                .contains("Caching Strategy")
+                .contains("Missing Redis TTL invalidation details");
+
+        String rejectedDraft = adapter.draftFeedback("Backend Engineer", "NOT_SUITABLE", eval);
+        assertThat(rejectedDraft)
+                .contains("moving forward with other candidates")
+                .contains("API Error Handling")
+                .contains("Caching Strategy")
+                .contains("Missing Redis TTL invalidation details");
+    }
 }

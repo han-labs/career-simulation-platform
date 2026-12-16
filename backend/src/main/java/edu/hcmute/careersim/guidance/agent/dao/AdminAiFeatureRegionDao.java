@@ -2,13 +2,16 @@ package edu.hcmute.careersim.guidance.agent.dao;
 
 import edu.hcmute.careersim.common.ai.AiRegionKey;
 import edu.hcmute.careersim.common.ai.AiRegionUsageRecord;
+import edu.hcmute.careersim.common.value.CoreValues;
 import edu.hcmute.careersim.guidance.agent.dto.AdminAiRegionContracts.EnterpriseRegionUsage;
 import edu.hcmute.careersim.guidance.agent.dto.AdminAiRegionContracts.RegionLogEntry;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -42,32 +45,71 @@ public class AdminAiFeatureRegionDao {
             long fallback,
             long failed,
             long avgLatencyMs,
-            Instant lastUsedAt) {
+            Instant lastUsedAt,
+            long totalTokens,
+            BigDecimal estimatedCostUsd) {
+        public RegionStats(
+                long requests,
+                long succeeded,
+                long fallback,
+                long failed,
+                long avgLatencyMs,
+                Instant lastUsedAt) {
+            this(
+                    requests,
+                    succeeded,
+                    fallback,
+                    failed,
+                    avgLatencyMs,
+                    lastUsedAt,
+                    0L,
+                    BigDecimal.ZERO);
+        }
+
         public static RegionStats empty() {
-            return new RegionStats(0L, 0L, 0L, 0L, 0L, null);
+            return new RegionStats(0L, 0L, 0L, 0L, 0L, null, 0L, BigDecimal.ZERO);
         }
 
         public RegionStats mergeWith(RegionStats other) {
-            if (other == null || other.requests() == 0L) return this;
-            if (this.requests == 0L) return other;
+            if (other == null
+                    || (other.requests() == 0L
+                            && other.totalTokens() == 0L
+                            && (other.estimatedCostUsd() == null
+                                    || other.estimatedCostUsd().signum() == 0))) {
+                return this;
+            }
+            if (this.requests == 0L
+                    && this.totalTokens == 0L
+                    && (this.estimatedCostUsd == null || this.estimatedCostUsd.signum() == 0)) {
+                return other;
+            }
             long totalReqs = this.requests + other.requests();
             long combinedLatency =
-                    Math.round(
-                            ((this.avgLatencyMs * (double) this.requests)
-                                            + (other.avgLatencyMs() * (double) other.requests()))
-                                    / totalReqs);
+                    totalReqs == 0L
+                            ? 0L
+                            : Math.round(
+                                    ((this.avgLatencyMs * (double) this.requests)
+                                                    + (other.avgLatencyMs()
+                                                            * (double) other.requests()))
+                                            / totalReqs);
             Instant latest = this.lastUsedAt;
             if (latest == null
                     || (other.lastUsedAt() != null && other.lastUsedAt().isAfter(latest))) {
                 latest = other.lastUsedAt();
             }
+            BigDecimal leftCost =
+                    this.estimatedCostUsd == null ? BigDecimal.ZERO : this.estimatedCostUsd;
+            BigDecimal rightCost =
+                    other.estimatedCostUsd() == null ? BigDecimal.ZERO : other.estimatedCostUsd();
             return new RegionStats(
                     totalReqs,
                     this.succeeded + other.succeeded(),
                     this.fallback + other.fallback(),
                     this.failed + other.failed(),
                     combinedLatency,
-                    latest);
+                    latest,
+                    this.totalTokens + other.totalTokens(),
+                    leftCost.add(rightCost));
         }
     }
 
@@ -213,13 +255,16 @@ public class AdminAiFeatureRegionDao {
                        count(*) FILTER (WHERE outcome = 'FALLBACK') AS fallback,
                        count(*) FILTER (WHERE outcome IN ('FAILED', 'REFUSED')) AS failed,
                        COALESCE(round(avg(latency_ms) FILTER (WHERE latency_ms IS NOT NULL))::bigint, 0) AS avg_latency,
-                       max(created_at) AS last_used_at
+                       max(created_at) AS last_used_at,
+                       COALESCE(sum(COALESCE(prompt_tokens, 0) + COALESCE(completion_tokens, 0)), 0)::bigint AS total_tokens,
+                       COALESCE(sum(estimated_cost_usd), 0)::numeric(12,6) AS estimated_cost_usd
                 FROM public.ai_feature_usage_log
                 WHERE created_at >= ?
                 GROUP BY region_key
                 """,
                 rs -> {
                     Timestamp last = rs.getTimestamp("last_used_at");
+                    BigDecimal cost = rs.getBigDecimal("estimated_cost_usd");
                     stats.put(
                             rs.getString("region_key"),
                             new RegionStats(
@@ -228,7 +273,9 @@ public class AdminAiFeatureRegionDao {
                                     rs.getLong("fallback"),
                                     rs.getLong("failed"),
                                     rs.getLong("avg_latency"),
-                                    last == null ? null : last.toInstant()));
+                                    last == null ? null : last.toInstant(),
+                                    rs.getLong("total_tokens"),
+                                    cost == null ? BigDecimal.ZERO : cost));
                 },
                 sinceTs);
 
@@ -239,23 +286,31 @@ public class AdminAiFeatureRegionDao {
                                count(*) FILTER (WHERE status = 'SUCCEEDED') AS succeeded,
                                count(*) FILTER (WHERE status IN ('FAILED', 'REFUSED')) AS failed,
                                COALESCE(round(avg(latency_ms) FILTER (WHERE latency_ms IS NOT NULL))::bigint, 0) AS avg_latency,
-                               max(started_at) AS last_used_at
+                               max(started_at) AS last_used_at,
+                               COALESCE(sum(COALESCE(input_tokens, 0) + COALESCE(output_tokens, 0)), 0)::bigint AS total_tokens,
+                               COALESCE(sum(estimated_cost), 0)::numeric(12,6) AS estimated_cost_usd
                         FROM public.agent_execution
                         WHERE started_at >= ?
                         """,
                         (rs, n) -> {
                             Timestamp last = rs.getTimestamp("last_used_at");
+                            BigDecimal cost = rs.getBigDecimal("estimated_cost_usd");
                             return new RegionStats(
                                     rs.getLong("requests"),
                                     rs.getLong("succeeded"),
                                     0L,
                                     rs.getLong("failed"),
                                     rs.getLong("avg_latency"),
-                                    last == null ? null : last.toInstant());
+                                    last == null ? null : last.toInstant(),
+                                    rs.getLong("total_tokens"),
+                                    cost == null ? BigDecimal.ZERO : cost);
                         },
                         sinceTs);
         if (agentExecStats != null) {
-            stats.put(AiRegionKey.JOBI_AGENT, agentExecStats);
+            stats.put(
+                    AiRegionKey.JOBI_AGENT,
+                    stats.getOrDefault(AiRegionKey.JOBI_AGENT, RegionStats.empty())
+                            .mergeWith(agentExecStats));
         }
 
         RegionStats hrLogStats =
@@ -321,87 +376,149 @@ public class AdminAiFeatureRegionDao {
     }
 
     public List<RegionLogEntry> logsForRegion(String regionKey, int limit) {
+        return logsForRegion(regionKey, limit, null);
+    }
+
+    public List<RegionLogEntry> logsForRegion(String regionKey, int limit, String outcome) {
+        String outcomeFilter = normalizeOutcomeFilter(outcome);
         if (AiRegionKey.JOBI_AGENT.equals(regionKey)) {
-            return jdbc.query(
-                    """
-                    SELECT id::text AS id,
-                           'JOBI_AGENT' AS region_key,
-                           CASE
-                               WHEN position('/' IN COALESCE(model_key, '')) > 0
-                               THEN split_part(model_key, '/', 1)
-                               ELSE 'AGENT_BUILDER'
-                           END AS provider,
-                           COALESCE(model_key, 'Agent Builder Managed') AS model_name,
-                           CASE
-                               WHEN status IN ('SUCCEEDED', 'REFUSED', 'FAILED') THEN status
-                               ELSE 'FAILED'
-                           END AS outcome,
-                           latency_ms::integer AS latency_ms,
-                           CASE
-                               WHEN session_id IS NOT NULL THEN 'session:' || session_id::text
-                               ELSE 'exec:' || id::text
-                           END AS reference_id,
-                           execution_mode || ' · ' || task_type ||
-                               COALESCE(' (' || refusal_or_error_code || ')', '') AS summary,
-                           started_at AS created_at
-                    FROM public.agent_execution
-                    ORDER BY started_at DESC
-                    LIMIT ?
-                    """,
-                    (rs, n) -> mapLogEntry(rs),
-                    limit);
+            StringBuilder sql =
+                    new StringBuilder(
+                            """
+                            SELECT id, region_key, provider, model_name, outcome,
+                                   latency_ms, reference_id, summary, created_at
+                            FROM (
+                                SELECT id::text AS id,
+                                       'JOBI_AGENT' AS region_key,
+                                       CASE
+                                           WHEN position('/' IN COALESCE(model_key, '')) > 0
+                                           THEN split_part(model_key, '/', 1)
+                                           ELSE 'AGENT_BUILDER'
+                                       END AS provider,
+                                       COALESCE(model_key, 'Agent Builder Managed') AS model_name,
+                                       CASE
+                                           WHEN status IN ('SUCCEEDED', 'REFUSED', 'FAILED') THEN status
+                                           ELSE 'FAILED'
+                                       END AS outcome,
+                                       latency_ms::integer AS latency_ms,
+                                       CASE
+                                           WHEN session_id IS NOT NULL THEN 'session:' || session_id::text
+                                           ELSE 'exec:' || id::text
+                                       END AS reference_id,
+                                       execution_mode || ' · ' || task_type ||
+                                           COALESCE(' (' || refusal_or_error_code || ')', '') AS summary,
+                                       started_at AS created_at
+                                FROM public.agent_execution
+                            ) agent_logs
+                            """);
+            List<Object> params = new ArrayList<>();
+            if (outcomeFilter != null) {
+                sql.append(" WHERE outcome = ? ");
+                params.add(outcomeFilter);
+            }
+            sql.append(" ORDER BY created_at DESC LIMIT ? ");
+            params.add(limit);
+            return jdbc.query(sql.toString(), (rs, n) -> mapLogEntry(rs), params.toArray());
         }
 
         if (AiRegionKey.HR_FIT_EVALUATION.equals(regionKey)) {
-            return jdbc.query(
-                    """
-                    SELECT id, region_key, provider, model_name, outcome,
-                           latency_ms, reference_id, summary, created_at
-                    FROM (
-                        SELECT id::text AS id,
-                               region_key,
-                               COALESCE(provider, '') AS provider,
-                               COALESCE(model_name, '') AS model_name,
-                               outcome,
-                               latency_ms,
-                               reference_id,
-                               COALESCE(summary, '') AS summary,
-                               created_at
-                        FROM public.ai_feature_usage_log
-                        WHERE region_key = 'HR_FIT_EVALUATION'
-                        UNION ALL
-                        SELECT 'eval-' || e.id::text AS id,
-                               'HR_FIT_EVALUATION' AS region_key,
-                               CASE WHEN e.provenance = 'AI' THEN 'GEMINI' ELSE 'FALLBACK' END AS provider,
-                               CASE WHEN e.provenance = 'AI' THEN 'gemini-2.5-flash' ELSE 'deterministic-rubric-v2' END AS model_name,
-                               CASE WHEN e.provenance = 'AI' THEN 'SUCCEEDED' ELSE 'FALLBACK' END AS outcome,
-                               NULL::integer AS latency_ms,
-                               'enrollment:' || e.enrollment_id::text AS reference_id,
-                               '3-pillar fit evaluation' ||
-                                   CASE WHEN e.cv_match_percent IS NOT NULL
-                                        THEN ' (CV match ' || e.cv_match_percent || '%)'
-                                        ELSE ''
-                                   END AS summary,
-                               e.updated_at AS created_at
-                        FROM public.application_ai_evaluation e
-                        WHERE NOT EXISTS (
-                            SELECT 1 FROM public.ai_feature_usage_log u
-                            WHERE u.region_key = 'HR_FIT_EVALUATION'
-                              AND u.reference_id = 'enrollment:' || e.enrollment_id::text
-                        )
-                    ) combined
-                    ORDER BY created_at DESC
-                    LIMIT ?
-                    """,
-                    (rs, n) -> mapLogEntry(rs), limit);
+            StringBuilder sql =
+                    new StringBuilder(
+                            """
+                            SELECT id, region_key, provider, model_name, outcome,
+                                   latency_ms, reference_id, summary, created_at
+                            FROM (
+                                SELECT id::text AS id,
+                                       region_key,
+                                       COALESCE(provider, '') AS provider,
+                                       COALESCE(model_name, '') AS model_name,
+                                       outcome,
+                                       latency_ms,
+                                       reference_id,
+                                       COALESCE(summary, '') AS summary,
+                                       created_at
+                                FROM public.ai_feature_usage_log
+                                WHERE region_key = 'HR_FIT_EVALUATION'
+                                UNION ALL
+                                SELECT 'eval-' || e.id::text AS id,
+                                       'HR_FIT_EVALUATION' AS region_key,
+                                       CASE WHEN e.provenance = 'AI' THEN 'GEMINI' ELSE 'FALLBACK' END AS provider,
+                                       CASE WHEN e.provenance = 'AI' THEN 'gemini-2.5-flash' ELSE 'deterministic-rubric-v2' END AS model_name,
+                                       CASE WHEN e.provenance = 'AI' THEN 'SUCCEEDED' ELSE 'FALLBACK' END AS outcome,
+                                       NULL::integer AS latency_ms,
+                                       'enrollment:' || e.enrollment_id::text AS reference_id,
+                                       '3-pillar fit evaluation' ||
+                                           CASE WHEN e.cv_match_percent IS NOT NULL
+                                                THEN ' (CV match ' || e.cv_match_percent || '%)'
+                                                ELSE ''
+                                           END AS summary,
+                                       e.updated_at AS created_at
+                                FROM public.application_ai_evaluation e
+                                WHERE NOT EXISTS (
+                                    SELECT 1 FROM public.ai_feature_usage_log u
+                                    WHERE u.region_key = 'HR_FIT_EVALUATION'
+                                      AND u.reference_id = 'enrollment:' || e.enrollment_id::text
+                                )
+                            ) combined
+                            """);
+            List<Object> params = new ArrayList<>();
+            if (outcomeFilter != null) {
+                sql.append(" WHERE outcome = ? ");
+                params.add(outcomeFilter);
+            }
+            sql.append(" ORDER BY created_at DESC LIMIT ? ");
+            params.add(limit);
+            return jdbc.query(sql.toString(), (rs, n) -> mapLogEntry(rs), params.toArray());
         }
 
         if (AiRegionKey.CAREER_GUIDANCE.equals(regionKey)) {
-            return jdbc.query(
-                    """
-                    SELECT id, region_key, provider, model_name, outcome,
-                           latency_ms, reference_id, summary, created_at
-                    FROM (
+            StringBuilder sql =
+                    new StringBuilder(
+                            """
+                            SELECT id, region_key, provider, model_name, outcome,
+                                   latency_ms, reference_id, summary, created_at
+                            FROM (
+                                SELECT id::text AS id,
+                                       region_key,
+                                       COALESCE(provider, '') AS provider,
+                                       COALESCE(model_name, '') AS model_name,
+                                       outcome,
+                                       latency_ms,
+                                       reference_id,
+                                       COALESCE(summary, '') AS summary,
+                                       created_at
+                                FROM public.ai_feature_usage_log
+                                WHERE region_key = 'CAREER_GUIDANCE'
+                                UNION ALL
+                                SELECT 'rep-' || g.id::text AS id,
+                                       'CAREER_GUIDANCE' AS region_key,
+                                       g.source AS provider,
+                                       COALESCE(g.model_name, 'standard-policy') AS model_name,
+                                       CASE
+                                           WHEN g.source = 'AI' AND g.status = 'READY' THEN 'SUCCEEDED'
+                                           WHEN g.status = 'FAILED' THEN 'FAILED'
+                                           ELSE 'FALLBACK'
+                                       END AS outcome,
+                                       NULLIF(to_jsonb(g)->>'generation_ms', '')::integer AS latency_ms,
+                                       COALESCE('assess:' || g.assessment_attempt_id::text, 'sim:' || g.simulation_attempt_id::text) AS reference_id,
+                                       COALESCE(to_jsonb(g)->>'action_type', 'CAREER_GUIDANCE') AS summary,
+                                       g.created_at AS created_at
+                                FROM public.guidance_reports g
+                            ) combined
+                            """);
+            List<Object> params = new ArrayList<>();
+            if (outcomeFilter != null) {
+                sql.append(" WHERE outcome = ? ");
+                params.add(outcomeFilter);
+            }
+            sql.append(" ORDER BY created_at DESC LIMIT ? ");
+            params.add(limit);
+            return jdbc.query(sql.toString(), (rs, n) -> mapLogEntry(rs), params.toArray());
+        }
+
+        StringBuilder sql =
+                new StringBuilder(
+                        """
                         SELECT id::text AS id,
                                region_key,
                                COALESCE(provider, '') AS provider,
@@ -412,49 +529,32 @@ public class AdminAiFeatureRegionDao {
                                COALESCE(summary, '') AS summary,
                                created_at
                         FROM public.ai_feature_usage_log
-                        WHERE region_key = 'CAREER_GUIDANCE'
-                        UNION ALL
-                        SELECT 'rep-' || g.id::text AS id,
-                               'CAREER_GUIDANCE' AS region_key,
-                               g.source AS provider,
-                               COALESCE(g.model_name, 'standard-policy') AS model_name,
-                               CASE
-                                   WHEN g.source = 'AI' AND g.status = 'READY' THEN 'SUCCEEDED'
-                                   WHEN g.status = 'FAILED' THEN 'FAILED'
-                                   ELSE 'FALLBACK'
-                               END AS outcome,
-                               NULLIF(to_jsonb(g)->>'generation_ms', '')::integer AS latency_ms,
-                               COALESCE('assess:' || g.assessment_attempt_id::text, 'sim:' || g.simulation_attempt_id::text) AS reference_id,
-                               COALESCE(to_jsonb(g)->>'action_type', 'CAREER_GUIDANCE') AS summary,
-                               g.created_at AS created_at
-                        FROM public.guidance_reports g
-                    ) combined
-                    ORDER BY created_at DESC
-                    LIMIT ?
-                    """,
-                    (rs, n) -> mapLogEntry(rs),
-                    limit);
+                        WHERE region_key = ?
+                        """);
+        List<Object> params = new ArrayList<>();
+        params.add(regionKey);
+        if (outcomeFilter != null) {
+            sql.append(" AND outcome = ? ");
+            params.add(outcomeFilter);
         }
+        sql.append(" ORDER BY created_at DESC, id DESC LIMIT ? ");
+        params.add(limit);
+        return jdbc.query(sql.toString(), (rs, n) -> mapLogEntry(rs), params.toArray());
+    }
 
-        return jdbc.query(
-                """
-                SELECT id::text AS id,
-                       region_key,
-                       COALESCE(provider, '') AS provider,
-                       COALESCE(model_name, '') AS model_name,
-                       outcome,
-                       latency_ms,
-                       reference_id,
-                       COALESCE(summary, '') AS summary,
-                       created_at
-                FROM public.ai_feature_usage_log
-                WHERE region_key = ?
-                ORDER BY created_at DESC, id DESC
-                LIMIT ?
-                """,
-                (rs, n) -> mapLogEntry(rs),
-                regionKey,
-                limit);
+    private static String normalizeOutcomeFilter(String outcome) {
+        if (outcome == null || outcome.isBlank()) {
+            return null;
+        }
+        String normalized = outcome.trim().toUpperCase(Locale.ROOT);
+        if ("ALL".equals(normalized)) {
+            return null;
+        }
+        if (!ALLOWED_OUTCOMES.contains(normalized)) {
+            CoreValues.invalid(
+                    "Unsupported outcome filter; expected SUCCEEDED, FALLBACK, FAILED, REFUSED, or ALL.");
+        }
+        return normalized;
     }
 
     private static ConfigRow mapConfig(java.sql.ResultSet rs) throws java.sql.SQLException {

@@ -55,6 +55,16 @@ public interface JobiVoiceService {
     String transcribe(
             long student, UUID session, String provider, String contentType, InputStream audio);
 
+    default String adminTranscribe(
+            long admin,
+            String provider,
+            String model,
+            String apiKey,
+            String contentType,
+            InputStream audio) {
+        return checkSample();
+    }
+
     String checkSample();
 
     void checkKey(VoiceProvider provider, String model, String apiKey);

@@ -30,7 +30,49 @@ public final class AdminAiRegionContracts {
             long failed,
             long avgLatencyMs,
             Instant lastUsedAt,
-            Instant updatedAt) {}
+            Instant updatedAt,
+            long totalTokens,
+            BigDecimal estimatedCostUsd) {
+        public RegionSummary(
+                String regionKey,
+                String displayName,
+                String description,
+                String provider,
+                String modelName,
+                String baseUrl,
+                boolean enabled,
+                boolean hasApiKey,
+                int timeoutMs,
+                String managedBy,
+                long requests,
+                long succeeded,
+                long fallback,
+                long failed,
+                long avgLatencyMs,
+                Instant lastUsedAt,
+                Instant updatedAt) {
+            this(
+                    regionKey,
+                    displayName,
+                    description,
+                    provider,
+                    modelName,
+                    baseUrl,
+                    enabled,
+                    hasApiKey,
+                    timeoutMs,
+                    managedBy,
+                    requests,
+                    succeeded,
+                    fallback,
+                    failed,
+                    avgLatencyMs,
+                    lastUsedAt,
+                    updatedAt,
+                    0L,
+                    BigDecimal.ZERO);
+        }
+    }
 
     public record EnterpriseRegionUsage(
             String enterpriseId,
@@ -42,10 +84,33 @@ public final class AdminAiRegionContracts {
             long totalTokens,
             BigDecimal estimatedCostUsd) {}
 
+    public record GlobalRegionSummary(
+            long totalRequests,
+            long succeeded,
+            long fallback,
+            long failed,
+            long avgLatencyMs,
+            long totalTokens,
+            BigDecimal estimatedCostUsd) {
+        public static GlobalRegionSummary empty() {
+            return new GlobalRegionSummary(0L, 0L, 0L, 0L, 0L, 0L, BigDecimal.ZERO);
+        }
+    }
+
     public record RegionListResponse(
-            String range, List<RegionSummary> items, List<EnterpriseRegionUsage> enterpriseUsage) {
+            String range,
+            List<RegionSummary> items,
+            List<EnterpriseRegionUsage> enterpriseUsage,
+            GlobalRegionSummary summary) {
         public RegionListResponse(String range, List<RegionSummary> items) {
-            this(range, items, List.of());
+            this(range, items, List.of(), GlobalRegionSummary.empty());
+        }
+
+        public RegionListResponse(
+                String range,
+                List<RegionSummary> items,
+                List<EnterpriseRegionUsage> enterpriseUsage) {
+            this(range, items, enterpriseUsage, GlobalRegionSummary.empty());
         }
     }
 

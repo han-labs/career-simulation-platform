@@ -606,7 +606,7 @@ public class StudentEvidenceTools {
                         s.scenarioVersionId(),
                         publicScenario(s));
         } else if (name.equals("simulation.myEvidence") && args.has("scope")) {
-            Map<String, Object> appHistory = readAllCandidateApplications(owner);
+            Map<String, Object> appHistory = readAllCandidateApplications(owner, 10);
             add(result, "AP:recent", "OWN_APPLICATION_HISTORY", "OWNER", "CURRENT", appHistory);
         } else if (name.equals("simulation.myEvidence")) {
             add(
@@ -616,32 +616,22 @@ public class StudentEvidenceTools {
                     "OWNER",
                     "CURRENT",
                     Objects.requireNonNull(enrollments.activity(owner)));
-            int i = 0;
-            for (var p : evidence.readOwned(owner, 20))
+            Map<String, Object> compactApps = readAllCandidateApplications(owner, 6);
+            if (compactApps != null) {
                 add(
                         result,
-                        "SE:" + p.submissionId() + ":" + (i++),
-                        "PRACTICED_SKILL",
+                        "AP:recent",
+                        "OWN_APPLICATION_HISTORY",
                         "OWNER",
-                        p.scenarioVersionId(),
-                        p);
-            for (var c : evidence.completions(owner).stream().limit(10).toList())
-                add(
-                        result,
-                        "CO:" + c.id(),
-                        "COMPLETION_NOT_COMPETENCE",
-                        "OWNER",
-                        c.id(),
-                        Map.of(
-                                "completionId",
-                                c.id(),
-                                "enrollmentId",
-                                c.enrollmentId(),
-                                "completedAt",
-                                c.completedAt(),
-                                "resumeSnippet",
-                                c.resumeSnippetText()));
-            for (var e : enrollments.list(owner, 0, 5)) {
+                        "CURRENT",
+                        compactApps);
+            }
+            List<edu.hcmute.careersim.simulation.dto.ScenarioContracts.Enrollment>
+                    recentEnrollments = enrollments.listRecent(owner, 5);
+            if (recentEnrollments == null || recentEnrollments.isEmpty()) {
+                recentEnrollments = enrollments.list(owner, 0, 5);
+            }
+            for (var e : recentEnrollments) {
                 add(
                         result,
                         "EN:" + e.id(),
@@ -695,6 +685,31 @@ public class StudentEvidenceTools {
                                         progress.reviewed()));
                 }
             }
+            for (var c : evidence.completions(owner).stream().limit(10).toList())
+                add(
+                        result,
+                        "CO:" + c.id(),
+                        "COMPLETION_NOT_COMPETENCE",
+                        "OWNER",
+                        c.id(),
+                        Map.of(
+                                "completionId",
+                                c.id(),
+                                "enrollmentId",
+                                c.enrollmentId(),
+                                "completedAt",
+                                c.completedAt(),
+                                "resumeSnippet",
+                                c.resumeSnippetText()));
+            int i = 0;
+            for (var p : evidence.readOwned(owner, 20))
+                add(
+                        result,
+                        "SE:" + p.submissionId() + ":" + (i++),
+                        "PRACTICED_SKILL",
+                        "OWNER",
+                        p.scenarioVersionId(),
+                        p);
         } else CoreValues.invalid("Unknown Core tool.");
         return boundEvidence(result);
     }
@@ -704,7 +719,7 @@ public class StudentEvidenceTools {
         var bounded = new ArrayList<DomainEvidence>();
         for (var d : result) {
             int length = CoreValues.write(d).length();
-            if (size + length > 8000) continue;
+            if (size + length > 12000) continue;
             size += length;
             bounded.add(d);
         }
@@ -794,12 +809,17 @@ public class StudentEvidenceTools {
         return "Not disclosed";
     }
 
-    private Map<String, Object> readAllCandidateApplications(long owner) {
+    private Map<String, Object> readAllCandidateApplications(long owner, int maxRows) {
+        int cap = Math.max(1, Math.min(maxRows, 10));
         if (jdbc == null) {
-            var page = applications.applications(owner, Long.MAX_VALUE);
+            var page =
+                    applications == null ? null : applications.applications(owner, Long.MAX_VALUE);
+            if (page == null) {
+                return null;
+            }
             var entries =
                     page.items().stream()
-                            .limit(10)
+                            .limit(cap)
                             .map(
                                     entry ->
                                             Map.<String, Object>of(
@@ -874,7 +894,7 @@ public class StudentEvidenceTools {
                 LEFT JOIN public.application_ai_evaluation eval ON eval.enrollment_id = se.id
                 WHERE se.student_id = ?
                 ORDER BY COALESCE(se.completed_at, se.started_at, se.enrolled_at) DESC, se.id DESC
-                LIMIT 11
+                LIMIT ?
                 """,
                         (r, n) -> {
                             String hrDecision = r.getString("hr_decision");
@@ -932,9 +952,10 @@ public class StudentEvidenceTools {
                             item.put("currentlyShared", r.getBoolean("currently_shared"));
                             return (Map<String, Object>) item;
                         },
-                        owner);
-        boolean more = rows.size() > 10;
-        var boundedRows = rows.stream().limit(10).toList();
+                        owner,
+                        cap + 1);
+        boolean more = rows.size() > cap;
+        var boundedRows = rows.stream().limit(cap).toList();
         return Map.of("recent", boundedRows, "more", more);
     }
 

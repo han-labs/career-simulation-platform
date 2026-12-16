@@ -218,6 +218,7 @@ public class NativeAgentModelProvider implements AgentModelProvider {
                         client.post()
                                 .uri("/models/{model}:generateContent", name)
                                 .header("x-goog-api-key", apiKey)
+                                .header("User-Agent", "JobVibe-AI/1.0")
                                 .body(body)
                                 .retrieve()
                                 .body(JsonNode.class);
@@ -226,18 +227,24 @@ public class NativeAgentModelProvider implements AgentModelProvider {
                                 ? ""
                                 : result.at("/candidates/0/content/parts/0/text").asText("");
             } else {
+                String tokenLimitKey =
+                        "groq".equals(provider) ? "max_tokens" : "max_completion_tokens";
                 var body =
                         Map.of(
                                 "model",
                                 name,
-                                "max_completion_tokens",
+                                tokenLimitKey,
                                 64,
                                 "messages",
                                 List.of(Map.of("role", "user", "content", prompt)));
                 var result =
                         client.post()
                                 .uri("/chat/completions")
-                                .headers(headers -> headers.setBearerAuth(apiKey))
+                                .headers(
+                                        headers -> {
+                                            headers.setBearerAuth(apiKey);
+                                            headers.set("User-Agent", "JobVibe-AI/1.0");
+                                        })
                                 .body(body)
                                 .retrieve()
                                 .body(JsonNode.class);
@@ -607,7 +614,7 @@ public class NativeAgentModelProvider implements AgentModelProvider {
         var body = new LinkedHashMap<String, Object>();
         body.put("model", model.model());
         body.put("messages", messages);
-        body.put("max_completion_tokens", 2048);
+        body.put("groq".equals(model.provider()) ? "max_tokens" : "max_completion_tokens", 2048);
         if (search)
             body.put(
                     "tools",

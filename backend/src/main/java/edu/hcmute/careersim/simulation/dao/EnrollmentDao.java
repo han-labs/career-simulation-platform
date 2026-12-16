@@ -312,6 +312,21 @@ public class EnrollmentDao {
                 .findFirst();
     }
 
+    public List<Long> listRecent(long owner, int limit) {
+        return jdbc.query(
+                """
+                SELECT e.id FROM public.simulation_enrollment e
+                JOIN public.scenario_version v ON v.id=e.scenario_version_id
+                JOIN public.scenario c ON c.id=v.scenario_id
+                WHERE e.student_id=? AND c.availability_status<>'SUSPENDED'
+                ORDER BY COALESCE(e.completed_at, e.started_at, e.enrolled_at) DESC, e.id DESC
+                LIMIT ?
+                """,
+                (r, n) -> r.getLong(1),
+                owner,
+                Math.max(1, Math.min(limit, 50)));
+    }
+
     public List<Long> list(long owner, long after, int limit) {
         return list(owner, after, limit, null);
     }

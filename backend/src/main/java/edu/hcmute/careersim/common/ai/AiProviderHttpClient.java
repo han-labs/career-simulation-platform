@@ -188,16 +188,21 @@ public final class AiProviderHttpClient {
     public static RestClient buildRestClient(
             RestClient.Builder builder, String baseUrl, int timeoutMs, boolean allowLoopback) {
         int clampedTimeout = Math.max(1000, Math.min(timeoutMs, 120000));
-        int connectSeconds = Math.max(2, Math.min(5, clampedTimeout / 1000));
+        int connectSeconds = Math.max(5, Math.min(10, clampedTimeout / 1000));
         var httpClient =
                 HttpClient.newBuilder()
+                        .version(HttpClient.Version.HTTP_1_1)
                         .connectTimeout(Duration.ofSeconds(connectSeconds))
                         .followRedirects(HttpClient.Redirect.NEVER)
                         .build();
         var factory = new JdkClientHttpRequestFactory(httpClient);
         factory.setReadTimeout(Duration.ofMillis(clampedTimeout));
         String safeBase = validateSafeBaseUrl(baseUrl, allowLoopback);
-        return builder.clone().baseUrl(safeBase).requestFactory(factory).build();
+        return builder.clone()
+                .baseUrl(safeBase)
+                .defaultHeader("User-Agent", "JobVibe-AI/1.0")
+                .requestFactory(factory)
+                .build();
     }
 
     public record CompletionResult(

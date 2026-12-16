@@ -99,33 +99,15 @@ public class JobiVoiceServiceImpl implements JobiVoiceService {
         return provider();
     }
 
+    private record ValidatedAudio(byte[] bytes, String mimeType, String extension) {}
+
     @Override
     public String transcribe(
             long student, UUID session, String provider, String contentType, InputStream audio) {
         sessions.session(student, session);
         VoiceProvider consent = VoiceProvider.require(provider);
         requireAvailable();
-        String mime =
-                contentType == null
-                        ? ""
-                        : contentType.split(";", 2)[0].trim().toLowerCase(Locale.ROOT);
-        String extension =
-                switch (mime) {
-                    case "audio/webm" -> "webm";
-                    case "audio/mp4" -> "mp4";
-                    case "audio/ogg" -> "ogg";
-                    default -> throw invalidAudio();
-                };
-        byte[] bytes = readAudio(audio);
-        boolean valid =
-                bytes.length >= 16
-                        && switch (extension) {
-                            case "webm" -> matches(bytes, 0, 0x1a, 0x45, 0xdf, 0xa3);
-                            case "mp4" -> matches(bytes, 4, 'f', 't', 'y', 'p');
-                            case "ogg" -> matches(bytes, 0, 'O', 'g', 'g', 'S');
-                            default -> false;
-                        };
-        if (!valid) throw invalidAudio();
+        ValidatedAudio validated = validateAndReadAudio(contentType, audio);
         // Recheck after reading the upload, before sending the clip outside JobVibe.
         sessions.session(student, session);
         return dispatch(
@@ -138,7 +120,11 @@ public class JobiVoiceServiceImpl implements JobiVoiceService {
                                 "The voice provider changed. Confirm again before recording.");
                     try {
                         String transcript =
-                                transcriber.transcribe(connection, bytes, mime, extension);
+                                transcriber.transcribe(
+                                        connection,
+                                        validated.bytes(),
+                                        validated.mimeType(),
+                                        validated.extension());
                         recordVoiceUsage(
                                 connection.provider().name(),
                                 connection.model(),
@@ -160,6 +146,132 @@ public class JobiVoiceServiceImpl implements JobiVoiceService {
                         throw ex;
                     }
                 });
+    }
+
+    @Override
+    public String adminTranscribe(
+            long admin,
+            String provider,
+            String model,
+            String apiKey,
+            String contentType,
+            InputStream audio) {
+        boolean hasOverride =
+                (provider != null && !provider.isBlank()) || (model != null && !model.isBlank());
+        Connection targetConnection;
+        if (hasOverride) {
+            if (provider == null || provider.isBlank()) {
+                throw new ApiException(
+                        ErrorCode.DOMAIN_VALIDATION, "Select a voice provider before testing.");
+            }
+            VoiceProvider vp = VoiceProvider.require(provider);
+            String resolvedModel =
+                    model == null || model.isBlank() ? vp.defaultModel : model.strip();
+            targetConnection = transcriber.testConnection(vp, resolvedModel, apiKey);
+        } else {
+            requireAvailable();
+            targetConnection = requireConnection();
+        }
+        ValidatedAudio validated = validateAndReadAudio(contentType, audio);
+        if (quotaGuard != null) {
+            quotaGuard.checkQuota(admin);
+        }
+        return dispatch(
+                () -> {
+                    long startedAtNanos = System.nanoTime();
+                    try {
+                        String transcript =
+                                transcriber.transcribe(
+                                        targetConnection,
+                                        validated.bytes(),
+                                        validated.mimeType(),
+                                        validated.extension());
+                        recordVoiceUsage(
+                                targetConnection.provider().name(),
+                                targetConnection.model(),
+                                "SUCCEEDED",
+                                startedAtNanos,
+                                admin,
+                                null,
+                                "Admin voice transcription");
+                        return transcript;
+                    } catch (RuntimeException ex) {
+                        recordVoiceUsage(
+                                targetConnection.provider().name(),
+                                targetConnection.model(),
+                                "FAILED",
+                                startedAtNanos,
+                                admin,
+                                null,
+                                "Admin voice transcription failed");
+                        throw ex;
+                    }
+                });
+    }
+
+    private static ValidatedAudio validateAndReadAudio(String contentType, InputStream audio) {
+        String rawMime =
+                contentType == null
+                        ? ""
+                        : contentType.split(";", 2)[0].trim().toLowerCase(Locale.ROOT);
+        String normalizedMime;
+        String extension;
+        switch (rawMime) {
+            case "audio/webm", "video/webm" -> {
+                normalizedMime = "audio/webm";
+                extension = "webm";
+            }
+            case "audio/mp4", "audio/m4a", "audio/x-m4a" -> {
+                normalizedMime = "audio/mp4";
+                extension = "mp4";
+            }
+            case "audio/ogg" -> {
+                normalizedMime = "audio/ogg";
+                extension = "ogg";
+            }
+            case "audio/wav", "audio/x-wav", "audio/wave" -> {
+                normalizedMime = "audio/wav";
+                extension = "wav";
+            }
+            case "audio/mpeg", "audio/mp3" -> {
+                normalizedMime = "audio/mpeg";
+                extension = "mp3";
+            }
+            default ->
+                    throw new ApiException(
+                            ErrorCode.DOMAIN_VALIDATION,
+                            "Unsupported audio format ("
+                                    + (rawMime.isEmpty() ? "unknown" : rawMime)
+                                    + "). Use WebM, MP4/M4A, Ogg, WAV, or MP3.");
+        }
+        if (audio == null) {
+            throw new ApiException(ErrorCode.DOMAIN_VALIDATION, "No audio recording was received.");
+        }
+        byte[] bytes = readAudio(audio);
+        boolean valid =
+                bytes.length >= 16
+                        && switch (extension) {
+                            case "webm" -> matches(bytes, 0, 0x1a, 0x45, 0xdf, 0xa3);
+                            case "mp4" ->
+                                    matches(bytes, 4, 'f', 't', 'y', 'p')
+                                            || matches(bytes, 8, 'f', 't', 'y', 'p');
+                            case "ogg" -> matches(bytes, 0, 'O', 'g', 'g', 'S');
+                            case "wav" ->
+                                    matches(bytes, 0, 'R', 'I', 'F', 'F')
+                                            && matches(bytes, 8, 'W', 'A', 'V', 'E');
+                            case "mp3" ->
+                                    matches(bytes, 0, 'I', 'D', '3')
+                                            || (Byte.toUnsignedInt(bytes[0]) == 0xFF
+                                                    && (Byte.toUnsignedInt(bytes[1]) & 0xE0)
+                                                            == 0xE0);
+                            default -> false;
+                        };
+        if (!valid) {
+            throw new ApiException(
+                    ErrorCode.DOMAIN_VALIDATION,
+                    "The voice recording could not be verified as valid " + extension + " audio.");
+        }
+        return new ValidatedAudio(bytes, normalizedMime, extension);
     }
 
     private boolean isRegionDisabled() {
@@ -245,7 +357,16 @@ public class JobiVoiceServiceImpl implements JobiVoiceService {
     private static byte[] readAudio(InputStream audio) {
         try {
             byte[] content = audio.readNBytes(MAX_BYTES + 1);
-            if (content.length == 0 || content.length > MAX_BYTES) throw invalidAudio();
+            if (content.length == 0) {
+                throw new ApiException(
+                        ErrorCode.DOMAIN_VALIDATION,
+                        "The voice recording was empty. Speak for at least 1 second and try again.");
+            }
+            if (content.length > MAX_BYTES) {
+                throw new ApiException(
+                        ErrorCode.DOMAIN_VALIDATION,
+                        "The voice recording exceeds the 4 MB size limit.");
+            }
             return content;
         } catch (IOException failure) {
             throw invalidAudio();
@@ -404,14 +525,37 @@ public class JobiVoiceServiceImpl implements JobiVoiceService {
         if (quotaGuard != null) {
             quotaGuard.checkQuota(student);
         }
-        return dispatch(
-                () ->
-                        requireSynthesizer()
-                                .synthesizeMp3(
-                                        apiKey,
-                                        selection.modelName(),
-                                        selection.voice(),
-                                        cleanText));
+        long startedAtNanos = System.nanoTime();
+        try {
+            byte[] mp3 =
+                    dispatch(
+                            () ->
+                                    requireSynthesizer()
+                                            .synthesizeMp3(
+                                                    apiKey,
+                                                    selection.modelName(),
+                                                    selection.voice(),
+                                                    cleanText));
+            recordVoiceUsage(
+                    "openai",
+                    selection.modelName(),
+                    "SUCCEEDED",
+                    startedAtNanos,
+                    student,
+                    session,
+                    "Voice TTS synthesized");
+            return mp3;
+        } catch (RuntimeException ex) {
+            recordVoiceUsage(
+                    "openai",
+                    selection.modelName(),
+                    "FAILED",
+                    startedAtNanos,
+                    student,
+                    session,
+                    "Voice TTS synthesis failed");
+            throw ex;
+        }
     }
 
     private AgentTtsConfigDao.TtsSelection currentTtsSelection() {

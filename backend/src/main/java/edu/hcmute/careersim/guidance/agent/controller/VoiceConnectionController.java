@@ -1,5 +1,7 @@
 package edu.hcmute.careersim.guidance.agent.controller;
 
+import edu.hcmute.careersim.common.exception.ApiException;
+import edu.hcmute.careersim.common.exception.ErrorCode;
 import edu.hcmute.careersim.common.response.ApiResponse;
 import edu.hcmute.careersim.guidance.agent.domain.VoiceProvider;
 import edu.hcmute.careersim.guidance.agent.service.JobiVoiceService;
@@ -8,6 +10,7 @@ import edu.hcmute.careersim.guidance.agent.service.JobiVoiceService.AdminTtsTest
 import edu.hcmute.careersim.guidance.agent.service.JobiVoiceService.AdminTtsUpdate;
 import edu.hcmute.careersim.guidance.agent.service.ManagedAgentModels;
 import edu.hcmute.careersim.identity.access.ActorAccess;
+import java.io.IOException;
 import java.security.Principal;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -16,6 +19,7 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequiredArgsConstructor
@@ -61,6 +65,27 @@ public class VoiceConnectionController {
                                 VoiceProvider.require(input.provider()),
                                 input.model(),
                                 input.apiKey())));
+    }
+
+    @PostMapping(
+            path = "/v2/admin/jobi-voice/transcribe",
+            consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponse<JobiVoiceController.Transcript>> transcribeMic(
+            Principal actor,
+            @RequestPart("audio") MultipartFile file,
+            @RequestParam(required = false) String provider,
+            @RequestParam(required = false) String model,
+            @RequestParam(required = false) String apiKey) {
+        long admin = actors.admin(actor).id();
+        try (var audio = file.getInputStream()) {
+            return privateResponse(
+                    new JobiVoiceController.Transcript(
+                            voice.adminTranscribe(
+                                    admin, provider, model, apiKey, file.getContentType(), audio)));
+        } catch (IOException failure) {
+            throw new ApiException(
+                    ErrorCode.DOMAIN_VALIDATION, "The voice recording could not be read.");
+        }
     }
 
     @GetMapping("/v2/admin/jobi-voice/tts")

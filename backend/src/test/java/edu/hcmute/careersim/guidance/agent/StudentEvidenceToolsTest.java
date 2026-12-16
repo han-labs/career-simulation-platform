@@ -600,4 +600,58 @@ class StudentEvidenceToolsTest {
                                 edu.hcmute.careersim.common.exception.ErrorCode.FORBIDDEN));
         assertThat(tools.available(7, result)).isFalse();
     }
+
+    @Test
+    void unscopedEvidencePrioritizesApplicationsAndRecentEnrollmentsAheadOfParticipation() {
+        var metadata =
+                new Metadata(
+                        "Backend Simulation",
+                        "Backend Engineer",
+                        "BACKEND",
+                        "Recruitment",
+                        null,
+                        null,
+                        "INTERMEDIATE",
+                        15,
+                        null,
+                        null);
+        var recentEnrollment =
+                new Enrollment(
+                        "11",
+                        "12",
+                        "IN_PROGRESS",
+                        0,
+                        null,
+                        null,
+                        null,
+                        null,
+                        metadata,
+                        List.of(),
+                        1,
+                        1,
+                        "ORDERED_SELF_REVIEW",
+                        List.of(new TaskProgress("13", true, false, false)));
+        when(applications.applications(7, Long.MAX_VALUE))
+                .thenReturn(
+                        new edu.hcmute.careersim.simulation.dto.ApplicationTrackingContracts.Page(
+                                List.of(), null));
+        when(enrollments.listRecent(7, 5)).thenReturn(List.of(recentEnrollment));
+        when(evidence.readOwned(7, 20))
+                .thenReturn(
+                        List.of(
+                                new Participation(
+                                        "14",
+                                        "13",
+                                        "12",
+                                        "JAVA",
+                                        "Java",
+                                        java.time.Instant.EPOCH)));
+        when(evidence.completions(7)).thenReturn(List.of());
+
+        var result = tools.invoke(7, "simulation.myEvidence", CoreValues.tree(Map.of()));
+        assertThat(result).isNotEmpty();
+        assertThat(result.stream().map(DomainEvidence::referenceId).toList())
+                .containsSubsequence("OV:simulations", "AP:recent", "EN:11", "SE:14:0");
+        verify(enrollments).listRecent(7, 5);
+    }
 }

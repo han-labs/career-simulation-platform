@@ -783,14 +783,130 @@ public class ApplicationEvaluationAiAdapter {
     }
 
     public String draftFeedback(String targetRole, String hrDecision) {
-        if ("SHORTLISTED".equals(hrDecision)) {
-            return "Thank you for completing the practical job experience for "
-                    + (targetRole == null ? "this role" : targetRole)
-                    + ". Our recruitment team appreciated your submitted work sample and would like to invite you to an interview to discuss your approach in more detail.";
+        return draftFeedback(targetRole, hrDecision, null);
+    }
+
+    public String draftFeedback(
+            String targetRole, String hrDecision, ApplicationEvaluation evaluation) {
+        String role = targetRole == null || targetRole.isBlank() ? "this role" : targetRole;
+        List<String> strengths = new ArrayList<>();
+        List<String> gaps = new ArrayList<>();
+        if (evaluation != null && evaluation.rubricAssessment() != null) {
+            for (RubricAssessmentItem item : evaluation.rubricAssessment()) {
+                if (item == null
+                        || item.criterionName() == null
+                        || item.criterionName().isBlank()) {
+                    continue;
+                }
+                String criterion = item.criterionName().strip();
+                Integer score = item.scoreOutOf10();
+                String rating =
+                        item.rating() == null ? "" : item.rating().trim().toUpperCase(Locale.ROOT);
+                boolean isStrong =
+                        (score != null && score >= 7)
+                                || "STRONG".equals(rating)
+                                || "ADEQUATE".equals(rating)
+                                || (score == null
+                                        && rating.isEmpty()
+                                        && item.evidenceQuote() != null
+                                        && !item.evidenceQuote().isBlank()
+                                        && (item.gapNote() == null || item.gapNote().isBlank()));
+                boolean hasGap =
+                        (score != null && score <= 6)
+                                || "PARTIAL".equals(rating)
+                                || "MISSING".equals(rating)
+                                || (item.gapNote() != null && !item.gapNote().isBlank());
+                if (isStrong && strengths.size() < 2) {
+                    String note =
+                            item.strengthNote() != null && !item.strengthNote().isBlank()
+                                    ? criterion + " (" + trimSnippet(item.strengthNote(), 110) + ")"
+                                    : (score != null
+                                            ? criterion + " (" + score + "/10)"
+                                            : criterion);
+                    strengths.add(note);
+                }
+                if (hasGap && gaps.size() < 2) {
+                    String gapDetail =
+                            item.gapNote() != null && !item.gapNote().isBlank()
+                                    ? criterion + ": " + trimSnippet(item.gapNote(), 140)
+                                    : criterion;
+                    gaps.add(gapDetail);
+                }
+            }
         }
-        return "Thank you for taking the time to complete the practical job experience for "
-                + (targetRole == null ? "this role" : targetRole)
-                + ". While we are moving forward with other candidates for this opening, we encourage you to keep practicing system design and clear trade-off documentation for future opportunities.";
+        String workTakeaway =
+                evaluation == null || evaluation.workTakeaway() == null
+                        ? ""
+                        : trimSnippet(evaluation.workTakeaway(), 220);
+
+        if (strengths.isEmpty() && gaps.isEmpty() && workTakeaway.isBlank()) {
+            if ("SHORTLISTED".equals(hrDecision)) {
+                return "Thank you for completing the practical job experience for "
+                        + role
+                        + ". Our recruitment team appreciated your submitted work sample and would like to invite you to an interview to discuss your approach in more detail.";
+            }
+            return "Thank you for taking the time to complete the practical job experience for "
+                    + role
+                    + ". While we are moving forward with other candidates for this opening, we encourage you to keep practicing system design and clear trade-off documentation for future opportunities.";
+        }
+
+        StringBuilder sb = new StringBuilder();
+        if ("SHORTLISTED".equals(hrDecision)) {
+            sb.append("Thank you for completing the practical job experience for ")
+                    .append(role)
+                    .append(". We would like to invite you to an interview");
+            if (!strengths.isEmpty()) {
+                sb.append(" after seeing strong evidence in ")
+                        .append(String.join("; ", strengths))
+                        .append('.');
+            } else {
+                sb.append(" to discuss your submission in more detail.");
+            }
+            if (!workTakeaway.isBlank()) {
+                sb.append(" Key submission takeaway: ").append(workTakeaway);
+                if (!workTakeaway.endsWith(".") && !workTakeaway.endsWith("!")) {
+                    sb.append('.');
+                }
+            }
+            if (!gaps.isEmpty()) {
+                sb.append(" During the interview, we also look forward to exploring ")
+                        .append(String.join("; ", gaps))
+                        .append('.');
+            }
+            return sb.toString();
+        }
+
+        sb.append("Thank you for taking the time to complete the practical job experience for ")
+                .append(role)
+                .append('.');
+        if (!strengths.isEmpty()) {
+            sb.append(" Strengths observed in your submission included ")
+                    .append(String.join("; ", strengths))
+                    .append('.');
+        } else if (!workTakeaway.isBlank()) {
+            sb.append(" Assessment takeaway: ").append(workTakeaway);
+            if (!workTakeaway.endsWith(".") && !workTakeaway.endsWith("!")) {
+                sb.append('.');
+            }
+        }
+        sb.append(" While we are moving forward with other candidates for this opening, ");
+        if (!gaps.isEmpty()) {
+            sb.append("we encourage focusing your next steps on ")
+                    .append(String.join("; ", gaps))
+                    .append('.');
+        } else {
+            sb.append(
+                    "we encourage continuing to deepen concrete technical evidence and clear trade-off documentation.");
+        }
+        return sb.toString();
+    }
+
+    private static String trimSnippet(String text, int maxLen) {
+        String clean = text == null ? "" : text.replaceAll("\\s+", " ").strip();
+        if (clean.length() <= maxLen) {
+            return clean;
+        }
+        return clean.substring(0, maxLen - 3) + "...";
     }
 
     private ApplicationEvaluation deterministicFallback(

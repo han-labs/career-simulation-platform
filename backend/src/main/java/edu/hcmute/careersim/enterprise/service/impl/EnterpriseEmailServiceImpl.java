@@ -85,7 +85,7 @@ public class EnterpriseEmailServiceImpl
         String aad = "enterprise-email:" + enterpriseId;
         String smtpPasswordEnc =
                 request.smtpPassword() != null && !request.smtpPassword().isBlank()
-                        ? cipher.encrypt(request.smtpPassword().strip(), aad)
+                        ? cipher.encrypt(request.smtpPassword().replaceAll("\\s+", ""), aad)
                         : (existing == null ? null : existing.smtpPasswordEnc());
         String resendKeyEnc =
                 request.resendApiKey() != null && !request.resendApiKey().isBlank()
