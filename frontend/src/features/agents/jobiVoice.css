@@ -17,7 +17,37 @@
   color: var(--cs-text, #172b4d);
 }
 .jobi-voice-feedback p { margin: 0; font-size: 13px; line-height: 1.45; }
+.jobi-voice-feedback--success { color: #166534; background: #f0fdf4; }
+.jobi-voice-feedback--warning { color: #92400e; background: #fffbeb; }
+.jobi-voice-feedback--error { color: #991b1b; background: #fef2f2; }
+.jobi-voice-feedback--recording { background: #fff5f5; }
+.jobi-voice-feedback--transcribing { background: #f8fafc; }
+.jobi-voice-live { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; font-weight: 600; }
+.jobi-voice-pulse {
+  width: 9px; height: 9px; border-radius: 50%; background: #dc2626;
+  animation: jobi-voice-pulse 1.1s ease-in-out infinite;
+}
+.jobi-voice-wave { display: inline-flex; align-items: center; gap: 2px; height: 14px; }
+.jobi-voice-wave i {
+  display: block; width: 3px; height: 6px; border-radius: 999px; background: #dc2626; font-style: normal;
+  animation: jobi-voice-bar 0.9s ease-in-out infinite;
+}
+.jobi-voice-wave i:nth-child(2) { animation-delay: 0.15s; }
+.jobi-voice-wave i:nth-child(3) { animation-delay: 0.3s; }
+.jobi-voice-wave i:nth-child(4) { animation-delay: 0.45s; }
+.jobi-voice-wave i:nth-child(5) { animation-delay: 0.6s; }
+.jobi-voice-timer { font-variant-numeric: tabular-nums; font-size: 12px; color: #475569; }
+.jobi-voice-spinner {
+  width: 14px; height: 14px; border: 2px solid #cbd5e1; border-top-color: var(--cs-primary, #3769b5);
+  border-radius: 50%; animation: jobi-voice-spin 0.8s linear infinite;
+}
 .jobi-voice-notice-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+@keyframes jobi-voice-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(1.25); } }
+@keyframes jobi-voice-bar { 0%, 100% { height: 5px; } 50% { height: 14px; } }
+@keyframes jobi-voice-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .jobi-voice-pulse, .jobi-voice-wave i, .jobi-voice-spinner { animation: none; }
+}
 @media (pointer: coarse) {
   .student-agent-widget .student-chat-composer .cs-button.jobi-voice-mic {
     min-width: 44px; min-height: 44px;

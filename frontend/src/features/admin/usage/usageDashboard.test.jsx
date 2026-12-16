@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import I18nProvider from '../../../shared/i18n/I18nProvider.jsx'
 import { apiRequest } from '../../../shared/api/httpClient.js'
@@ -344,4 +344,125 @@ it('renders AI Functional Regions cards and supports View logs, Test probe, and 
   expect(within(billingSection).getByText('TechCorp VN')).toBeTruthy()
   expect(within(billingSection).getByText('18,500')).toBeTruthy()
   expect(within(billingSection).getByText('$0.42')).toBeTruthy()
+})
+
+it('renders Platform KPI strip, global range bar, region tokens/cost, grouped enterprise breakdown, and log outcome filter', async () => {
+  const multiRegions = {
+    range: '7d',
+    summary: {
+      totalRequests: 25,
+      succeeded: 21,
+      fallback: 3,
+      failed: 1,
+      totalTokens: 54200,
+      estimatedCostUsd: 1.35,
+      avgLatencyMs: 280,
+    },
+    enterpriseUsage: [
+      {
+        enterpriseId: 11,
+        enterpriseName: 'TechCorp VN',
+        regionKey: 'HR_FIT_EVALUATION',
+        totalRequests: 10,
+        aiRequests: 9,
+        fallbackRequests: 1,
+        totalTokens: 12000,
+        estimatedCostUsd: 0.30,
+      },
+      {
+        enterpriseId: 11,
+        enterpriseName: 'TechCorp VN',
+        regionKey: 'JOB_WIZARD',
+        totalRequests: 5,
+        aiRequests: 4,
+        fallbackRequests: 1,
+        totalTokens: 8000,
+        estimatedCostUsd: 0.25,
+      },
+    ],
+    items: [
+      {
+        regionKey: 'HR_FIT_EVALUATION',
+        displayName: 'HR Candidate Fit & Feedback Evaluator',
+        provider: 'GEMINI',
+        modelName: 'gemini-2.5-flash',
+        enabled: true,
+        managedBy: 'REGION_CONFIG',
+        requests: 15,
+        succeeded: 13,
+        fallback: 2,
+        failed: 0,
+        totalTokens: 30000,
+        estimatedCostUsd: 0.85,
+        avgLatencyMs: 260,
+      },
+      {
+        regionKey: 'JOB_WIZARD',
+        displayName: 'Job Wizard AI',
+        provider: 'GEMINI',
+        modelName: 'gemini-2.5-flash',
+        enabled: true,
+        managedBy: 'REGION_CONFIG',
+        requests: 10,
+        succeeded: 8,
+        fallback: 1,
+        failed: 1,
+        totalTokens: 24200,
+        estimatedCostUsd: 0.50,
+        avgLatencyMs: 310,
+      },
+    ],
+  }
+
+  apiRequest.mockImplementation(async url => {
+    if (String(url).startsWith('/v2/admin/ai-regions/HR_FIT_EVALUATION/logs')) {
+      return {
+        regionKey: 'HR_FIT_EVALUATION',
+        items: [{
+          id: 'log-1',
+          outcome: String(url).includes('outcome=FAILED') ? 'FAILED' : 'SUCCEEDED',
+          provider: 'GEMINI',
+          modelName: 'gemini-2.5-flash',
+          latencyMs: 210,
+          summary: String(url).includes('outcome=FAILED') ? 'Provider timeout log' : 'Normal log item',
+          createdAt: '2026-12-11T04:00:00Z',
+        }],
+      }
+    }
+    if (String(url).startsWith('/v2/admin/ai-regions')) return multiRegions
+    return usageFixture()
+  })
+
+  page()
+  const platformStrip = await screen.findByRole('region', { name: 'Platform-wide AI metrics (all 5 regions)' })
+  expect(within(platformStrip).getByText('54,200')).toBeTruthy()
+  expect(within(platformStrip).getByText('$1.35')).toBeTruthy()
+  expect(within(platformStrip).getByText('21 / 3 / 1')).toBeTruthy()
+  expect(screen.getByText('30,000')).toBeTruthy()
+  expect(screen.getByText('$0.85')).toBeTruthy()
+
+  // Switch global reporting window top pill bar -> 30d reloads regions & executions
+  fireEvent.click(within(screen.getByRole('group', { name: 'Global reporting window' })).getByRole('button', { name: 'Last 30 days' }))
+  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/v2/admin/ai-regions?range=30d', expect.anything()))
+
+  // Grouped Enterprise AI Consumption row expands per-region breakdown
+  const billingSection = screen.getByRole('region', { name: 'Enterprise AI Consumption (Billing Readiness)' })
+  expect(within(billingSection).getByText('20,000')).toBeTruthy()
+  expect(within(billingSection).getByText('$0.55')).toBeTruthy()
+  const expandBtn = within(billingSection).getByRole('button', { name: /TechCorp VN/ })
+  expect(expandBtn.getAttribute('aria-expanded')).toBe('false')
+  fireEvent.click(expandBtn)
+  expect(expandBtn.getAttribute('aria-expanded')).toBe('true')
+  expect(within(billingSection).getAllByText('Region breakdown')).toHaveLength(2)
+
+  // Logs dialog outcome filter sends &outcome=FAILED
+  fireEvent.click(screen.getAllByRole('button', { name: 'View logs' })[0])
+  const logsDialog = await screen.findByRole('dialog', { name: /Execution logs · HR Candidate Fit/ })
+  expect(await within(logsDialog).findByText('Normal log item')).toBeTruthy()
+  fireEvent.click(within(logsDialog).getByRole('button', { name: 'Failed' }))
+  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith(
+    '/v2/admin/ai-regions/HR_FIT_EVALUATION/logs?limit=25&outcome=FAILED',
+    expect.anything(),
+  ))
+  expect(await within(logsDialog).findByText('Provider timeout log')).toBeTruthy()
 })

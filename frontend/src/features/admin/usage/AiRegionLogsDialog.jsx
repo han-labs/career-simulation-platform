@@ -6,11 +6,20 @@ import Button from '../../../shared/ui/Button.jsx'
 import Dialog from '../../../shared/ui/Dialog.jsx'
 import FeedbackPanel from '../../../shared/ui/FeedbackPanel.jsx'
 
+const OUTCOME_FILTERS = [
+  ['ALL', 'All outcomes'],
+  ['SUCCEEDED', 'Succeeded'],
+  ['FALLBACK', 'Fallback'],
+  ['FAILED', 'Failed'],
+  ['REFUSED', 'Refused'],
+]
+
 export default function AiRegionLogsDialog({ region, onClose }) {
   const { t, locale } = useI18n()
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [outcomeFilter, setOutcomeFilter] = useState('ALL')
   const [reloadTick, setReloadTick] = useState(0)
 
   const regionKey = region?.regionKey
@@ -19,7 +28,8 @@ export default function AiRegionLogsDialog({ region, onClose }) {
     if (!regionKey) return undefined
     const controller = new AbortController()
     let active = true
-    apiRequest(`/v2/admin/ai-regions/${encodeURIComponent(regionKey)}/logs?limit=25`, {
+    const outcomeParam = outcomeFilter && outcomeFilter !== 'ALL' ? `&outcome=${encodeURIComponent(outcomeFilter)}` : ''
+    apiRequest(`/v2/admin/ai-regions/${encodeURIComponent(regionKey)}/logs?limit=25${outcomeParam}`, {
       signal: controller.signal,
     })
       .then(data => {
@@ -38,7 +48,7 @@ export default function AiRegionLogsDialog({ region, onClose }) {
       active = false
       controller.abort()
     }
-  }, [regionKey, reloadTick, t])
+  }, [regionKey, outcomeFilter, reloadTick, t])
 
   const dateFmt = new Intl.DateTimeFormat(locale === 'vi' ? 'vi-VN' : 'en-GB', {
     dateStyle: 'short',
@@ -55,9 +65,30 @@ export default function AiRegionLogsDialog({ region, onClose }) {
     >
       <div className="ai-region-modal-body">
         <div className="ai-region-modal-toolbar">
-          <span className="cs-caption">
-            {regionKey} · {region?.provider || 'SYSTEM_DEFAULT'}
-          </span>
+          <div className="ai-region-modal-meta">
+            <span className="cs-caption">
+              {regionKey} · {region?.provider || 'SYSTEM_DEFAULT'}
+            </span>
+            <div className="ai-region-filter-pills" role="group" aria-label={t('Outcome filter')}>
+              {OUTCOME_FILTERS.map(([val, label]) => (
+                <Button
+                  key={val}
+                  type="button"
+                  variant={outcomeFilter === val ? 'primary' : 'quiet'}
+                  aria-pressed={outcomeFilter === val}
+                  disabled={loading}
+                  onClick={() => {
+                    if (outcomeFilter === val) return
+                    setLoading(true)
+                    setError('')
+                    setOutcomeFilter(val)
+                  }}
+                >
+                  {t(label)}
+                </Button>
+              ))}
+            </div>
+          </div>
           <Button
             type="button"
             variant="quiet"

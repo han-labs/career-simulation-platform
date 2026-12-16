@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { FileSearch, FileText, MailPlus, ShieldCheck, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, FileSearch, FileText, Info, MailPlus, ShieldCheck, XCircle } from 'lucide-react'
 import { apiRequest } from '../../shared/api/httpClient.js'
 import { command } from '../../shared/api/coreApi.js'
 import { useI18n } from '../../shared/i18n/useI18n.js'
@@ -86,12 +86,13 @@ export default function EvidenceEvaluationDrawer({
   onReject,
   onUpdated,
   integritySection,
+  onOpenEmailSettings,
 }) {
   const { t, locale } = useI18n()
   const activeRef = candidateRow?.reference || null
   const [evalState, setEvalState] = useState({ ref: null, data: null, error: '' })
   const [draftState, setDraftState] = useState({ ref: null, feedback: null, stage: null })
-  const [actionState, setActionState] = useState({ ref: null, error: '', notice: '' })
+  const [actionState, setActionState] = useState({ ref: null, error: '', notice: '', noticeKind: 'success' })
   const [compareOpen, setCompareOpen] = useState(false)
   const [sendEmail, setSendEmail] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -132,6 +133,7 @@ export default function EvidenceEvaluationDrawer({
     : (evaluation?.feedbackDraft || '')
   const error = (actionState.ref === activeRef && actionState.error) || (evalState.ref === activeRef ? evalState.error : '')
   const saveNotice = actionState.ref === activeRef ? actionState.notice : ''
+  const saveNoticeKind = actionState.ref === activeRef ? (actionState.noticeKind || 'success') : 'success'
 
   const cvHref = getCandidateCvHref(candidateRow)
   const attemptNum = evaluation?.attemptNumber || candidateRow.attemptNumber || 1
@@ -166,21 +168,51 @@ export default function EvidenceEvaluationDrawer({
   async function handleSaveFeedback() {
     if (!feedbackText.trim()) return
     setBusy(true)
-    setActionState({ ref: activeRef, error: '', notice: '' })
+    setActionState({ ref: activeRef, error: '', notice: '', noticeKind: 'success' })
     try {
       const updated = await command(
         `/v2/enterprise/applications/${encodeURIComponent(activeRef)}/feedback`,
         { feedbackText, hrDecision, sendEmail },
       )
       setEvalState({ ref: activeRef, data: updated, error: '' })
-      setActionState({
-        ref: activeRef,
-        error: '',
-        notice: sendEmail ? t('Feedback saved and queued for candidate.') : t('Feedback draft saved.'),
-      })
+      const deliveryStatus = updated?.emailDeliveryStatus
+      const deliveryError = updated?.emailDeliveryError
+      if (deliveryStatus === 'FAILED') {
+        setActionState({
+          ref: activeRef,
+          error: '',
+          noticeKind: 'warning',
+          notice: deliveryError
+            ? `${t('Feedback saved in-app, but email delivery failed:')} ${deliveryError}`
+            : t('Feedback saved in-app, but email delivery failed.'),
+        })
+      } else if (deliveryStatus === 'SENT') {
+        setActionState({
+          ref: activeRef,
+          error: '',
+          noticeKind: 'success',
+          notice: t('Feedback saved and email sent to candidate.'),
+        })
+      } else if (deliveryStatus === 'IN_APP_ONLY') {
+        setActionState({
+          ref: activeRef,
+          error: '',
+          noticeKind: 'info',
+          notice: sendEmail
+            ? t('Feedback saved in-app only (external email delivery is not configured).')
+            : t('Feedback saved in-app only.'),
+        })
+      } else {
+        setActionState({
+          ref: activeRef,
+          error: '',
+          noticeKind: 'success',
+          notice: sendEmail ? t('Feedback saved and queued for candidate.') : t('Feedback draft saved.'),
+        })
+      }
       onUpdated?.()
     } catch (failure) {
-      setActionState({ ref: activeRef, error: failure.message || t('Could not save feedback.'), notice: '' })
+      setActionState({ ref: activeRef, error: failure.message || t('Could not save feedback.'), notice: '', noticeKind: 'success' })
     } finally {
       setBusy(false)
     }
@@ -538,7 +570,29 @@ export default function EvidenceEvaluationDrawer({
                 placeholder={t('Write constructive feedback directly for this candidate...')}
                 style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #cbd5e1' }}
               />
-              {saveNotice && <p role="status" style={{ color: '#15803d', margin: 0, fontSize: '0.85rem' }}>{saveNotice}</p>}
+              {saveNotice && (
+                <div role="status" className={`evidence-feedback-notice evidence-feedback-notice--${saveNoticeKind}`}>
+                  <div className="evidence-feedback-notice-body">
+                    {saveNoticeKind === 'warning' ? (
+                      <AlertTriangle size={16} aria-hidden="true" />
+                    ) : saveNoticeKind === 'info' ? (
+                      <Info size={16} aria-hidden="true" />
+                    ) : (
+                      <CheckCircle2 size={16} aria-hidden="true" />
+                    )}
+                    <span>{saveNotice}</span>
+                  </div>
+                  {saveNoticeKind === 'warning' && (
+                    onOpenEmailSettings ? (
+                      <Button type="button" variant="secondary" onClick={() => onOpenEmailSettings()}>
+                        {t('Open Email Settings')}
+                      </Button>
+                    ) : (
+                      <small>{t('Open Email Settings from the Applicants toolbar to verify SMTP or Resend.')}</small>
+                    )
+                  )}
+                </div>
+              )}
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
                 <Button type="button" busy={busy} disabled={!feedbackText.trim()} onClick={handleSaveFeedback}>
                   {t('Save & send feedback')}

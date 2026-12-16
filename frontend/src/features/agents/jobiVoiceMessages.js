@@ -23,4 +23,13 @@ export const jobiVoiceMessages = {
   'Platform-wide voice setting — saving here activates immediately without needing a new Agent version.': 'Cấu hình giọng nói dùng chung toàn hệ thống — lưu tại đây sẽ kích hoạt ngay, không cần bấm Save/Publish ở đầu trang Agent.',
   'Transcribe sample clip': 'Phiên âm đoạn mẫu',
   'Could not check the voice connection. Try again.': 'Không kiểm tra được kết nối giọng nói. Hãy thử lại.',
+  'Transcribing speech…': 'Đang chuyển giọng nói thành văn bản…',
+  'Transcript ready — review and press Send.': 'Đã chuyển thành văn bản — hãy kiểm tra lại trước khi bấm Gửi.',
+  'Stop': 'Dừng',
+  'This browser audio format is not supported. Try recording again or type your message.': 'Trình duyệt chưa hỗ trợ định dạng âm thanh này. Hãy thử ghi lại hoặc nhập bằng bàn phím.',
+  'Speech-to-text service is currently unavailable. Please try again later or type your message.': 'Dịch vụ chuyển giọng nói thành văn bản tạm thời không khả dụng. Vui lòng thử lại sau hoặc nhập bằng bàn phím.',
+  'Audio clip could not be processed. Speak clearly for at least 1 second and try again.': 'Không xử lý được đoạn âm thanh. Hãy nói rõ ít nhất 1 giây rồi thử lại.',
+  'Test with Microphone': 'Thử bằng Micrô thật',
+  'Live mic transcript': 'Kết quả phiên âm từ micrô',
+  'Using the candidate’s browser/system voice automatically.': 'Tự động sử dụng giọng nói có sẵn của trình duyệt hoặc thiết bị ứng viên.',
 }

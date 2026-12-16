@@ -114,3 +114,9 @@
 .student-memory-synced__head { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12px; }
 .student-memory-synced__chips { display:flex; flex-wrap:wrap; gap:6px; }
 .student-memory-synced__chip { display:inline-flex; align-items:center; padding:2px 8px; border-radius:999px; background:#eff6ff; border:1px solid #bfdbfe; color:#1e3a8a; font-size:12px; font-weight:600; }
+.student-version-banner { flex:none; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:8px 12px; border-bottom:1px solid #fde68a; background:#fffbeb; color:#92400e; font-size:12px; font-weight:500; }
+.student-chat-markdown { display:grid; gap:8px; }
+.student-chat-markdown p { margin:0; }
+.student-chat-markdown .student-chat-md-heading { margin-top:2px; color:#0f172a; }
+.student-chat-markdown .student-chat-md-list { margin:0; padding-left:18px; display:grid; gap:4px; }
+.student-chat-markdown .student-chat-md-code { padding:1px 5px; border-radius:4px; background:#f1f5f9; border:1px solid #e2e8f0; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:0.88em; }

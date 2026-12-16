@@ -103,4 +103,16 @@ missing ⇢ thiếu
 Metric definitions ⇢ Định nghĩa chỉ số
 Native tools ⇢ Công cụ đã gọi
 No recorded estimate ⇢ Chưa có ước tính được ghi nhận
+Global reporting window ⇢ Khoảng thời gian báo cáo toàn hệ thống
+Platform-wide AI metrics (all 5 regions) ⇢ Chỉ số AI toàn nền tảng (tất cả 5 vùng)
+Combined volume, fallback resilience, tokens, and estimated USD cost across all AI subsystems. ⇢ Tổng hợp lưu lượng, lượt dự phòng, số token và chi phí USD ước tính trên toàn bộ phân hệ AI.
+Total AI requests ⇢ Tổng lượt gọi AI
+Succeeded / Fallback / Failed ⇢ Thành công / Dự phòng / Lỗi
+Total tokens ⇢ Tổng token
+Avg latency ⇢ Độ trễ TB
+regions ⇢ vùng
+Region breakdown ⇢ Chi tiết theo vùng
+Unknown enterprise ⇢ Doanh nghiệp chưa xác định
+Outcome filter ⇢ Lọc theo kết quả
+Fallback ⇢ Dự phòng
 `.trim().split('\n').map(line => line.split(' ⇢ ')))

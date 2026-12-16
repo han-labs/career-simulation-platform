@@ -3,17 +3,80 @@ import { draftKey, readDraft, writeDraft } from '../../../shared/api/coreApi.js'
 import { apiRequest, getAccountGeneration } from '../../../shared/api/httpClient.js'
 
 const installedApp = () => Boolean(window.matchMedia?.('(display-mode: fullscreen)').matches)
+const BLUR_DEBOUNCE_MS = 300
+
+function countStorageKey(scope) {
+  return scope ? `careersim_integrity_counts_${scope}` : ''
+}
+
+function readCounts(scope) {
+  const fallback = { scope, tabHidden: 0, fullscreenExit: 0 }
+  const storageKey = countStorageKey(scope)
+  if (!storageKey) return fallback
+  try {
+    const raw = sessionStorage.getItem(storageKey)
+    if (!raw) return fallback
+    const parsed = JSON.parse(raw)
+    return {
+      scope,
+      tabHidden: Number(parsed?.tabHidden) || 0,
+      fullscreenExit: Number(parsed?.fullscreenExit) || 0,
+    }
+  } catch {
+    return fallback
+  }
+}
+
+function saveCounts(scope, counts) {
+  const storageKey = countStorageKey(scope)
+  if (!storageKey) return
+  try {
+    sessionStorage.setItem(storageKey, JSON.stringify({
+      tabHidden: counts.tabHidden,
+      fullscreenExit: counts.fullscreenExit,
+    }))
+  } catch {
+    /* Ignore sessionStorage quota or private-mode restrictions. */
+  }
+}
+
+function isDevToolsShortcut(event) {
+  if (!event) return false
+  if (event.key === 'F12') return true
+  const mod = Boolean(event.ctrlKey || event.metaKey)
+  if (!mod) return false
+  const lower = String(event.key || '').toLowerCase()
+  if (event.shiftKey && (lower === 'i' || lower === 'j')) return true
+  if (!event.shiftKey && !event.altKey && lower === 'u') return true
+  return false
+}
 
 export default function useAttemptIntegrity({ owner, enrollmentId, taskId, restricted, editing, onPause }) {
   const scope = restricted && owner && enrollmentId ? draftKey(owner, 'attempt-integrity', enrollmentId) : null
   const [state, setState] = useState(null)
+  const [countsState, setCountsState] = useState(() => readCounts(scope))
+  const [noticeState, setNoticeState] = useState({ scope: null, message: '' })
   const sending = useRef(new Set())
   const recent = useRef([])
   const acquiredFullscreen = useRef(false)
   const attempt = useRef(null)
+  const noticeTimer = useRef(null)
   const fullscreenAvailable = typeof document.documentElement.requestFullscreen === 'function' && document.fullscreenEnabled !== false
   const current = state?.scope === scope ? state : null
   const permitted = !editing || current?.status === 'active'
+  const effectiveCounts = countsState?.scope === scope ? countsState : readCounts(scope)
+  const interruptionCount = effectiveCounts.tabHidden + effectiveCounts.fullscreenExit
+
+  const showViolationNotice = useCallback((message) => {
+    if (!scope || !message) return
+    clearTimeout(noticeTimer.current)
+    setNoticeState({ scope, message })
+    noticeTimer.current = setTimeout(() => {
+      setNoticeState(prev => (prev.scope === scope ? { scope, message: '' } : prev))
+    }, 4500)
+  }, [scope])
+
+  useEffect(() => () => clearTimeout(noticeTimer.current), [])
 
   const flush = useCallback(async () => {
     if (!scope || sending.current.has(scope)) return
@@ -72,10 +135,25 @@ export default function useAttemptIntegrity({ owner, enrollmentId, taskId, restr
   useEffect(() => {
     if (!scope || !editing || pausedOrReady) return
     let interrupted = false
+    let blurTimer = null
+    let blurPending = false
+
     function pause(kind) {
       if (interrupted) return
       interrupted = true
+      clearTimeout(blurTimer)
+      blurPending = false
       setState({ scope, status: 'paused', kind })
+      setCountsState(prev => {
+        const base = prev?.scope === scope ? prev : readCounts(scope)
+        const next = {
+          scope,
+          tabHidden: base.tabHidden + (kind === 'TAB_HIDDEN' ? 1 : 0),
+          fullscreenExit: base.fullscreenExit + (kind === 'FULLSCREEN_EXIT' ? 1 : 0),
+        }
+        saveCounts(scope, next)
+        return next
+      })
       onPause()
       const event = { requestId: crypto.randomUUID(), taskId, kind }
       recent.current = [...recent.current.slice(-39), { scope, event }]
@@ -84,15 +162,53 @@ export default function useAttemptIntegrity({ owner, enrollmentId, taskId, restr
     }
     function onVisibility() { if (document.hidden) pause('TAB_HIDDEN') }
     function onFullscreen() { if (fullscreen && !document.fullscreenElement) pause('FULLSCREEN_EXIT') }
+    function onWindowBlur() {
+      if (interrupted) return
+      blurPending = true
+      clearTimeout(blurTimer)
+      blurTimer = setTimeout(() => {
+        if (blurPending && !interrupted) pause('TAB_HIDDEN')
+      }, BLUR_DEBOUNCE_MS)
+    }
+    function onWindowFocus() {
+      blurPending = false
+      clearTimeout(blurTimer)
+    }
+    function onKeyDown(event) {
+      if (isDevToolsShortcut(event)) {
+        event.preventDefault()
+        showViolationNotice('Developer tools shortcuts are disabled during Closed-Book mode.')
+      }
+    }
+
     document.addEventListener('visibilitychange', onVisibility)
     document.addEventListener('fullscreenchange', onFullscreen)
+    window.addEventListener('blur', onWindowBlur)
+    window.addEventListener('focus', onWindowFocus)
+    window.addEventListener('keydown', onKeyDown)
     onVisibility()
     if (!document.hidden) onFullscreen()
     return () => {
+      clearTimeout(blurTimer)
       document.removeEventListener('visibilitychange', onVisibility)
       document.removeEventListener('fullscreenchange', onFullscreen)
+      window.removeEventListener('blur', onWindowBlur)
+      window.removeEventListener('focus', onWindowFocus)
+      window.removeEventListener('keydown', onKeyDown)
     }
-  }, [scope, editing, pausedOrReady, fullscreen, taskId, onPause, flush])
+  }, [scope, editing, pausedOrReady, fullscreen, taskId, onPause, flush, showViolationNotice])
+
+  function handlePaste(event) {
+    if (!scope || !editing || !permitted) return
+    event.preventDefault()
+    showViolationNotice('External paste is disabled during Closed-Book mode. Type your response directly — your draft is preserved.')
+  }
+
+  function handleContextMenu(event) {
+    if (!scope || !editing || !permitted) return
+    event.preventDefault()
+    showViolationNotice('Right-click context menu is disabled during Closed-Book mode.')
+  }
 
   async function resume() {
     if (!scope || document.hidden || current?.status === 'starting') return
@@ -121,6 +237,11 @@ export default function useAttemptIntegrity({ owner, enrollmentId, taskId, restr
     canEdit: () => !scope || (permitted && !document.hidden && (!fullscreen || Boolean(document.fullscreenElement))),
     pending: current?.status === 'starting',
     interrupted: Boolean(current?.kind),
+    interruptionCount,
+    interruptionBreakdown: { tabHidden: effectiveCounts.tabHidden, fullscreenExit: effectiveCounts.fullscreenExit },
+    violationNotice: noticeState.scope === scope ? noticeState.message : '',
+    handlePaste,
+    handleContextMenu,
     error: current?.error,
     fullscreenAvailable: fullscreenAvailable && !installedApp(),
     resume,

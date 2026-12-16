@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AlertCircle, Check, CheckCircle2, Circle, ClipboardCheck, Clock3, ExternalLink, FileText, Info, LockKeyhole, Timer, Upload } from 'lucide-react'
+import { AlertCircle, Check, CheckCircle2, Circle, ClipboardCheck, Clock3, ExternalLink, FileText, Info, LockKeyhole, ShieldAlert, ShieldCheck, Timer, Upload } from 'lucide-react'
 import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
 import { apiRequest, API_BASE_URL } from '../../../shared/api/httpClient.js'
 import { command, draftKey, localized, readDraft, writeDraft } from '../../../shared/api/coreApi.js'
@@ -318,7 +318,13 @@ export default function CoreSimulationPage() {
         <span style={{ fontWeight: 600 }}>
           {[localized(metadata, locale, 'targetRole') || localized(metadata, locale, 'title'), catalog?.enterpriseName].filter(Boolean).join(' · ')}
         </span>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12 }}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          {restricted && (
+            <span className="job-detail-pill core-closed-book-pill">
+              <ShieldCheck size={14} aria-hidden="true" />
+              <span>{t('Closed-Book Active')} · {t('Interruptions')}: {integrity.interruptionCount}</span>
+            </span>
+          )}
           <span className="job-detail-pill">{hasUnsavedLocal ? t('Local draft') : t('Saved')}</span>
           <span className="job-detail-pill" style={{ fontVariantNumeric: 'tabular-nums' }}>
             <Timer size={14} aria-hidden="true" />
@@ -328,6 +334,15 @@ export default function CoreSimulationPage() {
       </div>
     )}
     {error && <div className="core-feedback core-feedback--error" role="alert"><AlertCircle aria-hidden="true" /><div><strong>{t('Something needs your attention')}</strong><p>{t(error)} {requiresSignIn && <Link to="/account">{t('Sign in')}</Link>}</p></div></div>}
+    {integrity.violationNotice && (
+      <div className="core-feedback core-feedback--warning" role="status">
+        <ShieldAlert aria-hidden="true" />
+        <div>
+          <strong>{t('Closed-Book protection')}</strong>
+          <p>{t(integrity.violationNotice)}</p>
+        </div>
+      </div>
+    )}
     {accessDenied && <Link to="/dashboard">{t('Return to my job experience history')}</Link>}
     {!enrollmentId && error === 'Job experience details could not be loaded. Please try again.' && <button className="button button--secondary" type="button" onClick={() => { setError(''); setCatalog(null); setDetailRetry(value => value + 1) }}>{t('Try again')}</button>}
     {notice && <div className="core-feedback core-feedback--status" role="status"><Info aria-hidden="true" /><div><strong>{t('Progress update')}</strong><p>{t(notice)}</p></div></div>}
@@ -364,7 +379,12 @@ export default function CoreSimulationPage() {
         <div className="core-task-sidebar__brand"><span aria-hidden="true">JV</span><div><strong>{localized(metadata, locale, 'title')}</strong><small>{localized(metadata, locale, 'targetRole') || t('Job Experience')}</small></div></div>
         <nav aria-label={t('Ordered task list')}>{orderedTasks.map((item, index) => { const status = taskStatus(item); const isQuiz = item.taskType === 'SCREENING_QUIZ'; return <button key={item.id} type="button" className={item.id === taskId ? 'is-active' : ''} disabled={busy || status === 'Locked'} aria-label={`${index + 1}. ${isQuiz ? t('Quick quiz for HR') : localized(item, locale, 'title')} — ${t(status)}`} aria-current={item.id === taskId ? 'step' : undefined} onClick={() => selectTask(item.id)}><span className={`core-task-status core-task-status--${status.toLowerCase().replaceAll(' ', '-')}`}>{isQuiz ? <ClipboardCheck aria-hidden="true" /> : statusIcon(status)}</span><span><small>{isQuiz ? t('Quick quiz for HR') : `${t('Task')} ${index + 1}`}</small><strong>{isQuiz ? t('Quick quiz for HR') : localized(item, locale, 'title')}</strong><em>{t(status)}</em></span></button>})}</nav>
       </aside>
-      <section className="core-task-main" aria-label={t('Task workspace')}>
+      <section
+        className="core-task-main"
+        aria-label={t('Task workspace')}
+        onPaste={integrity.handlePaste}
+        onContextMenu={integrity.handleContextMenu}
+      >
       {task && <>
         <header className="core-task-header"><div><p>{task.taskType === 'SCREENING_QUIZ' ? t('Quick quiz for HR') : `${t('Task')} ${orderedTasks.findIndex(item => item.id === task.id) + 1} / ${orderedTasks.length}`}</p><h1>{task.taskType === 'SCREENING_QUIZ' ? t('Quick quiz for HR') : localized(task, locale, 'title')}</h1></div></header>
         {task.taskType === 'SCREENING_QUIZ' ? (
@@ -450,6 +470,10 @@ export default function CoreSimulationPage() {
       <p>{t(integrity.interrupted
         ? 'Your draft is preserved. Resume when you are ready to work in this tab.'
         : 'Use this tab and the provided attachments. Browser interruptions are recorded for employer review when you share your work.')}</p>
+      <div className="core-closed-book-pledge">
+        <strong>{t('Closed-Book Commitment')}</strong>
+        <p>{t('Stay inside this tab, type answers directly without external paste, and keep browser developer tools closed. Focus losses and fullscreen exits are logged cleanly for employer review.')}</p>
+      </div>
       <p className="cs-caption">{t(integrity.fullscreenAvailable
         ? 'This attempt uses fullscreen.'
         : 'This device uses tab visibility to pause the attempt.')}</p>
