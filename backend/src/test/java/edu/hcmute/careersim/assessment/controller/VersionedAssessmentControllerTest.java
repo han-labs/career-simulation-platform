@@ -97,8 +97,7 @@ class VersionedAssessmentControllerTest {
                                         "42",
                                         "Career Interest Quiz v2",
                                         2,
-                                        mapper.readTree(
-                                                "{\"topCode\":\"IAR\",\"scores\":{\"I\":28}}"))));
+                                        "Holland: I · A · R")));
         when(service.result(7, 42))
                 .thenReturn(
                         new VersionedAssessmentContracts.Result(
@@ -116,7 +115,7 @@ class VersionedAssessmentControllerTest {
                 .andExpect(jsonPath("$.data[0].attemptId").value("42"))
                 .andExpect(jsonPath("$.data[0].assessmentTitle").value("Career Interest Quiz v2"))
                 .andExpect(jsonPath("$.data[0].versionNumber").value(2))
-                .andExpect(jsonPath("$.data[0].resultSummary.topCode").value("IAR"));
+                .andExpect(jsonPath("$.data[0].resultSummary").value("Holland: I · A · R"));
 
         mvc.perform(get("/v2/assessment-attempts/42/result").with(user("s")))
                 .andExpect(status().isOk())

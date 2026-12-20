@@ -46,7 +46,17 @@ class StudentOutputValidatorActionLinksTest {
                                 "NONE",
                                 "actionLinks",
                                 List.of(
-                                        Map.of("label", "Open My Profile", "route", "/profile"),
+                                        Map.of("label", "Open My Profile", "route", "/dashboard"),
+                                        Map.of(
+                                                "label",
+                                                "Legacy Nonexistent Profile",
+                                                "route",
+                                                "/profile?tab=applications"),
+                                        Map.of(
+                                                "label",
+                                                "Legacy Plural Assessments",
+                                                "route",
+                                                "/assessments/riasec"),
                                         Map.of(
                                                 "label",
                                                 "External Phish",
@@ -63,23 +73,23 @@ class StudentOutputValidatorActionLinksTest {
                                                 "label",
                                                 "Quiz Details",
                                                 "route",
-                                                "/assessments/riasec"),
+                                                "/assessment/riasec"),
                                         Map.of(
                                                 "label",
                                                 "Extra Fourth Link",
                                                 "route",
-                                                "/how-it-works"))));
+                                                "/dashboard?tab=activity"))));
 
         JsonNode validated =
                 StudentOutputValidator.validate(output, "CHAT", List.of(), List.of(d), policy);
 
         assertThat(validated.path("actionLinks")).hasSize(3);
         assertThat(validated.path("actionLinks").get(0).path("route").asText())
-                .isEqualTo("/profile");
+                .isEqualTo("/dashboard");
         assertThat(validated.path("actionLinks").get(1).path("route").asText())
                 .isEqualTo("/simulations/vietcloud-backend-intern");
         assertThat(validated.path("actionLinks").get(2).path("route").asText())
-                .isEqualTo("/assessments/riasec");
+                .isEqualTo("/assessment/riasec");
     }
 
     @Test
@@ -99,7 +109,7 @@ class StudentOutputValidatorActionLinksTest {
                                 "suggestions",
                                 List.of(),
                                 "actionLinks",
-                                List.of(Map.of("label", "Open Profile", "route", "/profile"))));
+                                List.of(Map.of("label", "Open Profile", "route", "/dashboard"))));
 
         JsonNode validatedRefusal =
                 StudentOutputValidator.validate(refusal, "CHAT", List.of(), List.of(), policy);
@@ -151,8 +161,8 @@ class StudentOutputValidatorActionLinksTest {
         assertThat(enriched)
                 .extracting(m -> m.get("route"))
                 .containsExactly(
-                        "/profile?tab=applications",
-                        "/assessments",
+                        "/dashboard?tab=applications",
+                        "/assessment",
                         "/simulations/ai-engineer-intern");
     }
 }

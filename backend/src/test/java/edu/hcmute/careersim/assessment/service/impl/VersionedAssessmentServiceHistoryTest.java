@@ -58,8 +58,17 @@ class VersionedAssessmentServiceHistoryTest {
         assertThat(items.get(0).attemptId()).isEqualTo("42");
         assertThat(items.get(0).assessmentTitle()).isEqualTo("Holland RIASEC");
         assertThat(items.get(0).versionNumber()).isEqualTo(2);
-        assertThat(items.get(0).resultSummary().path("topDimensions").get(0).asText())
-                .isEqualTo("I");
+        assertThat(items.get(0).resultSummary()).isEqualTo("Holland: I · R · C");
+
+        assertThat(
+                        edu.hcmute.careersim.assessment.domain.AssessmentEvaluatorRegistry
+                                .summarizeResult(
+                                        "ABILITIES",
+                                        CoreValues.tree(
+                                                Map.of(
+                                                        "topCategories",
+                                                        List.of("PROBLEM_SOLVING")))))
+                .isEqualTo("Top: Problem Solving");
     }
 
     @Test

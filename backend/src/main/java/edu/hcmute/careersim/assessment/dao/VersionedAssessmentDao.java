@@ -1,5 +1,6 @@
 package edu.hcmute.careersim.assessment.dao;
 
+import edu.hcmute.careersim.assessment.domain.AssessmentEvaluatorRegistry;
 import edu.hcmute.careersim.assessment.dto.VersionedAssessmentContracts.*;
 import edu.hcmute.careersim.common.exception.NotFoundException;
 import edu.hcmute.careersim.common.value.CoreValues;
@@ -82,10 +83,16 @@ public class VersionedAssessmentDao {
                 """,
                 (r, n) -> {
                     String attemptId = Long.toString(r.getLong(1));
+                    String typeCode = r.getString(2);
                     String rawSummary = r.getString("result_summary");
+                    String summaryText =
+                            rawSummary == null || rawSummary.isBlank()
+                                    ? null
+                                    : AssessmentEvaluatorRegistry.summarizeResult(
+                                            typeCode, CoreValues.json(rawSummary));
                     return new AttemptSummary(
                             attemptId,
-                            r.getString(2),
+                            typeCode,
                             Long.toString(r.getLong(3)),
                             r.getString(4),
                             r.getTimestamp(5).toInstant(),
@@ -93,9 +100,7 @@ public class VersionedAssessmentDao {
                             attemptId,
                             r.getString("assessment_title"),
                             r.getObject("version_number", Integer.class),
-                            rawSummary == null || rawSummary.isBlank()
-                                    ? null
-                                    : CoreValues.json(rawSummary));
+                            summaryText);
                 },
                 owner);
     }

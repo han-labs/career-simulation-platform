@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
 public final class StudentOutputValidator {
     private static final Pattern ALLOWED_ACTION_ROUTE =
             Pattern.compile(
-                    "^/(simulations(/[a-z0-9-]+)?|dashboard(\\?tab=[a-z]+)?|profile(\\?tab=[a-z]+)?|assessments(/[a-z0-9-]+)?|how-it-works)$");
+                    "^/(?:simulations(?:/[a-z0-9-]+)?|dashboard(?:\\?tab=(?:overview|cv|activity|saved|applications))?|assessment(?:/[A-Za-z0-9_-]+)?)$|^/$");
     private static final Pattern SLUG_PATTERN = Pattern.compile("^[a-z0-9-]+$");
 
     private StudentOutputValidator() {}
@@ -194,15 +194,15 @@ public final class StudentOutputValidator {
         for (var d : domain) {
             if (links.size() >= 3) break;
             if ("AP:recent".equals(d.referenceId()) || "OWN_APPLICATION_HISTORY".equals(d.kind())) {
-                addActionLink(links, "/profile?tab=applications", "View My Applications");
+                addActionLink(links, "/dashboard?tab=applications", "View My Applications");
             } else if ("PM:profile".equals(d.referenceId())
                     || "OWN_CANDIDATE_PROFILE".equals(d.kind())) {
-                addActionLink(links, "/profile", "Open My Profile");
+                addActionLink(links, "/dashboard", "Open My Profile");
             } else if (d.referenceId().startsWith("AR:")
                     || d.referenceId().startsWith("OV:assessment:")
                     || "ASSESSMENT_RESULT".equals(d.kind())
                     || "OWN_ASSESSMENT_ACTIVITY".equals(d.kind())) {
-                addActionLink(links, "/assessments", "View Career Quizzes");
+                addActionLink(links, "/assessment", "View Career Quizzes");
             }
         }
 
@@ -239,7 +239,7 @@ public final class StudentOutputValidator {
                     || "OWN_SIMULATION_ACTIVITY".equals(d.kind())
                     || d.referenceId().startsWith("EN:")
                     || "OWN_ENROLLMENT_PROGRESS".equals(d.kind())) {
-                addActionLink(links, "/dashboard", "Open My Activity");
+                addActionLink(links, "/dashboard?tab=activity", "Open My Activity");
             }
         }
 

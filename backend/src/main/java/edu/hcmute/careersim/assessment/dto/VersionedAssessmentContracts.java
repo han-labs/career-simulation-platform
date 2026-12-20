@@ -70,7 +70,7 @@ public final class VersionedAssessmentContracts {
             String attemptId,
             String assessmentTitle,
             Integer versionNumber,
-            JsonNode resultSummary) {
+            String resultSummary) {
         public AttemptSummary(
                 String id,
                 String assessmentTypeCode,
