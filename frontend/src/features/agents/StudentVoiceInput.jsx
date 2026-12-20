@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Mic, Square, X } from 'lucide-react'
 import { useI18n } from '../../shared/i18n/useI18n.js'
 import Button from '../../shared/ui/Button.jsx'
-import { adminVoiceAvailability, mapVoiceErrorMessage, transcribeVoice, voiceProviders, voiceStatus, voiceUnavailableLabel } from './jobiVoiceApi.js'
+import { mapVoiceErrorMessage, transcribeVoice, voiceProviders, voiceStatus, voiceUnavailableLabel } from './jobiVoiceApi.js'
 import useVoiceRecorder from './useVoiceRecorder.js'
 import VoiceRecorderBanner from './VoiceRecorderBanner.jsx'
 import './jobiVoice.css'
@@ -105,8 +105,6 @@ export default function StudentVoiceInput({ owner, id, visible, disabled, onTran
       window.removeEventListener('focus', onFocus)
     }
   }, [visible, supported, checkStatus])
-
-  void adminVoiceAvailability
 
   const recorder = useVoiceRecorder({
     enabled: Boolean(visible && !disabled && provider),

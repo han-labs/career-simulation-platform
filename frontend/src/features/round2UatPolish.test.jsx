@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import I18nProvider from '../shared/i18n/I18nProvider.jsx'
 import { apiRequest } from '../shared/api/httpClient.js'
+import App from '../app/App.jsx'
 import ErrorBoundary from '../shared/ui/ErrorBoundary.jsx'
 import StatusStateView from '../shared/ui/StatusStateView.jsx'
 import StudentMessageExtras from './agents/StudentMessageExtras.jsx'
@@ -12,6 +13,7 @@ import AgentPreview from './admin/agents/AgentPreview.jsx'
 import EmailSettingsDialog from './enterprise/EmailSettingsDialog.jsx'
 import CoreDashboardPage from './guidance/pages/CoreDashboardPage.jsx'
 import EvidenceEvaluationDrawer from './enterprise/EvidenceEvaluationDrawer.jsx'
+import RecruitmentInbox from './enterprise/RecruitmentInbox.jsx'
 import { buildQuizNarrative } from './assessment/data/quizInterpretations.js'
 import CandidateProfilePage from './profiles/CandidateProfilePage.jsx'
 import VersionedAssessmentPage from './assessment/pages/VersionedAssessmentPage.jsx'
@@ -102,6 +104,7 @@ it('sanitizes Jobi actionLinks to safe internal routes only and triggers navigat
           { label: 'View Java Intern', route: '/simulations/java-backend-intern' },
           { label: 'Malicious JS', route: 'javascript:alert(1)' },
           { label: 'Protocol bypass', route: '//evil.example.com' },
+          { label: 'Backslash bypass', route: '/\\evil.example.com' },
         ]}
         onActionLink={onActionLink}
       />
@@ -111,6 +114,7 @@ it('sanitizes Jobi actionLinks to safe internal routes only and triggers navigat
   const safeBtn = screen.getByRole('button', { name: 'View Java Intern' })
   expect(screen.queryByRole('button', { name: 'Malicious JS' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Protocol bypass' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Backslash bypass' })).toBeNull()
   fireEvent.click(safeBtn)
   expect(onActionLink).toHaveBeenCalledWith('/simulations/java-backend-intern')
 })
@@ -359,8 +363,30 @@ it('supports interactive past Quiz history switching and renders narrative concl
     { id: 't1', code: 'INTERESTS', name: 'Interests Quiz', activeVersionId: '20' },
   ]
   const historyRows = [
-    { id: '101', assessmentTypeCode: 'INTERESTS', assessmentVersionId: '20', status: 'SUBMITTED', submittedAt: '2026-12-01T08:00:00Z' },
-    { id: '102', assessmentTypeCode: 'INTERESTS', assessmentVersionId: '20', status: 'SUBMITTED', submittedAt: '2026-12-10T08:00:00Z' },
+    {
+      id: '101',
+      assessmentTypeCode: 'INTERESTS',
+      assessmentVersionId: '20',
+      status: 'SUBMITTED',
+      submittedAt: '2026-12-01T08:00:00Z',
+      resultSummary: {
+        categories: ['ANALYTICAL', 'CREATIVE', 'COLLABORATIVE', 'ORGANIZING'].map(c => ({
+          code: c,
+          raw: c === 'CREATIVE' ? 15 : 6,
+          min: 3,
+          max: 15,
+        })),
+        topCategories: ['CREATIVE'],
+      },
+    },
+    {
+      id: '102',
+      assessmentTypeCode: 'INTERESTS',
+      assessmentVersionId: '20',
+      status: 'SUBMITTED',
+      submittedAt: '2026-12-10T08:00:00Z',
+      resultSummary: 'Top signals · Analytical',
+    },
   ]
   const makeInterestsResult = (attemptId, topCode, calculatedAt) => ({
     attemptId,
@@ -399,6 +425,9 @@ it('supports interactive past Quiz history switching and renders narrative concl
 
   expect(await screen.findByText('Curious Analytical Explorer')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Quiz history' }))
+  const historyDialog = await screen.findByRole('dialog')
+  expect(within(historyDialog).getByText('Product & Interface Creator')).toBeTruthy()
+  expect(within(historyDialog).getByText('Top signals · Analytical')).toBeTruthy()
   fireEvent.click(await screen.findByRole('button', { name: 'View saved result · #101' }))
 
   expect(await screen.findByText('Product & Interface Creator')).toBeTruthy()
@@ -462,4 +491,99 @@ it('renders narrative interpretations for Abilities & Work Activities in EN/VI a
   await waitFor(() => expect(container.querySelector('.evidence-drawer-toolbar')).toBeTruthy())
   expect(screen.getByLabelText('Application status')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Invite to interview' })).toBeTruthy()
+})
+
+it('treats APPLICATION_INVITE & INVITED invitations as read-only in both compact & full modes and supports /profile & /assessments route aliases', async () => {
+  apiRequest.mockImplementation(async path => {
+    if (path === '/v2/me/recruitment/invitations') {
+      return {
+        invitations: [
+          {
+            id: 'app-invite-9',
+            enterprise: 'VietCloud',
+            programTitle: 'Backend Intern',
+            scenarioSlug: 'backend-intern',
+            versionNumber: 1,
+            title: 'Application Invite',
+            body: 'Come join our interview round.',
+            source: 'APPLICATION_INVITE',
+            responseStatus: 'INVITED',
+            sentAt: '2026-12-12T08:00:00Z',
+          },
+          {
+            id: 'app-invite-10',
+            enterprise: 'FinCorp',
+            programTitle: 'Frontend Intern',
+            versionNumber: 1,
+            title: 'Pending App Invite',
+            body: 'Reply by email.',
+            source: 'APPLICATION_INVITE',
+            responseStatus: 'PENDING',
+            sentAt: '2026-12-11T08:00:00Z',
+          },
+        ],
+        nextBefore: null,
+      }
+    }
+    if (path === '/v2/auth/providers') return { google: false }
+    if (path === '/v2/me') return { id: '7', role: 'STUDENT' }
+    if (path === '/v2/assessment-types' || path === '/v2/assessment-attempts') return []
+    if (path.includes('profile')) return { details: { fullName: 'Student' }, education: [], cvs: [] }
+    if (path === '/v2/guidance/dashboard') {
+      return { enrollments: [], completions: [], assessments: [], participation: [], legacyEvaluations: [] }
+    }
+    if (path.includes('applications') || path.includes('notifications') || path.includes('saved') || path.includes('activity')) {
+      return { items: [], applications: [] }
+    }
+    return {}
+  })
+
+  render(
+    <I18nProvider initialLocale="en">
+      <MemoryRouter>
+        <RecruitmentInbox variant="compact" />
+      </MemoryRouter>
+    </I18nProvider>,
+  )
+
+  const cardBtn = await screen.findByRole('button', { name: /Backend Intern/ })
+  expect(within(cardBtn).getByText('Interview invitation')).toBeTruthy()
+  fireEvent.click(cardBtn)
+  expect(await screen.findByRole('dialog')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Accept invitation' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Decline invitation' })).toBeNull()
+  fireEvent.click(screen.getAllByRole('button', { name: 'Close' })[0])
+
+  fireEvent.click(screen.getByRole('button', { name: /Frontend Intern/ }))
+  expect(await screen.findByRole('dialog')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Accept invitation' })).toBeNull()
+
+  cleanup()
+  function LocationMirror() {
+    const loc = useLocation()
+    return <span data-testid="loc">{`${loc.pathname}${loc.search}`}</span>
+  }
+  const aliasRender = render(
+    <I18nProvider initialLocale="en">
+      <MemoryRouter initialEntries={['/profile?tab=applications']}>
+        <App />
+        <LocationMirror />
+      </MemoryRouter>
+    </I18nProvider>,
+  )
+  await waitFor(() => expect(screen.getByTestId('loc').textContent).toBe('/dashboard?tab=applications'))
+  expect(await screen.findByRole('heading', { level: 1 })).toBeTruthy()
+  aliasRender.unmount()
+
+  const quizAliasRender = render(
+    <I18nProvider initialLocale="en">
+      <MemoryRouter initialEntries={['/assessments/RIASEC']}>
+        <App />
+        <LocationMirror />
+      </MemoryRouter>
+    </I18nProvider>,
+  )
+  await waitFor(() => expect(screen.getByTestId('loc').textContent).toBe('/assessment/RIASEC'))
+  expect(await screen.findByRole('heading', { level: 1 })).toBeTruthy()
+  quizAliasRender.unmount()
 })

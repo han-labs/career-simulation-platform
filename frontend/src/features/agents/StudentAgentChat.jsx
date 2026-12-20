@@ -101,10 +101,12 @@ export default function StudentAgentChat({ owner, agent, jobSlug, id, onSessionC
 function Conversation({ owner, agentId, id, agentName, jobSlug, visible, expanded, onSessionLoaded, onClosePopup }) {
   const { t } = useI18n(), key = draftKey(owner, 'agent-message', id), navContext = useContext(UNSAFE_NavigationContext)
   const handleActionLink = useCallback(route => {
+    const trimmed = typeof route === 'string' ? route.trim() : ''
+    if (!/^\/(?![/\\])[^\s\\]*$/.test(trimmed)) return
     if (navContext?.navigator?.push) {
-      navContext.navigator.push(route)
+      navContext.navigator.push(trimmed)
     } else if (typeof window !== 'undefined') {
-      window.location.assign(route)
+      window.location.assign(trimmed)
     }
     if (typeof window !== 'undefined' && window.innerWidth <= 760) {
       onClosePopup?.()

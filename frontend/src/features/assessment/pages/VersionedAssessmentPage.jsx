@@ -12,7 +12,21 @@ import AssessmentForm from '../components/AssessmentForm.jsx'
 import AssessmentResult from '../components/AssessmentResult.jsx'
 import ProfileAssessmentResult from '../components/ProfileAssessmentResult.jsx'
 import { assessmentInstructions, assessmentTitle } from '../data/assessmentInstructions.js'
+import { getQuizActivitySummary } from '../data/quizInterpretations.js'
 import '../assessment.css'
+
+function formatHistorySummary(row, locale) {
+  if (!row?.resultSummary) return ''
+  if (typeof row.resultSummary === 'string') return row.resultSummary
+  if (typeof row.resultSummary === 'object') {
+    const summary = getQuizActivitySummary(
+      { assessmentTypeCode: row.assessmentTypeCode, resultData: row.resultSummary },
+      locale,
+    )
+    return summary?.headline || ''
+  }
+  return ''
+}
 
 const quizCards = {
   RIASEC: [Compass, 'See which of six work styles draws you in, then explore roles that put those interests to use.', '~5 min · 6 dimensions'],
@@ -289,6 +303,7 @@ function AssessmentWorkflow({ assessmentType }) {
                         {history.map(row => {
                           const rowId = row.id ?? row.attemptId
                           const isCurrent = String(rowId) === String(attempt?.id)
+                          const historySummary = formatHistorySummary(row, locale)
                           return (
                             <li key={rowId} className={isCurrent ? 'assessment-history-current' : undefined}>
                               <div>
@@ -296,7 +311,7 @@ function AssessmentWorkflow({ assessmentType }) {
                                 <p>
                                   {t('Version')} {row.versionNumber ?? row.assessmentVersionId} · <time dateTime={row.submittedAt ?? row.startedAt}>{new Date(row.submittedAt ?? row.startedAt).toLocaleString(locale)}</time>
                                 </p>
-                                {row.resultSummary && <p className="assessment-history-summary">{row.resultSummary}</p>}
+                                {historySummary && <p className="assessment-history-summary">{historySummary}</p>}
                                 <span className="assessment-status">{t(row.status === 'SUBMITTED' ? 'Submitted' : 'In progress')}</span>
                               </div>
                               <button disabled={busy} onClick={() => showAttempt(rowId)}>

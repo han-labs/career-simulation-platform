@@ -40,6 +40,18 @@ function LegacyUsageRedirect() {
   return <Navigate to={{ pathname: '/admin/usage', search, hash }} replace />
 }
 
+function LegacyPathRedirect({ to }) {
+  const { search, hash } = useLocation()
+  return <Navigate to={{ pathname: to, search, hash }} replace />
+}
+
+function LegacyAssessmentRedirect() {
+  const { assessmentType } = useParams()
+  const { search, hash } = useLocation()
+  const target = assessmentType ? `/assessment/${encodeURIComponent(assessmentType)}` : '/assessment'
+  return <Navigate to={{ pathname: target, search, hash }} replace />
+}
+
 function ScrollToTop() {
   const { pathname, hash } = useLocation();
 
@@ -116,6 +128,8 @@ function App() {
         {agentPlatformEnabled && <Route path="agents/:agentId" element={<StudentAgentPage />} />}
         <Route path="assessment" element={coreEnabled ? <VersionedAssessmentPage /> : <AssessmentPage />} />
         <Route path="assessment/:assessmentType" element={coreEnabled ? <VersionedAssessmentPage /> : <AssessmentPage />} />
+        <Route path="assessments" element={<LegacyPathRedirect to="/assessment" />} />
+        <Route path="assessments/:assessmentType" element={<LegacyAssessmentRedirect />} />
         <Route path="simulations" element={coreEnabled ? <CoreCatalogPage /> : <SimulationCatalogPage />} />
         <Route path="jobs" element={<Navigate to="/simulations" replace />} />
         <Route path="simulation" element={<LegacySimulationRedirect />} />
@@ -141,6 +155,7 @@ function App() {
           element={coreEnabled ? <CoreSimulationPage /> : <SimulationAttemptPage />}
         />
         <Route path="dashboard" element={coreEnabled ? <CandidateProfilePage /> : <GuidancePage />} />
+        <Route path="profile" element={<LegacyPathRedirect to="/dashboard" />} />
         <Route path="guidance" element={<GuidancePage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

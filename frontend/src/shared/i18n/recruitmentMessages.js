@@ -68,5 +68,6 @@ export const recruitmentMessages = {
   'Loading invitations…': 'Đang tải lời mời…',
   'Invitation details': 'Chi tiết lời mời',
   'Invitation received': 'Đã nhận lời mời',
+  'Interview invitation': 'Mời phỏng vấn',
   'Could not load invitations.': 'Không thể tải lời mời tuyển dụng.',
 }

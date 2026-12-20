@@ -11,7 +11,7 @@ const MEMORY_FIELD_LABELS = {
 }
 
 function isSafeInternalRoute(route) {
-  return typeof route === 'string' && /^\/(?!\/)[^\s]*$/.test(route.trim())
+  return typeof route === 'string' && /^\/(?![/\\])[^\s\\]*$/.test(route.trim())
 }
 
 export default function StudentMessageExtras({

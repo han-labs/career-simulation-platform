@@ -12,6 +12,13 @@ import './recruitment.css'
 
 const path = '/v2/me/recruitment/invitations'
 
+function canRespondToInvitation(item) {
+  if (!item || item.responseStatus !== 'PENDING') return false
+  if (item.source === 'APPLICATION_INVITE' || item.source === 'NOTIFICATION') return false
+  if (String(item.id || '').startsWith('app-invite-')) return false
+  return true
+}
+
 function formatSentAt(value, locale) {
   if (!value) return ''
   const date = new Date(value)
@@ -184,7 +191,7 @@ export default function RecruitmentInbox({ variant = 'full' }) {
                 )}
               </div>
               <p className="recruitment-text">{selectedItem.body}</p>
-              {selectedItem.responseStatus === 'PENDING' && selectedItem.source !== 'NOTIFICATION' && (
+              {canRespondToInvitation(selectedItem) && (
                 <div className="cs-actions">
                   <Button variant="primary" disabled={busy} onClick={() => respond(selectedItem, 'ACCEPTED')}>
                     {t('Accept invitation')}
@@ -215,8 +222,8 @@ export default function RecruitmentInbox({ variant = 'full' }) {
     {invitations.map(item => <article key={item.id} className="cs-stack recruitment-inbox-item">
       <div><h3>{item.title}</h3><p className="cs-caption">{item.enterprise} · {item.programTitle} · {t('Version')} {item.versionNumber}</p></div>
       <p className="recruitment-text">{item.body}</p>
-      <p role="status">{t(responseLabels[item.responseStatus])}</p>
-      {item.responseStatus === 'PENDING' && <div className="cs-actions">
+      <p role="status">{t(responseLabels[item.responseStatus] || 'Invitation received')}</p>
+      {canRespondToInvitation(item) && <div className="cs-actions">
         <Button variant="primary" disabled={busy} onClick={() => respond(item, 'ACCEPTED')}>{t('Accept invitation')}</Button>
         <Button disabled={busy} onClick={() => respond(item, 'DECLINED')}>{t('Decline invitation')}</Button>
       </div>}
