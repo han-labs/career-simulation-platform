@@ -922,4 +922,12 @@ Could not test browser speech. ⇢ Không thể thử giọng nói trình duyệ
 Newer version of Jobi (v{version}) is available. Start a new chat to use the latest update. ⇢ Đã có phiên bản Jobi mới (v{version}). Hãy bắt đầu cuộc trò chuyện mới để dùng bản cập nhật mới nhất.
 Newer version of Jobi is available. Start a new chat to use the latest update. ⇢ Đã có phiên bản Jobi mới. Hãy bắt đầu cuộc trò chuyện mới để dùng bản cập nhật mới nhất.
 Start new chat ⇢ Bắt đầu cuộc trò chuyện mới
+Quick actions ⇢ Thao tác nhanh
+Voice chat is not configured by the administrator yet. ⇢ Trò chuyện giọng nói chưa được quản trị viên cấu hình.
+Voice chat is currently disabled for this workspace. ⇢ Trò chuyện giọng nói hiện đang tạm tắt cho phân hệ này.
+Voice chat requires a compatible browser with microphone access. ⇢ Trò chuyện giọng nói cần trình duyệt hỗ trợ và cấp quyền micro.
+Voice input is unavailable in this browser ⇢ Nhập giọng nói không khả dụng trên trình duyệt này
+Voice input is currently disabled ⇢ Nhập giọng nói hiện đang bị tắt
+Voice input is not configured yet (Admin → Voice Settings) ⇢ Nhập giọng nói chưa được cấu hình (Quản trị → Cài đặt Giọng nói)
+Configure a Groq/OpenAI key in Voice Settings to enable voice in Preview ⇢ Cấu hình khóa Groq/OpenAI trong Cài đặt Giọng nói để bật micro khi xem trước
 `.trim().split('\n').map(line => line.split(' ⇢ ')))

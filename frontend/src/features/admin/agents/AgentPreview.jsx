@@ -10,7 +10,7 @@ import FeedbackPanel from '../../../shared/ui/FeedbackPanel.jsx'
 import Dialog from '../../../shared/ui/Dialog.jsx'
 import PreviewResult from './PreviewResult.jsx'
 import AgentQuickActions from '../../agents/AgentQuickActions.jsx'
-import { mapVoiceErrorMessage, transcribeAdminVoice } from '../../agents/jobiVoiceApi.js'
+import { adminVoiceAvailability, mapVoiceErrorMessage, transcribeAdminVoice, voiceUnavailableLabel } from '../../agents/jobiVoiceApi.js'
 import useVoiceRecorder from '../../agents/useVoiceRecorder.js'
 import VoiceRecorderBanner from '../../agents/VoiceRecorderBanner.jsx'
 import '../../agents/jobiVoice.css'
@@ -26,6 +26,8 @@ export default function AgentPreview({ owner, agent, selected, hasEdits, onExecu
   const [transcript,setTranscript]=useState(null),[loading,setLoading]=useState(false),[error,setError]=useState('')
   const [message,setMessage]=useState(()=>readDraft(draftKey(owner,'admin-preview-message',`${agent.id}:${chatId}`))?.text ?? ''),[busy,setBusy]=useState(false),[sending,setSending]=useState(false),[confirmation,setConfirmation]=useState(null),[expanded,setExpanded]=useState(false)
   const [historyOpen,setHistoryOpen]=useState(false),[sent,setSent]=useState(null),[simulateStudent,setSimulateStudent]=useState(false),[voiceFeedback,setVoiceFeedback]=useState({kind:'idle',message:''})
+  const [voiceStatusState,setVoiceStatusState]=useState({checked:false,available:true,reason:null})
+  const lastVoiceCheck=useRef(0)
   const initialResume=useRef(false),listSequence=useRef(0),historyDrawer=useRef(null),historyTrigger=useRef(null),composer=useRef(null),draftRevision=useRef(0)
   const {viewport:messages,tail,following,markSent,observeScroll,jump}=useChatViewport({ready:Boolean(transcript||sent),scope:chatId,content:transcript,pending:sent,layout:expanded})
   const root=useRef(null), toggle=useRef(null), composing=useRef(false), alive=useRef(true), sequence=useRef(0), mutation=useRef(false)
@@ -92,8 +94,30 @@ export default function AgentPreview({ owner, agent, selected, hasEdits, onExecu
   }
   async function stop(){const target=running?.id;if(!target)return;await run(async()=>{await platformCommand(executionPath(target)+'/cancel',{});await load()})}
   function edit(value){draftRevision.current++;setMessage(value);if(chatId)writeDraft(draftKey(owner,'admin-preview-message',`${agent.id}:${chatId}`),{text:value})}
+  const checkVoice=useCallback((signal,force=false)=>{
+    const now=Date.now()
+    if(!force&&now-lastVoiceCheck.current<1500)return Promise.resolve(null)
+    lastVoiceCheck.current=now
+    return adminVoiceAvailability(signal).then(res=>{
+      if(!signal?.aborted && res && typeof res==='object' && 'available' in res){
+        setVoiceStatusState({checked:true,available:Boolean(res.available),reason:res.reason??null})
+      }
+    }).catch(err=>{
+      if(!signal?.aborted){
+        const hasHttp=err&&typeof err.status==='number'
+        setVoiceStatusState({checked:Boolean(hasHttp),available:!hasHttp,reason:hasHttp?'NOT_CONFIGURED':null})
+      }
+    })
+  },[])
+  useEffect(()=>{
+    const controller=new AbortController()
+    void checkVoice(controller.signal,true)
+    const onFocus=()=>{if(!document.hidden)void checkVoice(controller.signal,false)}
+    window.addEventListener('focus',onFocus)
+    return()=>{controller.abort();window.removeEventListener('focus',onFocus)}
+  },[checkVoice])
   const voiceRecorder=useVoiceRecorder({
-    enabled:!composerDisabled,
+    enabled:!composerDisabled&&voiceStatusState.available,
     onAbortReset:()=>setVoiceFeedback({kind:'idle',message:''}),
     onRecorded:async({parts,mimeType,signal})=>{
       try{
@@ -113,6 +137,12 @@ export default function AgentPreview({ owner, agent, selected, hasEdits, onExecu
     },
   })
   const voiceBusy=voiceRecorder.phase==='permission'||voiceRecorder.phase==='transcribing'
+  const voiceUnavailable=!voiceRecorder.supported||(voiceStatusState.checked&&!voiceStatusState.available)
+  const micLabel=t(voiceUnavailable
+    ? (voiceRecorder.supported&&voiceStatusState.reason!=='REGION_DISABLED'
+        ? 'Configure a Groq/OpenAI key in Voice Settings to enable voice in Preview'
+        : voiceUnavailableLabel(voiceStatusState.reason,voiceRecorder.supported))
+    : voiceRecorder.phase==='recording' ? 'Stop and transcribe' : 'Voice input')
   useLayoutEffect(()=>{const node=composer.current;if(node){node.style.height='0px';node.style.height=`${Math.min(104,Math.max(40,node.scrollHeight))}px`}},[message,expanded])
   useEffect(()=>{if(!historyOpen)return;const before=document.activeElement,trigger=historyTrigger.current;historyDrawer.current?.querySelector('button')?.focus();return()=>{if(trigger?.isConnected)trigger.focus();else if(before?.isConnected)before.focus()}},[historyOpen])
   function historyKeys(event){if(event.key==='Escape'){event.preventDefault();event.stopPropagation();setHistoryOpen(false);return}if(event.key!=='Tab')return;const controls=[...historyDrawer.current.querySelectorAll('button:not([disabled])')],first=controls[0],last=controls.at(-1);if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus()}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus()}}
@@ -148,7 +178,12 @@ export default function AgentPreview({ owner, agent, selected, hasEdits, onExecu
     </div>
     {(error||listError)&&<FeedbackPanel kind="error" action={<Button disabled={busy} onClick={()=>{load();refreshList()}}>{t('Retry')}</Button>}>{t(error||listError)}</FeedbackPanel>}
     <div className="agent-chat-bottom"><AgentQuickActions compact kind="admin" disabled={composerDisabled} onChoose={value=>{edit(value);composer.current?.focus()}}/>
-    <form onSubmit={send} className="agent-chat-composer"><FormField label={t('Message')} required><textarea ref={composer} placeholder={t('Message to Agent')} rows={1} maxLength={2000} disabled={composerDisabled} value={message} onChange={e=>edit(e.target.value)} onCompositionStart={()=>{composing.current=true}} onCompositionEnd={()=>{composing.current=false}} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing&&!composing.current&&event.keyCode!==229){event.preventDefault();event.currentTarget.form?.requestSubmit()}}}/></FormField><div className="cs-actions"><Button className="agent-chat-icon jobi-voice-mic" type="button" aria-label={t(!voiceRecorder.supported?'Voice input unavailable':voiceRecorder.phase==='recording'?'Stop and transcribe':'Voice input')} title={t(!voiceRecorder.supported?'Voice input unavailable':voiceRecorder.phase==='recording'?'Stop and transcribe':'Voice input')} aria-pressed={voiceRecorder.phase==='recording'} disabled={composerDisabled||!voiceRecorder.supported||voiceBusy} icon={voiceRecorder.phase==='recording'?<Square size={14} fill="currentColor"/>:<Mic size={18}/>} onClick={()=>{if(voiceRecorder.phase==='recording'){voiceRecorder.stop()}else{setVoiceFeedback({kind:'idle',message:''});void voiceRecorder.start({onDenied:()=>setVoiceFeedback({kind:'error',message:'Microphone access was denied. You can still type.'}),onUnavailable:()=>setVoiceFeedback({kind:'error',message:'Microphone is unavailable. You can still type.'})})}}}/><Button className="agent-chat-icon agent-chat-send" type="submit" variant="primary" aria-label={t(pendingMessage.current?'Retry send':'Send')} title={t(pendingMessage.current?'Retry send':'Send')} icon={<ArrowUp size={19}/>} busy={sending} disabled={composerDisabled||!message.trim()}/>{running&&<Button className="agent-chat-icon" aria-label={t(running.cancellationRequested?'Stopping...':'Stop')} title={t(running.cancellationRequested?'Stopping...':'Stop')} icon={<Square size={13}/>} disabled={busy||running.cancellationRequested} onClick={stop}/>}</div></form>
+    <form onSubmit={send} className="agent-chat-composer"><FormField label={t('Message')} required><textarea ref={composer} placeholder={t('Message to Agent')} rows={1} maxLength={2000} disabled={composerDisabled} value={message} onChange={e=>edit(e.target.value)} onCompositionStart={()=>{composing.current=true}} onCompositionEnd={()=>{composing.current=false}} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing&&!composing.current&&event.keyCode!==229){event.preventDefault();event.currentTarget.form?.requestSubmit()}}}/></FormField><div className="cs-actions"><Button className="agent-chat-icon jobi-voice-mic" type="button" aria-label={micLabel} title={micLabel} aria-pressed={voiceRecorder.phase==='recording'} disabled={composerDisabled||voiceUnavailable||voiceBusy} icon={voiceRecorder.phase==='recording'?<Square size={14} fill="currentColor"/>:<Mic size={18}/>} onClick={()=>{if(voiceRecorder.phase==='recording'){voiceRecorder.stop()}else{setVoiceFeedback({kind:'idle',message:''});void voiceRecorder.start({onDenied:()=>setVoiceFeedback({kind:'error',message:'Microphone access was denied. You can still type.'}),onUnavailable:()=>setVoiceFeedback({kind:'error',message:'Microphone is unavailable. You can still type.'})})}}}/><Button className="agent-chat-icon agent-chat-send" type="submit" variant="primary" aria-label={t(pendingMessage.current?'Retry send':'Send')} title={t(pendingMessage.current?'Retry send':'Send')} icon={<ArrowUp size={19}/>} busy={sending} disabled={composerDisabled||!message.trim()}/>{running&&<Button className="agent-chat-icon" aria-label={t(running.cancellationRequested?'Stopping...':'Stop')} title={t(running.cancellationRequested?'Stopping...':'Stop')} icon={<Square size={13}/>} disabled={busy||running.cancellationRequested} onClick={stop}/>}</div></form>
+    {voiceStatusState.checked&&!voiceStatusState.available&&(
+      <p className="cs-caption agent-preview-voice-hint" role="status">
+        {t(voiceStatusState.reason==='REGION_DISABLED'?'Voice input is currently disabled':'Configure a Groq/OpenAI key in Voice Settings to enable voice in Preview')}
+      </p>
+    )}
     <VoiceRecorderBanner phase={voiceRecorder.phase} formattedElapsed={voiceRecorder.formattedElapsed} formattedMax={voiceRecorder.formattedMax} onStop={voiceRecorder.stop} onCancel={voiceRecorder.cancel}/>
     {voiceRecorder.phase==='idle'&&voiceFeedback.message&&<div className={`jobi-voice-feedback jobi-voice-feedback--${voiceFeedback.kind}`}><p role="status">{t(voiceFeedback.message)}</p></div>}
     </div>

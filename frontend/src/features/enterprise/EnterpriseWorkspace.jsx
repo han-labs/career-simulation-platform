@@ -21,6 +21,7 @@ import { command } from '../../shared/api/coreApi.js'
 import { useI18n } from '../../shared/i18n/useI18n.js'
 import Button from '../../shared/ui/Button.jsx'
 import Dialog from '../../shared/ui/Dialog.jsx'
+import StatusStateView from '../../shared/ui/StatusStateView.jsx'
 import { isDeadlineExpired } from '../simulations/utils/jobPresentation.js'
 import './enterpriseHub.css'
 
@@ -274,11 +275,14 @@ export default function EnterpriseWorkspace() {
       )}
 
       {error ? (
-        <div role="alert" className="enterprise-hub-panel enterprise-hub-empty">
-          <h2>{t('Unable to load job posts')}</h2>
-          <p>{t(error)}</p>
-          <Button variant="primary" onClick={() => loadHub()}>{t('Retry')}</Button>
-        </div>
+        <StatusStateView
+          variant="error"
+          headingLevel={2}
+          compact
+          title={t('Unable to load job posts')}
+          description={t(error)}
+          primaryAction={{ label: t('Retry'), onClick: () => loadHub() }}
+        />
       ) : (
         <>
           <div className="enterprise-hub-panel">

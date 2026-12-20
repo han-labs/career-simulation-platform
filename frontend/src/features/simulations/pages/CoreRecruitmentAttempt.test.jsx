@@ -191,7 +191,7 @@ it('renders C4 completion screen without any numeric score, percentage, or pass/
   expect(screen.getByRole('link', { name: 'Track application status' }).getAttribute('href')).toBe('/dashboard?tab=applications')
   expect(screen.getByRole('link', { name: 'View in Activity' }).getAttribute('href')).toBe('/dashboard?tab=activity')
   expect(screen.getAllByRole('link', { name: 'Browse more jobs' })[0].getAttribute('href')).toBe('/simulations')
-  expect(screen.getByText('Manage data sharing preferences').closest('details').open).toBe(false)
+  expect(screen.queryByText('Manage data sharing preferences')).toBeNull()
   expect(screen.queryByText(/Quiz score/i)).toBeNull()
   expect(screen.queryByText(/1\/1/)).toBeNull()
 

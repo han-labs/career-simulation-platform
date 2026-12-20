@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Mic, Square, X } from 'lucide-react'
 import { useI18n } from '../../shared/i18n/useI18n.js'
 import Button from '../../shared/ui/Button.jsx'
-import { mapVoiceErrorMessage, transcribeVoice, voiceProviders, voiceStatus } from './jobiVoiceApi.js'
+import { mapVoiceErrorMessage, transcribeVoice, voiceProviders, voiceStatus, voiceUnavailableLabel } from './jobiVoiceApi.js'
 import useVoiceRecorder from './useVoiceRecorder.js'
 import VoiceRecorderBanner from './VoiceRecorderBanner.jsx'
 import './jobiVoice.css'
@@ -47,6 +47,7 @@ export default function StudentVoiceInput({ owner, id, visible, disabled, onTran
   const { t } = useI18n()
   const feedbackId = useId()
   const [provider, setProvider] = useState(null)
+  const [unavailableReason, setUnavailableReason] = useState(null)
   const [noticeOpen, setNoticeOpen] = useState(false)
   const [feedback, setFeedback] = useState({ kind: 'idle', message: '' })
   const ready = visible && !disabled
@@ -61,21 +62,32 @@ export default function StudentVoiceInput({ owner, id, visible, disabled, onTran
   const cancelButtonRef = useRef(null)
   const microphoneRef = useRef(null)
   const providerRef = useRef(provider)
+  const lastCheckRef = useRef(0)
   useEffect(() => { deliverRef.current = onTranscript }, [onTranscript])
   useEffect(() => { providerRef.current = provider }, [provider])
 
   const supported = typeof navigator !== 'undefined'
     && Boolean(navigator.mediaDevices?.getUserMedia && globalThis.MediaRecorder)
 
-  const checkStatus = useCallback((signal) => {
+  const checkStatus = useCallback((signal, force = false) => {
     if (!supported || !id) return Promise.resolve(null)
+    const now = Date.now()
+    if (!force && now - lastCheckRef.current < 1500) return Promise.resolve(null)
+    lastCheckRef.current = now
     return voiceStatus(id, signal)
       .then(result => {
-        if (!signal?.aborted) setProvider(selectedProvider(result))
+        if (!signal?.aborted) {
+          const next = selectedProvider(result)
+          setProvider(next)
+          setUnavailableReason(next ? null : (result?.reason || 'NOT_CONFIGURED'))
+        }
         return result
       })
       .catch(() => {
-        if (!signal?.aborted) setProvider(null)
+        if (!signal?.aborted) {
+          setProvider(null)
+          setUnavailableReason('NOT_CONFIGURED')
+        }
         return null
       })
   }, [id, supported])
@@ -83,9 +95,9 @@ export default function StudentVoiceInput({ owner, id, visible, disabled, onTran
   useEffect(() => {
     if (!visible || !supported) return undefined
     const controller = new AbortController()
-    void checkStatus(controller.signal)
+    void checkStatus(controller.signal, true)
     const onFocus = () => {
-      if (visible && !document.hidden) void checkStatus(controller.signal)
+      if (visible && !document.hidden) void checkStatus(controller.signal, false)
     }
     window.addEventListener('focus', onFocus)
     return () => {
@@ -156,7 +168,9 @@ export default function StudentVoiceInput({ owner, id, visible, disabled, onTran
   if (!visible) return null
 
   const phase = disabled ? 'idle' : (noticeOpen && recorder.phase === 'idle' ? 'notice' : recorder.phase)
-  const label = t(!provider || !supported ? 'Voice input unavailable' : phase === 'recording' ? 'Stop and transcribe' : 'Voice input')
+  const label = t(!provider || !supported
+    ? voiceUnavailableLabel(unavailableReason, supported)
+    : phase === 'recording' ? 'Stop and transcribe' : 'Voice input')
 
   return (
     <div className="jobi-voice">

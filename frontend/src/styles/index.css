@@ -1491,12 +1491,15 @@ a {
 
 .dialog-backdrop {
   position: fixed;
-  z-index: 40;
+  z-index: 200;
   inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  margin: 0 !important;
   display: grid;
   place-items: center;
   padding: 20px;
-  background: rgba(20, 36, 33, 0.52);
+  background: rgba(15, 23, 42, 0.52);
 }
 
 .confirmation-dialog {
@@ -2512,9 +2515,33 @@ a {
 
 /* Owner-scoped simulation workspace */
 .core-simulation-page { max-width: none; padding: 0 0 48px; background: var(--page-bg); }
-.core-simulation-page__topbar { display: flex; width: calc(100% - 40px); max-width: 72rem; min-height: 60px; align-items: center; justify-content: space-between; gap: 16px; margin: 10px auto 0; padding: 12px 0; }
+.core-simulation-page__topbar { display: flex; flex-wrap: wrap; width: calc(100% - 40px); max-width: 72rem; min-height: 60px; align-items: center; justify-content: space-between; gap: 12px 16px; margin: 12px auto 0; padding: 12px 0; }
 .core-simulation-page__topbar span { color: var(--muted); font-size: .9rem; }
-.core-simulation-page > [role="alert"], .core-simulation-page > [role="status"], .core-simulation-page > .core-simulation-layout + * { margin-inline: clamp(20px, 4vw, 64px); }
+.core-simulation-exit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.core-simulation-exit-btn:hover { background: var(--tech-soft); border-color: #93c5fd; color: var(--tech-deep); }
+.core-simulation-page__topbar-title { font-weight: 650; color: var(--ink) !important; text-align: center; }
+.core-simulation-page__topbar-status { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.core-simulation-page > [role="alert"],
+.core-simulation-page > [role="status"],
+.core-simulation-page > .core-simulation-layout + :not(.dialog-backdrop):not(dialog) {
+  width: calc(100% - 40px);
+  max-width: 72rem;
+  margin-inline: auto;
+}
 .core-simulation-layout { display: grid; grid-template-columns: minmax(17rem, 21rem) minmax(0, 1fr); width: calc(100% - 40px); max-width: 72rem; min-height: calc(100vh - 108px); margin: 4px auto 0; overflow: clip; border: 1px solid var(--line); border-radius: 18px; background: var(--paper); }
 .core-task-sidebar { position: sticky; top: 0; height: 100vh; overflow-y: auto; border-right: 1px solid var(--line); background: var(--paper); }
 .core-task-sidebar__brand { display: flex; align-items: center; gap: 12px; padding: 24px; border-bottom: 1px solid var(--line); }

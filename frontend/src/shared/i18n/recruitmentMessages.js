@@ -65,4 +65,9 @@ export const recruitmentMessages = {
   'Total interruptions': 'Tổng số gián đoạn',
   'Tab switches': 'Số lần rời tab',
   'Fullscreen exits': 'Số lần thoát toàn màn hình',
+  'Loading invitations…': 'Đang tải lời mời…',
+  'Invitation details': 'Chi tiết lời mời',
+  'Invitation received': 'Đã nhận lời mời',
+  'Interview invitation': 'Mời phỏng vấn',
+  'Could not load invitations.': 'Không thể tải lời mời tuyển dụng.',
 }

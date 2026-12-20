@@ -120,3 +120,8 @@
 .student-chat-markdown .student-chat-md-heading { margin-top:2px; color:#0f172a; }
 .student-chat-markdown .student-chat-md-list { margin:0; padding-left:18px; display:grid; gap:4px; }
 .student-chat-markdown .student-chat-md-code { padding:1px 5px; border-radius:4px; background:#f1f5f9; border:1px solid #e2e8f0; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:0.88em; }
+.student-action-links { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+.student-action-link-pill { display:inline-flex; align-items:center; gap:5px; min-height:30px; padding:4px 10px; border:1px solid #bfdbfe; border-radius:999px; background:#eff6ff; color:#1d4ed8; font:inherit; font-size:12px; font-weight:600; cursor:pointer; transition:background-color 140ms ease,border-color 140ms ease; }
+.student-action-link-pill:hover { background:#dbeafe; border-color:#93c5fd; }
+.student-action-link-pill:focus-visible { outline:2px solid var(--cs-primary,#3769b5); outline-offset:2px; }
+.agent-preview-voice-hint { margin:4px 2px 0; font-size:12px; color:#64748b; }

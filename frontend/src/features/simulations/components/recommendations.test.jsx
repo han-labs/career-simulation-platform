@@ -126,26 +126,34 @@ it('renders personalized recommendations for a signed-in student, supports Why-t
 
   expect(await screen.findByText('Java Backend Intern')).toBeTruthy()
   expect(screen.getByText('88% · Strong match')).toBeTruthy()
-  expect(screen.getByText('Profile & skill match')).toBeTruthy()
-  expect(screen.getByText('4 profile skills')).toBeTruthy()
-  expect(screen.getByText('Career quiz: I · R')).toBeTruthy()
+  expect(screen.queryByText('Profile & skill match')).toBeNull()
+  expect(screen.queryByText('4 profile skills')).toBeNull()
+  expect(screen.queryByText('Career quiz: I · R')).toBeNull()
   expect(screen.getByText('Applied')).toBeTruthy()
 
-  // Expand "Why this job?" for first recommendation
+  // Open "Why this job?" modal dialog for first recommendation
   const whyButtons = screen.getAllByRole('button', { name: 'Why this job?' })
   fireEvent.click(whyButtons[0])
-  expect(screen.getByText('Score breakdown')).toBeTruthy()
-  expect(screen.getByText('Skills to build or prove')).toBeTruthy()
-  expect(screen.getByText('Spring Boot')).toBeTruthy()
-  expect(screen.getByText('92%')).toBeTruthy()
+  const whyDialog = await screen.findByRole('dialog')
+  expect(whyDialog.textContent).toContain('Score breakdown')
+  expect(whyDialog.textContent).toContain('Skills to build or prove')
+  expect(whyDialog.textContent).toContain('Spring Boot')
+  expect(whyDialog.textContent).toContain('92%')
+  fireEvent.click(screen.getAllByRole('button', { name: 'Close' })[0])
 
-  // Trigger AI coaching insights refresh
-  fireEvent.click(screen.getByRole('button', { name: 'AI Coaching Insights' }))
+  // Collapse toggle shrinks content and restores it smoothly
+  const collapseBtn = screen.getByRole('button', { name: 'Collapse recommendations' })
+  fireEvent.click(collapseBtn)
+  expect(screen.queryByText('Java Backend Intern')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Expand recommendations' }))
+  expect(screen.getByText('Java Backend Intern')).toBeTruthy()
+
+  // Trigger AI coaching insights refresh via circular icon button
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh AI recommendations' }))
   expect(await screen.findByText('Strong Java & SQL core for your first fintech backend internship.')).toBeTruthy()
-  expect(screen.getByText('AI coaching insights')).toBeTruthy()
 })
 
-it('shows non-blocking fallback hint when refreshAi returns DETERMINISTIC and surfaces 429 quota error cleanly', async () => {
+it('handles refreshAi deterministic fallback cleanly without clutter and surfaces 429 quota error cleanly', async () => {
   apiRequest.mockImplementation(async path => {
     if (path === '/v2/me/recommendations?limit=4&refreshAi=false') {
       return {
@@ -170,12 +178,14 @@ it('shows non-blocking fallback hint when refreshAi returns DETERMINISTIC and su
     </I18nProvider>,
   )
 
-  expect(await screen.findByText('Career quiz completed')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'AI Coaching Insights' }))
-  expect(await screen.findByText(/AI coaching insights are unavailable right now/)).toBeTruthy()
+  expect(await screen.findByText('Java Backend Intern')).toBeTruthy()
+  expect(screen.queryByText('Career quiz completed')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh AI recommendations' }))
+  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/v2/me/recommendations?limit=4&refreshAi=true'))
+  expect(screen.queryByText(/AI coaching insights are unavailable right now/)).toBeNull()
 
   apiRequest.mockRejectedValueOnce(Object.assign(new Error('Rate limited'), { status: 429 }))
-  fireEvent.click(screen.getByRole('button', { name: 'AI Coaching Insights' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh AI recommendations' }))
   expect(await screen.findByText('Daily AI usage quota reached. Deterministic job matches remain available.')).toBeTruthy()
 })
 

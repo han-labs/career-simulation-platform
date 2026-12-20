@@ -125,14 +125,6 @@ export default function EmailSettingsDialog({ onClose, onSaved }) {
         <p role="status">{t('Loading email configuration…')}</p>
       ) : (
         <form onSubmit={handleSave} className="enterprise-modal-form">
-          {error && <p role="alert" className="enterprise-form-alert">{error}</p>}
-          {saveNotice && (
-            <p role="status" className="enterprise-form-success">
-              <CheckCircle2 size={16} aria-hidden="true" />
-              <span>{saveNotice}</span>
-            </p>
-          )}
-
           <div className="enterprise-provider-grid" role="radiogroup" aria-label={t('Email delivery provider')}>
             {[
               { id: 'DISABLED', label: 'In-app notifications only', desc: 'Deliver updates via candidate bell without external email.' },
@@ -240,6 +232,14 @@ export default function EmailSettingsDialog({ onClose, onSaved }) {
             <ShieldCheck size={16} aria-hidden="true" />
             <span>{t('Credentials are encrypted on the server and never returned in plaintext.')}</span>
           </div>
+
+          {error && <p role="alert" className="enterprise-form-alert">{error}</p>}
+          {saveNotice && (
+            <p role="status" className="enterprise-form-success">
+              <CheckCircle2 size={16} aria-hidden="true" />
+              <span>{saveNotice}</span>
+            </p>
+          )}
 
           <div className="enterprise-modal-actions">
             <Button type="button" onClick={onClose}>{t('Close')}</Button>

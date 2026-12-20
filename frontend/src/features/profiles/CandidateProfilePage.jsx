@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
 import { Bookmark, Briefcase, Building2, Camera, FileText, LayoutDashboard, Link2, MapPin, Pencil, Plus, UserRound } from 'lucide-react'
 import Button from '../../shared/ui/Button.jsx'
+import StatusStateView from '../../shared/ui/StatusStateView.jsx'
 import { apiRequest, API_BASE_URL } from '../../shared/api/httpClient.js'
 import { useI18n } from '../../shared/i18n/useI18n.js'
 import CoreDashboardPage from '../guidance/pages/CoreDashboardPage.jsx'
@@ -242,9 +243,21 @@ export default function CandidateProfilePage() {
   const [editing, setEditing] = useState(false)
   const [dialog, setDialog] = useState(null)
   const [copyNotice, setCopyNotice] = useState('')
-  if (data.error) return <section className="feature-page section-shell cs-ui"><h1>{t('My profile')}</h1>
-    <p role="alert">{t('Your profile could not be loaded.')}</p>
-    {data.error.status === 401 ? <Link to="/account">{t('Sign in')}</Link> : <Button onClick={data.reload}>{t('Try again')}</Button>}</section>
+  if (data.error) return (
+    <section className="feature-page section-shell cs-ui">
+      <StatusStateView
+        variant={data.error.status === 401 ? 'unauthorized' : 'error'}
+        eyebrow={data.error.status ? String(data.error.status) : undefined}
+        title={t('My profile')}
+        description={t('Your profile could not be loaded.')}
+        primaryAction={data.error.status === 401
+          ? { label: t('Sign in'), to: '/account' }
+          : { label: t('Try again'), onClick: data.reload }}
+        secondaryAction={{ label: t('Back to home'), to: '/' }}
+        compact
+      />
+    </section>
+  )
   if (!data.data) return <section className="feature-page section-shell"><p role="status">{t('Loading profile…')}</p></section>
 
   const profile = data.data
@@ -287,8 +300,14 @@ export default function CandidateProfilePage() {
           preventScrollReset><Icon aria-hidden="true" />{t(label)}</Link>)}
       </nav>
       {tab === 'overview' && <>
-        <RecommendedJobsSection enabled={role === 'STUDENT'} limit={3} variant="dashboard" />
-        <CandidateSummary signedIn about={details.about} education={education} skills={details.skills} projects={details.projects} />
+        <CandidateSummary
+          signedIn
+          about={details.about}
+          education={education}
+          skills={details.skills}
+          projects={details.projects}
+          afterSkills={<RecommendedJobsSection enabled={role === 'STUDENT'} limit={3} variant="compact-vertical" />}
+        />
         <ExtraSections sections={details.extraSections} onEdit={sectionIndex => setDialog({ mode: 'section', sectionIndex })} />
       </>}
       {tab === 'cv' && <CvLibrary cvs={cvs} shared={Boolean(sharedPath)} onUpdated={data.update} />}
@@ -304,8 +323,21 @@ export function SharedCandidateProfilePage() {
   const path = sharedCandidate(key)
   const shared = useProfileRead(path)
   const [contact, setContact] = useState(false)
-  if (shared.error || !shared.data) return <section className="feature-page section-shell">
-    <h1>{t(shared.error ? 'Profile unavailable' : 'Loading profile…')}</h1></section>
+  if (shared.error) return (
+    <section className="feature-page section-shell">
+      <StatusStateView
+        variant={shared.error.status === 404 ? 'not-found' : 'error'}
+        eyebrow={shared.error.status ? String(shared.error.status) : undefined}
+        title={t('Profile unavailable')}
+        description={t('This candidate profile may be private or no longer available.')}
+        primaryAction={{ label: t('Browse more jobs'), to: '/simulations' }}
+        secondaryAction={{ label: t('Back to home'), to: '/' }}
+        compact
+      />
+    </section>
+  )
+  if (!shared.data) return <section className="feature-page section-shell">
+    <p role="status">{t('Loading profile…')}</p></section>
   const p = shared.data
   return <div className="cs-ui feature-page section-shell profile-page candidate-profile-page">
     <ProfileHero label={t('Candidate profile')} name={p.displayName} headline={p.headline}

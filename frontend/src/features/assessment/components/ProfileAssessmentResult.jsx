@@ -1,10 +1,11 @@
-import { Award } from 'lucide-react'
+import { ArrowRight, Award, Compass, Sparkles } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
 import { quizLabels } from '../data/profileMetadata.js'
+import { buildQuizNarrative } from '../data/quizInterpretations.js'
 
-export default function ProfileAssessmentResult({ result, onRestart, disabled = false }) {
-  const { t } = useI18n()
+export default function ProfileAssessmentResult({ result, onRestart, onBrowseAll = null, disabled = false }) {
+  const { t, locale } = useI18n()
   const quiz = quizLabels[result?.assessmentTypeCode]
   const data = result?.resultData
   const scores = data?.categories
@@ -27,6 +28,7 @@ export default function ProfileAssessmentResult({ result, onRestart, disabled = 
   }
 
   const ordered = expected.map(code => scores.find(s => s.code === code))
+  const narrative = buildQuizNarrative(result, locale)
   return (
     <section className="assessment-result assessment-profile assessment-result--enhanced" aria-labelledby="profile-result-title">
       <div className="assessment-result__summary assessment-result__hero-card">
@@ -41,6 +43,34 @@ export default function ProfileAssessmentResult({ result, onRestart, disabled = 
         </div>
         {data.topCategories.length > 1 && <p>{t('These categories share the highest saved score. Each is an equal signal to reflect on.')}</p>}
         {result.assessmentTypeCode === 'ABILITIES' && <p className="assessment-profile__confidence">{t('These ratings describe your current confidence, not verified professional skills.')}</p>}
+        {narrative && (
+          <div className="assessment-narrative-panel">
+            <h3>{narrative.headline}</h3>
+            <p>{narrative.narrative}</p>
+            {narrative.suggestedRoles?.length > 0 && (
+              <>
+                <h4 className="assessment-narrative-roles-title">
+                  <Compass size={16} aria-hidden="true" />
+                  <span>{t('Directions to explore')}</span>
+                </h4>
+                <ul className="assessment-result__directions">
+                  {narrative.suggestedRoles.map(role => (
+                    <li key={role.label}>
+                      <Link className="assessment-direction-link" to={`/simulations?q=${encodeURIComponent(role.query)}`}>
+                        <span>{role.label}</span>
+                        <ArrowRight size={14} aria-hidden="true" />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            <p className="assessment-narrative-next">
+              <Sparkles size={15} aria-hidden="true" />
+              <span>{narrative.nextStep}</span>
+            </p>
+          </div>
+        )}
       </div>
 
       <div className="assessment-result__scores">
@@ -89,6 +119,9 @@ export default function ProfileAssessmentResult({ result, onRestart, disabled = 
 
       <div className="assessment-result__actions">
         <Link className="button button--secondary" to="/simulations">{t('Explore IT simulations')}</Link>
+        {onBrowseAll && (
+          <button className="button button--secondary" type="button" disabled={disabled} onClick={onBrowseAll}>{t('All quizzes')}</button>
+        )}
         <button className="button button--primary" disabled={disabled} onClick={onRestart}>{t('Start another attempt')}</button>
       </div>
     </section>

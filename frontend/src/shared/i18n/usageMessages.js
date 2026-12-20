@@ -115,4 +115,7 @@ Region breakdown ⇢ Chi tiết theo vùng
 Unknown enterprise ⇢ Doanh nghiệp chưa xác định
 Outcome filter ⇢ Lọc theo kết quả
 Fallback ⇢ Dự phòng
+succeeded ⇢ thành công
+fallback ⇢ dự phòng
+failed ⇢ lỗi
 `.trim().split('\n').map(line => line.split(' ⇢ ')))
