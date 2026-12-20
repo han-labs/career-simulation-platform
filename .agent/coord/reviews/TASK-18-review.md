@@ -1,11 +1,25 @@
-# Cross-Review Report — TASK-18 (`cf479b5` / `f088b3d`)
+# Cross-Review Report — TASK-18 (`cf479b5` → `1d873b6` / `133c9da`)
 
 - **Task ID:** `TASK-18` (`Wave 8 Round 2 — Frontend 12-Item UAT Polish`)
-- **Target Branch / Commit Reviewed:** `dev2_initialization_ready` @ `f088b3d` (code commit `cf479b5`, handoff `f088b3d`, diff `e5df8ac..f088b3d`)
-- **Backend Baseline Cross-Checked:** `jobvibe_dev1_initialization` @ `8f996d0` / `a1c5805` (`TASK-17`)
+- **Target Branch / Commit Reviewed:** `dev2_initialization_ready` @ `133c9da` (initial `cf479b5`/`f088b3d`, follow-up fix `1d873b6`/`133c9da`, diff `e5df8ac..133c9da`)
+- **Backend Baseline Cross-Checked:** `jobvibe_dev1_initialization` @ `8f996d0` + `083844d` / `c84430e` (`TASK-17`)
 - **Reviewer:** DEV1 (`Hydrogen XHigh`, conversation `b4db6a6c-7e11-4023-9db3-a55516af2c07`)
 - **Coordinator:** Neon High (`65251c69-3dfe-424e-b594-41455585e437`)
-- **Verdict:** **`CHANGES_REQUESTED`** (**1 P0**, **2 P1**, **3 P2**)
+- **Verdict:** **`PASS`** (**0 P0**, **0 P1**, **1 P2** live-integrated verification note)
+
+---
+
+## 0. Kết quả Re-Review trên commit `1d873b6` / `133c9da`
+
+Đã kiểm tra trực tiếp diff `cf479b5..1d873b6` và `git grep -n "dangerouslySetInnerHTML" 1d873b6 -- frontend/src/` (`0` matches). Toàn bộ **5 điểm từ lượt review trước (`e4201a5`)** đều đã được khắc phục sạch:
+
+1. **`[RESOLVED] [P0]` `VersionedAssessmentPage.jsx:121-132,306,314`:** Thêm `formatHistorySummary(row, locale)` hỗ trợ an toàn cả chuỗi thuần từ `TASK-17@083844d` (`"Holland: I · R · C"` / `"Top: Problem Solving"`) lẫn object qua `getQuizActivitySummary` — loại bỏ hoàn toàn nguy cơ crash React `Objects are not valid as a React child` trong `Quiz history`; đã thêm test cho cả hai kiểu dữ liệu trong `round2UatPolish.test.jsx`.
+2. **`[RESOLVED] [P1]` `recruitmentApi.js:6`, `recruitmentMessages.js:71`, `RecruitmentInbox.jsx:162-167,191,222-226`:** Thêm `INVITED: 'Interview invitation'` (`'Mời phỏng vấn'`), áp dụng `canRespondToInvitation(item)` chặn cả `APPLICATION_INVITE` / `NOTIFICATION` / `app-invite-*` / non-`PENDING` ở cả chế độ `compact` lẫn `full`, và thêm fallback `'Invitation received'` ở chế độ `full`.
+3. **`[RESOLVED] [P1]` `App.jsx:43-53,128-129,155`:** Bổ sung `LegacyPathRedirect` & `LegacyAssessmentRedirect` (`/profile` → `/dashboard`, `/assessments/:assessmentType` → `/assessment/:assessmentType`) bảo toàn `search` & `hash`, đồng bộ triệt để với `TASK-17@083844d`.
+4. **`[RESOLVED] [P2]` `StudentVoiceInput.jsx:5`:** Đã gỡ unused import `adminVoiceAvailability` và câu lệnh `void adminVoiceAvailability`.
+5. **`[RESOLVED] [P2]` `StudentMessageExtras.jsx:14` & `StudentAgentChat.jsx:104-105`:** Chặn chặt hơn bằng `/^\/(?![/\\])[^\s\\]*$/` (ngăn backslash URL `/\evil.example.com`) kèm regression test.
+
+*(Ghi chú còn lại: kiểm thử Playwright + live FE `1d873b6` + BE `083844d` + PostgreSQL 17 sẽ chạy ở bước tích hợp cuối sau khi Coordinator hợp nhất 2 nhánh.)*
 
 ---
 
@@ -74,4 +88,4 @@
 ---
 
 ## 5. Kết luận
-- **`CHANGES_REQUESTED`** — Chất lượng UI/UX, CSS tokens và tổ chức component của `TASK-18@f088b3d` rất cao, nhưng cần DEV2 xử lý **1 P0** (`VersionedAssessmentPage.jsx:299` phòng/render object `row.resultSummary` qua `getQuizActivitySummary`) và **1–2 P1** (`RecruitmentInbox.jsx` + `recruitmentApi.js` cho `APPLICATION_INVITE` / `INVITED`, và cân nhắc route redirect alias `/profile` & `/assessments` trong `App.jsx` phối hợp với bản sửa `TASK-17` của DEV1) trước khi tích hợp & nghiệm thu live E2E.
+- **`PASS`** (sau re-review commit **`1d873b6` / `133c9da`**) — Toàn bộ P0/P1/P2 đã được xử lý triệt để, 0 `dangerouslySetInnerHTML`, sạch scope `frontend/**`, khớp 100% contract với `TASK-17@083844d`. Sẵn sàng để Coordinator merge tích hợp `jobvibe_dev1_initialization` + `dev2_initialization_ready`.
