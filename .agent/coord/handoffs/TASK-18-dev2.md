@@ -2,8 +2,8 @@
 
 ## 1. Task ID & Trạng thái
 - **Task ID:** `TASK-18` (Wave 8 Round 2 — Frontend 12-Item UAT Polish)
-- **Branch:** `dev2_initialization_ready` (merged seamlessly onto `jobvibe_refactor_plan@e5df8ac`; code commit **`cf479b5`**)
-- **Trạng thái:** **DONE** (`eslint . --max-warnings=0` PASS, `vitest run` 61/61 files / 596/596 tests PASS, `vite build` PASS, `Check-NoSecrets.ps1` PASS, Chromium E2E Desktop & Mobile EN/VI PASS; sẵn sàng DEV1 cross-review)
+- **Branch:** `dev2_initialization_ready` (merged cleanly onto `jobvibe_refactor_plan@e5df8ac`; Round 2 implementation **`cf479b5`**, cross-review fixes **`1d873b6`**)
+- **Trạng thái:** **DONE — FIXES VERIFIED** (`eslint . --max-warnings=0` PASS, `vitest run` **61/61 files / 597/597 tests PASS**, `vite build` **2088 modules in 973ms PASS**, `Check-NoSecrets.ps1` **1335 files PASS**, `dangerouslySetInnerHTML=0`, Chromium E2E `E2E_ALL_PASSED` trên bản build cuối **`1d873b6`**)
 
 ## 2. Nội dung đã triển khai (12 Hạng mục UAT)
 1. **Voice Reason & Focus Recheck (`StudentVoiceInput.jsx`, `jobiVoiceApi.js`):**
@@ -37,6 +37,12 @@
     - Chuẩn hóa toàn bộ màn hình 404 / 401 / 403 / load-error và fallback `ErrorBoundary` bọc quanh `<App />` với card căn giữa đồng nhất, đầy đủ EN/VI và `useInRouterContext()` an toàn ngoài Router.
 12. **Profile Overview Placement (`CandidateSummary.jsx`, `CandidateProfilePage.jsx`):**
     - Gắn `<RecommendedJobsSection enabled={role === 'STUDENT'} limit={3} variant="compact-vertical" />` thông qua prop `afterSkills` nằm trực tiếp dưới card **`Self-reported skills`** trong cột phải lưới Overview.
+13. **Cross-Review Fixes sau review DEV1 (`e4201a5` → commit `1d873b6`):**
+    - `[P0]` `VersionedAssessmentPage.jsx`: thêm `formatHistorySummary(row, locale)` chuyển object `resultSummary` qua `getQuizActivitySummary` khi backend/fixture trả JSON object và giữ nguyên string an toàn (`"Top: ..."`, `"Holland: ..."`).
+    - `[P1]` `recruitmentApi.js`, `recruitmentMessages.js`, `RecruitmentInbox.jsx`: thêm trạng thái `INVITED` (`Interview invitation` / `Mời phỏng vấn`) và helper `canRespondToInvitation` khóa chỉ-đọc các item `source === 'APPLICATION_INVITE' | 'NOTIFICATION'`, `id.startsWith('app-invite-')`, hoặc `responseStatus !== 'PENDING'` ở cả compact và full mode.
+    - `[P1]` `App.jsx`: bổ sung `LegacyPathRedirect` (`/profile` -> `/dashboard`, `/assessments` -> `/assessment`) và `LegacyAssessmentRedirect` (`/assessments/:assessmentType` -> `/assessment/:assessmentType`) giữ nguyên query string và hash tương thích link lịch sử của Jobi.
+    - `[P2]` `StudentVoiceInput.jsx`: gỡ import thừa `adminVoiceAvailability` và lệnh `void adminVoiceAvailability`.
+    - `[P2]` `StudentMessageExtras.jsx` & `StudentAgentChat.jsx`: siết chặt `isSafeInternalRoute` chặn cả ký tự backslash (`/^\/(?![/\\])[^\s\\]*$/`).
 
 ## 3. Danh sách file thay đổi (chỉ trong `frontend/**` & handoff này)
 - **Tạo mới (5 files):**
@@ -70,12 +76,12 @@
    - Mobile (`390×844`, bấm nút đổi sang tiếng Việt **`Switch to Vietnamese`**): kiểm tra 0 horizontal overflow trên `/dashboard`, `/dashboard?tab=activity`, `/assessment?attempt=102`, `/nonexistent`, cùng rà soát ảnh chụp thực tế 8 màn hình.
 
 ## 6. Kết quả & Evidence
-- `eslint . --max-warnings=0`: **PASS** (0 errors, 0 warnings).
-- `vitest run`: **PASS** — **61/61 test files, 596/596 tests passed** (bao gồm `translate.test.js` 7/7, `round2UatPolish.test.jsx` 8/8, `recommendations.test.jsx` 5/5, `usageDashboard.test.jsx` 44/44, `VersionedAssessmentPage.test.jsx` 27/27, `CoreRecruitmentAttempt.test.jsx` 3/3, `profiles.test.jsx`, `uc07Cleanup.test.jsx`, `studentAgentIntegration.test.jsx` 33/33, `task16VoiceAndChat.test.jsx` 4/4, `EnterpriseAnalyticsPage.test.jsx` 12/12, `adminAccess.test.jsx` 4/4, `CareerQuizResult.test.js` 3/3, `coreBrowse.test.jsx` 24/24).
-- `vite build`: **PASS** — `2088 modules transformed`, build xong trong `910ms` (`dist/` sạch sẽ).
-- `Check-NoSecrets.ps1`: **PASS** — `zero real secrets or .env files found across 1328 files`.
+- `eslint . --max-warnings=0`: **PASS** (0 errors, 0 warnings — chạy sau commit code cuối `1d873b6`).
+- `vitest run`: **PASS** — **61/61 test files, 597/597 tests passed** (chạy sau commit code cuối `1d873b6`; gồm `round2UatPolish.test.jsx` 9/9 kiểm tra cả P0 object/string `resultSummary`, `APPLICATION_INVITE`/`INVITED` read-only inbox, route aliases `/profile?tab=applications` & `/assessments/RIASEC`, backslash route rejection, cùng toàn bộ `translate.test.js` 7/7, `recommendations.test.jsx` 5/5, `usageDashboard.test.jsx` 44/44, `VersionedAssessmentPage.test.jsx` 27/27, `CoreRecruitmentAttempt.test.jsx` 3/3, `studentAgentIntegration.test.jsx` 33/33, `coreBrowse.test.jsx` 24/24).
+- `vite build`: **PASS** — `2088 modules transformed`, build xong trong `973ms` (`dist/` sạch sẽ).
+- `Check-NoSecrets.ps1`: **PASS** — `zero real secrets or .env files found across 1335 files`.
 - `dangerouslySetInnerHTML` check: **PASS** — 0 matches.
-- **Chromium Browser User-Test (`vite preview` + route-level API mocks):** **PASS (`E2E_ALL_PASSED`)** — **0 console errors**, **0 uncaught page errors**, **0 horizontal overflow (`overflow <= 1px`)**, toàn bộ bounding box (`reco_box` dưới `skills_box`, `.dialog-backdrop` rộng `>= 1438px` phủ kín viewport, cột nút `View submitted work` thẳng hàng trên desktop) và 8 ảnh chụp UI đều xác nhận sạch đẹp. *Lưu ý trung thực:* API response trong Chromium E2E sử dụng route interception vì `TASK-17` của DEV1 nằm ở nhánh `jobvibe_dev1_initialization`.
+- **Chromium Browser User-Test (`vite preview` trên `dist` của `1d873b6` + route-level API mocks khớp contract `TASK-17@083844d`):** **PASS (`E2E_ALL_PASSED`)** — **0 console errors**, **0 uncaught page errors**, **0 horizontal overflow (`overflow <= 1px`)**, xác nhận thêm `APPLICATION_INVITE` / `INVITED` badge `"Interview invitation"` mở modal read-only (0 nút Accept/Decline), string `resultSummary` (`"Top: Creative"`, `"Top: Analytical"`), và redirect `/profile?tab=applications` → `/dashboard?tab=applications` & `/assessments/RIASEC` → `/assessment/RIASEC`. *Lưu ý trung thực:* API response trong Chromium E2E sử dụng route interception vì `TASK-17` của DEV1 nằm ở nhánh `jobvibe_dev1_initialization`.
 
 ## 7. Bài test chưa chạy
 - **End-to-end live-backend Playwright trên stack Spring Boot + PostgreSQL thực tế** gắn với `TASK-17` (`8f996d0`): `NOT_RUN` trên nhánh riêng của DEV2 (chỉ chạy tích hợp sau khi Coordinator gộp `jobvibe_dev1_initialization` và `dev2_initialization_ready`).
@@ -91,5 +97,5 @@
 - `StudentAgentChat.jsx` không gọi `useNavigate()` cứng nữa mà dùng `UNSAFE_NavigationContext` để giữ tương thích hoàn toàn với các test render chat component đứng độc lập.
 
 ## 10. Đề xuất tiếp theo
-- DEV1 cross-review commit **`cf479b5`** đối chiếu trực tiếp với payload thực tế của **`TASK-17`** (`8f996d0`): `/v2/me/recruitment/invitations`, `/v2/guidance/dashboard`, `/v2/admin/jobi-voice`, `/v2/agent-sessions/{id}/voice`, và `/v2/assessment-attempts/{id}/result`.
+- DEV1 cross-review commit **`1d873b6`** (nối tiếp `cf479b5`) xác nhận fix đủ 5 điểm từ review `e4201a5` trên nền **`TASK-17@083844d`**.
 - Coordinator tích hợp nhánh DEV1 + DEV2 trên Docker PostgreSQL & Spring Boot stack thực tế và chạy smoke E2E live-API trước khi chốt nghiệm thu Wave 8.
