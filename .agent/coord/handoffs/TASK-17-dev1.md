@@ -3,7 +3,7 @@
 ## 1. Task ID & Trạng thái
 - **Task ID:** `TASK-17` (Wave 8 Round 2 — Backend UAT Fixes & Intelligence Upgrade)
 - **Owner:** DEV1 (`b4db6a6c-7e11-4023-9db3-a55516af2c07`, branch `jobvibe_dev1_initialization`)
-- **Commit code:** `8f996d0` (`feat(backend): unify invitations, enrich enrollment & assessment metadata, add Jobi actionLinks and voice availability reason (TASK-17)`)
+- **Commit code:** `8f996d0` + fix review `083844d` (`fix(backend): return formatted String resultSummary and canonical /dashboard & /assessment actionLinks`)
 - **Trạng thái:** `READY FOR REVIEW (UNIT/MVC/ARCH/SPOTLESS PASS — TESTCONTAINERS INTEGRATION SUITE & DOCKER COMPOSE INTERPOLATION BLOCKED ON LOCAL HOST)`
 
 ---
@@ -26,22 +26,23 @@
 3. **Workstream 3 — Jobi Multi-Purpose Intelligence & Allowlisted `actionLinks` (`guidance.agent` — UAT #3):**
    - `AgentIntentRouter`: bổ sung `Intent.PUBLIC_JOB_LOOKUP` -> `"simulation.explore"` cho truy vấn việc làm đang mở, mức lương, `/simulations/<slug>`, cách ứng tuyển/quy trình ứng tuyển (dùng negative lookbehind ở `PERSONAL_APPLICATIONS` để `cách ứng tuyển`/`quy trình ứng tuyển` không bị nuốt nhầm).
    - `student-actions-v7.txt` & `AgentResponseSchema`: cập nhật prompt tổng hợp đa tool cho câu hỏi tổng thể và thêm field optional `actionLinks` (tối đa 3 phần tử `{label, route}`) riêng cho `STUDENT_CHAT` (giữ `CHAT` của Admin đóng 5 thuộc tính).
-   - `StudentOutputValidator`: tách `actionLinks` trước `AgentOutputValidator.validate(...)`, lọc sạch URL ngoài allowlist `^/(simulations(/[a-z0-9-]+)?|dashboard(\?tab=[a-z]+)?|profile(\?tab=[a-z]+)?|assessments(/[a-z0-9-]+)?|how-it-works)$` (chống XSS/external phishing URL), và cung cấp `deriveActionLinks(Collection<DomainEvidence>)` suy diễn CTA từ evidence thực tế đã lấy (`EN:`, `PR:`, `QR:`, `AP:`).
-   - `StudentAgentServiceImpl`: mở rộng `LIVE_FRESHNESS_RECONSIDERATION` khuyến khích gọi đủ các tool liên quan với câu hỏi tổng hợp và tự động gắn deterministic `actionLinks` trong `output(...)` khi `CHAT` + `ANSWER` chưa có links.
+   - `StudentOutputValidator`: tách `actionLinks` trước `AgentOutputValidator.validate(...)`, lọc sạch URL ngoài allowlist canonical của `App.jsx` (`^/(?:simulations(?:/[a-z0-9-]+)?|dashboard(?:\?tab=(?:overview|cv|activity|saved|applications))?|assessment(?:/[A-Za-z0-9_-]+)?)$|^/$`, chặn `/profile`, `/assessments`, `/how-it-works`, XSS/external phishing URL), và cung cấp `deriveActionLinks(Collection<DomainEvidence>)` suy diễn CTA đúng route thật (`/dashboard?tab=applications`, `/dashboard`, `/assessment`, `/simulations/{slug}`, `/dashboard?tab=activity`).
+   - `student-actions-v7.txt` & `StudentAgentServiceImpl`: đồng bộ prompt chỉ liệt kê canonical routes (`/`, `/simulations`, `/simulations/{slug}`, `/dashboard...`, `/assessment...`), mở rộng `LIVE_FRESHNESS_RECONSIDERATION` khuyến khích gọi đủ các tool liên quan với câu hỏi tổng hợp và tự động gắn deterministic `actionLinks` trong `output(...)` khi `CHAT` + `ANSWER` chưa có links.
 
 4. **Workstream 4 — Voice Availability Reason & Clear Unconfigured Error (`guidance.agent` — UAT #1 & #2):**
    - `JobiVoiceService` & `JobiVoiceServiceImpl`: thêm `availabilityReason()` phân biệt `"REGION_DISABLED"` (tắt tại `Admin → AI Feature Regions`), `"NOT_CONFIGURED"` (chưa cấu hình STT provider/key tại `Admin → Voice Settings`), hoặc `null` khi khả dụng; cập nhật thông báo `503 SERVICE_UNAVAILABLE` trong `requireAvailable()` / `requireConnection()` chỉ rõ nơi cấu hình; giữ nguyên số lần gọi `transcriber.activeProvider()` trong `transcribe(...)`.
    - `JobiVoiceController`: thêm `String reason` vào `Availability` (giữ constructor overload 2 tham số), trả `reason` ở cả `GET /v2/agent-sessions/{id}/voice` và `GET /v2/admin/jobi-voice`.
 
 5. **Workstream 5 — Enriched Assessment History & Historical Results (`assessment` — UAT #9):**
-   - `VersionedAssessmentContracts.AttemptSummary`: bổ sung `attemptId`, `assessmentTitle`, `versionNumber`, `resultSummary` (giữ constructor 6 tham số).
-   - `VersionedAssessmentDao`: join thêm `assessment_result` trong `history(long owner)` và sắp xếp mới nhất trước (`COALESCE(a.submitted_at, a.started_at) DESC, a.id DESC`), đảm bảo `GET /v2/assessment-attempts` có đủ summary và `GET /v2/assessment-attempts/{id}/result` trả chi tiết cho mọi attempt sở hữu đã nộp.
+   - `VersionedAssessmentContracts.AttemptSummary`: bổ sung `attemptId`, `assessmentTitle`, `versionNumber`, `String resultSummary` (giữ constructor 6 tham số).
+   - `AssessmentEvaluatorRegistry.summarizeResult(...)` & `VersionedAssessmentDao`: join thêm `assessment_result` trong `history(long owner)`, format `resultSummary` thành chuỗi tóm tắt đọc được an toàn (`"Holland: I · R · C"` / `"Top: Problem Solving"` — không trả raw JSON object tránh crash JSX), và sắp xếp mới nhất trước (`COALESCE(a.submitted_at, a.started_at) DESC, a.id DESC`), đảm bảo `GET /v2/assessment-attempts` có đủ summary và `GET /v2/assessment-attempts/{id}/result` trả chi tiết cho mọi attempt sở hữu đã nộp.
 
 ---
 
-## 3. File thay đổi (Commit `8f996d0`)
-- **Backend Main Modified (17 files):**
+## 3. File thay đổi (Commits `8f996d0` + `083844d`)
+- **Backend Main Modified (18 files):**
   - `backend/src/main/java/edu/hcmute/careersim/assessment/dao/VersionedAssessmentDao.java`
+  - `backend/src/main/java/edu/hcmute/careersim/assessment/domain/AssessmentEvaluatorRegistry.java`
   - `backend/src/main/java/edu/hcmute/careersim/assessment/dto/VersionedAssessmentContracts.java`
   - `backend/src/main/java/edu/hcmute/careersim/guidance/agent/controller/JobiVoiceController.java`
   - `backend/src/main/java/edu/hcmute/careersim/guidance/agent/domain/AgentIntentRouter.java`
@@ -92,9 +93,9 @@
 ---
 
 ## 6. Kết quả & Evidence
-- `Check-NoSecrets.ps1`: **PASS** (`exit 0`, zero real secrets or `.env` files across `1328` files).
+- `Check-NoSecrets.ps1`: **PASS** (`exit 0`, zero real secrets or `.env` files across `1335` files).
 - Spotless Google Java Format (`spotless:check`): **PASS** (`506` files clean, exit `0`).
-- Targeted TASK-17 Suite (`10` test classes): **PASS** (`Tests run: 39, Failures: 0, Errors: 0, Skipped: 0`):
+- Targeted TASK-17 Suite (`10` test classes, chạy sau bản sửa review `P1-1` & `P1-2`): **PASS** (`Tests run: 39, Failures: 0, Errors: 0, Skipped: 0`):
   - `VersionedAssessmentControllerTest`: 5/5
   - `VersionedAssessmentServiceHistoryTest`: 2/2
   - `AgentIntentRouterTest`: 3/3
@@ -105,8 +106,8 @@
   - `RecruitmentControllerWebTest`: 1/1
   - `EnrollmentServiceCompanyMetadataTest`: 2/2
   - `RecruitmentServiceInboxTest`: 2/2
-- Full Non-Docker Backend Test Suite (chạy **sau bản sửa code cuối cùng**): **PASS** (`Tests run: 513, Failures: 0, Errors: 0, Skipped: 4`; trong đó `4` skipped là test cần live API key ngoài: `GeminiEmbeddingProviderTest` 1, `GeminiSynGuidanceLiveTest` 2, `OpenAiSynGuidanceLiveTest` 1; `LayerDependencyTest` 10/10 PASS; `MigrationInventoryTest` 1/1 PASS).
-- Browser User-Test: `NOT_RUN` (TASK-17 chỉ phạm vi `backend/**`; cần chạy E2E trên trình duyệt sau khi ghép `TASK-18` của DEV2).
+- Full Non-Docker Backend Test Suite (chạy **sau bản sửa code cuối cùng `083844d`**): **PASS** (`Tests run: 513, Failures: 0, Errors: 0, Skipped: 4`; trong đó `4` skipped là test cần live API key ngoài: `GeminiEmbeddingProviderTest` 1, `GeminiSynGuidanceLiveTest` 2, `OpenAiSynGuidanceLiveTest` 1; `LayerDependencyTest` 10/10 PASS; `MigrationInventoryTest` 1/1 PASS).
+- Browser User-Test: `NOT_RUN` (TASK-17 chỉ phạm vi `backend/**`; sẽ chạy E2E trên trình duyệt sau khi ghép `TASK-18` của DEV2).
 
 ---
 
