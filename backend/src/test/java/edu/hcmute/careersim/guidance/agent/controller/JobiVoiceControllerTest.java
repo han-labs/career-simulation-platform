@@ -258,4 +258,23 @@ class JobiVoiceControllerTest {
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.data.text").value("Live mic test ok"));
     }
+
+    @Test
+    void availabilityExposesDistinctReasonCodesWhenUnavailableOrDisabled() throws Exception {
+        when(voice.provider()).thenReturn(null);
+        when(voice.availabilityReason()).thenReturn("NOT_CONFIGURED");
+        mvc.perform(get(ADMIN).with(user("ADMIN").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.available").value(false))
+                .andExpect(jsonPath("$.data.provider").doesNotExist())
+                .andExpect(jsonPath("$.data.reason").value("NOT_CONFIGURED"));
+
+        when(voice.provider(7, SESSION)).thenReturn(null);
+        when(voice.availabilityReason()).thenReturn("REGION_DISABLED");
+        mvc.perform(get(PATH).with(user("STUDENT").roles("STUDENT")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.available").value(false))
+                .andExpect(jsonPath("$.data.provider").doesNotExist())
+                .andExpect(jsonPath("$.data.reason").value("REGION_DISABLED"));
+    }
 }

@@ -180,6 +180,20 @@ public final class AgentResponseSchema {
                                                             240,
                                                             "Brief explanation why saving this preference helps"))),
                             3));
+            properties.put(
+                    "actionLinks",
+                    array(
+                            object(
+                                    Map.of(
+                                            "label",
+                                                    text(
+                                                            60,
+                                                            "Short CTA button label for next step"),
+                                            "route",
+                                                    text(
+                                                            160,
+                                                            "Allowlisted internal JobVibe route starting with / (never external URLs)"))),
+                            3));
         }
         if ("PLAN_SUGGESTION".equals(task) || "STUDENT_CHAT".equals(task))
             properties.put(

@@ -110,6 +110,37 @@ public class EnrollmentDao {
             String hash,
             Instant submitted) {}
 
+    public record CompanyMetadata(
+            String enterpriseName, String enterpriseLogoUrl, String scenarioSlug) {}
+
+    public CompanyMetadata companyMetadata(long versionId) {
+        return jdbc
+                .query(
+                        """
+                        SELECT ent.name AS enterprise_name,
+                               CASE
+                                   WHEN cp.logo_id IS NOT NULL
+                                       THEN '/api/v2/public/company-profiles/' || ent.id::text || '/media/logo'
+                                   ELSE v.company_logo_url
+                               END AS enterprise_logo_url,
+                               s.slug AS scenario_slug
+                        FROM public.scenario_version v
+                        JOIN public.scenario s ON s.id = v.scenario_id
+                        JOIN public.enterprise ent ON ent.id = s.enterprise_id
+                        LEFT JOIN public.company_profile cp ON cp.enterprise_id = ent.id
+                        WHERE v.id = ?
+                        """,
+                        (r, n) ->
+                                new CompanyMetadata(
+                                        r.getString("enterprise_name"),
+                                        r.getString("enterprise_logo_url"),
+                                        r.getString("scenario_slug")),
+                        versionId)
+                .stream()
+                .findFirst()
+                .orElse(null);
+    }
+
     public Row owned(long actor, long id, boolean lock) {
         return jdbc
                 .query(
@@ -347,6 +378,20 @@ public class EnrollmentDao {
                     scenarioVersionId,
                     after,
                     after,
+                    limit);
+        }
+        if (after <= 0) {
+            return jdbc.query(
+                    """
+                    SELECT e.id FROM public.simulation_enrollment e
+                    JOIN public.scenario_version v ON v.id=e.scenario_version_id
+                    JOIN public.scenario c ON c.id=v.scenario_id
+                    WHERE e.student_id=? AND c.availability_status<>'SUSPENDED'
+                    ORDER BY COALESCE(e.completed_at, e.started_at, e.enrolled_at) DESC, e.id DESC
+                    LIMIT ?
+                    """,
+                    (r, n) -> r.getLong(1),
+                    owner,
                     limit);
         }
         return jdbc.query(

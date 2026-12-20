@@ -88,11 +88,18 @@ public class JobiVoiceController {
                 .body(ApiResponse.success(data));
     }
 
-    private static Availability availability(VoiceProvider provider) {
-        return new Availability(provider != null, provider == null ? null : provider.id);
+    private Availability availability(VoiceProvider provider) {
+        return new Availability(
+                provider != null,
+                provider == null ? null : provider.id,
+                provider != null ? null : voice.availabilityReason());
     }
 
-    public record Availability(boolean available, String provider) {}
+    public record Availability(boolean available, String provider, String reason) {
+        public Availability(boolean available, String provider) {
+            this(available, provider, null);
+        }
+    }
 
     public record Transcript(String text) {}
 

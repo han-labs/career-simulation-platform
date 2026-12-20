@@ -266,6 +266,67 @@ class JobiVoiceServiceTest {
         assertThat(records.get(1).outcome()).isEqualTo("FAILED");
     }
 
+    @Test
+    void availabilityReasonDistinguishesNotConfiguredFromRegionDisabledAndErrorsAreClear() {
+        when(transcriber.activeProvider()).thenReturn(null);
+        assertThat(voice.availabilityReason()).isEqualTo("NOT_CONFIGURED");
+        assertThat(voice.provider()).isNull();
+
+        assertThatThrownBy(voice::checkSample)
+                .isInstanceOfSatisfying(
+                        ApiException.class,
+                        failure -> {
+                            assertThat(failure.getErrorCode())
+                                    .isEqualTo(ErrorCode.SERVICE_UNAVAILABLE);
+                            assertThat(failure.getMessage()).contains("Admin → Voice Settings");
+                        });
+
+        AiFeatureRegionAccess disabledRegion = mock(AiFeatureRegionAccess.class);
+        when(disabledRegion.runtimeConfig(AiRegionKey.JOBI_VOICE))
+                .thenReturn(
+                        Optional.of(
+                                new edu.hcmute.careersim.common.ai.AiRegionRuntimeConfig(
+                                        AiRegionKey.JOBI_VOICE,
+                                        "OPENAI",
+                                        "gpt-4o-transcribe",
+                                        "",
+                                        "",
+                                        false,
+                                        15000)));
+        voice.setAiRegions(disabledRegion);
+        when(transcriber.activeProvider()).thenReturn(VoiceProvider.OPENAI);
+        assertThat(voice.availabilityReason()).isEqualTo("REGION_DISABLED");
+        assertThat(voice.provider()).isNull();
+
+        assertThatThrownBy(
+                        () ->
+                                voice.transcribe(
+                                        7, SESSION, "openai", "audio/webm", stream(new byte[16])))
+                .isInstanceOfSatisfying(
+                        ApiException.class,
+                        failure -> {
+                            assertThat(failure.getErrorCode())
+                                    .isEqualTo(ErrorCode.SERVICE_UNAVAILABLE);
+                            assertThat(failure.getMessage()).contains("Admin → AI Feature Regions");
+                        });
+
+        AiFeatureRegionAccess enabledRegion = mock(AiFeatureRegionAccess.class);
+        when(enabledRegion.runtimeConfig(AiRegionKey.JOBI_VOICE))
+                .thenReturn(
+                        Optional.of(
+                                new edu.hcmute.careersim.common.ai.AiRegionRuntimeConfig(
+                                        AiRegionKey.JOBI_VOICE,
+                                        "SYSTEM_DEFAULT",
+                                        "",
+                                        "",
+                                        "",
+                                        true,
+                                        15000)));
+        voice.setAiRegions(enabledRegion);
+        assertThat(voice.availabilityReason()).isNull();
+        assertThat(voice.provider()).isEqualTo(VoiceProvider.OPENAI);
+    }
+
     private void assertInvalid(String type, byte[] bytes) {
         assertThatThrownBy(() -> voice.transcribe(7, SESSION, "groq", type, stream(bytes)))
                 .isInstanceOfSatisfying(

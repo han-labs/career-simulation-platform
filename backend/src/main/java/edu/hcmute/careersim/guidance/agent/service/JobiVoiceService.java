@@ -52,6 +52,10 @@ public interface JobiVoiceService {
 
     VoiceProvider provider(long student, UUID session);
 
+    default String availabilityReason() {
+        return provider() == null ? "NOT_CONFIGURED" : null;
+    }
+
     String transcribe(
             long student, UUID session, String provider, String contentType, InputStream audio);
 

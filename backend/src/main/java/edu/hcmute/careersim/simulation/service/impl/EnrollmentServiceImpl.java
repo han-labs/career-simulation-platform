@@ -351,6 +351,11 @@ public class EnrollmentServiceImpl implements EnrollmentService, ParticipationEv
                                                 t.taskType(),
                                                 null))
                         .toList();
+        EnrollmentDao.CompanyMetadata company = dao.companyMetadata(e.version());
+        String scenarioSlug =
+                company != null && company.scenarioSlug() != null
+                        ? company.scenarioSlug()
+                        : v.slug();
         return new Enrollment(
                 Long.toString(id),
                 v.id(),
@@ -372,7 +377,10 @@ public class EnrollmentServiceImpl implements EnrollmentService, ParticipationEv
                 e.resubmittedAfterReview(),
                 e.applicantName(),
                 e.applicantEmail(),
-                e.applicantPhone());
+                e.applicantPhone(),
+                company == null ? null : company.enterpriseName(),
+                company == null ? null : company.enterpriseLogoUrl(),
+                scenarioSlug);
     }
 
     @Transactional

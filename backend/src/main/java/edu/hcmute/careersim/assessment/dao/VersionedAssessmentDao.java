@@ -62,15 +62,41 @@ public class VersionedAssessmentDao {
 
     public List<AttemptSummary> history(long owner) {
         return jdbc.query(
-                "SELECT a.id,t.code,a.assessment_version_id,a.status,a.started_at,a.submitted_at FROM public.assessment_attempt a JOIN public.assessment_version v ON v.id=a.assessment_version_id JOIN public.assessment_type t ON t.id=v.assessment_type_id WHERE a.student_id=? ORDER BY a.started_at DESC,a.id DESC LIMIT 100",
-                (r, n) ->
-                        new AttemptSummary(
-                                Long.toString(r.getLong(1)),
-                                r.getString(2),
-                                Long.toString(r.getLong(3)),
-                                r.getString(4),
-                                r.getTimestamp(5).toInstant(),
-                                r.getTimestamp(6) == null ? null : r.getTimestamp(6).toInstant()),
+                """
+                SELECT a.id,
+                       t.code,
+                       a.assessment_version_id,
+                       a.status,
+                       a.started_at,
+                       a.submitted_at,
+                       t.name AS assessment_title,
+                       v.version_number,
+                       r.result_data::text AS result_summary
+                FROM public.assessment_attempt a
+                JOIN public.assessment_version v ON v.id=a.assessment_version_id
+                JOIN public.assessment_type t ON t.id=v.assessment_type_id
+                LEFT JOIN public.assessment_result r ON r.attempt_id=a.id
+                WHERE a.student_id=?
+                ORDER BY COALESCE(a.submitted_at, a.started_at) DESC, a.id DESC
+                LIMIT 100
+                """,
+                (r, n) -> {
+                    String attemptId = Long.toString(r.getLong(1));
+                    String rawSummary = r.getString("result_summary");
+                    return new AttemptSummary(
+                            attemptId,
+                            r.getString(2),
+                            Long.toString(r.getLong(3)),
+                            r.getString(4),
+                            r.getTimestamp(5).toInstant(),
+                            r.getTimestamp(6) == null ? null : r.getTimestamp(6).toInstant(),
+                            attemptId,
+                            r.getString("assessment_title"),
+                            r.getObject("version_number", Integer.class),
+                            rawSummary == null || rawSummary.isBlank()
+                                    ? null
+                                    : CoreValues.json(rawSummary));
+                },
                 owner);
     }
 

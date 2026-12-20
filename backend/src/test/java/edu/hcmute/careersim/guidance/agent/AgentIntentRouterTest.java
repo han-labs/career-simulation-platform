@@ -83,4 +83,26 @@ class AgentIntentRouterTest {
         assertThat(AgentIntentRouter.requiresLiveTool("Check my application status", Set.of()))
                 .isEmpty();
     }
+
+    @Test
+    void classifiesPublicJobLookupAndRoutesToSimulationExplore() {
+        assertThat(AgentIntentRouter.classify("What open jobs and salary range are available?"))
+                .isEqualTo(Intent.PUBLIC_JOB_LOOKUP);
+        assertThat(AgentIntentRouter.classify("Các việc làm đang mở và cách ứng tuyển"))
+                .isEqualTo(Intent.PUBLIC_JOB_LOOKUP);
+        assertThat(AgentIntentRouter.classify("Tell me about /simulations/backend-api-lab"))
+                .isEqualTo(Intent.PUBLIC_JOB_LOOKUP);
+
+        Set<String> exploreOnly = Set.of("simulation.explore", "kb.search");
+        assertThat(AgentIntentRouter.requiresLiveTool("Các việc làm đang mở", exploreOnly))
+                .contains("simulation.explore");
+        assertThat(AgentIntentRouter.requiresLiveTool("How to apply for this job?", exploreOnly))
+                .contains("simulation.explore");
+        assertThat(
+                        AgentIntentRouter.requiresLiveTool(
+                                "Details of /simulations/backend-api-lab", exploreOnly))
+                .contains("simulation.explore");
+        assertThat(AgentIntentRouter.requiresLiveTool("What open jobs exist?", Set.of("kb.search")))
+                .isEmpty();
+    }
 }

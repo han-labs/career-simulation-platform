@@ -94,6 +94,14 @@ public class JobiVoiceServiceImpl implements JobiVoiceService {
     }
 
     @Override
+    public String availabilityReason() {
+        if (isRegionDisabled()) {
+            return "REGION_DISABLED";
+        }
+        return transcriber.activeProvider() == null ? "NOT_CONFIGURED" : null;
+    }
+
+    @Override
     public VoiceProvider provider(long student, UUID session) {
         sessions.session(student, session);
         return provider();
@@ -333,14 +341,30 @@ public class JobiVoiceServiceImpl implements JobiVoiceService {
     }
 
     private void requireAvailable() {
-        if (provider() == null)
-            throw new ApiException(ErrorCode.SERVICE_UNAVAILABLE, "Voice input is unavailable.");
+        if (isRegionDisabled()) {
+            throw new ApiException(
+                    ErrorCode.SERVICE_UNAVAILABLE,
+                    "Voice input is currently disabled in Admin → AI Feature Regions.");
+        }
+        if (provider() == null) {
+            throw new ApiException(
+                    ErrorCode.SERVICE_UNAVAILABLE,
+                    "Voice STT is not configured yet. Save a Groq or OpenAI API key in Admin → Voice Settings first.");
+        }
     }
 
     private Connection requireConnection() {
+        if (isRegionDisabled()) {
+            throw new ApiException(
+                    ErrorCode.SERVICE_UNAVAILABLE,
+                    "Voice input is currently disabled in Admin → AI Feature Regions.");
+        }
         var connection = transcriber.activeConnection();
-        if (connection == null)
-            throw new ApiException(ErrorCode.SERVICE_UNAVAILABLE, "Voice input is unavailable.");
+        if (connection == null) {
+            throw new ApiException(
+                    ErrorCode.SERVICE_UNAVAILABLE,
+                    "Voice STT is not configured yet. Save a Groq or OpenAI API key in Admin → Voice Settings first.");
+        }
         return connection;
     }
 

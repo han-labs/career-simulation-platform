@@ -18,6 +18,7 @@ public final class AgentIntentRouter {
         PERSONAL_ASSESSMENTS,
         JOB_RECOMMENDATIONS,
         SIMULATION_EVIDENCE,
+        PUBLIC_JOB_LOOKUP,
         GENERAL
     }
 
@@ -29,7 +30,7 @@ public final class AgentIntentRouter {
                             Intent.PERSONAL_APPLICATIONS,
                             "simulation.myEvidence",
                             Pattern.compile(
-                                    "(?:ứng tuyển|ung tuyen|đơn ứng tuyển|don ung tuyen|đã nộp|da nop|trạng thái|trang thai|phản hồi hr|phan hoi hr|mời phỏng vấn|moi phong van|\\bapplied\\b|\\bmy applications?\\b|\\bapplication status\\b|\\bapplications\\b|\\bshortlisted\\b|\\binvited\\b|\\bnot suitable\\b)")),
+                                    "(?:(?<!cách )(?<!cach )(?<!quy trình )(?<!quy trinh )(?:ứng tuyển|ung tuyen)|đơn ứng tuyển|don ung tuyen|đã nộp|da nop|trạng thái|trang thai|phản hồi hr|phan hoi hr|mời phỏng vấn|moi phong van|\\bapplied\\b|\\bmy applications?\\b|\\bapplication status\\b|\\bapplications\\b|\\bshortlisted\\b|\\binvited\\b|\\bnot suitable\\b)")),
                     new Rule(
                             Intent.JOB_RECOMMENDATIONS,
                             "jobs.recommend",
@@ -49,7 +50,12 @@ public final class AgentIntentRouter {
                             Intent.SIMULATION_EVIDENCE,
                             "simulation.myEvidence",
                             Pattern.compile(
-                                    "(?:bài trải nghiệm|bai trai nghiem|tiến độ|tien do|\\bmy (?:simulations?|tasks?|progress|completions?)\\b|\\bcompleted tasks?\\b)")));
+                                    "(?:bài trải nghiệm|bai trai nghiem|tiến độ|tien do|\\bmy (?:simulations?|tasks?|progress|completions?)\\b|\\bcompleted tasks?\\b)")),
+                    new Rule(
+                            Intent.PUBLIC_JOB_LOOKUP,
+                            "simulation.explore",
+                            Pattern.compile(
+                                    "(?:/simulations/[a-z0-9-]+|cách ứng tuyển|cach ung tuyen|quy trình ứng tuyển|quy trinh ung tuyen|việc làm đang mở|viec lam dang mo|danh sách job|danh sach job|mức lương|muc luong|\\bopen jobs?\\b|\\bavailable (?:jobs?|roles?|simulations?)\\b|\\bhow to apply\\b|\\bsalary\\b|\\bexplore jobs?\\b)")));
 
     private static final Pattern DIACRITICS = Pattern.compile("\\p{M}+");
 

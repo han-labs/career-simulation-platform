@@ -1,6 +1,7 @@
 package edu.hcmute.careersim.simulation.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -26,7 +27,33 @@ public final class RecruitmentContracts {
             String title,
             String body,
             @JsonInclude(JsonInclude.Include.NON_NULL) String nextStep,
-            String responseStatus) {}
+            String responseStatus,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Instant sentAt,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String source,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String scenarioSlug) {
+        public Received(
+                String id,
+                String enterprise,
+                String programTitle,
+                int versionNumber,
+                String title,
+                String body,
+                String nextStep,
+                String responseStatus) {
+            this(
+                    id,
+                    enterprise,
+                    programTitle,
+                    versionNumber,
+                    title,
+                    body,
+                    nextStep,
+                    responseStatus,
+                    null,
+                    null,
+                    null);
+        }
+    }
 
     public record Inbox(List<Received> invitations, String nextBefore) {}
 

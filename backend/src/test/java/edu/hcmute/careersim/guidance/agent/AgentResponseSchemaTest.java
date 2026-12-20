@@ -102,13 +102,14 @@ class AgentResponseSchemaTest {
     void studentChatAdvertisesOnlySupportedActionsWithoutChangingAdminChat() {
         var p = CoreValues.tree(Map.of());
         var student = AgentResponseSchema.forTask("STUDENT_CHAT", p).path("properties");
-        assertThat(student.size()).isEqualTo(9);
+        assertThat(student.size()).isEqualTo(10);
         assertThat(student.path("requestedAction").path("enum").toString())
                 .contains("NONE", "INSIGHT_REPORT", "PLAN_SUGGESTION")
                 .doesNotContain("PUBLISH", "ASSIGN");
         assertThat(student.has("report")).isTrue();
         assertThat(student.has("planSuggestion")).isTrue();
         assertThat(student.has("memorySuggestions")).isTrue();
+        assertThat(student.has("actionLinks")).isTrue();
         assertThat(AgentResponseSchema.forTask("CHAT", p).path("properties").size()).isEqualTo(5);
     }
 
