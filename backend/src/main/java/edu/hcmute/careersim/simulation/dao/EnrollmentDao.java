@@ -114,6 +114,31 @@ public class EnrollmentDao {
             String enterpriseName, String enterpriseLogoUrl, String scenarioSlug) {}
 
     public CompanyMetadata companyMetadata(long versionId) {
+        boolean hasCompanyProfile =
+                jdbc.queryForObject("SELECT to_regclass('public.company_profile')", String.class)
+                        != null;
+        if (!hasCompanyProfile) {
+            return jdbc
+                    .query(
+                            """
+                            SELECT ent.name AS enterprise_name,
+                                   to_jsonb(v)->>'company_logo_url' AS enterprise_logo_url,
+                                   s.slug AS scenario_slug
+                            FROM public.scenario_version v
+                            JOIN public.scenario s ON s.id = v.scenario_id
+                            JOIN public.enterprise ent ON ent.id = s.enterprise_id
+                            WHERE v.id = ?
+                            """,
+                            (r, n) ->
+                                    new CompanyMetadata(
+                                            r.getString("enterprise_name"),
+                                            r.getString("enterprise_logo_url"),
+                                            r.getString("scenario_slug")),
+                            versionId)
+                    .stream()
+                    .findFirst()
+                    .orElse(null);
+        }
         return jdbc
                 .query(
                         """
@@ -121,7 +146,7 @@ public class EnrollmentDao {
                                CASE
                                    WHEN cp.logo_id IS NOT NULL
                                        THEN '/api/v2/public/company-profiles/' || ent.id::text || '/media/logo'
-                                   ELSE v.company_logo_url
+                                   ELSE to_jsonb(v)->>'company_logo_url'
                                END AS enterprise_logo_url,
                                s.slug AS scenario_slug
                         FROM public.scenario_version v
