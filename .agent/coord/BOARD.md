@@ -303,3 +303,27 @@
    - `GET /v2/admin/ai-regions/{regionKey}/logs?limit=25&outcome=SUCCEEDED|FALLBACK|FAILED|REFUSED` (optional `outcome` filter).
 5. **`ApplicationEvaluationContracts.DeliverableEvidence`:**
    - Additive field: `inspectionStatus` (`"TEXT_INLINE"` | `"EXTRACTED_TEXT"` | `"BINARY_MANUAL_REVIEW"` | `"URL_REFERENCE"`).
+
+
+---
+
+## Wave 8 Round 2 — Comprehensive UAT Polish & Bug Fixes (0 DB Migrations, `V1–V55` Frozen)
+
+- **Tasks:**
+  - `TASK-17` (DEV1 — `backend/**`): `.agent/coord/tasks/TASK-17-backend-round2-uat-fixes.md`
+  - `TASK-18` (DEV2 — `frontend/**`): `.agent/coord/tasks/TASK-18-frontend-round2-uat-polish.md`
+
+### Locked Shared API Contracts (Wave 8 Round 2 — Strictly Additive, Backward-Compatible)
+
+1. **Unified Student Recruitment Invitations (`GET /v2/student/invitations` — `RecruitmentContracts.Received`):**
+   - Additive optional fields: `sentAt` (`Instant`), `source` (`"RECRUITMENT_INVITATION"` | `"APPLICATION_INVITE"`), `scenarioSlug` (`String`, nullable).
+   - Unifies legacy `recruitment_invitation` rows AND `candidate_notification WHERE kind = 'APPLICATION_INVITE'` (ordered newest-first) so My Activity never contradicts Notifications.
+2. **Enrollment Company Metadata (`GET /v2/enrollments`):**
+   - Additive optional fields on enrollment response: `enterpriseName` (`String`), `enterpriseLogoUrl` (`String`, nullable), `scenarioSlug` (`String`, nullable).
+3. **Jobi Agent Clickable `actionLinks` (`STUDENT_CHAT` response JSON):**
+   - Additive optional field: `actionLinks: [{ "label": string, "route": string }]` (max 3 items).
+   - Strictly validated server-side against allowlist `^/(simulations(/[a-z0-9-]+)?|dashboard(\?tab=[a-z]+)?|profile(\?tab=[a-z]+)?|assessments(/[a-z0-9-]+)?|how-it-works)$` + deterministic server-side fallback enrichment from delivered tool evidence.
+4. **Voice Availability Reason (`GET /v2/admin/jobi-voice` & `GET /v2/agent-sessions/{id}/voice`):**
+   - Additive optional field on `JobiVoiceController.Availability`: `reason` (`null` | `"NOT_CONFIGURED"` | `"REGION_DISABLED"`).
+5. **Historical Quiz Results (`GET /v2/assessment-attempts/{id}/result`):**
+   - Confirmed accessible for ANY owned historical submitted attempt (not just latest) to power interactive Quiz History viewing.
