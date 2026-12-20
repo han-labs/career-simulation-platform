@@ -318,10 +318,12 @@ it('renders AI Functional Regions cards and supports View logs, Test probe, and 
   expect(screen.getByText('HR Candidate Fit & Feedback Evaluator')).toBeTruthy()
   expect(screen.getByText('Jobi Agent Platform')).toBeTruthy()
 
-  // Open View logs modal
-  const logButtons = screen.getAllByRole('button', { name: 'View logs' })
+  // Open Details logs modal
+  const regionsSection = screen.getByRole('region', { name: 'AI Functional Regions' })
+  const logButtons = within(regionsSection).getAllByRole('button', { name: 'Details' })
   fireEvent.click(logButtons[0])
   const logsDialog = await screen.findByRole('dialog', { name: /Execution logs · HR Candidate Fit/ })
+  expect(within(logsDialog).getByText('320 ms')).toBeTruthy()
   expect(await within(logsDialog).findByText('3-pillar fit evaluation (CV match 88%)')).toBeTruthy()
   fireEvent.keyDown(logsDialog, { key: 'Escape' })
 
@@ -456,7 +458,8 @@ it('renders Platform KPI strip, global range bar, region tokens/cost, grouped en
   expect(within(billingSection).getAllByText('Region breakdown')).toHaveLength(2)
 
   // Logs dialog outcome filter sends &outcome=FAILED
-  fireEvent.click(screen.getAllByRole('button', { name: 'View logs' })[0])
+  const regionsSection = screen.getByRole('region', { name: 'AI Functional Regions' })
+  fireEvent.click(within(regionsSection).getAllByRole('button', { name: 'Details' })[0])
   const logsDialog = await screen.findByRole('dialog', { name: /Execution logs · HR Candidate Fit/ })
   expect(await within(logsDialog).findByText('Normal log item')).toBeTruthy()
   fireEvent.click(within(logsDialog).getByRole('button', { name: 'Failed' }))

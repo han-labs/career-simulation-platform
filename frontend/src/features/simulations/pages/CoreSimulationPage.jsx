@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AlertCircle, Check, CheckCircle2, Circle, ClipboardCheck, Clock3, ExternalLink, FileText, Info, LockKeyhole, ShieldAlert, ShieldCheck, Timer, Upload } from 'lucide-react'
+import { AlertCircle, ArrowLeft, Check, CheckCircle2, Circle, ClipboardCheck, Clock3, ExternalLink, FileText, Info, LockKeyhole, ShieldAlert, ShieldCheck, Timer, Upload } from 'lucide-react'
 import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
 import { apiRequest, API_BASE_URL } from '../../../shared/api/httpClient.js'
 import { command, draftKey, localized, readDraft, writeDraft } from '../../../shared/api/coreApi.js'
@@ -14,6 +14,7 @@ import useProfileRead from '../../profiles/useProfileRead.js'
 import Dialog from '../../../shared/ui/Dialog.jsx'
 import Button from '../../../shared/ui/Button.jsx'
 import AuthPromptDialog from '../../../shared/ui/AuthPromptDialog.jsx'
+import StatusStateView from '../../../shared/ui/StatusStateView.jsx'
 import useAttemptIntegrity from './useAttemptIntegrity.js'
 
 function choiceDefinition(task, d) { const properties = d.validationConfig?.jsonSchema?.properties; return task.taskType === 'QUIZ' && properties && Object.keys(properties).length > 0 && Object.values(properties).every(p => p.type === 'string' && Array.isArray(p.enum)) }
@@ -306,19 +307,19 @@ export default function CoreSimulationPage() {
       <div className="core-simulation-page__topbar">
         <button
           type="button"
-          className="back-link"
-          style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 0 }}
+          className="core-simulation-exit-btn"
           onClick={() => {
             if (hasUnsavedLocal && !window.confirm(t('You have unsaved local changes. Exit anyway?'))) return
             navigate('/simulations')
           }}
         >
-          <span aria-hidden="true">← </span>{t('Exit')}
+          <ArrowLeft size={16} aria-hidden="true" />
+          <span>{t('Exit')}</span>
         </button>
-        <span style={{ fontWeight: 600 }}>
+        <span className="core-simulation-page__topbar-title">
           {[localized(metadata, locale, 'targetRole') || localized(metadata, locale, 'title'), catalog?.enterpriseName].filter(Boolean).join(' · ')}
         </span>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <span className="core-simulation-page__topbar-status">
           {restricted && (
             <span className="job-detail-pill core-closed-book-pill">
               <ShieldCheck size={14} aria-hidden="true" />
@@ -333,20 +334,41 @@ export default function CoreSimulationPage() {
         </span>
       </div>
     )}
-    {error && <div className="core-feedback core-feedback--error" role="alert"><AlertCircle aria-hidden="true" /><div><strong>{t('Something needs your attention')}</strong><p>{t(error)} {requiresSignIn && <Link to="/account">{t('Sign in')}</Link>}</p></div></div>}
-    {integrity.violationNotice && (
-      <div className="core-feedback core-feedback--warning" role="status">
-        <ShieldAlert aria-hidden="true" />
-        <div>
-          <strong>{t('Closed-Book protection')}</strong>
-          <p>{t(integrity.violationNotice)}</p>
-        </div>
-      </div>
+    {!metadata && error ? (
+      <StatusStateView
+        variant={requiresSignIn ? 'unauthorized' : accessDenied ? 'forbidden' : error === 'This job experience is unavailable.' ? 'not-found' : 'error'}
+        eyebrow={requiresSignIn ? '401' : accessDenied ? '403' : undefined}
+        isAlert
+        title={t(requiresSignIn ? 'Sign in required' : accessDenied ? 'Access restricted' : 'Something needs your attention')}
+        description={t(error)}
+        primaryAction={requiresSignIn
+          ? { label: t('Sign in'), to: '/account' }
+          : accessDenied
+            ? { label: t('Return to my job experience history'), to: '/dashboard' }
+            : !enrollmentId && error === 'Job experience details could not be loaded. Please try again.'
+              ? { label: t('Try again'), onClick: () => { setError(''); setCatalog(null); setDetailRetry(value => value + 1) } }
+              : { label: t('Browse more jobs'), to: '/simulations' }}
+        secondaryAction={requiresSignIn || accessDenied
+          ? { label: t('Browse more jobs'), to: '/simulations' }
+          : { label: t('Back to home'), to: '/' }}
+        compact
+      />
+    ) : (
+      <>
+        {error && <div className="core-feedback core-feedback--error" role="alert"><AlertCircle aria-hidden="true" /><div><strong>{t('Something needs your attention')}</strong><p>{t(error)} {requiresSignIn && <Link to="/account">{t('Sign in')}</Link>}</p></div></div>}
+        {integrity.violationNotice && (
+          <div className="core-feedback core-feedback--warning" role="status">
+            <ShieldAlert aria-hidden="true" />
+            <div>
+              <strong>{t('Closed-Book protection')}</strong>
+              <p>{t(integrity.violationNotice)}</p>
+            </div>
+          </div>
+        )}
+        {notice && <div className="core-feedback core-feedback--status" role="status"><Info aria-hidden="true" /><div><strong>{t('Progress update')}</strong><p>{t(notice)}</p></div></div>}
+        {!metadata && !error && <p>{t('Loading job experience...')}</p>}
+      </>
     )}
-    {accessDenied && <Link to="/dashboard">{t('Return to my job experience history')}</Link>}
-    {!enrollmentId && error === 'Job experience details could not be loaded. Please try again.' && <button className="button button--secondary" type="button" onClick={() => { setError(''); setCatalog(null); setDetailRetry(value => value + 1) }}>{t('Try again')}</button>}
-    {notice && <div className="core-feedback core-feedback--status" role="status"><Info aria-hidden="true" /><div><strong>{t('Progress update')}</strong><p>{t(notice)}</p></div></div>}
-    {!metadata && !error && <p>{t('Loading job experience...')}</p>}
     {!enrollment && catalog && (
       <JobDetailView
         key={catalog.id}

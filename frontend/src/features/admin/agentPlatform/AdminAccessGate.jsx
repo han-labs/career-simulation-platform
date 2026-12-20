@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Link, Navigate } from 'react-router-dom'
+import { Navigate } from 'react-router-dom'
 import { apiRequest } from '../../../shared/api/httpClient.js'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
+import StatusStateView from '../../../shared/ui/StatusStateView.jsx'
 
 // UI guard complements (never replaces) server-side Admin authorization.
 export default function AdminAccessGate({ children }) {
@@ -15,10 +16,38 @@ export default function AdminAccessGate({ children }) {
   }, [retry])
   if (state === 'admin') return children
   if (state === 'anonymous') return <Navigate to="/account" replace />
-  return <section className="feature-page section-shell core-flow">
-    {state === 'loading' ? <p role="status">{t('Checking your session…')}</p>
-      : state === 'denied' ? <p role="alert">{t('Administrator access is required.')}</p>
-        : <><p role="alert">{t('The platform is not reachable. Please try again shortly.')}</p><button onClick={() => { setState('loading'); setRetry(value => value + 1) }}>{t('Retry')}</button></>}
-    <Link to="/">{t('Home')}</Link>
-  </section>
+  if (state === 'loading') {
+    return (
+      <section className="feature-page section-shell core-flow">
+        <p role="status">{t('Checking your session…')}</p>
+      </section>
+    )
+  }
+  return (
+    <section className="feature-page section-shell core-flow">
+      {state === 'denied' ? (
+        <StatusStateView
+          variant="forbidden"
+          eyebrow="403"
+          alertScope="title"
+          title={t('Administrator access is required.')}
+          description={t('Sign in with an administrator account to access Admin Studio.')}
+          primaryAction={{ label: t('Home'), to: '/' }}
+          secondaryAction={{ label: t('Sign in'), to: '/account' }}
+        />
+      ) : (
+        <StatusStateView
+          variant="error"
+          alertScope="description"
+          title={t('Service temporarily unavailable')}
+          description={t('The platform is not reachable. Please try again shortly.')}
+          primaryAction={{
+            label: t('Retry'),
+            onClick: () => { setState('loading'); setRetry(value => value + 1) },
+          }}
+          secondaryAction={{ label: t('Home'), to: '/' }}
+        />
+      )}
+    </section>
+  )
 }

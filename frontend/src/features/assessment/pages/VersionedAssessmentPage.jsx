@@ -1,5 +1,5 @@
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { Compass, Heart, Lightbulb, Layers, ArrowRight, History, Sparkles, Clock3, CheckCircle2, Target } from 'lucide-react'
+import { Compass, Heart, Lightbulb, Layers, ArrowRight, History, RefreshCw, Sparkles, Clock3, CheckCircle2, Target } from 'lucide-react'
 import { useState } from 'react'
 import { localized } from '../../../shared/api/coreApi.js'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
@@ -39,6 +39,11 @@ function AssessmentWorkflow({ assessmentType }) {
   const instructions = assessmentInstructions(code)
   const history = quiz.history.filter(row => row.assessmentTypeCode === historyType?.code)
   const pendingView = quiz.canTakeAssessment && requestedId && requestedId !== attempt?.id
+  const typeHistory = quiz.history
+    .filter(row => row.assessmentTypeCode === code && row.status === 'SUBMITTED')
+    .sort((a, b) => Date.parse(b.submittedAt ?? b.startedAt ?? 0) - Date.parse(a.submittedAt ?? a.startedAt ?? 0))
+  const latestSubmittedId = typeHistory[0]?.id ?? typeHistory[0]?.attemptId ?? null
+  const isViewingPast = Boolean(result && latestSubmittedId && String(result.attemptId) !== String(latestSubmittedId))
   const view = quiz.loading || pendingView ? 'loading' : result ? `result:${result.attemptId}` : attempt ? `questions:${attempt.id}:${attempt.status}` : 'selection'
   const heading = useAssessmentScroll(view)
   const projected = result?.resultData.dimensions && {
@@ -193,10 +198,36 @@ function AssessmentWorkflow({ assessmentType }) {
                 )}
                 {attempt && (
                   <div className="assessment-workflow__meta">
-                    <p><span className="assessment-status">{t(attempt.status === 'SUBMITTED' ? 'Submitted' : 'In progress')}</span> · {t('Version')} {attempt.assessmentVersionId}</p>
-                    <button disabled={busy} onClick={() => quiz.open(attempt.id)}>{t('Reload saved work')}</button>
-                    <Button icon={<History size={16} />} disabled={busy} onClick={() => setHistoryType({ code, title: assessmentTitle(code) })}>{t('Quiz history')}</Button>
-                    <button disabled={busy} onClick={() => selection()}>{t('Back to assessment selection')}</button>
+                    <div className="assessment-meta-summary">
+                      <span className="assessment-status">{t(attempt.status === 'SUBMITTED' ? 'Submitted' : 'In progress')}</span>
+                      <span className="cs-caption">
+                        {t('Version')} {attempt.versionNumber ?? attempt.assessmentVersionId}
+                      </span>
+                      {result && (
+                        <span className="assessment-saved-tag">
+                          <span>{t('Saved result')}</span> · <time dateTime={result.calculatedAt}>{new Date(result.calculatedAt).toLocaleString(locale)}</time>
+                        </span>
+                      )}
+                    </div>
+                    <div className="assessment-meta-controls">
+                      <button
+                        type="button"
+                        className="assessment-icon-btn"
+                        disabled={busy}
+                        aria-label={t('Reload')}
+                        title={t('Reload')}
+                        onClick={() => quiz.open(attempt.id)}
+                      >
+                        <RefreshCw size={16} className={busy ? 'assessment-spin' : undefined} aria-hidden="true" />
+                      </button>
+                      <Button
+                        icon={<History size={16} />}
+                        disabled={busy}
+                        onClick={() => setHistoryType({ code, title: assessmentTitle(code) })}
+                      >
+                        {t('Quiz history')}
+                      </Button>
+                    </div>
                   </div>
                 )}
                 {attempt?.status === 'IN_PROGRESS' && (
@@ -227,10 +258,21 @@ function AssessmentWorkflow({ assessmentType }) {
                     </div>
                   </>
                 )}
-                {attempt?.status === 'SUBMITTED' && !result && <p role="status">{t('Your saved result could not be loaded. Use Reload saved work to try again.')}</p>}
-                {result && <p className="assessment-workflow__saved"><span>{t('Saved result')}</span> · <time dateTime={result.calculatedAt}>{new Date(result.calculatedAt).toLocaleString(locale)}</time></p>}
-                {projected && <AssessmentResult result={projected} disabled={busy} titleAs="h2" onRestart={() => selection(true)} />}
-                {result?.resultData.categories && <ProfileAssessmentResult result={result} disabled={busy} onRestart={() => selection(true)} />}
+                {attempt?.status === 'SUBMITTED' && !result && (
+                  <p role="status">{t('Your saved result could not be loaded. Use Reload to try again.')}</p>
+                )}
+                {isViewingPast && (
+                  <div className="assessment-past-banner" role="status">
+                    <span>
+                      {t('Viewing past attempt')} ({new Date(result.calculatedAt).toLocaleString(locale)})
+                    </span>
+                    <Button type="button" variant="quiet" onClick={() => showAttempt(latestSubmittedId)}>
+                      {t('Return to latest')}
+                    </Button>
+                  </div>
+                )}
+                {projected && <AssessmentResult result={projected} disabled={busy} titleAs="h2" onRestart={() => selection(true)} onBrowseAll={() => selection(false)} />}
+                {result?.resultData.categories && <ProfileAssessmentResult result={result} disabled={busy} onRestart={() => selection(true)} onBrowseAll={() => selection(false)} />}
                 {historyType && (
                   <Dialog
                     className="assessment-history-modal"
@@ -244,18 +286,25 @@ function AssessmentWorkflow({ assessmentType }) {
                       <button disabled={busy} onClick={quiz.refreshHistory}>{t('Refresh history')}</button>
                       {!history.length && !quiz.historyError && <p>{t('No assessment attempts yet.')}</p>}
                       <ul>
-                        {history.map(row => (
-                          <li key={row.id}>
-                            <div>
-                              <strong>{t(assessmentTitle(row.assessmentTypeCode))}</strong>
-                              <p>{t('Version')} {row.assessmentVersionId} · <time dateTime={row.submittedAt ?? row.startedAt}>{new Date(row.submittedAt ?? row.startedAt).toLocaleString(locale)}</time></p>
-                              <span className="assessment-status">{t(row.status === 'SUBMITTED' ? 'Submitted' : 'In progress')}</span>
-                            </div>
-                            <button disabled={busy} onClick={() => showAttempt(row.id)}>
-                              {t(row.status === 'SUBMITTED' ? 'View saved result' : 'Resume draft')} · #{row.id}
-                            </button>
-                          </li>
-                        ))}
+                        {history.map(row => {
+                          const rowId = row.id ?? row.attemptId
+                          const isCurrent = String(rowId) === String(attempt?.id)
+                          return (
+                            <li key={rowId} className={isCurrent ? 'assessment-history-current' : undefined}>
+                              <div>
+                                <strong>{row.assessmentTitle || t(assessmentTitle(row.assessmentTypeCode))}</strong>
+                                <p>
+                                  {t('Version')} {row.versionNumber ?? row.assessmentVersionId} · <time dateTime={row.submittedAt ?? row.startedAt}>{new Date(row.submittedAt ?? row.startedAt).toLocaleString(locale)}</time>
+                                </p>
+                                {row.resultSummary && <p className="assessment-history-summary">{row.resultSummary}</p>}
+                                <span className="assessment-status">{t(row.status === 'SUBMITTED' ? 'Submitted' : 'In progress')}</span>
+                              </div>
+                              <button disabled={busy} onClick={() => showAttempt(rowId)}>
+                                {t(row.status === 'SUBMITTED' ? 'View saved result' : 'Resume draft')} · #{rowId}
+                              </button>
+                            </li>
+                          )
+                        })}
                       </ul>
                     </section>
                   </Dialog>

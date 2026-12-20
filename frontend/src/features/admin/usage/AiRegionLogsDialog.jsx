@@ -5,6 +5,7 @@ import { useI18n } from '../../../shared/i18n/useI18n.js'
 import Button from '../../../shared/ui/Button.jsx'
 import Dialog from '../../../shared/ui/Dialog.jsx'
 import FeedbackPanel from '../../../shared/ui/FeedbackPanel.jsx'
+import { money, number } from './usageFormat.js'
 
 const OUTCOME_FILTERS = [
   ['ALL', 'All outcomes'],
@@ -64,6 +65,32 @@ export default function AiRegionLogsDialog({ region, onClose }) {
       onRequestClose={onClose}
     >
       <div className="ai-region-modal-body">
+        <dl className="ai-region-stats ai-region-modal-kpis">
+          <div>
+            <dt>{t('Requests')}</dt>
+            <dd>{number(region?.requests ?? 0, locale)}</dd>
+          </div>
+          <div>
+            <dt>{t('Succeeded')}</dt>
+            <dd>{number(region?.succeeded ?? 0, locale)}</dd>
+          </div>
+          <div>
+            <dt>{t('Fallback')}</dt>
+            <dd>{number(region?.fallback ?? 0, locale)}</dd>
+          </div>
+          <div>
+            <dt>{t('Failed')}</dt>
+            <dd>{number(region?.failed ?? 0, locale)}</dd>
+          </div>
+          <div>
+            <dt>{t('Avg latency')}</dt>
+            <dd>{region?.avgLatencyMs != null ? `${number(region.avgLatencyMs, locale)} ms` : '—'}</dd>
+          </div>
+          <div>
+            <dt>{t('Estimated Cost')}</dt>
+            <dd>{region?.estimatedCostUsd == null ? '—' : money(region.estimatedCostUsd, locale, t)}</dd>
+          </div>
+        </dl>
         <div className="ai-region-modal-toolbar">
           <div className="ai-region-modal-meta">
             <span className="cs-caption">

@@ -6,9 +6,29 @@
 
 .evidence-drawer-header {
   display: grid;
-  gap: 10px;
-  padding-bottom: 14px;
+  gap: 8px;
+  padding-bottom: 12px;
   border-bottom: 1px solid #e2e8f0;
+}
+
+.evidence-drawer-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 12px;
+}
+
+.evidence-drawer-meta-cluster,
+.evidence-drawer-action-cluster {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.evidence-submitted-meta {
+  white-space: nowrap;
 }
 
 .evidence-drawer-toprow {
@@ -20,12 +40,13 @@
 }
 
 .evidence-stage-select {
-  min-height: 40px;
+  min-height: 38px;
   padding: 6px 10px;
   border-radius: 8px;
   border: 1px solid #cbd5e1;
   background: #ffffff;
   color: #0f172a;
+  font-size: 0.85rem;
 }
 
 .evidence-drawer-actions-row {

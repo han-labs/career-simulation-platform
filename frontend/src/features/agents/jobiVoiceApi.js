@@ -62,6 +62,16 @@ export function voiceStatus(id, signal) {
   return apiRequest(`${sessionPath(id)}/voice`, { signal, cache: 'no-store' })
 }
 
+export function adminVoiceAvailability(signal) {
+  return apiRequest('/v2/admin/jobi-voice', { signal, cache: 'no-store' })
+}
+
+export function voiceUnavailableLabel(reason, supported = true) {
+  if (!supported) return 'Voice input is unavailable in this browser'
+  if (reason === 'REGION_DISABLED') return 'Voice input is currently disabled'
+  return 'Voice input is not configured yet (Admin → Voice Settings)'
+}
+
 export async function transcribeVoice(id, parts, format, provider, signal) {
   const { audio, filename } = buildVoiceAudioBlob(parts, format)
   const body = new FormData()

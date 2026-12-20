@@ -1,4 +1,4 @@
-import { Link, Navigate, Outlet, Route, Routes, useLocation, useOutletContext, useParams } from 'react-router-dom'
+import { Navigate, Outlet, Route, Routes, useLocation, useOutletContext, useParams } from 'react-router-dom'
 import { useEffect, useSyncExternalStore } from 'react'
 import { getAccountGeneration, subscribeAccount } from '../shared/api/httpClient.js'
 import AppShell from '../shared/layout/AppShell.jsx'
@@ -33,6 +33,7 @@ import { useI18n } from '../shared/i18n/useI18n.js'
 import AdminStudioLayout from '../features/admin/agentPlatform/AdminStudioLayout.jsx'
 import AdminAccessGate from '../features/admin/agentPlatform/AdminAccessGate.jsx'
 import AccountPage from '../features/identity/AccountPage.jsx'
+import StatusStateView from '../shared/ui/StatusStateView.jsx'
 
 function LegacyUsageRedirect() {
   const { search, hash } = useLocation()
@@ -84,7 +85,18 @@ function EnterpriseShellOutlet() {
 
 function NotFoundPage() {
   const { t } = useI18n()
-  return <section className="section-shell core-flow"><h1>{t('Page not found')}</h1><Link to="/admin">{t('Open Admin Studio')}</Link></section>
+  return (
+    <section className="section-shell core-flow">
+      <StatusStateView
+        variant="not-found"
+        eyebrow="404"
+        title={t('Page not found')}
+        description={t('The page you requested does not exist or may have moved.')}
+        primaryAction={{ label: t('Back to home'), to: '/' }}
+        secondaryAction={{ label: t('Open Admin Studio'), to: '/admin' }}
+      />
+    </section>
+  )
 }
 
 function App() {

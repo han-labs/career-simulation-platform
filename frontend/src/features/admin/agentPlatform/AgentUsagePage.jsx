@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { Bot, ChevronDown, ChevronRight, Cpu, FileClock, Settings2 } from 'lucide-react'
+import { BarChart3, Bot, ChevronDown, ChevronRight, Cpu, Settings2 } from 'lucide-react'
 import { apiRequest, getAccountGeneration } from '../../../shared/api/httpClient.js'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
 import Button from '../../../shared/ui/Button.jsx'
@@ -116,44 +116,45 @@ export default function AgentUsagePage() {
     {busy && <FeedbackPanel kind="loading">{t('Loading AI usage...')}</FeedbackPanel>}
     {error && <FeedbackPanel kind="error" title={t('AI usage unavailable')} action={<Button onClick={() => { start(); setReload(value => value + 1) }}>{t('Retry')}</Button>}>{t(error)}</FeedbackPanel>}
     {!busy && !error && data && <div className="cs-stack">
-      {platformSummary && (
-        <section className="ai-regions-section" aria-label={t('Platform-wide AI metrics (all 5 regions)')}>
-          <div className="ai-regions-header">
-            <div>
+      {platformSummary && (() => {
+        const totalReq = Number(platformSummary.totalRequests ?? 0)
+        const okPct = totalReq > 0 ? Math.round((Number(platformSummary.succeeded ?? 0) / totalReq) * 100) : null
+        const fallbackPct = totalReq > 0 ? Math.round((Number(platformSummary.fallback ?? 0) / totalReq) * 100) : null
+        return (
+          <section className="ai-regions-section ai-platform-strip" aria-label={t('Platform-wide AI metrics (all 5 regions)')}>
+            <div className="ai-regions-header">
               <h2>{t('Platform-wide AI metrics (all 5 regions)')}</h2>
-              <p className="cs-caption">{t('Combined volume, fallback resilience, tokens, and estimated USD cost across all AI subsystems.')}</p>
             </div>
-          </div>
-          <dl className="usage-platform-kpis">
-            <div className="cs-surface usage-kpi">
-              <dt>{t('Total AI requests')}</dt>
-              <dd className="usage-kpi-value">{n(platformSummary.totalRequests)}</dd>
-            </div>
-            <div className="cs-surface usage-kpi">
-              <dt>{t('Succeeded / Fallback / Failed')}</dt>
-              <dd className="usage-kpi-value">{n(platformSummary.succeeded)} / {n(platformSummary.fallback)} / {n(platformSummary.failed)}</dd>
-            </div>
-            <div className="cs-surface usage-kpi">
-              <dt>{t('Total tokens')}</dt>
-              <dd className="usage-kpi-value">{n(platformSummary.totalTokens)}</dd>
-            </div>
-            <div className="cs-surface usage-kpi">
-              <dt>{t('Estimated Cost')}</dt>
-              <dd className="usage-kpi-value">{platformSummary.estimatedCostUsd == null ? '—' : money(platformSummary.estimatedCostUsd, locale, t)}</dd>
-            </div>
-            <div className="cs-surface usage-kpi">
-              <dt>{t('Avg latency')}</dt>
-              <dd className="usage-kpi-value">{platformSummary.avgLatencyMs == null ? '—' : `${n(platformSummary.avgLatencyMs)} ms`}</dd>
-            </div>
-          </dl>
-        </section>
-      )}
+            <dl className="usage-platform-kpis">
+              <div className="cs-surface usage-kpi">
+                <dt>{t('Total AI requests')}</dt>
+                <dd className="usage-kpi-value">{n(platformSummary.totalRequests)}</dd>
+                {okPct != null && <dd className="usage-kpi-sub">{okPct}% {t('succeeded')}</dd>}
+              </div>
+              <div className="cs-surface usage-kpi">
+                <dt>{t('Succeeded / Fallback / Failed')}</dt>
+                <dd className="usage-kpi-value">{n(platformSummary.succeeded)} / {n(platformSummary.fallback)} / {n(platformSummary.failed)}</dd>
+                {fallbackPct != null && <dd className="usage-kpi-sub">{fallbackPct}% {t('fallback')}</dd>}
+              </div>
+              <div className="cs-surface usage-kpi">
+                <dt>{t('Total tokens')}</dt>
+                <dd className="usage-kpi-value">{n(platformSummary.totalTokens)}</dd>
+              </div>
+              <div className="cs-surface usage-kpi">
+                <dt>{t('Estimated Cost')}</dt>
+                <dd className="usage-kpi-value">{platformSummary.estimatedCostUsd == null ? '—' : money(platformSummary.estimatedCostUsd, locale, t)}</dd>
+              </div>
+              <div className="cs-surface usage-kpi">
+                <dt>{t('Avg latency')}</dt>
+                <dd className="usage-kpi-value">{platformSummary.avgLatencyMs == null ? '—' : `${n(platformSummary.avgLatencyMs)} ms`}</dd>
+              </div>
+            </dl>
+          </section>
+        )
+      })()}
       <section className="ai-regions-section" aria-labelledby="ai-regions-heading">
         <div className="ai-regions-header">
-          <div>
-            <h2 id="ai-regions-heading">{t('AI Functional Regions')}</h2>
-            <p className="cs-caption">{t('Inspect operational metrics, logs, and runtime provider settings per AI subsystem.')}</p>
-          </div>
+          <h2 id="ai-regions-heading">{t('AI Functional Regions')}</h2>
         </div>
         {regionsError && (
           <FeedbackPanel kind="warning">{t(regionsError)}</FeedbackPanel>
@@ -162,6 +163,9 @@ export default function AgentUsagePage() {
           <div className="ai-regions-grid">
             {regions.map(region => {
               const disabled = region.enabled === false || region.provider === 'DISABLED'
+              const reqCount = Number(region.requests ?? 0)
+              const fallbackCount = Number(region.fallback ?? 0)
+              const failedCount = Number(region.failed ?? 0)
               return (
                 <article key={region.regionKey} className="cs-surface ai-region-card">
                   <div className="ai-region-card-top">
@@ -169,9 +173,12 @@ export default function AgentUsagePage() {
                       <span className="ai-region-icon" aria-hidden="true">
                         {region.managedBy === 'AGENT_BUILDER' ? <Bot size={17} /> : <Cpu size={17} />}
                       </span>
-                      <div>
+                      <div className="ai-region-title-wrap">
                         <h3>{region.displayName}</h3>
-                        <span className="cs-caption">{region.regionKey}</span>
+                        <span className="ai-region-provider-line">
+                          {region.provider} · {region.modelName || t('Default model')}
+                          {region.hasApiKey ? ` · ${t('Key saved')}` : ''}
+                        </span>
                       </div>
                     </div>
                     <span className={`ai-region-status${disabled ? ' is-disabled' : ''}`}>
@@ -179,30 +186,10 @@ export default function AgentUsagePage() {
                     </span>
                   </div>
 
-                  {region.description && <p className="ai-region-desc">{region.description}</p>}
-
-                  <div className="ai-region-config-meta">
-                    <span className="ai-region-meta-chip">{region.provider}</span>
-                    <span className="ai-region-meta-chip">{region.modelName || t('Default model')}</span>
-                    {region.hasApiKey && <span className="ai-region-meta-chip ai-region-meta-chip--key">{t('Key saved')}</span>}
-                  </div>
-
-                  <dl className="ai-region-stats">
+                  <dl className="ai-region-stats ai-region-stats--compact">
                     <div>
                       <dt>{t('Requests')}</dt>
-                      <dd>{n(region.requests)}</dd>
-                    </div>
-                    <div>
-                      <dt>{t('Fallback')}</dt>
-                      <dd>{n(region.fallback)}</dd>
-                    </div>
-                    <div>
-                      <dt>{t('Failed')}</dt>
-                      <dd>{n(region.failed)}</dd>
-                    </div>
-                    <div>
-                      <dt>{t('Avg latency')}</dt>
-                      <dd>{region.avgLatencyMs != null ? `${n(region.avgLatencyMs)} ms` : '—'}</dd>
+                      <dd>{n(reqCount)}</dd>
                     </div>
                     <div>
                       <dt>{t('Total tokens')}</dt>
@@ -214,13 +201,25 @@ export default function AgentUsagePage() {
                     </div>
                   </dl>
 
-                  <div className="ai-region-card-actions">
-                    <Button type="button" icon={<FileClock size={14} />} onClick={() => setLogsRegion(region)}>
-                      {t('View logs')}
-                    </Button>
-                    <Button type="button" variant="secondary" icon={<Settings2 size={14} />} onClick={() => setConfigRegion(region)}>
-                      {t('Configure API / Model')}
-                    </Button>
+                  <div className="ai-region-card-footer">
+                    {(fallbackCount > 0 || failedCount > 0) ? (
+                      <span className="ai-region-health-note">
+                        {fallbackCount > 0 && <span>{n(fallbackCount)} {t('fallback')}</span>}
+                        {failedCount > 0 && <span className="ai-region-health-warn">{n(failedCount)} {t('failed')}</span>}
+                      </span>
+                    ) : (
+                      <span className="ai-region-health-note">
+                        {region.avgLatencyMs != null ? `${n(region.avgLatencyMs)} ms` : '—'}
+                      </span>
+                    )}
+                    <div className="ai-region-card-actions">
+                      <Button type="button" variant="secondary" icon={<BarChart3 size={14} />} onClick={() => setLogsRegion(region)}>
+                        {t('Details')}
+                      </Button>
+                      <Button type="button" variant="quiet" icon={<Settings2 size={14} />} onClick={() => setConfigRegion(region)}>
+                        {t('Configure API / Model')}
+                      </Button>
+                    </div>
                   </div>
                 </article>
               )
@@ -230,12 +229,7 @@ export default function AgentUsagePage() {
       </section>
       <section className="cs-surface ai-enterprise-usage-section" aria-labelledby="ai-enterprise-usage-heading">
         <div className="ai-regions-header">
-          <div>
-            <h2 id="ai-enterprise-usage-heading">{t('Enterprise AI Consumption (Billing Readiness)')}</h2>
-            <p className="cs-caption">
-              {t('Aggregated AI calls, fallback usage, tokens, and estimated USD cost per enterprise across the selected reporting window.')}
-            </p>
-          </div>
+          <h2 id="ai-enterprise-usage-heading">{t('Enterprise AI Consumption (Billing Readiness)')}</h2>
         </div>
         {enterpriseGroups.length > 0 ? (
           <div className="ai-region-logs-scroll">

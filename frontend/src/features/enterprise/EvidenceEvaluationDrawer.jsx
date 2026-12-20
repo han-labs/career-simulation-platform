@@ -234,14 +234,14 @@ export default function EvidenceEvaluationDrawer({
     >
       <div style={{ display: 'grid', gap: 16 }}>
         <div className="evidence-drawer-header">
-          <div className="evidence-drawer-toprow">
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+          <div className="evidence-drawer-toolbar">
+            <div className="evidence-drawer-meta-cluster">
               {resubmitted && (
                 <span className="evidence-attempt-badge">
                   {t('Re-applied')} #{attemptNum}
                 </span>
               )}
-              <span className="cs-caption">{t('Submitted')}: {submittedDate}</span>
+              <span className="cs-caption evidence-submitted-meta">{t('Submitted')}: {submittedDate}</span>
               {cvHref && (
                 <Button
                   type="button"
@@ -254,29 +254,28 @@ export default function EvidenceEvaluationDrawer({
               )}
             </div>
 
-            <select
-              aria-label={t('Application status')}
-              className="evidence-stage-select"
-              value={reviewStage}
-              onChange={e => handleStageChange(e.target.value)}
-            >
-              {STAGE_OPTIONS.map(([val, lbl]) => (
-                <option key={val} value={val}>{t(lbl)}</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="evidence-drawer-actions-row">
-            {(candidateRow.canInvite !== false) && (
-              <Button variant="primary" icon={<MailPlus size={16} />} onClick={() => onInvite(candidateRow, feedbackText)}>
-                {t('Invite to interview')}
-              </Button>
-            )}
-            {onReject && (
-              <Button icon={<XCircle size={16} />} onClick={() => onReject(candidateRow, feedbackText)}>
-                {t('Polite rejection')}
-              </Button>
-            )}
+            <div className="evidence-drawer-action-cluster">
+              <select
+                aria-label={t('Application status')}
+                className="evidence-stage-select"
+                value={reviewStage}
+                onChange={e => handleStageChange(e.target.value)}
+              >
+                {STAGE_OPTIONS.map(([val, lbl]) => (
+                  <option key={val} value={val}>{t(lbl)}</option>
+                ))}
+              </select>
+              {(candidateRow.canInvite !== false) && (
+                <Button variant="primary" icon={<MailPlus size={15} />} onClick={() => onInvite(candidateRow, feedbackText)}>
+                  {t('Invite to interview')}
+                </Button>
+              )}
+              {onReject && (
+                <Button icon={<XCircle size={15} />} onClick={() => onReject(candidateRow, feedbackText)}>
+                  {t('Polite rejection')}
+                </Button>
+              )}
+            </div>
           </div>
         </div>
 

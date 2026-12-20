@@ -393,10 +393,77 @@
 }
 
 .usage-range-bar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  align-items: center;
+}
+
+.usage-kpi-sub {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #64748b;
+  margin-top: 2px;
+}
+
+.ai-region-title-wrap {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ai-region-title-wrap h3 {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: #0d2444;
+  line-height: 1.3;
+}
+
+.ai-region-provider-line {
+  font-size: 0.78rem;
+  color: #475569;
+  overflow-wrap: anywhere;
+}
+
+.ai-region-stats--compact {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.ai-region-card-footer {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
   align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ai-region-health-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #475569;
+  font-variant-numeric: tabular-nums;
+}
+
+.ai-region-health-warn {
+  color: #b91c1c;
+}
+
+.ai-region-modal-kpis {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+@media (max-width: 720px) {
+  .ai-region-modal-kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 .usage-platform-kpis {
