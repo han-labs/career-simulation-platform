@@ -8,6 +8,7 @@ import edu.hcmute.careersim.common.ai.AiQuotaGuard;
 import edu.hcmute.careersim.common.ai.AiRegionKey;
 import edu.hcmute.careersim.common.ai.AiRegionRuntimeConfig;
 import edu.hcmute.careersim.common.ai.AiRegionUsageRecord;
+import edu.hcmute.careersim.simulation.domain.SubstantiveSubmissionPolicy;
 import edu.hcmute.careersim.simulation.dto.ApplicationEvaluationContracts.*;
 import java.math.BigDecimal;
 import java.net.http.HttpClient;
@@ -2605,89 +2606,8 @@ public class ApplicationEvaluationAiAdapter {
     }
 
     static boolean isNonAnswerOrLowEffort(String rawBody, String taskTitleOrPrompt) {
-        if (rawBody == null || rawBody.isBlank()) {
-            return true;
-        }
-        String clean = stripPii(rawBody).strip();
-        if (clean.isBlank()) {
-            return true;
-        }
-        String folded = foldVietnameseForQuiz(clean).replaceAll("\\s+", " ").strip();
-        String strippedEdges =
-                folded.replaceAll("^[^\\p{Alnum}]+|[^\\p{Alnum}]+$", "")
-                        .replaceAll("[^\\p{Alnum}'\\s-]+", " ")
-                        .replaceAll("\\s+", " ")
-                        .strip();
-        if (strippedEdges.isEmpty()) {
-            return true;
-        }
-        String collapsedQuotes = strippedEdges.replace("'", "");
-        Set<String> fillerPhrases =
-                Set.of(
-                        "i dont know",
-                        "dont know",
-                        "idk",
-                        "no idea",
-                        "not sure",
-                        "na",
-                        "n a",
-                        "none",
-                        "nothing",
-                        "null",
-                        "empty",
-                        "skip",
-                        "skipped",
-                        "pass",
-                        "tbd",
-                        "todo",
-                        "test",
-                        "testing",
-                        "asdf",
-                        "qwerty",
-                        "khong biet",
-                        "chua biet",
-                        "em khong biet",
-                        "minh khong biet",
-                        "toi khong biet",
-                        "ko biet",
-                        "k biet",
-                        "k bit",
-                        "bo qua",
-                        "bo trong",
-                        "khong ro",
-                        "chua lam",
-                        "chua ro");
-        if (fillerPhrases.contains(collapsedQuotes) || fillerPhrases.contains(strippedEdges)) {
-            return true;
-        }
-        String alphaNumericOnly = collapsedQuotes.replaceAll("[^\\p{Alnum}]", "");
-        if (alphaNumericOnly.length() < 20) {
-            return true;
-        }
-        List<String> words =
-                Arrays.stream(collapsedQuotes.split("\\s+")).filter(w -> w.length() >= 2).toList();
-        if (words.size() >= 2 && new HashSet<>(words).size() == 1) {
-            return true;
-        }
-        if (taskTitleOrPrompt != null && !taskTitleOrPrompt.isBlank()) {
-            Set<String> promptTokens =
-                    Arrays.stream(foldVietnameseForQuiz(taskTitleOrPrompt).split("[^\\p{Alnum}]+"))
-                            .filter(w -> w.length() >= 3)
-                            .collect(java.util.stream.Collectors.toSet());
-            List<String> bodyTokens =
-                    Arrays.stream(collapsedQuotes.split("[^\\p{Alnum}]+"))
-                            .filter(w -> w.length() >= 3)
-                            .toList();
-            if (!promptTokens.isEmpty()
-                    && !bodyTokens.isEmpty()
-                    && bodyTokens.size() <= promptTokens.size() + 4) {
-                long overlap = bodyTokens.stream().filter(promptTokens::contains).count();
-                if ((double) overlap / bodyTokens.size() >= 0.70) {
-                    return true;
-                }
-            }
-        }
-        return false;
+        return SubstantiveSubmissionPolicy.isNonAnswerOrLowEffort(
+                stripPii(nonNull(rawBody)), taskTitleOrPrompt);
     }
 
     private static List<RubricAssessmentItem> applyNonAnswerCeiling(
@@ -2735,26 +2655,7 @@ public class ApplicationEvaluationAiAdapter {
     }
 
     private static boolean matchesQuizAnswerKey(String selectedAnswer, String correctOption) {
-        String sel = foldVietnameseForQuiz(selectedAnswer).replaceAll("\\s+", " ").strip();
-        String key = foldVietnameseForQuiz(correctOption).replaceAll("\\s+", " ").strip();
-        if (sel.equals(key)) {
-            return true;
-        }
-        String selNorm = normalizeForMatch(selectedAnswer);
-        String keyNorm = normalizeForMatch(correctOption);
-        return !keyNorm.isBlank() && selNorm.equals(keyNorm);
-    }
-
-    private static String foldVietnameseForQuiz(String input) {
-        if (input == null || input.isBlank()) {
-            return "";
-        }
-        String decomposed = Normalizer.normalize(input, Normalizer.Form.NFD);
-        return decomposed
-                .replaceAll("\\p{InCombiningDiacriticalMarks}+", "")
-                .replace('đ', 'd')
-                .replace('Đ', 'd')
-                .toLowerCase(Locale.ROOT);
+        return SubstantiveSubmissionPolicy.matchesQuizAnswerKey(selectedAnswer, correctOption);
     }
 
     private static String truncate(String s, int max) {
