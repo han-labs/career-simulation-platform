@@ -8,6 +8,8 @@
 
 An IT recruitment platform with hands-on **Job Explore** role previews, structured **3-pillar AI fit evaluation**, and bilingual **EN/VI** workflows.
 
+Live Web at: https://jobvibe.cv
+
 ![Java 17](https://img.shields.io/badge/Java-17-ED8B00?logo=openjdk&logoColor=white)
 ![Spring Boot 3.5.14](https://img.shields.io/badge/Spring%20Boot-3.5.14-6DB33F?logo=springboot&logoColor=white)
 ![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
