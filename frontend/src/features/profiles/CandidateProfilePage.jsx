@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Link, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
-import { Bookmark, Briefcase, Building2, Camera, FileText, LayoutDashboard, Link2, MapPin, Pencil, Plus, UserRound } from 'lucide-react'
+import { Bookmark, Briefcase, Building2, Camera, Download, ExternalLink, Eye, FileText, LayoutDashboard, Link2, MapPin, Pencil, Plus, UserRound } from 'lucide-react'
 import Button from '../../shared/ui/Button.jsx'
+import Dialog from '../../shared/ui/Dialog.jsx'
 import StatusStateView from '../../shared/ui/StatusStateView.jsx'
 import { apiRequest, API_BASE_URL } from '../../shared/api/httpClient.js'
 import { useI18n } from '../../shared/i18n/useI18n.js'
@@ -323,6 +324,7 @@ export function SharedCandidateProfilePage() {
   const path = sharedCandidate(key)
   const shared = useProfileRead(path)
   const [contact, setContact] = useState(false)
+  const [previewCv, setPreviewCv] = useState(null)
   if (shared.error) return (
     <section className="feature-page section-shell">
       <StatusStateView
@@ -339,13 +341,62 @@ export function SharedCandidateProfilePage() {
   if (!shared.data) return <section className="feature-page section-shell">
     <p role="status">{t('Loading profile…')}</p></section>
   const p = shared.data
+  const previewDownloadHref = previewCv ? profileAsset(`${path}/cvs/${previewCv.id}`) : ''
+  const previewInlineHref = previewDownloadHref
+    ? `${previewDownloadHref}${previewDownloadHref.includes('?') ? '&' : '?'}inline=true`
+    : ''
+  const sharedCvsCard = p.cvs.length > 0 ? (
+    <section className="profile-panel profile-panel--shared-cvs" aria-labelledby="shared-cvs-heading">
+      <div className="profile-section-head shared-cvs-head">
+        <span className="profile-section-icon shared-cvs-icon" aria-hidden="true"><FileText size={17} /></span>
+        <div className="shared-cvs-title-group">
+          <h2 id="shared-cvs-heading">{t('Shared CVs')}</h2>
+          <span className="shared-cvs-count">{p.cvs.length}</span>
+        </div>
+      </div>
+      <ul className="shared-cvs-list">
+        {p.cvs.map(cv => {
+          const downloadHref = profileAsset(`${path}/cvs/${cv.id}`)
+          return (
+            <li key={cv.id} className="shared-cv-row">
+              <div className="shared-cv-info">
+                <FileText size={16} className="shared-cv-doc-icon" aria-hidden="true" />
+                <span className="shared-cv-title">{cv.title}</span>
+              </div>
+              <div className="shared-cv-actions">
+                <button
+                  type="button"
+                  className="shared-cv-icon-btn"
+                  aria-label={t('Preview CV')}
+                  title={t('Preview CV')}
+                  onClick={() => setPreviewCv(cv)}
+                >
+                  <Eye size={16} aria-hidden="true" />
+                </button>
+                <a
+                  className="shared-cv-icon-btn"
+                  href={downloadHref}
+                  download
+                  aria-label={t('Download CV')}
+                  title={t('Download CV')}
+                >
+                  <Download size={16} aria-hidden="true" />
+                </a>
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  ) : null
+
   return <div className="cs-ui feature-page section-shell profile-page candidate-profile-page">
     <ProfileHero label={t('Candidate profile')} name={p.displayName} headline={p.headline}
       avatar={p.avatar && profileAsset(path + '/media/avatar')} cover={p.cover && profileAsset(path + '/media/cover')}
       metadata={<ContactLine location={p.location} onOpen={() => setContact(true)} />} />
     {contact && <CandidateProfileDialog mode="contact" profile={p} sharedPath={'/profiles/' + encodeURIComponent(key)}
       onClose={() => setContact(false)} />}
-    <CandidateSummary about={p.about} education={p} skills={p.skills} projects={p.projects} />
+    <CandidateSummary about={p.about} education={p} skills={p.skills} projects={p.projects} beforeSkills={sharedCvsCard} />
     <ExtraSections sections={p.extraSections} />
     {(p.completedExperiences.length > 0 || p.practicedSkills.length > 0) && <section className="profile-panel">
       <h2>{t('Experience and practiced skills')}</h2>
@@ -355,8 +406,45 @@ export function SharedCandidateProfilePage() {
     {p.completedQuizzes.length > 0 && <section className="profile-panel"><h2>{t('Completed quiz types')}</h2>
       <ul className="profile-tags">{p.completedQuizzes.map(type => <li key={type}>{t(type)}</li>)}</ul>
     </section>}
-    {p.cvs.length > 0 && <section className="profile-panel"><h2>{t('Shared CVs')}</h2>
-      <ul className="profile-plain-list">{p.cvs.map(cv => <li key={cv.id}><a href={profileAsset(path + '/cvs/' + cv.id)}>{cv.title}</a></li>)}</ul>
-    </section>}
+    {previewCv && (
+      <Dialog
+        className="enterprise-modal--lg cv-preview-modal shared-cv-preview-dialog"
+        title={`${t('Shared CVs')} · ${previewCv.title}`}
+        closeLabel={t('Close')}
+        onRequestClose={() => setPreviewCv(null)}
+      >
+        <div className="shared-cv-preview-shell">
+          <div className="shared-cv-preview-toolbar">
+            <span className="shared-cv-preview-name">
+              <FileText size={16} aria-hidden="true" />
+              <span>{previewCv.title}</span>
+            </span>
+            <div className="shared-cv-preview-links">
+              <a
+                className="cs-button cs-button--secondary"
+                href={previewInlineHref}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <ExternalLink size={14} aria-hidden="true" />
+                <span>{t('Open in new tab')}</span>
+              </a>
+              <a className="cs-button cs-button--primary" href={previewDownloadHref} download>
+                <Download size={14} aria-hidden="true" />
+                <span>{t('Download PDF')}</span>
+              </a>
+            </div>
+          </div>
+          <iframe
+            className="shared-cv-preview-frame"
+            title={`${t('Shared CVs')} · ${previewCv.title}`}
+            src={previewInlineHref}
+          />
+          <p className="cs-caption" style={{ margin: 0 }}>
+            {t('If the browser does not render PDF inline, open it in a new tab or download the file.')}
+          </p>
+        </div>
+      </Dialog>
+    )}
   </div>
 }

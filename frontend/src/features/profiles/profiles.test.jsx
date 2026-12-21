@@ -115,7 +115,13 @@ it('renders a read-only public profile and offers only the returned shared CV', 
   expect(within(page).queryByRole('link', { name: 'Applications' })).toBeNull()
   expect(within(page).queryByRole('button', { name: 'Agent memory' })).toBeNull()
   expect(apiRequest.mock.calls.map(([path]) => path)).toEqual(['/v2/public/candidate-profiles/key'])
-  expect(within(page).getByRole('link', { name: 'Shared CV' }).getAttribute('href')).toBe('/api/v2/public/candidate-profiles/key/cvs/72')
+  expect(within(page).getByText('Shared CV')).toBeTruthy()
+  expect(within(page).getByRole('link', { name: 'Download CV' }).getAttribute('href')).toBe('/api/v2/public/candidate-profiles/key/cvs/72')
+  expect(within(page).getByRole('link', { name: 'Download CV' }).textContent).toBe('')
+  expect(within(page).getByRole('button', { name: 'Preview CV' }).textContent).toBe('')
+  fireEvent.click(within(page).getByRole('button', { name: 'Preview CV' }))
+  const previewDialog = await screen.findByRole('dialog', { name: 'Shared CVs · Shared CV' })
+  expect(within(previewDialog).getByTitle('Shared CVs · Shared CV').getAttribute('src')).toBe('/api/v2/public/candidate-profiles/key/cvs/72?inline=true')
 })
 
 it('opens independent timelines for multiple owned applications and refreshes recorded milestones', async () => {

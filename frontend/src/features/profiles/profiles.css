@@ -1276,3 +1276,162 @@
     justify-content: flex-start;
   }
 }
+
+.profile-panel--shared-cvs {
+  background: linear-gradient(135deg, #f8fbff 0%, #eff6ff 100%);
+  border: 1.5px solid #93c5fd;
+  border-top: 3px solid #0284c7;
+  box-shadow: 0 4px 16px rgba(2, 132, 199, 0.08);
+}
+
+.shared-cvs-head {
+  align-items: center;
+}
+
+.shared-cvs-icon {
+  background: #dbeafe;
+  color: #0369a1;
+}
+
+.shared-cvs-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.profile-page .profile-panel--shared-cvs .shared-cvs-title-group h2 {
+  margin: 0;
+}
+
+.shared-cvs-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #0284c7;
+  color: #ffffff;
+  font-size: 0.76rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.shared-cvs-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.shared-cv-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid #bfdbfe;
+  background: #ffffff;
+}
+
+.shared-cv-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.shared-cv-doc-icon {
+  color: #0284c7;
+  flex: none;
+}
+
+.shared-cv-title {
+  font-size: 0.92rem;
+  font-weight: 650;
+  color: #0f172a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shared-cv-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.shared-cv-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #0d2444;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.shared-cv-icon-btn:hover {
+  background: #e0f2fe;
+  border-color: #0284c7;
+  color: #0369a1;
+}
+
+.shared-cv-icon-btn:focus-visible {
+  outline: 2px solid var(--cs-primary, #0072bd);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .shared-cv-icon-btn {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+.shared-cv-preview-shell {
+  display: grid;
+  gap: 12px;
+}
+
+.shared-cv-preview-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.shared-cv-preview-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 650;
+  color: #0d2444;
+}
+
+.shared-cv-preview-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.shared-cv-preview-frame {
+  width: 100%;
+  height: min(72vh, 720px);
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #f8fafc;
+}
