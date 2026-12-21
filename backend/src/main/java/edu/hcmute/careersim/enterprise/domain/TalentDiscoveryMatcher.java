@@ -343,7 +343,7 @@ public final class TalentDiscoveryMatcher {
         }
         if (left.length() >= 3
                 && right.length() >= 3
-                && (left.contains(right) || right.contains(left))) {
+                && (containsWholeTerm(left, right) || containsWholeTerm(right, left))) {
             return true;
         }
         List<String> leftSynonyms = SKILL_SYNONYMS.getOrDefault(left, List.of());

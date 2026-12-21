@@ -443,7 +443,7 @@ class Wave8PackBTalentDiscoveryIntegrationTest {
                                 .statusCode())
                 .isEqualTo(404);
 
-        // 5) Public CV inline preview vs attachment download
+        // 5) Public CV inline preview vs attachment download (including iframe security headers)
         var inlineResp =
                 send(
                         guest,
@@ -459,6 +459,10 @@ class Wave8PackBTalentDiscoveryIntegrationTest {
                 .startsWith("inline;");
         assertThat(inlineResp.headers().firstValue("Content-Type").orElse(""))
                 .contains("application/pdf");
+        assertThat(inlineResp.headers().firstValue("X-Frame-Options").orElse(""))
+                .isEqualTo("SAMEORIGIN");
+        assertThat(inlineResp.headers().firstValue("Content-Security-Policy").orElse(""))
+                .isEqualTo("default-src 'self'; object-src 'self'; frame-ancestors 'self'");
 
         var attachResp =
                 send(
@@ -469,6 +473,25 @@ class Wave8PackBTalentDiscoveryIntegrationTest {
         assertThat(attachResp.statusCode()).isEqualTo(200);
         assertThat(attachResp.headers().firstValue("Content-Disposition").orElse(""))
                 .startsWith("attachment;");
+        assertThat(attachResp.headers().firstValue("X-Frame-Options").orElse("")).isEqualTo("DENY");
+        assertThat(attachResp.headers().firstValue("Content-Security-Policy").orElse(""))
+                .isEqualTo("default-src 'none'; frame-ancestors 'none'");
+
+        var explicitFalseResp =
+                send(
+                        guest,
+                        "GET",
+                        "/v2/public/candidate-profiles/"
+                                + publicKey1
+                                + "/cvs/"
+                                + visibleCv.id()
+                                + "?inline=false",
+                        null);
+        assertThat(explicitFalseResp.statusCode()).isEqualTo(200);
+        assertThat(explicitFalseResp.headers().firstValue("Content-Disposition").orElse(""))
+                .startsWith("attachment;");
+        assertThat(explicitFalseResp.headers().firstValue("X-Frame-Options").orElse(""))
+                .isEqualTo("DENY");
     }
 
     private String baseUrl() {

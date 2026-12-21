@@ -394,4 +394,95 @@ class EnterpriseTalentDiscoveryServiceImplTest {
         assertThatThrownBy(() -> service.invite(ACTOR_ID, privateKey, new InviteRequest("55", "")))
                 .isInstanceOf(NotFoundException.class);
     }
+
+    @Test
+    void skillMatcherPreventsShortSubstringFalsePositivesAcrossUnrelatedStacks() {
+        UUID jsKey = UUID.fromString("55555555-5555-5555-5555-555555555555");
+        UUID javaKey = UUID.fromString("66666666-6666-6666-6666-666666666666");
+
+        OptInCandidateRow frontendStorageCandidate =
+                new OptInCandidateRow(
+                        201L,
+                        jsKey,
+                        "Frontend Storage Dev",
+                        "React Developer",
+                        "Builds browser UIs",
+                        "HCMUT",
+                        "Bachelor",
+                        "CS",
+                        2026,
+                        "Ho Chi Minh City",
+                        false,
+                        List.of("JavaScript", "Local Storage", "FastAPI"),
+                        List.of(),
+                        0,
+                        false,
+                        false,
+                        Instant.now(),
+                        List.of());
+        OptInCandidateRow javaRagCandidate =
+                new OptInCandidateRow(
+                        202L,
+                        javaKey,
+                        "Java AI Dev",
+                        "Backend Intern",
+                        "Java 17 & RAG systems",
+                        "HCMUTE",
+                        "Bachelor",
+                        "SE",
+                        2026,
+                        "Ho Chi Minh City",
+                        false,
+                        List.of("Java 17", "RAG & Vector DB", "REST API"),
+                        List.of(),
+                        0,
+                        false,
+                        false,
+                        Instant.now(),
+                        List.of());
+
+        ScenarioSummaryRow backendAiJob =
+                new ScenarioSummaryRow(
+                        88L,
+                        ENTERPRISE_ID,
+                        "AVAILABLE",
+                        "PUBLISHED",
+                        "java-rag-intern",
+                        "Java & RAG Backend Intern",
+                        "Backend Engineer",
+                        "BACKEND",
+                        "Build REST API services in Java and RAG pipelines.",
+                        List.of("Java", "RAG", "API"),
+                        List.of());
+
+        when(dao.findOwnedScenario(88L)).thenReturn(Optional.of(backendAiJob));
+        when(dao.findRecentlyInvitedStudentIds(ENTERPRISE_ID, "Java & RAG Backend Intern"))
+                .thenReturn(Set.of());
+        when(dao.findOptInCandidates())
+                .thenReturn(List.of(frontendStorageCandidate, javaRagCandidate));
+
+        DiscoveryResponse javaFilter =
+                service.discover(
+                        ACTOR_ID, null, "Java", null, null, null, null, "relevance", 0, 12);
+        assertThat(javaFilter.items())
+                .extracting(CandidateCard::publicKey)
+                .containsExactly(javaKey.toString());
+
+        DiscoveryResponse matched =
+                service.discover(ACTOR_ID, null, null, null, null, null, "88", "match_desc", 0, 12);
+        CandidateCard jsCard =
+                matched.items().stream()
+                        .filter(c -> c.publicKey().equals(jsKey.toString()))
+                        .findFirst()
+                        .orElseThrow();
+        assertThat(jsCard.match().matchedSkills()).isEmpty();
+        assertThat(jsCard.match().missingSkills()).containsExactly("Java", "RAG", "API");
+
+        CandidateCard javaCard =
+                matched.items().stream()
+                        .filter(c -> c.publicKey().equals(javaKey.toString()))
+                        .findFirst()
+                        .orElseThrow();
+        assertThat(javaCard.match().matchedSkills()).containsExactly("Java", "RAG", "API");
+    }
 }

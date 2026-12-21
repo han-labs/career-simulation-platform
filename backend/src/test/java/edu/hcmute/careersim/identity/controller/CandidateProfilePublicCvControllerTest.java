@@ -54,20 +54,51 @@ class CandidateProfilePublicCvControllerTest {
                         pdfBytes);
         when(profiles.sharedAsset(key, "cv", 12L)).thenReturn(download);
 
-        // Default (?inline omitted / false): attachment + octet-stream
+        // Default (?inline omitted): attachment + octet-stream + strict DENY framing
         mockMvc.perform(get("/v2/public/candidate-profiles/" + key + "/cvs/12"))
                 .andExpect(status().isOk())
                 .andExpect(
                         header().string(HttpHeaders.CONTENT_DISPOSITION, startsWith("attachment;")))
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("X-Frame-Options", "DENY"))
+                .andExpect(
+                        header().string(
+                                        "Content-Security-Policy",
+                                        "default-src 'none'; frame-ancestors 'none'"))
                 .andExpect(content().contentType(MediaType.APPLICATION_OCTET_STREAM));
 
-        // ?inline=true on PDF: inline + application/pdf
+        // Explicit ?inline=false: attachment + strict DENY framing
+        mockMvc.perform(get("/v2/public/candidate-profiles/" + key + "/cvs/12?inline=false"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        header().string(HttpHeaders.CONTENT_DISPOSITION, startsWith("attachment;")))
+                .andExpect(header().string("X-Frame-Options", "DENY"))
+                .andExpect(
+                        header().string(
+                                        "Content-Security-Policy",
+                                        "default-src 'none'; frame-ancestors 'none'"))
+                .andExpect(content().contentType(MediaType.APPLICATION_OCTET_STREAM));
+
+        // ?inline=true on PDF: inline + application/pdf + SAMEORIGIN framing for iframe preview
         mockMvc.perform(get("/v2/public/candidate-profiles/" + key + "/cvs/12?inline=true"))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, startsWith("inline;")))
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("X-Frame-Options", "SAMEORIGIN"))
+                .andExpect(
+                        header().string(
+                                        "Content-Security-Policy",
+                                        "default-src 'self'; object-src 'self'; frame-ancestors 'self'"))
                 .andExpect(content().contentType(MediaType.APPLICATION_PDF))
                 .andExpect(content().bytes(pdfBytes));
+
+        // Non-CV endpoints MUST still keep DENY / 'none' even when ?inline=true is passed
+        mockMvc.perform(get("/v2/public/candidate-profiles/" + key + "?inline=true"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Frame-Options", "DENY"))
+                .andExpect(
+                        header().string(
+                                        "Content-Security-Policy",
+                                        "default-src 'none'; frame-ancestors 'none'"));
     }
 }
