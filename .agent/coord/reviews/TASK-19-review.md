@@ -1,8 +1,8 @@
 # Cross-Review Report — TASK-19 (DEV2 reviewing DEV1)
 
 - **Reviewer:** DEV2 (`dev2_initialization_ready`)
-- **Reviewed Target:** Branch `jobvibe_dev1_initialization` (`TASK-19` — Wave 8 Round 3 Backend), code commit **`c8cd26b`** (`6141180..c8cd26b`, 27 files in `backend/**`), handoff **`97c216c`** (`.agent/coord/handoffs/TASK-19-dev1.md`)
-- **Verdict:** **`PASS`** (Unit/MVC/Architecture/Spotless/Secret checks & full code diff verified across WS1–WS4; PostgreSQL 17 Docker integration suite noted accurately as `NOT_RUN` / `BLOCKED` until Coordinator merge)
+- **Reviewed Target:** Branch `jobvibe_dev1_initialization` (`TASK-19` + `TASK-19b` Addendum), code commits **`c8cd26b`** (`TASK-19`, 27 files) & **`21ee895`** (`TASK-19b`, 4 code/test files), handoff **`96839da`** (`.agent/coord/handoffs/TASK-19-dev1.md`)
+- **Verdict:** **`PASS`** (Unit/MVC/Architecture/Spotless/Secret checks & full code diff `6141180..21ee895` verified across WS1–WS4 + 3-Gate Fair Skill Earning; PostgreSQL 17 Docker integration suite noted accurately as `NOT_RUN` / `BLOCKED` until Coordinator merge)
 
 ---
 
@@ -32,6 +32,14 @@
 
 ---
 
-## 3. Verification Basis & Non-Blocking Pending Check
-- Verified via diff inspection (`6141180..c8cd26b`), handoff evidence (`97c216c`), Spotless (`508` files PASS), targeted `10` suites (`62/62` PASS), full non-Docker Surefire (`526 run, 0 fail, 0 errors, 4 live external-key skipped`), `LayerDependencyTest` (`10/10` PASS), and `Check-NoSecrets` (`1344` files PASS).
-- **Non-blocking `NOT_RUN` note for Coordinator Integration:** `com.docker.service = Stopped` on DEV1 host prevented running PostgreSQL 17 Testcontainers ITs (including updated `Wave6GuardrailsAndMeteringIntegrationTest`, `ScenarioReadDao`, `RecruitmentDao`, `EnrollmentDao.countScenarioAttempts`, and `ApplicationEvaluationDao.loadIntegrityAlertSummary`). Must run `.\mvnw.cmd verify` + end-to-end live-stack browser QA upon merging `jobvibe_dev1_initialization` + `dev2_initialization_ready`.
+## 3. `TASK-19b` Addendum Audit (`c8cd26b..21ee895` — 3-Gate Fair & Anti-Farm Practiced Skill Earning)
+- **Domain Refactor (`SubstantiveSubmissionPolicy.java`):** Pure domain helper cleanly shared between `ApplicationEvaluationAiAdapter` and `EnrollmentDao` without duplicating non-answer or quiz-key normalization rules and preserving `LayerDependencyTest`.
+- **Gate 1 (Substantive Deliverables):** Rejects non-answers (`"i dont know"`, blank/dots/filler, prompt copying >= 70% overlap), empty JSON, and `SCREENING_QUIZ` submissions where `keyedCount > 0 && keyedCorrect == 0`, while preserving valid `TEXT` (>= 12 chars / >= 8 alnum non-filler), `FILE`, `URL`, `QUIZ`, and non-keyed HR logistics screening answers.
+- **Gate 2 (HR Evaluation & Closed-Book Integrity + Schema Compatibility):** Rejects `"NOT_SUITABLE"`, `rubricWeightedScore < 50`, and Closed-Book attempts with `interruptionCount > maxInterruptions`; uses `to_regclass(...)` guards and `to_jsonb(...)` reads so `V18–V22` schema integration tests remain safe without migrations.
+- **Gate 3 (Anti-Farm Deduplication & Bounded Fetch):** `filterEligibleParticipation` deduplicates strictly by `(scenarioId, skillCode)` newest-first (`ORDER BY s.submitted_at DESC, s.id DESC, ts.skill_id ASC`) with `fetchLimit` headroom (`min(max(safeLimit * 6, 300), 600)`) and parameterized `ANY(?::bigint[])` batching in `loadDeliverablesBySubmission`.
+
+---
+
+## 4. Verification Basis & Non-Blocking Pending Check
+- Verified via diff inspection (`6141180..21ee895`), handoff evidence (`96839da`), Spotless (`510` files PASS), targeted `10` suites (`62/62` PASS), full non-Docker Surefire (`530 run, 0 fail, 0 errors, 4 live external-key skipped`, incl. `EnrollmentDaoSkillEarningTest` 4/4, `SimulationWorkflowTest` 17/17, `LayerDependencyTest` 10/10, `MigrationInventoryTest` 1/1), and `Check-NoSecrets` (`1347`/`1350` files PASS).
+- **Non-blocking `NOT_RUN` note for Coordinator Integration:** `com.docker.service = Stopped` on DEV1 host prevented running PostgreSQL 17 Testcontainers ITs (including `CorePackageAIntegrationTest`, `SecurityCoreUpgradeIntegrationTest`, updated `Wave6GuardrailsAndMeteringIntegrationTest`, `EnrollmentDao.loadSkillCandidates`/`loadDeliverablesBySubmission`, `ScenarioReadDao`, `RecruitmentDao`, `EnrollmentDao.countScenarioAttempts`, and `ApplicationEvaluationDao.loadIntegrityAlertSummary`). Must run `.\mvnw.cmd verify` + end-to-end live-stack browser QA upon merging `jobvibe_dev1_initialization` + `dev2_initialization_ready`.
