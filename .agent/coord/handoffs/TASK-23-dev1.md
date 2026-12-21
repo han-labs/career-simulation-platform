@@ -3,18 +3,20 @@
 ## 1. Task ID & Trạng thái
 - **Task:** `TASK-23` — Wave 8 Gói B (`#C`: Opt-in 2-Mode Talent Discovery API + Invite + Public CV Inline Preview)
 - **Branch:** `jobvibe_dev1_initialization` (synced from `feature/wave8-pack-b-kanban-talent-discovery@9b08dd1`)
-- **Code Commit SHA:** `4b1e0d3` (`12 files changed`, strictly within `backend/**`, `0` Flyway migrations)
-- **Trạng thái:** `DONE (Unit / MockMvc Controller / ArchUnit / Spotless / PG17 Integration Verified — Ready for Review)`
+- **Code Commit SHAs:** `4b1e0d3` (initial `TASK-23`) + `bc1348c` (review fixes `P1-1` & `P3-1` — `13` files total, strictly within `backend/**`, `0` Flyway migrations)
+- **Trạng thái:** `DONE (P1-1 & P3-1 Fixed — Unit / MockMvc Controller / ArchUnit / Spotless / PG17 Integration Re-Verified — Ready for Re-Review)`
 
 ---
 
 ## 2. Nội dung đã làm
 
-### 1. Public CV Inline Preview (`CandidateProfileController`)
+### 1. Public CV Inline Preview (`CandidateProfileController` & `SecurityConfig`)
 - Cập nhật `GET /v2/public/candidate-profiles/{key}/cvs/{id}` nhận `@RequestParam(defaultValue = "false") boolean inline` và gọi `ProfileFileResponse.of(profiles.sharedAsset(key, "cv", CoreValues.id(id)), inline)`.
 - Khi `inline=true` (và file PDF hợp lệ), server trả `Content-Disposition: inline` + `Content-Type: application/pdf` + `X-Content-Type-Options: nosniff`; mặc định `inline=false` vẫn giữ nguyên hành vi tải attachment như cũ.
+- **Fix `P1-1` (`SecurityConfig.java`):** Bổ sung `inlineCvPreviewMatcher()` (`PathPatternRequestMatcher.withDefaults()`, `HttpMethod.GET` khớp đúng 4 route xem trước CV `?inline=true`: `/v2/public/candidate-profiles/*/cvs/*`, `/v2/me/cvs/*/download`, `/v2/enterprise/applications/*/cv`, `/v2/enterprise/submissions/*/cv`) kèm `DelegatingRequestMatcherHeaderWriter` / `NegatedRequestMatcher` để chỉ khi `inline=true` trên 4 route CV mới trả `X-Frame-Options: SAMEORIGIN` + `Content-Security-Policy: default-src 'self'; object-src 'self'; frame-ancestors 'self'`, còn lại mọi endpoint `/v1/**`, `/v2/**` và `?inline=false` vẫn khóa chặt `DENY` / `default-src 'none'; frame-ancestors 'none'`.
 
 ### 2. Opt-in 2-Mode Talent Discovery (`enterprise` package — `0` DB Migration)
+- **Fix `P3-1` (`TalentDiscoveryMatcher.skillsMatch`):** Thay phép kiểm `contains` thô trên chuỗi `>= 3` ký tự bằng `containsWholeTerm(...)` theo ranh giới ký tự chữ/số (kèm `SKILL_SYNONYMS`) để loại bỏ false positive (`Java` không khớp `JavaScript`, `RAG` không khớp `Storage`, `API` không khớp `FastAPI`).
 - **Phân tầng sạch ArchUnit (`LayerDependencyTest` 10/10 PASS):**
   - `EnterpriseTalentDiscoveryController` (`@RequestMapping("/v2/enterprise/talent-discovery")`, `@ConditionalOnProperty("app.core-v2-enabled")`) → `EnterpriseTalentDiscoveryService` → `EnterpriseTalentDiscoveryServiceImpl` → `EnterpriseTalentDiscoveryDao` & `ProfileActivityAccess` (`..identity.access..` — giữ nguyên luật không import `..simulation..` hay `..assessment..` trong `..enterprise..`, đồng thời dùng cùng nguồn 3-Gate `SubstantiveSubmissionPolicy` với Public Profile `/profiles/:key`).
 - **Endpoint 1 — `GET /v2/enterprise/talent-discovery`:**
@@ -32,8 +34,9 @@
 ---
 
 ## 3. File thay đổi
-Tổng **12 files** strictly trong `backend/**` (`0` file `frontend/**`, `0` Flyway migration mới):
+Tổng **13 files** strictly trong `backend/**` (`0` file `frontend/**`, `0` file `deployment/**`, `0` Flyway migration mới):
 
+- `backend/src/main/java/edu/hcmute/careersim/common/config/SecurityConfig.java` *(fix P1-1 targeted framing headers cho `?inline=true`)*
 - `backend/src/main/java/edu/hcmute/careersim/identity/controller/CandidateProfileController.java`
 - `backend/src/main/java/edu/hcmute/careersim/simulation/dao/RecruitmentDao.java`
 - `backend/src/main/java/edu/hcmute/careersim/enterprise/dto/EnterpriseTalentDiscoveryContracts.java` *(mới)*
@@ -57,24 +60,22 @@ Tổng **12 files** strictly trong `backend/**` (`0` file `frontend/**`, `0` Fly
 
 ---
 
-## 5. Lệnh & bài test đã chạy
-1. **Targeted TASK-23 + TASK-21 + ArchUnit + PG17 Integration Suite (`task-5583`):**
-   `cd backend; .\mvnw.cmd -o spotless:apply spotless:check test "-Dtest=EnterpriseTalentDiscoveryServiceImplTest,EnterpriseTalentDiscoveryControllerTest,CandidateProfilePublicCvControllerTest,RecruitmentServiceInboxTest,MigrationInventoryTest,LayerDependencyTest,Wave8PackBTalentDiscoveryIntegrationTest,AgentUsageDashboardTest"`
-2. **Full Non-Docker Regression + Spotless Check (`task-5593` phần 1):**
+## 5. Lệnh & bài test đã chạy (Post-Final-Edit `@ bc1348c`)
+1. **Spotless + Security/Controller/Unit/PG17 Suite (`task-5765`):**
+   `cd backend; .\mvnw.cmd spotless:check test "-Dtest=CandidateProfilePublicCvControllerTest,GuidanceControllerTest,ApplicationEvaluationControllerTest,EnterpriseTalentDiscoveryControllerTest,EnterpriseTalentDiscoveryServiceImplTest,LayerDependencyTest,Wave8PackBTalentDiscoveryIntegrationTest,Wave5AiRegionsAndCvInlineTest"`
+2. **Full Non-Docker Regression + Spotless Check (`task-5773`):**
    `cd backend; .\mvnw.cmd -o spotless:check test "-Dtest=!*IntegrationTest,!*UpgradeTest,!*CvInlineTest,!AgentUsageDashboardTest,!AuthenticationContractTest,!AgentExperienceUpgradeTest,!CareerSimulationApplicationTests,!LocalCareerQuizBootstrapTest"`
-3. **Public Profile & Recruitment Regression PG17 ITs (`task-5593` phần 2):**
-   `cd backend; .\mvnw.cmd -o test "-Dtest=Wave2FollowAndProjectionsIntegrationTest,Wave4RecruitmentV4IntegrationTest"`
-4. **Secret Hygiene Scan:**
+3. **Secret Hygiene Scan:**
    `.\scripts\Check-NoSecrets.ps1`
+*(Các lần chạy trước đó trước `bc1348c`: `Wave2FollowAndProjectionsIntegrationTest` `3/3`, `Wave4RecruitmentV4IntegrationTest` `3/3`, `AgentUsageDashboardTest` `10/10` trên PG17 cũng đã xanh.)*
 
 ---
 
 ## 6. Kết quả & evidence (gồm browser user-test)
-- **Targeted + PG17 Suite (`task-5583`):** `30 run, 0 failures, 0 errors, 0 skipped` (`BUILD SUCCESS`; gồm `Wave8PackBTalentDiscoveryIntegrationTest` `1/1`, `AgentUsageDashboardTest` `10/10`, `LayerDependencyTest` `10/10`, `EnterpriseTalentDiscoveryControllerTest` `1/1`, `EnterpriseTalentDiscoveryServiceImplTest` `3/3`, `CandidateProfilePublicCvControllerTest` `1/1`, `RecruitmentServiceInboxTest` `3/3`, `MigrationInventoryTest` `1/1`, `spotless:check` giữ `522` files sạch).
-- **Full Non-Docker Regression (`task-5593` phần 1):** `542 run, 0 failures, 0 errors, 4 skipped` (`BUILD SUCCESS`; `4` skipped là live-API tests thiếu API key: `GeminiEmbeddingProviderTest` 1, `GeminiSynGuidanceLiveTest` 2, `OpenAiSynGuidanceLiveTest` 1).
-- **Wave 2 + Wave 4 PG17 ITs (`task-5593` phần 2):** `6 run, 0 failures, 0 errors, 0 skipped` (`Wave2FollowAndProjectionsIntegrationTest` `3/3` + `Wave4RecruitmentV4IntegrationTest` `3/3`).
-- **Check-NoSecrets:** `PASS` — zero real secrets or `.env` files across `1365` files.
-- **Browser User-Test:** `NOT_RUN` (frontend `TASK-24` thuộc phạm vi song song của DEV2; sẽ chạy full-stack Playwright/browser QA sau khi merge hai nhánh).
+- **Targeted + Security + PG17 Suite (`task-5765` @ `bc1348c`):** `31 run, 0 failures, 0 errors, 0 skipped` (`BUILD SUCCESS`; gồm `CandidateProfilePublicCvControllerTest` `1/1`, `GuidanceControllerTest` `7/7`, `ApplicationEvaluationControllerTest` `5/5`, `EnterpriseTalentDiscoveryControllerTest` `1/1`, `EnterpriseTalentDiscoveryServiceImplTest` `4/4`, `Wave8PackBTalentDiscoveryIntegrationTest` `1/1` PG17 `17.10`, `Wave5AiRegionsAndCvInlineTest` `2/2` PG17 `17.10`, `LayerDependencyTest` `10/10`, `spotless:check` giữ `522` files sạch).
+- **Full Non-Docker Regression (`task-5773` @ `bc1348c`):** `543 run, 0 failures, 0 errors, 4 skipped` (`BUILD SUCCESS`; `4` skipped là live-API tests thiếu API key: `GeminiEmbeddingProviderTest` 1, `GeminiSynGuidanceLiveTest` 2, `OpenAiSynGuidanceLiveTest` 1).
+- **Check-NoSecrets (`task-5773` @ `bc1348c`):** `PASS` — zero real secrets or `.env` files across `1377` files.
+- **Browser User-Test:** `NOT_RUN` (frontend `TASK-24` + Nginx framing config do DEV2/Coordinator xử lý; sẵn sàng nghiệm thu full-stack `<iframe>` khi ghép PR).
 
 ---
 
@@ -98,4 +99,4 @@ Tổng **12 files** strictly trong `backend/**` (`0` file `frontend/**`, `0` Fly
 ---
 
 ## 10. Đề xuất tiếp theo
-1. DEV2 / Coordinator (`65251c69-3dfe-424e-b594-41455585e437`) cross-review `TASK-23` (`jobvibe_dev1_initialization@4b1e0d3` + handoff commit), ghép với `TASK-24` lên `feature/wave8-pack-b-kanban-talent-discovery` để chạy CI & user-test full-stack trước khi mở PR vào `main`.
+1. Coordinator (`65251c69-3dfe-424e-b594-41455585e437`) / DEV2 nghiệm thu lại `TASK-23` (`bc1348c` + handoff commit), ghép với `TASK-24` và Nginx framing rule lên `feature/wave8-pack-b-kanban-talent-discovery` để chạy CI & Playwright/browser E2E full-stack trước khi mở PR vào `main`.
