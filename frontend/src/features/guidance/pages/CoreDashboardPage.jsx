@@ -335,7 +335,8 @@ export default function CoreDashboardPage({ embedded = false }) {
                             <Button
                               type="button"
                               variant="secondary"
-                              icon={<FileCheck2 size={15} />}
+                              className="activity-view-work-btn"
+                              icon={<FileCheck2 size={14} />}
                               onClick={() => setSummaryEnrollmentId(item.enrollmentId)}
                             >
                               {t('View submitted work')}
@@ -431,30 +432,12 @@ export default function CoreDashboardPage({ embedded = false }) {
           </div>
 
           <aside className="profile-stack">
-            <section className="profile-panel activity-kpi-card" aria-label={t('Activity overview')}>
-              <dl className="activity-kpi-row">
-                <div>
-                  <dt>{t('Enrollments')}</dt>
-                  <dd>{data.enrollments.length}</dd>
-                </div>
-                <div>
-                  <dt>{t('Completions')}</dt>
-                  <dd>{data.completions.length}</dd>
-                </div>
-                <div>
-                  <dt>{t('Quizzes completed')}</dt>
-                  <dd>{dedupedAssessments.length}</dd>
-                </div>
-              </dl>
-            </section>
-
             <ActivityPanel title={t('Practiced skills')} icon={Sparkles}>
               {topSkills.length ? (
                 <ul className="profile-tags activity-skill-chips">
-                  {topSkills.map(([skill, count]) => (
+                  {topSkills.map(([skill]) => (
                     <li key={skill}>
                       <span>{skill}</span>
-                      {count > 1 && <span className="activity-skill-count">×{count}</span>}
                     </li>
                   ))}
                 </ul>

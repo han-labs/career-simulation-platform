@@ -67,9 +67,14 @@ export default function WizardStepQuiz({
 
   function updateOption(qIndex, optIndex, value) {
     const target = questions[qIndex]
+    const prevValue = (target.options || [])[optIndex]
     const nextOpts = [...(target.options || [])]
     nextOpts[optIndex] = value
-    updateQuestion(qIndex, { options: nextOpts })
+    const patch = { options: nextOpts }
+    if (target.correctOption && target.correctOption === prevValue) {
+      patch.correctOption = value.trim() ? value : null
+    }
+    updateQuestion(qIndex, patch)
   }
 
   function addOption(qIndex) {
@@ -80,8 +85,13 @@ export default function WizardStepQuiz({
 
   function removeOption(qIndex, optIndex) {
     const target = questions[qIndex]
+    const removedValue = (target.options || [])[optIndex]
     const nextOpts = (target.options || []).filter((_, idx) => idx !== optIndex)
-    updateQuestion(qIndex, { options: nextOpts })
+    const patch = { options: nextOpts }
+    if (target.correctOption && target.correctOption === removedValue) {
+      patch.correctOption = null
+    }
+    updateQuestion(qIndex, patch)
   }
 
   return (
@@ -90,7 +100,7 @@ export default function WizardStepQuiz({
         <div>
           <h2>{t('Quick screening quiz')}</h2>
           <p className="profile-muted" style={{ margin: '4px 0 0' }}>
-            {t('Not graded — helps HR know availability and schedule interviews.')}
+            {t('Optional answer key: mark a correct option for knowledge checks, or leave blank for HR logistics questions.')}
           </p>
         </div>
         <Button
@@ -176,6 +186,7 @@ export default function WizardStepQuiz({
                       const nextType = e.target.value
                       updateQuestion(qIndex, {
                         type: nextType,
+                        correctOption: nextType === 'SINGLE_CHOICE' ? (question.correctOption ?? null) : null,
                         options:
                           nextType === 'SINGLE_CHOICE'
                             ? (question.options?.length ? question.options : [`${t('Option')} 1`, `${t('Option')} 2`])
@@ -200,25 +211,39 @@ export default function WizardStepQuiz({
                     </Button>
                   </div>
                   <div style={{ display: 'grid', gap: 8 }}>
-                    {(question.options || []).map((opt, optIdx) => (
-                      <div key={optIdx} className="wizard-quiz-option-row">
-                        <input
-                          type="text"
-                          value={opt}
-                          onChange={e => updateOption(qIndex, optIdx, e.target.value)}
-                          placeholder={`${t('Option')} ${optIdx + 1}`}
-                          aria-label={`${t('Option')} ${optIdx + 1}`}
-                        />
-                        {(question.options || []).length > 2 && (
-                          <Button
-                            type="button"
-                            aria-label={t('Remove option')}
-                            icon={<Trash2 size={14} />}
-                            onClick={() => removeOption(qIndex, optIdx)}
+                    {(question.options || []).map((opt, optIdx) => {
+                      const isCorrectKey = Boolean(opt.trim() && question.correctOption === opt)
+                      return (
+                        <div key={optIdx} className="wizard-quiz-option-row">
+                          <input
+                            type="text"
+                            value={opt}
+                            onChange={e => updateOption(qIndex, optIdx, e.target.value)}
+                            placeholder={`${t('Option')} ${optIdx + 1}`}
+                            aria-label={`${t('Option')} ${optIdx + 1}`}
                           />
-                        )}
-                      </div>
-                    ))}
+                          <button
+                            type="button"
+                            className={`wizard-quiz-key-btn${isCorrectKey ? ' is-selected' : ''}`}
+                            aria-pressed={isCorrectKey}
+                            title={t('Mark correct answer (optional)')}
+                            disabled={!opt.trim()}
+                            onClick={() => updateQuestion(qIndex, { correctOption: isCorrectKey ? null : opt })}
+                          >
+                            <Check size={14} aria-hidden="true" />
+                            <span>{isCorrectKey ? t('Correct') : t('Answer key')}</span>
+                          </button>
+                          {(question.options || []).length > 2 && (
+                            <Button
+                              type="button"
+                              aria-label={t('Remove option')}
+                              icon={<Trash2 size={14} />}
+                              onClick={() => removeOption(qIndex, optIdx)}
+                            />
+                          )}
+                        </div>
+                      )
+                    })}
                   </div>
                 </div>
               )}

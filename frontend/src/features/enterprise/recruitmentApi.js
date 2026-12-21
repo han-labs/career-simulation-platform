@@ -8,6 +8,29 @@ export const responseLabels = {
   ACCEPTED: 'Invitation accepted',
   DECLINED: 'Invitation declined',
   INVITED: 'Interview invitation',
+  NOT_SUITABLE: 'Polite rejection',
+  FEEDBACK: 'HR feedback',
+}
+
+export function getResponseCategory(item) {
+  const status = String(item?.responseStatus || '').toUpperCase()
+  const source = String(item?.source || '').toUpperCase()
+  if (status === 'NOT_SUITABLE' || status === 'DECLINED' || source === 'APPLICATION_REJECT') {
+    return 'not_suitable'
+  }
+  if (status === 'FEEDBACK' || source === 'APPLICATION_FEEDBACK') {
+    return 'feedback'
+  }
+  return 'invited'
+}
+
+export function getResponseBadgeTone(status) {
+  const upper = String(status || 'PENDING').toUpperCase()
+  if (upper === 'NOT_SUITABLE' || upper === 'DECLINED') return 'not_suitable'
+  if (upper === 'FEEDBACK') return 'feedback'
+  if (upper === 'ACCEPTED') return 'accepted'
+  if (upper === 'INVITED') return 'invited'
+  return 'pending'
 }
 export const deliveryLabels = { PENDING: 'Waiting for delivery', DELIVERED: 'Delivered to JobVibe', FAILED: 'Delivery failed' }
 

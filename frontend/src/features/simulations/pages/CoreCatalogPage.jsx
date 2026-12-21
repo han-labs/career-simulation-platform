@@ -332,7 +332,7 @@ export default function CoreCatalogPage() {
       </header>
 
       <section className="catalog-page section-shell core-catalog browse-page">
-        <RecommendedJobsSection enabled={role === 'STUDENT'} limit={4} variant="catalog" />
+        <RecommendedJobsSection enabled={role === 'STUDENT'} limit={4} variant="horizontal" />
         <div className="job-catalog-mobile-toggle">
           <button
             type="button"

@@ -99,6 +99,7 @@ export default function RecommendedJobsSection({
 
   const items = Array.isArray(feed?.items) ? feed.items : []
   const compactVertical = variant === 'compact-vertical'
+  const horizontalLayout = variant === 'horizontal' || variant === 'catalog'
   const selectedItem = modalSlug ? (items.find(item => (item.slug || String(item.scenarioId)) === modalSlug) ?? null) : null
   const selectedMeta = selectedItem ? formatRecommendationMeta(selectedItem, t, locale) : null
   const selectedTier = selectedItem ? getFitTierMeta(selectedItem.fitTier) : null
@@ -116,6 +117,7 @@ export default function RecommendedJobsSection({
         'reco-section',
         variant === 'dashboard' ? 'reco-section--dashboard' : '',
         compactVertical ? 'reco-section--compact-vertical' : '',
+        horizontalLayout ? 'reco-section--horizontal' : '',
       ].filter(Boolean).join(' ')}
       aria-labelledby={headingId}
     >

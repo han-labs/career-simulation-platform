@@ -100,16 +100,22 @@ export default function CoreSimulationPage() {
   const [bookmarkAuthOpen, setBookmarkAuthOpen] = useState(false)
   const closeApplyModal = useCallback(() => setApplyModal(null), [])
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  const [fallbackStartState, setFallbackStartState] = useState({ id: null, ms: null })
+  const [retakeConflictMsg, setRetakeConflictMsg] = useState('')
   useEffect(() => {
-    if (!enrollmentId) return
-    const timer = setInterval(() => setElapsedSeconds(s => s + 1), 1000)
+    if (!enrollmentId) return undefined
+    const timer = setInterval(() => {
+      setElapsedSeconds(s => s + 1)
+      setNowMs(Date.now())
+    }, 1000)
     return () => clearInterval(timer)
   }, [enrollmentId])
   const savedList = useProfileRead(role === 'STUDENT' && !enrollmentId ? savedExperiences : null)
   const isSaved = Array.isArray(savedList.data) && savedList.data.some(item => item.id === catalog?.id)
   useEffect(() => { let active = true
     const request = enrollmentId ? Promise.all([apiRequest('/v2/me'), apiRequest(`/v2/enrollments/${enrollmentId}`)]) : apiRequest(`/v2/scenarios/${encodeURIComponent(slug)}`).then(c => [null, c])
-    request.then(([me, data]) => { if (!active) return; setRequiresSignIn(false); if (me) { setAccessDenied(false); setOwner(me.id); setEnrollment(data); setTaskId(data.progression?.find(p => p.accessible && !p.reviewed)?.taskId ?? data.tasks[0]?.id) } else { setCatalog(data) } }).catch(e => { if (active) { setRequiresSignIn(e.status === 401); setAccessDenied(Boolean(enrollmentId && [403, 404].includes(e.status))); setError(enrollmentId ? [403, 404].includes(e.status) ? 'You do not have permission to view these job experience results.' : e.message : [403, 404].includes(e.status) ? 'This job experience is unavailable.' : 'Job experience details could not be loaded. Please try again.') } })
+    request.then(([me, data]) => { if (!active) return; setRequiresSignIn(false); if (me) { setAccessDenied(false); setOwner(me.id); setEnrollment(data); setFallbackStartState(prev => (prev.id === data.id ? prev : { id: data.id, ms: Date.now() })); setTaskId(data.progression?.find(p => p.accessible && !p.reviewed)?.taskId ?? data.tasks[0]?.id) } else { setCatalog(data) } }).catch(e => { if (active) { setRequiresSignIn(e.status === 401); setAccessDenied(Boolean(enrollmentId && [403, 404].includes(e.status))); setError(enrollmentId ? [403, 404].includes(e.status) ? 'You do not have permission to view these job experience results.' : e.message : [403, 404].includes(e.status) ? 'This job experience is unavailable.' : 'Job experience details could not be loaded. Please try again.') } })
     return () => { active = false }
   }, [slug, enrollmentId, detailRetry])
   useEffect(() => {
@@ -156,13 +162,36 @@ export default function CoreSimulationPage() {
   const metadata = enrollment?.metadata ?? catalog?.metadata
   const isRecruitment = metadata?.experienceMode === 'RECRUITMENT' || enrollment?.progressionMode === 'RECRUITMENT'
   const restricted = metadata?.researchAllowed === false
+  const closedBookPolicy = enrollment?.closedBookPolicy ?? metadata?.closedBookPolicy ?? null
+  const closedBookLimitMinutes = Number(closedBookPolicy?.timeLimitMinutes ?? metadata?.estimatedMinutes) || 45
+  const maxInterruptions = Number(closedBookPolicy?.maxInterruptions) || 3
+  const deadlineMs = (() => {
+    if (!restricted || !enrollment) return null
+    if (enrollment.deadlineAt) {
+      const parsed = Date.parse(enrollment.deadlineAt)
+      if (!Number.isNaN(parsed)) return parsed
+    }
+    const anchorStr = enrollment.startedAt || enrollment.enrolledAt
+    if (anchorStr) {
+      const anchor = Date.parse(anchorStr)
+      if (!Number.isNaN(anchor)) return anchor + closedBookLimitMinutes * 60_000
+    }
+    if (fallbackStartState.id === enrollment.id && fallbackStartState.ms) {
+      return fallbackStartState.ms + closedBookLimitMinutes * 60_000
+    }
+    return null
+  })()
+  const remainingSeconds = deadlineMs != null ? Math.max(0, Math.ceil((deadlineMs - nowMs) / 1000)) : null
+  const isTimeExpired = Boolean(restricted && !locked && remainingSeconds === 0)
   const dismissFinal = useCallback(() => setConfirmFinal(false), [])
   const resumeAttempt = useRef(null)
   const integrity = useAttemptIntegrity({
     owner, enrollmentId: enrollment?.id, taskId: task?.id, restricted,
-    editing: Boolean(task && !locked && (submission || !progression.find(progress => progress.taskId === task.id)?.finalized)),
+    editing: Boolean(task && !locked && !isTimeExpired && (submission || !progression.find(progress => progress.taskId === task.id)?.finalized)),
     onPause: dismissFinal,
+    initialInterruptionCount: enrollment?.interruptionCount ?? 0,
   })
+  const interruptionExceeded = Boolean(restricted && integrity.interruptionCount > maxInterruptions)
   const key = owner && taskId && draftKey(owner, 'task', `${enrollmentId}_${taskId}`)
   const canFinalize = Boolean(submission && !locked && task?.definitions.every(definition => definitionHasValue(definition, values[definition.id])))
   function selectTask(id) {
@@ -181,7 +210,7 @@ export default function CoreSimulationPage() {
     if (status === 'Draft') return <Clock3 aria-hidden="true" />
     return <Circle aria-hidden="true" />
   }
-  function update(id, value) { const next = { ...values, [id]: { definitionId: id, ...value } }; setValues(next); writeDraft(key, { ...readDraft(key), values: next }); setNotice('Local draft. Save to keep it on the server.') }
+  function update(id, value) { if (isTimeExpired) return; const next = { ...values, [id]: { definitionId: id, ...value } }; setValues(next); writeDraft(key, { ...readDraft(key), values: next }); setNotice('Local draft. Save to keep it on the server.') }
   function toEnrollBody(submission) {
     if (!submission) return {}
     if (typeof submission === 'string') return { cvId: submission }
@@ -202,6 +231,7 @@ export default function CoreSimulationPage() {
   async function enroll(selection) {
     setBusy(true)
     setError('')
+    setRetakeConflictMsg('')
     try {
       if (selection?.version) {
         if (selection.version !== catalog.scenarioVersionId) return
@@ -226,6 +256,9 @@ export default function CoreSimulationPage() {
       if (e.status === 401) {
         try { sessionStorage.setItem('careersim_pending_simulation_path', `/simulations/${encodeURIComponent(slug)}`) } catch { /* Login remains available when tab storage is blocked. */ }
         navigate('/account')
+      } else if (e.status === 409) {
+        closeApplyModal()
+        setRetakeConflictMsg(e.message || t('This Closed-Book assessment allows limited attempts.'))
       } else {
         closeApplyModal()
         setError(e.message)
@@ -235,6 +268,7 @@ export default function CoreSimulationPage() {
   async function saveForLater(submission) {
     setBusy(true)
     setError('')
+    setRetakeConflictMsg('')
     try {
       const saved = await command(`/v2/scenario-versions/${catalog.scenarioVersionId}/enrollments`, toEnrollBody(submission))
       setExistingState({ versionId: catalog.scenarioVersionId, item: saved })
@@ -242,7 +276,11 @@ export default function CoreSimulationPage() {
       navigate('/dashboard?tab=activity')
     } catch (e) {
       closeApplyModal()
-      setError(e.message)
+      if (e.status === 409) {
+        setRetakeConflictMsg(e.message || t('This Closed-Book assessment allows limited attempts.'))
+      } else {
+        setError(e.message)
+      }
     } finally { setBusy(false) }
   }
   async function bookmark() {
@@ -270,7 +308,7 @@ export default function CoreSimulationPage() {
     finally { setBusy(false) }
   }
   async function save(finalizing) {
-    if (!integrity.canEdit()) return
+    if (!integrity.canEdit() && !(finalizing && isTimeExpired)) return
     setBusy(true); setError(''); setRequiresSignIn(false)
     try {
       const items = Object.values(values).map(({ jsonText, ...item }) => jsonText === undefined ? item : { definitionId: item.definitionId, contentJson: JSON.parse(jsonText) })
@@ -321,15 +359,30 @@ export default function CoreSimulationPage() {
         </span>
         <span className="core-simulation-page__topbar-status">
           {restricted && (
-            <span className="job-detail-pill core-closed-book-pill">
+            <span className={`job-detail-pill ${interruptionExceeded ? 'core-closed-book-pill--danger' : 'core-closed-book-pill'}`}>
               <ShieldCheck size={14} aria-hidden="true" />
               <span>{t('Closed-Book Active')} · {t('Interruptions')}: {integrity.interruptionCount}</span>
             </span>
           )}
           <span className="job-detail-pill">{hasUnsavedLocal ? t('Local draft') : t('Saved')}</span>
-          <span className="job-detail-pill" style={{ fontVariantNumeric: 'tabular-nums' }}>
+          <span
+            className={`job-detail-pill${
+              restricted && remainingSeconds != null
+                ? remainingSeconds < 60
+                  ? ' core-timer-pill--danger'
+                  : remainingSeconds < 300
+                    ? ' core-timer-pill--warning'
+                    : ''
+                : ''
+            }`}
+            style={{ fontVariantNumeric: 'tabular-nums' }}
+          >
             <Timer size={14} aria-hidden="true" />
-            <span>{formatElapsed(elapsedSeconds)}</span>
+            <span>
+              {restricted && remainingSeconds != null
+                ? `${t('Remaining')}: ${formatElapsed(remainingSeconds)}`
+                : formatElapsed(elapsedSeconds)}
+            </span>
           </span>
         </span>
       </div>
@@ -355,6 +408,50 @@ export default function CoreSimulationPage() {
       />
     ) : (
       <>
+        {retakeConflictMsg && (
+          <div className="core-feedback core-feedback--warning" role="alert">
+            <ShieldAlert aria-hidden="true" />
+            <div style={{ display: 'grid', gap: 8 }}>
+              <div>
+                <strong>{t('Closed-Book attempt limit reached')}</strong>
+                <p>{retakeConflictMsg}</p>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {existingEnrollment?.id && (
+                  <Link
+                    className="cs-button cs-button--secondary"
+                    to={`/simulations/${encodeURIComponent(slug)}/results?enrollment=${encodeURIComponent(existingEnrollment.id)}`}
+                  >
+                    {t('View existing submission')}
+                  </Link>
+                )}
+                <Link className="cs-button cs-button--quiet" to="/dashboard?tab=activity">
+                  {t('View in Activity')}
+                </Link>
+              </div>
+            </div>
+          </div>
+        )}
+        {interruptionExceeded && (
+          <div className="core-feedback core-feedback--error core-integrity-exceeded-banner" role="alert">
+            <ShieldAlert aria-hidden="true" />
+            <div>
+              <strong>{t('Integrity warning threshold exceeded')}</strong>
+              <p>
+                {`${t('Warning: Interruption limit exceeded')} (${integrity.interruptionCount}/${maxInterruptions}). ${t('Your attempt integrity flag will be highlighted to HR.')}`}
+              </p>
+            </div>
+          </div>
+        )}
+        {isTimeExpired && (
+          <div className="core-feedback core-feedback--warning" role="alert">
+            <Clock3 aria-hidden="true" />
+            <div>
+              <strong>{t('Time limit reached')}</strong>
+              <p>{t('Time limit reached. Please review and submit your saved work.')}</p>
+            </div>
+          </div>
+        )}
         {error && <div className="core-feedback core-feedback--error" role="alert"><AlertCircle aria-hidden="true" /><div><strong>{t('Something needs your attention')}</strong><p>{t(error)} {requiresSignIn && <Link to="/account">{t('Sign in')}</Link>}</p></div></div>}
         {integrity.violationNotice && (
           <div className="core-feedback core-feedback--warning" role="status">
@@ -405,6 +502,8 @@ export default function CoreSimulationPage() {
         className="core-task-main"
         aria-label={t('Task workspace')}
         onPaste={integrity.handlePaste}
+        onCopy={integrity.handleCopyCut}
+        onCut={integrity.handleCopyCut}
         onContextMenu={integrity.handleContextMenu}
       >
       {task && <>
@@ -415,12 +514,12 @@ export default function CoreSimulationPage() {
           </div>
         ) : (
           <>
-            <section className="core-task-section" aria-labelledby="task-background-heading"><p className="core-eyebrow">{t('Task overview')}</p><h2 id="task-background-heading">{t('Here is the background information on your task')}</h2><div className="core-background-grid"><article><span className="core-section-icon" aria-hidden="true"><FileText /></span><div><h3>{t("What you'll learn")}</h3>{learningObjectives.items.length ? <ul className="core-compact-list">{learningObjectives.items.map((objective, index) => <li key={`${index}_${objective}`}>{objective}</li>)}</ul> : <p>{learningObjectives.text}</p>}</div></article><article><span className="core-section-icon" aria-hidden="true"><CheckCircle2 /></span><div><h3>{t("What you'll do")}</h3><TaskRichText allowLinks={!restricted} value={localized(task, locale, 'workplaceContext')} /></div></article></div></section>
-            <section className="core-task-section" aria-labelledby="task-instructions-heading"><p className="core-eyebrow">{t('Instructions')}</p><h2 id="task-instructions-heading">{t('Here is your task')}</h2><TaskRichText allowLinks={!restricted} className="core-task-instructions" value={localized(task, locale, 'instructions')} /></section>
-            <section className="core-task-section" aria-labelledby="task-resources-heading"><p className="core-eyebrow">{t('Reference material')}</p><h2 id="task-resources-heading">{t('Resources')}</h2><div className="core-resource-list">{resources.map(r => <a key={r.id} href={resourceLink(r)} download={restricted || undefined} target={restricted ? undefined : '_blank'} rel="noreferrer"><FileText aria-hidden="true" /><span><strong>{t(r.title)}</strong><small>{r.externalUrl ? `${t('Reference source')} · ` : ''}{t(restricted ? 'Download attachment' : 'Opens in a new tab')}</small></span>{!restricted && <ExternalLink aria-hidden="true" />}</a>)}</div>{!resources.length && <p>{t('No resources are available for this task.')}</p>}</section>
+            <section className={`core-task-section${restricted ? ' core-closed-book-prompt' : ''}`} aria-labelledby="task-background-heading"><p className="core-eyebrow">{t('Task overview')}</p><h2 id="task-background-heading">{t('Here is the background information on your task')}</h2><div className="core-background-grid"><article><span className="core-section-icon" aria-hidden="true"><FileText /></span><div><h3>{t("What you'll learn")}</h3>{learningObjectives.items.length ? <ul className="core-compact-list">{learningObjectives.items.map((objective, index) => <li key={`${index}_${objective}`}>{objective}</li>)}</ul> : <p>{learningObjectives.text}</p>}</div></article><article><span className="core-section-icon" aria-hidden="true"><CheckCircle2 /></span><div><h3>{t("What you'll do")}</h3><TaskRichText allowLinks={!restricted} value={localized(task, locale, 'workplaceContext')} /></div></article></div></section>
+            <section className={`core-task-section${restricted ? ' core-closed-book-prompt' : ''}`} aria-labelledby="task-instructions-heading"><p className="core-eyebrow">{t('Instructions')}</p><h2 id="task-instructions-heading">{t('Here is your task')}</h2><TaskRichText allowLinks={!restricted} className="core-task-instructions" value={localized(task, locale, 'instructions')} /></section>
+            <section className={`core-task-section${restricted ? ' core-closed-book-prompt' : ''}`} aria-labelledby="task-resources-heading"><p className="core-eyebrow">{t('Reference material')}</p><h2 id="task-resources-heading">{t('Resources')}</h2><div className="core-resource-list">{resources.map(r => <a key={r.id} href={resourceLink(r)} download={restricted || undefined} target={restricted ? undefined : '_blank'} rel="noreferrer"><FileText aria-hidden="true" /><span><strong>{t(r.title)}</strong><small>{r.externalUrl ? `${t('Reference source')} · ` : ''}{t(restricted ? 'Download attachment' : 'Opens in a new tab')}</small></span>{!restricted && <ExternalLink aria-hidden="true" />}</a>)}</div>{!resources.length && <p>{t('No resources are available for this task.')}</p>}</section>
           </>
         )}
-        {submission && <section className="core-task-section core-submission" aria-labelledby="task-submission-heading"><p className="core-eyebrow">{t('Required work')}</p><h2 id="task-submission-heading">{task.taskType === 'SCREENING_QUIZ' ? t('Your responses') : t('Your submission')}</h2><p>{t('Save draft keeps your work editable. Final submission locks this task.')}</p><form onSubmit={e => { e.preventDefault(); if (!busy && !locked && integrity.canEdit()) setConfirmFinal(true) }}><fieldset disabled={busy || locked || integrity.blocked}>
+        {submission && <section className="core-task-section core-submission" aria-labelledby="task-submission-heading"><p className="core-eyebrow">{t('Required work')}</p><h2 id="task-submission-heading">{task.taskType === 'SCREENING_QUIZ' ? t('Your responses') : t('Your submission')}</h2><p>{t('Save draft keeps your work editable. Final submission locks this task.')}</p><form onSubmit={e => { e.preventDefault(); if (!busy && !locked && (integrity.canEdit() || isTimeExpired)) setConfirmFinal(true) }}><fieldset disabled={busy || locked || integrity.blocked || isTimeExpired}>
           {task.definitions.map(d => { const allowedMimeTypes = Array.isArray(d.validationConfig?.allowedMimeTypes) && d.validationConfig.allowedMimeTypes.length ? d.validationConfig.allowedMimeTypes : null; return <div className="core-deliverable" key={d.id} role="group" aria-label={t(d.name)}><span><strong>{t(d.name)}</strong><small>{requiredFormat(d, t)}</small></span>
             {d.format === 'TEXT' && <textarea aria-label={`${t(d.name)} ${d.required ? '*' : t('(optional)')}`} value={values[d.id]?.contentText ?? ''} maxLength={d.validationConfig.maxLength} onChange={e => update(d.id, { contentText: e.target.value })} />}
             {d.format === 'URL' && <input type="url" aria-label={`${t(d.name)} ${d.required ? '*' : t('(optional)')}`} value={values[d.id]?.contentUrl ?? ''} onChange={e => update(d.id, { contentUrl: e.target.value })} />}
@@ -431,7 +530,7 @@ export default function CoreSimulationPage() {
                   const currentVal = values[d.id]?.contentJson?.[keyName] ?? ''
                   return (
                     <fieldset key={keyName} className="core-quiz-card">
-                      <legend className="core-quiz-legend">
+                      <legend className={`core-quiz-legend${restricted ? ' core-closed-book-prompt' : ''}`}>
                         {t(q.question)} {q.required ? '*' : t('(optional)')}
                       </legend>
                       {q.type === 'SINGLE_CHOICE' && q.options?.length ? (
@@ -475,9 +574,10 @@ export default function CoreSimulationPage() {
             {d.format === 'FILE' && (allowedMimeTypes ? <><small>{t('Allowed formats')}: {allowedFileFormats(allowedMimeTypes)} · {t('Maximum file size')}: 10 MiB</small><span className="core-file-control"><Upload aria-hidden="true" /><input type="file" aria-label={`${t(d.name)} ${d.required ? '*' : t('(optional)')}`} accept={allowedMimeTypes.join(',')} onChange={e => upload(d.id, e.target.files[0], d.validationConfig.maxBytes)} /></span><span>{values[d.id]?.fileAssetId ? t('File uploaded') : t('No file selected')}</span></> : <p role="alert">{t('This task has an invalid file-upload configuration. Please contact the administrator.')}</p>)}
             {!d.required && values[d.id] && <button type="button" onClick={() => { const next = { ...values }; delete next[d.id]; setValues(next); writeDraft(key, { ...readDraft(key), values: next }) }}>{t('Remove optional item')}</button>}
           </div> })}
-          <div className="core-submission__actions"><button className="button button--secondary" type="button" onClick={() => save(false)}>{t('Save draft')}</button>{canFinalize && <button className="button" type="submit">{task.taskType === 'SCREENING_QUIZ' ? t('Complete & send to recruiter') : t('Submit task')}</button>}</div>
+        </fieldset>
+          <div className="core-submission__actions"><button className="button button--secondary" type="button" disabled={busy || locked || integrity.blocked || isTimeExpired} onClick={() => save(false)}>{t('Save draft')}</button>{canFinalize && <button className="button" type="submit" disabled={busy || locked || integrity.blocked}>{task.taskType === 'SCREENING_QUIZ' ? t('Complete & send to recruiter') : t('Submit task')}</button>}</div>
           {!locked && !canFinalize && <p className="core-submission__hint">{t('Complete all required deliverables to submit this task as final.')}</p>}
-        </fieldset></form>{locked && <div className="core-submission-complete"><CheckCircle2 aria-hidden="true" /><span><strong>{t('Submission complete')}</strong><small>{t('Final work is read only.')}</small></span></div>}</section>}
+        </form>{locked && <div className="core-submission-complete"><CheckCircle2 aria-hidden="true" /><span><strong>{t('Submission complete')}</strong><small>{t('Final work is read only.')}</small></span></div>}</section>}
         {!isRecruitment && submission?.quizResult && <p>{t('Quiz score')}: {submission.quizResult.correct}/{submission.quizResult.total} · {t('Completion does not depend on this score.')}</p>}
         {!isRecruitment && <section className="core-task-section core-example-answer" aria-labelledby="model-answer-heading"><p className="core-eyebrow">{t('Self-review')}</p><h2 id="model-answer-heading">{t('Example answer')}</h2>{!locked && <p><LockKeyhole aria-hidden="true" /> {t('Finalize this task before viewing its model answer.')}</p>}{locked && !released && <><p>{t('Your final work is locked. Open the reviewed answer when you are ready to compare approaches.')}</p><button className="button button--secondary" disabled={busy} onClick={async () => { setBusy(true); setError(''); try { setReleased(await apiRequest(`/v2/enrollments/${enrollmentId}/tasks/${taskId}/model-answer`)) } catch (e) { setError(e.message) } finally { setBusy(false) } }}>{t('View model answer')}</button></>}{released && <article><TaskRichText allowLinks={!restricted} value={released.answer ? localized(released.answer, locale, 'content') : t('No model answer was provided.')} /><div className="core-resource-list">{released.resources.filter(r => !restricted || r.fileAssetId).map(r => <a key={r.id} href={resourceLink(r)} download={restricted || undefined} target={restricted ? undefined : "_blank"} rel="noreferrer"><FileText aria-hidden="true" /><span><strong>{t(r.title)}</strong><small>{t(restricted ? 'Download attachment' : 'Opens in a new tab')}</small></span>{!restricted && <ExternalLink aria-hidden="true" />}</a>)}</div></article>}{locked && enrollment.progressionMode === 'ORDERED_SELF_REVIEW' && <div className="core-self-review-actions"><p>{t(submission.reviewedAt ? 'Self-review recorded. The next task is available.' : 'Compare your work with the example, then confirm self-review to unlock the next task.')}</p><button className="button" disabled={busy || Boolean(submission.reviewedAt)} onClick={async () => { setBusy(true); setError(''); setNotice(''); try { const reviewed = await command(`/v2/enrollments/${enrollmentId}/tasks/${taskId}/self-review`, {}); setSubmission(reviewed); setEnrollment(await apiRequest(`/v2/enrollments/${enrollmentId}`)); setResultsRetry(value => value + 1); setNotice('Self-review recorded. The next task is now available.') } catch (e) { setError(e.message) } finally { setBusy(false) } }}>{t(submission.reviewedAt ? 'Self-review recorded' : 'Confirm self-review')}</button></div>}</section>}
         <nav className="core-task-footer" aria-label={t('Task navigation')}><button className="button button--secondary" type="button" disabled={busy || orderedTasks[0]?.id === taskId} onClick={() => selectTask(orderedTasks[orderedTasks.findIndex(item => item.id === taskId) - 1].id)}>{t('Previous')}</button><button className="button" type="button" disabled={busy || orderedTasks.at(-1)?.id === taskId} onClick={() => selectTask(orderedTasks[orderedTasks.findIndex(item => item.id === taskId) + 1].id)}>{t('Next task')}</button></nav>
