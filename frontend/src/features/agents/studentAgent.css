@@ -2,15 +2,15 @@
 
 /* Scoped specificity is intentional: shared UI styles must not resize this widget. */
 .student-agent-widget { --student-chat-line:#e2e8f0; position:relative; z-index:80; }
-.student-agent-widget .cs-button.student-agent-launcher { position:fixed; right:20px; bottom:max(18px,env(safe-area-inset-bottom)); display:grid; place-items:center; width:54px; height:54px; min-width:54px; min-height:54px; padding:0; border:0; border-radius:50%; background:var(--cs-primary,#3769b5); color:#fff; box-shadow:0 5px 18px #214b8d35; }
+.student-agent-widget .cs-button.student-agent-launcher { position:fixed; right:20px; bottom:max(18px,env(safe-area-inset-bottom)); display:grid; place-items:center; width:54px; height:54px; min-width:54px; min-height:54px; padding:0; border:0; border-radius:50%; background:linear-gradient(135deg,#0d2444 0%,#005b99 100%); color:#fff; box-shadow:0 6px 20px rgba(13,36,68,.28); transition:transform 180ms cubic-bezier(.22,1,.36,1),box-shadow 180ms ease; }
 .student-agent-widget .student-agent-launcher > span { display:grid; place-items:center; position:relative; }
-.student-agent-widget .student-agent-launcher .student-agent-sparkle { position:absolute; right:-7px; top:-6px; }
-.student-agent-widget .student-agent-launcher:hover:not(:disabled) { background:var(--cs-primary-hover,#29589e); }
-.student-agent-popup { position:fixed; right:16px; bottom:max(86px,calc(env(safe-area-inset-bottom) + 80px)); width:460px; height:min(680px,82dvh,calc(100dvh - 104px - env(safe-area-inset-bottom))); max-width:calc(100vw - 16px); border:1px solid var(--student-chat-line); border-radius:16px; background:#fff; box-shadow:0 12px 40px #172b4d26; overflow:hidden; transform-origin:bottom right; transition:width 200ms ease,height 200ms ease,opacity 200ms ease,transform 200ms ease,visibility 0s; animation:student-agent-open 200ms ease; }
+.student-agent-widget .student-agent-launcher:hover:not(:disabled) { background:linear-gradient(135deg,#0a1d37 0%,#006db8 100%); transform:translateY(-2px) scale(1.04); box-shadow:0 10px 26px rgba(13,36,68,.34); }
+.student-agent-popup { position:fixed; right:16px; bottom:max(86px,calc(env(safe-area-inset-bottom) + 80px)); width:460px; height:min(680px,82dvh,calc(100dvh - 104px - env(safe-area-inset-bottom))); max-width:calc(100vw - 16px); border:1px solid #cbd5e1; border-radius:16px; background:#fff; box-shadow:0 14px 42px rgba(13,36,68,.18); overflow:hidden; transform-origin:bottom right; opacity:1; transform:translateY(0) scale(1); visibility:visible; pointer-events:auto; transition:width 220ms cubic-bezier(.22,1,.36,1),height 220ms cubic-bezier(.22,1,.36,1),opacity 220ms cubic-bezier(.22,1,.36,1),transform 220ms cubic-bezier(.22,1,.36,1),visibility 0s linear 0s; animation:student-agent-open 220ms cubic-bezier(.22,1,.36,1); }
 .student-agent-popup--expanded { width:780px; }
 .student-agent-widget .student-agent-chat { position:relative; display:flex; flex-direction:column; height:100%; min-width:0; overflow:hidden; color:var(--cs-text,#172b4d); font-size:14px; line-height:1.55; background:#fff; }
-.student-agent-chat .student-chat-header { flex:none; display:flex; flex-wrap:nowrap; align-items:center; gap:8px; height:56px; padding:8px 12px; border-bottom:1px solid #d4e2f5; background:#eaf2fd; color:#244a80; }
-.student-agent-chat .student-chat-header h2 { flex:1; min-width:0; margin:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:14px; font-weight:650; line-height:1.4; letter-spacing:0; }
+.student-agent-chat .student-chat-header { flex:none; display:flex; flex-wrap:nowrap; align-items:center; gap:8px; height:56px; padding:8px 12px; border-bottom:1px solid #0a1d37; background:linear-gradient(135deg,#0d2444 0%,#005b99 100%); color:#ffffff; }
+.student-agent-chat .student-chat-brand { flex:1; min-width:0; display:flex; align-items:center; gap:8px; }
+.student-agent-chat .student-chat-header h2 { flex:1; min-width:0; margin:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:14px; font-weight:650; line-height:1.4; letter-spacing:0; color:#ffffff; }
 .student-agent-chat .student-header-actions { flex:none; display:flex; gap:2px; }
 .student-agent-widget .cs-button.student-icon-button { display:inline-flex; align-items:center; justify-content:center; flex:none; width:32px; height:32px; min-width:32px; min-height:32px; padding:0; border:0; border-radius:8px; background:transparent; color:#64748b; line-height:1; }
 .student-agent-widget .cs-button.student-icon-button:hover:not(:disabled) { background:#f1f5f9; color:#1e293b; }
@@ -28,8 +28,11 @@
 .student-agent-chat .student-chat-turn--user { justify-content:flex-end; }
 .student-agent-chat .student-chat-turn--agent { justify-content:flex-start; }
 .student-agent-chat .student-chat-bubble { position:relative; width:fit-content; max-width:95%; min-width:0; padding:0 2px; border:0; background:transparent; line-height:1.65; font-size:14px; overflow-wrap:anywhere; }
-.student-agent-chat .student-chat-turn--user .student-chat-bubble { max-width:85%; background:#edf3fc; border-radius:16px 16px 4px 16px; padding:8px 12px; }
+.student-agent-chat .student-chat-turn--user .student-chat-bubble { max-width:85%; background:#e6f0fe; border:1px solid #bfdbfe; color:#0d2444; border-radius:16px 16px 4px 16px; padding:8px 12px; }
+.student-agent-chat .student-chat-welcome { display:grid; gap:6px; padding:10px 12px; margin-bottom:14px; border:1px solid #dbe7f8; border-radius:12px; background:#f8fbff; }
 .student-agent-chat .student-chat-speaker { display:block; font-size:10px; font-weight:600; color:#64748b; margin-bottom:4px; line-height:1.4; }
+.student-agent-chat .student-chat-speaker--agent { display:inline-flex; align-items:center; gap:6px; font-size:11px; font-weight:700; color:#0d2444; margin-bottom:6px; }
+.jobi-mascot { display:block; flex:none; }
 .student-agent-chat .student-chat-bubble p { margin:0; font-size:14px; line-height:1.65; white-space:pre-wrap; }
 .student-agent-chat .student-chat-turn--agent .student-chat-bubble p { text-align:justify; text-justify:inter-word; text-align-last:start; hyphens:auto; }
 .student-agent-chat .student-chat-citation,.student-agent-chat .student-message-run { margin-top:8px; font-size:11px; }
@@ -80,7 +83,7 @@
 .student-saved-reports { list-style:none; display:grid; gap:16px; padding:0; margin:0; }
 .student-saved-reports li { display:grid; gap:8px; padding:12px 0; border-bottom:1px solid var(--cs-border); }
 .student-saved-reports li p { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; font-size:14px; }
-@keyframes student-agent-open { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:translateY(0); } }
+@keyframes student-agent-open { from { opacity:0; transform:translateY(14px) scale(.94); } to { opacity:1; transform:translateY(0) scale(1); } }
 @keyframes student-drawer-open { from { opacity:0; transform:translateX(16px); } to { opacity:1; transform:translateX(0); } }
 @media(max-width:600px) {
   .student-agent-popup,.student-agent-popup--expanded { width:calc(100vw - 16px); right:8px; }
@@ -92,13 +95,13 @@
   .student-agent-chat .cs-button.student-history-delete { opacity:1; }
 }
 @media(pointer:coarse) { .student-agent-chat .cs-button.student-history-delete { opacity:1; } }
-@media(prefers-reduced-motion:reduce) { .student-agent-popup,.student-agent-chat .student-history-drawer,.student-agent-chat .student-chat-citation[open],.student-agent-chat .student-message-run[open] { animation:none; transition:none; scroll-behavior:auto; } }
+@media(prefers-reduced-motion:reduce) { .student-agent-widget .cs-button.student-agent-launcher,.student-agent-popup,.student-agent-chat .student-history-drawer,.student-agent-chat .student-chat-citation[open],.student-agent-chat .student-message-run[open] { animation:none; transition:none; scroll-behavior:auto; } }
 
 .student-agent-chat .chat-viewport-tail { flex:none; }
 
-.student-agent-popup[data-state="closed"] { animation:none; opacity:0; transform:translateY(12px) scale(.98); visibility:hidden; pointer-events:none; transition-delay:0s,0s,0s,0s,200ms; }
-.student-agent-widget .student-chat-header .cs-button.student-icon-button { color:#305b90; }
-.student-agent-widget .student-chat-header .cs-button.student-icon-button:hover:not(:disabled) { background:#d9e7fa; color:#193f73; }
+.student-agent-popup[data-state="closed"] { animation:none; opacity:0; transform:translateY(14px) scale(.94); visibility:hidden; pointer-events:none; transition-delay:0s,0s,0s,0s,220ms; }
+.student-agent-widget .student-chat-header .cs-button.student-icon-button { color:#e2e8f0; }
+.student-agent-widget .student-chat-header .cs-button.student-icon-button:hover:not(:disabled) { background:rgba(255,255,255,.16); color:#ffffff; }
 .student-agent-chat .student-bubble-tools { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:6px; }
 .student-agent-chat .cs-button.student-tts-button { display:inline-flex; align-items:center; gap:5px; min-height:28px; min-width:28px; padding:3px 9px; border:1px solid #dbe7f8; border-radius:999px; background:#f8fbff; color:#244a80; font-size:11px; font-weight:600; line-height:1.2; }
 .student-agent-chat .cs-button.student-tts-button:hover:not(:disabled) { background:#eaf2fd; border-color:#bfdbfe; }

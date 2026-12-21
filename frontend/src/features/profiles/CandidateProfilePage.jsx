@@ -306,7 +306,7 @@ export default function CandidateProfilePage() {
           education={education}
           skills={details.skills}
           projects={details.projects}
-          afterSkills={<RecommendedJobsSection enabled={role === 'STUDENT'} limit={3} variant="compact-vertical" />}
+          afterSkills={<RecommendedJobsSection enabled={role === 'STUDENT'} limit={6} variant="compact-vertical" />}
         />
         <ExtraSections sections={details.extraSections} onEdit={sectionIndex => setDialog({ mode: 'section', sectionIndex })} />
       </>}

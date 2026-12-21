@@ -311,7 +311,6 @@ export default function CoreDashboardPage({ embedded = false }) {
                             <Link className="activity-job-title-link" to={item.targetUrl}>
                               {item.title || t('Job Experience')}
                             </Link>
-                            <ProfileStatus value={item.status} />
                           </div>
                           {item.companyName && (
                             <p className="activity-company-name">{item.companyName}</p>
@@ -328,6 +327,7 @@ export default function CoreDashboardPage({ embedded = false }) {
                             {item.attemptNumber > 1 && (
                               <span className="activity-task-chip">#{item.attemptNumber}</span>
                             )}
+                            <ProfileStatus value={item.status} />
                           </div>
                         </div>
                         <div className="activity-experience-action">
@@ -339,7 +339,7 @@ export default function CoreDashboardPage({ embedded = false }) {
                               icon={<FileCheck2 size={14} />}
                               onClick={() => setSummaryEnrollmentId(item.enrollmentId)}
                             >
-                              {t('View submitted work')}
+                              {t('Submitted work')}
                             </Button>
                           )}
                         </div>

@@ -33,19 +33,23 @@
 
 .notif-bell-badge {
   position: absolute;
-  top: 4px;
-  right: 4px;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
+  top: 3px;
+  right: 3px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
   border-radius: 999px;
   background: #dc2626;
   color: #ffffff;
   font-size: 0.7rem;
   font-weight: 700;
-  line-height: 18px;
-  text-align: center;
+  line-height: 1;
   border: 2px solid #ffffff;
+  font-variant-numeric: tabular-nums;
 }
 
 .notif-bell-popover {

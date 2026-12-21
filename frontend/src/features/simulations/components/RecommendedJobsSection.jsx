@@ -98,7 +98,7 @@ export default function RecommendedJobsSection({
   }
 
   const items = Array.isArray(feed?.items) ? feed.items : []
-  const compactVertical = variant === 'compact-vertical'
+  const compactVertical = variant === 'compact-vertical' || variant === 'profile'
   const horizontalLayout = variant === 'horizontal' || variant === 'catalog'
   const selectedItem = modalSlug ? (items.find(item => (item.slug || String(item.scenarioId)) === modalSlug) ?? null) : null
   const selectedMeta = selectedItem ? formatRecommendationMeta(selectedItem, t, locale) : null

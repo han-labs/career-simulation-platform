@@ -448,7 +448,7 @@ export const discoveryMessages = {
   'No practical Explore submission recorded yet.': 'Chưa ghi nhận bài làm thực tế nào.',
   'Quick screening quiz responses': 'Câu trả lời sàng lọc nhanh',
   'Could not load submitted work.': 'Không thể tải bài làm của ứng viên.',
-  'Submitted work': 'Bài làm đã nộp',
+  'Submitted work': 'Bài đã nộp',
   'Open Fit assessment': 'Mở Đánh giá mức độ phù hợp',
   'Loading candidate work sample…': 'Đang tải bài làm của ứng viên…',
   'Notifications': 'Thông báo',
