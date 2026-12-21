@@ -1,9 +1,11 @@
-# TASK-19 (DEV1 — Backend) Handoff Report
+# TASK-19 + TASK-19b (DEV1 — Backend) Handoff Report
 
 ## 1. Task ID & Trạng thái
-- **Task:** `TASK-19` — Wave 8 Round 3 (Unified Employer Responses Inbox, Versatile Jobi Agent, Non-Answer / Quiz Answer-Key Grading, Server-Anchored Closed-Book Policy & Integrity Alert)
+- **Task:** `TASK-19` + `TASK-19b` (Addendum) — Wave 8 Round 3 (Unified Employer Responses, Versatile Jobi Agent, Non-Answer / Quiz Answer-Key Grading, Server-Anchored Closed-Book & 3-Gate Fair/Anti-Farm Practiced Skill Earning)
 - **Branch:** `jobvibe_dev1_initialization` (synced from `jobvibe_refactor_plan@6141180`)
-- **Code Commit SHA:** `c8cd26b`
+- **Code Commit SHAs:**
+  - `TASK-19` (WS1–WS4): `c8cd26b`
+  - `TASK-19b` (3-Gate Fair & Anti-Farm Skill Earning): `21ee895`
 - **Trạng thái:** `DONE (Backend Unit/Architecture/Format/Secrets Verified — Ready for Cross-Review)` — *Docker PostgreSQL integration suite & live browser E2E = `NOT_RUN` (local `com.docker.service = Stopped`, frontend `TASK-20` developed in parallel by DEV2).*
 
 ---
@@ -48,10 +50,17 @@
   - Chặn vượt `maxAttempts` trên job Closed-Book (`researchAllowed == false`) bằng `ApiException(ErrorCode.CONFLICT, "This Closed-Book assessment allows at most " + maxAttempts + " attempt(s).")`.
 - **`ApplicationEvaluationContracts` & `ApplicationEvaluationDao`:** Thêm `IntegrityAlertSummary(closedBook, totalInterruptions, tabHiddenCount, fullscreenExitCount, maxInterruptions, attemptNumber, durationMinutes, flaggedHighRisk)` vào `ApplicationEvaluation` (`flaggedHighRisk = closedBook && totalInterruptions > maxInterruptions`), query live từ DB trong `ApplicationEvaluationDao.loadIntegrityAlertSummary` (và gắn lại trong `ApplicationEvaluationServiceImpl` khi dùng cached evaluation).
 
+### TASK-19b Addendum — 3-Gate Fair & Anti-Farm Practiced Skill Earning (`simulation`, 0 DB Migration)
+- **`SubstantiveSubmissionPolicy` (domain helper dùng chung với `ApplicationEvaluationAiAdapter`):** Chuẩn hóa rule kiểm tra non-answer (`isNonAnswerOrLowEffort`, `isSubstantivePracticedText` yêu cầu `>= 12` ký tự trimmed, `>= 8` alphanumeric và không thuộc non-answer/repeated word/copied prompt), `matchesQuizAnswerKey`, `isSubstantiveScreeningQuiz` (chỉ pass khi `SCREENING_QUIZ` có ít nhất 1 câu keyed đúng nếu có answer key, hoặc có câu trả lời thực chất khi không có key), và `passesEvaluationAndIntegrityGate`.
+- **`EnrollmentDao.practicedSkills(long enrollment)` & `EnrollmentDao.participation(long owner, int limit)`:**
+  - **Gate 1:** Chỉ ghi nhận skill từ `task_submission` `FINAL` có ít nhất 1 deliverable hợp lệ (`FILE` asset, `URL` >= 8 chars, `SCREENING_QUIZ` không bị all-incorrect/blank, hoặc `TEXT` đạt `isSubstantivePracticedText`).
+  - **Gate 2:** Chặn toàn bộ skill của enrollment khi `hr_decision = 'NOT_SUITABLE'`, `rubricWeightedScore < 50`, hoặc Closed-Book có `interruptionCount > maxInterruptions`. Bảo vệ các bảng mới (`task_learning_policy`, `application_ai_evaluation`, `simulation_integrity_event`) qua `to_regclass(...)` và `to_jsonb(...)` để tương thích tuyệt đối nâng cấp schema `V18–V22` (`SecurityCoreUpgradeIntegrationTest`).
+  - **Gate 3 (Anti-Farm):** Deduplicate theo `(scenario_id, skill_code)` theo thứ tự mới nhất trước (`ORDER BY s.submitted_at DESC`) nên lặp lại cùng một scenario Open-Book nhiều lần chỉ tính tối đa 1 skill entry per `(scenario_id, skill_code)`.
+
 ---
 
 ## 3. File thay đổi
-Tổng **27 files** strictly trong `backend/**` (`0` file `frontend/**`, `0` Flyway migration mới):
+Tổng **29 files** strictly trong `backend/**` (`0` file `frontend/**`, `0` Flyway migration mới):
 
 - `backend/src/main/java/edu/hcmute/careersim/simulation/dao/RecruitmentDao.java`
 - `backend/src/main/java/edu/hcmute/careersim/simulation/service/RecruitmentService.java`
@@ -61,6 +70,7 @@ Tổng **27 files** strictly trong `backend/**` (`0` file `frontend/**`, `0` Fly
 - `backend/src/main/java/edu/hcmute/careersim/simulation/dao/ApplicationEvaluationDao.java`
 - `backend/src/main/java/edu/hcmute/careersim/simulation/dto/ScenarioContracts.java`
 - `backend/src/main/java/edu/hcmute/careersim/simulation/dto/ExperienceGeneratorContracts.java`
+- `backend/src/main/java/edu/hcmute/careersim/simulation/domain/SubstantiveSubmissionPolicy.java` *(mới — TASK-19b)*
 - `backend/src/main/java/edu/hcmute/careersim/simulation/dto/ApplicationEvaluationContracts.java`
 - `backend/src/main/java/edu/hcmute/careersim/simulation/adapter/GeminiExperienceDraftGenerator.java`
 - `backend/src/main/java/edu/hcmute/careersim/simulation/adapter/ApplicationEvaluationAiAdapter.java`
@@ -78,6 +88,7 @@ Tổng **27 files** strictly trong `backend/**` (`0` file `frontend/**`, `0` Fly
 - `backend/src/test/java/edu/hcmute/careersim/simulation/adapter/ApplicationEvaluationAiAdapterTest.java`
 - `backend/src/test/java/edu/hcmute/careersim/simulation/service/impl/ApplicationEvaluationServiceImplTest.java`
 - `backend/src/test/java/edu/hcmute/careersim/simulation/service/impl/EnrollmentServiceIntegrityTest.java`
+- `backend/src/test/java/edu/hcmute/careersim/simulation/dao/EnrollmentDaoSkillEarningTest.java` *(mới — TASK-19b)*
 - `backend/src/test/java/edu/hcmute/careersim/simulation/service/impl/ScenarioClosedBookPolicyTest.java` *(mới)*
 - `backend/src/test/java/edu/hcmute/careersim/system/migration/Wave6GuardrailsAndMeteringIntegrationTest.java` *(cập nhật fixture quiz `correctOption`/`CORRECT`)*
 
@@ -89,15 +100,19 @@ Tổng **27 files** strictly trong `backend/**` (`0` file `frontend/**`, `0` Fly
 - **UAT #6 / WS3:** Dứt điểm bug `"i dont know" -> 9/10` (`<= 1/10 MISSING`, không ghép tiêu đề task/định nghĩa khi match rubric, AI ceiling, recompute cache cũ); chấm `SCREENING_QUIZ` nghiêm ngặt `CORRECT`/`INCORRECT`/`HR_REVIEW`, xóa heuristic `>= 10 chars -> ALIGNED`, và ẩn tuyệt đối `correctOption`/`answerKey`/`correctAnswer` khỏi payload của ứng viên.
 - **UAT #6 / WS4:** `ClosedBookPolicy` lưu trong `provenance` JSONB (0 DB migration), `deadlineAt` neo cố định trên server, `interruptionCount` giữ bền vững sau reload, retake guard trả `409 CONFLICT`, `IntegrityAlertSummary` cảnh báo `flaggedHighRisk` khi vượt `maxInterruptions`.
 - **Backward Compatibility & Architecture:** Toàn bộ constructor overloads cũ của `Metadata`, `Enrollment`, `ScreeningQuestion`, `QuizQuestionAnswer`, `EnrollmentContext`, `ApplicationEvaluation` được giữ nguyên; `LayerDependencyTest` 10/10 PASSED.
+- **TASK-19b (3-Gate Fair Skill Earning):**
+  - Gate 1: Non-answer (`"i dont know"`), dots/blank, và `SCREENING_QUIZ` sai hết không kiếm được practiced skill; submission `TEXT` thực chất, `FILE` hoặc `SCREENING_QUIZ` đúng vẫn ghi nhận đúng.
+  - Gate 2: `hr_decision = 'NOT_SUITABLE'`, `rubricWeightedScore < 50`, hoặc Closed-Book vượt `maxInterruptions` trả `0` practiced skill; query an toàn trên `V18–V22` nhờ `to_regclass(...)`.
+  - Gate 3: Lặp lại cùng `scenario_id` nhiều lần chỉ trả tối đa 1 skill entry per `(scenario_id, skill_code)`.
 
 ---
 
 ## 5. Lệnh & bài test đã chạy
-1. **Targeted WS1–WS4 + Architecture Suite:**
+1. **TASK-19 Targeted WS1–WS4 + Architecture Suite:**
    `cd backend; .\mvnw.cmd -o spotless:apply test "-Dtest=RecruitmentServiceInboxTest,AgentIntentRouterTest,StudentEvidenceToolsTest,StudentAgentCoreferenceTest,ApplicationEvaluationAiAdapterTest,ApplicationEvaluationServiceImplTest,EnrollmentServiceIntegrityTest,EnrollmentServiceCompanyMetadataTest,ScenarioClosedBookPolicyTest,LayerDependencyTest"`
-2. **Full Non-Docker Regression + Format Check:**
-   `cd backend; .\mvnw.cmd -o spotless:check test "-Dtest=!*IntegrationTest,!*UpgradeTest,!*CvInlineTest,!AgentUsageDashboardTest,!AuthenticationContractTest,!AgentExperienceUpgradeTest,!CareerSimulationApplicationTests,!LocalCareerQuizBootstrapTest"`
-3. **Secret Hygiene Scan:**
+2. **Full Non-Docker Regression + Format Check (sau commit cuối `TASK-19b`):**
+   `cd backend; .\mvnw.cmd -o spotless:apply spotless:check test "-Dtest=!*IntegrationTest,!*UpgradeTest,!*CvInlineTest,!AgentUsageDashboardTest,!AuthenticationContractTest,!AgentExperienceUpgradeTest,!CareerSimulationApplicationTests,!LocalCareerQuizBootstrapTest"`
+3. **Secret Hygiene Scan (sau `TASK-19b`):**
    `.\scripts\Check-NoSecrets.ps1`
 4. **Docker / Compose Check:**
    `Get-Service com.docker.service` → `Stopped`; `docker compose config --quiet` → exit `15` (worktree không chứa `.env` với `JWT_SIGNING_KEY`).
@@ -105,19 +120,9 @@ Tổng **27 files** strictly trong `backend/**` (`0` file `frontend/**`, `0` Fly
 ---
 
 ## 6. Kết quả & evidence (gồm browser user-test)
-- **Targeted WS1–WS4 + Architecture Suite:** `62 run, 0 failed, 0 errors, 0 skipped` (`PASS`).
-  - `RecruitmentServiceInboxTest`: 3/3 PASSED
-  - `AgentIntentRouterTest`: 4/4 PASSED
-  - `StudentAgentCoreferenceTest`: 2/2 PASSED
-  - `StudentEvidenceToolsTest`: 19/19 PASSED
-  - `ApplicationEvaluationAiAdapterTest`: 11/11 PASSED
-  - `ApplicationEvaluationServiceImplTest`: 5/5 PASSED
-  - `EnrollmentServiceCompanyMetadataTest`: 2/2 PASSED
-  - `EnrollmentServiceIntegrityTest`: 4/4 PASSED
-  - `ScenarioClosedBookPolicyTest`: 2/2 PASSED
-  - `LayerDependencyTest`: 10/10 PASSED
-- **Full Non-Docker Suite + `spotless:check`:** `spotless:check` PASSED trên 508 file Java; Surefire `526 run, 0 failures, 0 errors, 4 skipped` (`PASS` cho toàn bộ 522 bài non-live; 4 bài skip do thiếu live API keys: `GeminiEmbeddingProviderTest` 1 skipped, `GeminiSynGuidanceLiveTest` 2 skipped, `OpenAiSynGuidanceLiveTest` 1 skipped; `MigrationInventoryTest` 1/1 PASSED).
-- **Check-NoSecrets:** `PASS` — zero real secrets or `.env` files across `1344` files.
+- **TASK-19 Targeted WS1–WS4 + Architecture Suite:** `62 run, 0 failed, 0 errors, 0 skipped` (`PASS`).
+- **TASK-19b Full Non-Docker Suite + `spotless:check`:** `spotless:check` PASSED trên `510` file Java; Surefire `530 run, 0 failures, 0 errors, 4 skipped` (`PASS` cho toàn bộ 526 bài non-live, gồm `EnrollmentDaoSkillEarningTest` 4/4, `SimulationWorkflowTest` 17/17, `ApplicationEvaluationAiAdapterTest` 11/11, `EnrollmentServiceIntegrityTest` 4/4, `LayerDependencyTest` 10/10, `MigrationInventoryTest` 1/1; 4 bài skip do thiếu live API keys: `GeminiEmbeddingProviderTest` 1 skipped, `GeminiSynGuidanceLiveTest` 2 skipped, `OpenAiSynGuidanceLiveTest` 1 skipped).
+- **Check-NoSecrets:** `PASS` — zero real secrets or `.env` files across `1347` files.
 - **Docker Testcontainers ITs & Browser User-Test:** `NOT_RUN` (Docker Desktop daemon `Stopped` trên host và phần frontend `TASK-20` thuộc phạm vi song song của DEV2).
 
 ---
@@ -143,5 +148,5 @@ Tổng **27 files** strictly trong `backend/**` (`0` file `frontend/**`, `0` Fly
 ---
 
 ## 10. Đề xuất tiếp theo
-1. DEV2 (`5bea377b-3036-4fb5-94e9-0e99b48c5218`) cross-review `TASK-19` (`c8cd26b`).
-2. Coordinator (`65251c69-3dfe-424e-b594-41455585e437`) tích hợp `TASK-19` + `TASK-20`, bật PostgreSQL/Docker stack để chạy Testcontainers `verify` (bao gồm `Wave6GuardrailsAndMeteringIntegrationTest`) và user-test browser thật cho cả 4 luồng UAT #4–#6.
+1. DEV2 (`5bea377b-3036-4fb5-94e9-0e99b48c5218`) rà soát thêm phần `TASK-19b` (`21ee895`, đã PASS phần `TASK-19@c8cd26b` tại review `2e14f89`).
+2. Coordinator (`65251c69-3dfe-424e-b594-41455585e437`) tích hợp `TASK-19` + `TASK-19b` (`jobvibe_dev1_initialization@21ee895`) cùng `TASK-20` (`dev2_initialization_ready`), bật PostgreSQL/Docker stack để chạy Testcontainers `verify` (bao gồm `CorePackageAIntegrationTest`, `SecurityCoreUpgradeIntegrationTest`, `Wave6GuardrailsAndMeteringIntegrationTest`) và user-test browser thật cho cả 4 luồng UAT #4–#6.
