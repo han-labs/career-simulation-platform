@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, CheckCircle2, FileSearch, FileText, Info, MailPlus, ShieldCheck, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, FileSearch, FileText, Info, MailPlus, ShieldAlert, ShieldCheck, XCircle } from 'lucide-react'
 import { apiRequest } from '../../shared/api/httpClient.js'
 import { command } from '../../shared/api/coreApi.js'
 import { useI18n } from '../../shared/i18n/useI18n.js'
@@ -24,6 +24,10 @@ const RUBRIC_RATING_LABELS = {
 }
 
 const QUIZ_VERDICT_LABELS = {
+  CORRECT: 'Correct',
+  INCORRECT: 'Incorrect',
+  HR_REVIEW: 'HR Info',
+  INFO_ONLY: 'HR Info',
   ALIGNED: 'Aligned',
   NEEDS_VERIFY: 'Needs verification',
   MISALIGNED: 'Misaligned',
@@ -223,6 +227,14 @@ export default function EvidenceEvaluationDrawer({
         new Date(candidateRow.completedAt || candidateRow.appliedAt || candidateRow.enrolledAt),
       )
     : '—'
+  const integrityAlert = evaluation?.integrityAlert
+  const totalInt = Number(integrityAlert?.totalInterruptions) || 0
+  const maxInt = Number(integrityAlert?.maxInterruptions) || 3
+  const tabInt = Number(integrityAlert?.tabHiddenCount) || 0
+  const fsInt = Number(integrityAlert?.fullscreenExitCount) || 0
+  const attInt = Number(integrityAlert?.attemptNumber) || attemptNum || 1
+  const durInt = integrityAlert?.durationMinutes != null ? Number(integrityAlert.durationMinutes) : null
+  const showTopIntegrityBanner = Boolean(integrityAlert?.closedBook && (totalInt > 0 || integrityAlert?.flaggedHighRisk))
 
   return (
     <Dialog
@@ -278,6 +290,34 @@ export default function EvidenceEvaluationDrawer({
             </div>
           </div>
         </div>
+
+        {!loading && showTopIntegrityBanner && (
+          <div
+            role="alert"
+            className={`evidence-integrity-top-banner evidence-integrity-top-banner--${integrityAlert.flaggedHighRisk ? 'danger' : 'warning'}`}
+          >
+            {integrityAlert.flaggedHighRisk ? (
+              <ShieldAlert size={20} aria-hidden="true" />
+            ) : (
+              <AlertTriangle size={20} aria-hidden="true" />
+            )}
+            <div className="evidence-integrity-top-banner-body">
+              <strong>
+                {integrityAlert.flaggedHighRisk
+                  ? `${t('High-risk Closed-Book alert')}: ${totalInt} ${t('interruptions exceeded threshold')} (${t('max')} ${maxInt}) — ${t('review submission carefully in interview.')}`
+                  : `${t('Closed-Book integrity notice')}: ${totalInt} ${t('focus/screen interruption(s) recorded')} (${t('Tab/window')}: ${tabInt} · ${t('Fullscreen exit')}: ${fsInt}) · ${t('Attempt')} #${attInt}.`}
+              </strong>
+              {(integrityAlert.flaggedHighRisk || durInt != null) && (
+                <span className="evidence-integrity-top-banner-meta">
+                  {integrityAlert.flaggedHighRisk
+                    ? `${t('Tab/window')}: ${tabInt} · ${t('Fullscreen exit')}: ${fsInt} · ${t('Attempt')} #${attInt}`
+                    : ''}
+                  {durInt != null ? `${integrityAlert.flaggedHighRisk ? ' · ' : ''}${t('Duration')}: ${durInt} ${t('min')}` : ''}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
 
         {applicantNote && (
           <div className="evidence-applicant-note">
@@ -489,11 +529,15 @@ export default function EvidenceEvaluationDrawer({
             <div className="evidence-panel-head">
               <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
                 <h3>{t('3. Quick screening quiz')}</h3>
-                {evaluation?.quizSummary && evaluation.quizSummary.knowledgeTotal > 0 && (
-                  <span className="evidence-knowledge-badge">
-                    {t('Knowledge Check')}: {evaluation.quizSummary.knowledgePassed}/{evaluation.quizSummary.knowledgeTotal} {t('aligned')}
-                  </span>
-                )}
+                {evaluation?.quizSummary && evaluation.quizSummary.knowledgeTotal > 0 && (() => {
+                  const usesStrictKey = (evaluation.quizSummary.knowledgeNotes || [])
+                    .some(kn => ['CORRECT', 'INCORRECT'].includes(String(kn.verdict || '').toUpperCase()))
+                  return (
+                    <span className="evidence-knowledge-badge">
+                      {t('Knowledge Check')}: {evaluation.quizSummary.knowledgePassed}/{evaluation.quizSummary.knowledgeTotal} {t(usesStrictKey ? 'correct' : 'aligned')}
+                    </span>
+                  )
+                })()}
               </div>
               {onOpenWorkSample && candidateRow.hasExploreWork !== false && (
                 <Button type="button" variant="quiet" onClick={() => onOpenWorkSample(candidateRow)}>

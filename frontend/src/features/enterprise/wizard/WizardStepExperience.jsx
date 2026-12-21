@@ -588,6 +588,43 @@ export default function WizardStepExperience({
                     </div>
                   </button>
                 </div>
+                {!state.researchAllowed && (
+                  <div className="wizard-closed-book-policy" role="group" aria-label={t('Closed-Book policy')}>
+                    <div className="wizard-field">
+                      <label htmlFor="cb-time-limit">{t('Time limit (min)')}</label>
+                      <input
+                        id="cb-time-limit"
+                        type="number"
+                        min={5}
+                        max={240}
+                        value={state.closedBookTimeLimitMinutes ?? 45}
+                        onChange={e => onChange({ ...state, closedBookTimeLimitMinutes: e.target.value === '' ? '' : Number(e.target.value) })}
+                      />
+                    </div>
+                    <div className="wizard-field">
+                      <label htmlFor="cb-max-interruptions">{t('Max interruptions before alert')}</label>
+                      <input
+                        id="cb-max-interruptions"
+                        type="number"
+                        min={1}
+                        max={20}
+                        value={state.closedBookMaxInterruptions ?? 3}
+                        onChange={e => onChange({ ...state, closedBookMaxInterruptions: e.target.value === '' ? '' : Number(e.target.value) })}
+                      />
+                    </div>
+                    <div className="wizard-field">
+                      <label htmlFor="cb-max-attempts">{t('Max attempts')}</label>
+                      <input
+                        id="cb-max-attempts"
+                        type="number"
+                        min={1}
+                        max={5}
+                        value={state.closedBookMaxAttempts ?? 1}
+                        onChange={e => onChange({ ...state, closedBookMaxAttempts: e.target.value === '' ? '' : Number(e.target.value) })}
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="wizard-field">

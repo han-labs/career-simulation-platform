@@ -7,6 +7,9 @@
   box-shadow: 0 4px 14px rgb(13 36 68 / 5%);
   display: grid;
   gap: 14px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
 }
 
 .reco-section--dashboard {
@@ -588,5 +591,37 @@
   .reco-grid,
   .reco-skeleton-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 1080px) {
+  .reco-section--horizontal .reco-grid,
+  .reco-section--horizontal .reco-skeleton-grid {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    gap: 14px;
+    padding-bottom: 8px;
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 transparent;
+  }
+
+  .reco-section--horizontal .reco-grid::-webkit-scrollbar,
+  .reco-section--horizontal .reco-skeleton-grid::-webkit-scrollbar {
+    height: 6px;
+  }
+
+  .reco-section--horizontal .reco-grid::-webkit-scrollbar-thumb,
+  .reco-section--horizontal .reco-skeleton-grid::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 999px;
+  }
+
+  .reco-section--horizontal .reco-card,
+  .reco-section--horizontal .reco-skeleton-card {
+    flex: 0 0 min(290px, 82vw);
+    scroll-snap-align: start;
   }
 }

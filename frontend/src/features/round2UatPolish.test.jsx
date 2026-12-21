@@ -333,11 +333,13 @@ it('overhauls My Activity with unified 3-in-1 KPIs, Top-10 skills, compact invit
     </I18nProvider>,
   )
 
-  // Unified KPI + Top-10 deduplicated skills (Java x2 capped at 10 unique items)
+  // Top-10 deduplicated skills without ×N badge, NO 3-metric KPI card, and compact View submitted work button
   expect(await screen.findByText('Role Title 2')).toBeTruthy()
-  expect(container.querySelector('.activity-kpi-row')).toBeTruthy()
+  expect(container.querySelector('.activity-kpi-row')).toBeNull()
   expect(container.querySelectorAll('.activity-skill-chips li')).toHaveLength(10)
-  expect(screen.getByText('×2')).toBeTruthy()
+  expect(screen.getByText('Java')).toBeTruthy()
+  expect(screen.queryByText('×2')).toBeNull()
+  expect(container.querySelector('.activity-view-work-btn')).toBeTruthy()
 
   // Zero progress bars & 5-per-page merged experience pagination
   expect(container.querySelector('progress')).toBeNull()
