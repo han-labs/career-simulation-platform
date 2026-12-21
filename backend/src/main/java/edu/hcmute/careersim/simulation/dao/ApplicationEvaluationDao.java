@@ -737,7 +737,7 @@ public class ApplicationEvaluationDao {
                         SELECT COALESCE(e.attempt_number, 1) AS attempt_number,
                                COALESCE(e.started_at, e.enrolled_at) AS effective_started_at,
                                e.completed_at,
-                               COALESCE((to_jsonb(v)->>'research_allowed')::boolean, true) AS research_allowed,
+                               COALESCE(v.research_allowed, true) AS research_allowed,
                                COALESCE(v.estimated_minutes, 45) AS estimated_minutes,
                                COALESCE(v.provenance::text, '{}') AS provenance_json,
                                COALESCE(SUM(CASE WHEN sie.kind = 'TAB_HIDDEN' THEN 1 ELSE 0 END), 0) AS tab_hidden_count,
@@ -746,7 +746,7 @@ public class ApplicationEvaluationDao {
                         JOIN public.scenario_version v ON v.id = e.scenario_version_id
                         LEFT JOIN public.simulation_integrity_event sie ON sie.enrollment_id = e.id
                         WHERE e.id = ?
-                        GROUP BY e.id, e.attempt_number, e.started_at, e.enrolled_at, e.completed_at,
+                        GROUP BY e.id, v.id, e.attempt_number, e.started_at, e.enrolled_at, e.completed_at,
                                  v.research_allowed, v.estimated_minutes, v.provenance::text
                         """,
                         (rs, n) -> {

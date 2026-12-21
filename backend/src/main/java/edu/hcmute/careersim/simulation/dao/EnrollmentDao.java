@@ -1115,7 +1115,7 @@ public class EnrollmentDao {
                 FROM public.submitted_deliverable sd
                 LEFT JOIN public.task_deliverable_definition d ON d.id = sd.definition_id
                 WHERE sd.submission_id = ANY(?::bigint[])
-                ORDER BY sd.id ASC
+                ORDER BY sd.submission_id ASC, sd.definition_id ASC
                 """,
                 r -> {
                     long subId = r.getLong("submission_id");
