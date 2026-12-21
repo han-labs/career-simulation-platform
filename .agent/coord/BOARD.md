@@ -327,3 +327,31 @@
    - Additive optional field on `JobiVoiceController.Availability`: `reason` (`null` | `"NOT_CONFIGURED"` | `"REGION_DISABLED"`).
 5. **Historical Quiz Results (`GET /v2/assessment-attempts/{id}/result`):**
    - Confirmed accessible for ANY owned historical submitted attempt (not just latest) to power interactive Quiz History viewing.
+
+
+---
+
+## Wave 8 Round 3 — Versatile Jobi Agent, Trustworthy Rubric/Quiz Grading, Server-Anchored Closed-Book & Unified Employer Responses (0 DB Migrations, `V1–V55` Frozen)
+
+- **Tasks:**
+  - `TASK-19` (DEV1 — `backend/**`): `.agent/coord/tasks/TASK-19-backend-round3-agent-integrity-grading.md`
+  - `TASK-20` (DEV2 — `frontend/**`): `.agent/coord/tasks/TASK-20-frontend-round3-ux-closedbook-quiz.md`
+
+### Locked Shared API Contracts (Wave 8 Round 3 — Strictly Additive, Backward-Compatible)
+
+1. **Unified Employer Responses (`GET /v2/me/recruitment/invitations` & `/v2/student/invitations`):**
+   - Returns ALL employer responses: legacy `recruitment_invitation` + `candidate_notification` (`APPLICATION_INVITE`, `APPLICATION_REJECT`, `APPLICATION_FEEDBACK`) + HR evaluations with sent feedback.
+   - `responseStatus`: `"INVITED"` | `"NOT_SUITABLE"` | `"FEEDBACK"` | `"PENDING"` | `"ACCEPTED"` | `"DECLINED"`.
+2. **Closed-Book Policy (`ScenarioContracts.ClosedBookPolicy` stored in `scenario_version.provenance` JSONB — 0 migration):**
+   - `ClosedBookPolicy { Integer timeLimitMinutes, Integer maxInterruptions, Integer maxAttempts }` (defaults when `researchAllowed == false`: `45`, `3`, `1`).
+   - Additive fields on `ScenarioContracts.Enrollment`: `Instant deadlineAt`, `ClosedBookPolicy closedBookPolicy`, `int interruptionCount`.
+   - Additive field on `ScenarioContracts.Metadata` (authoring + read): `ClosedBookPolicy closedBookPolicy`.
+3. **HR Evaluation Top Integrity Alert (`ApplicationEvaluationContracts.ApplicationEvaluation`):**
+   - Additive record `IntegrityAlertSummary(boolean closedBook, int totalInterruptions, int tabHiddenCount, int fullscreenExitCount, int maxInterruptions, int attemptNumber, Integer durationMinutes, boolean flaggedHighRisk)` as field `integrityAlert`.
+4. **Screening Quiz Optional Answer Key (`quiz_json` JSONB — 0 migration):**
+   - Optional `correctOption` (`String`, nullable) persisted in `quiz_json` (HR authoring + evaluation ONLY; NEVER returned to students during attempt).
+   - `QuizKnowledgeItem.verdict`: `"CORRECT"` | `"INCORRECT"` | `"HR_REVIEW"` (removes false `ALIGNED` on >=10 char options).
+5. **Jobi Versatile Tools & Coreference (`StudentEvidenceTools` & `StudentAgentServiceImpl`):**
+   - `simulation.explore` accepts optional `company` filter, returns `jobDescription` (bounded ~1,600 chars) + salary/deadline, and applies typo-tolerant fuzzy + catalog-directory fallback on empty search.
+   - `simulation.myEvidence` (`APPLICATIONS`) includes sanitized `feedbackText` (<=400 chars when sent).
+   - `StudentAgentServiceImpl` passes `recentDiscussedEntitiesNotVerifiedEvidence` (`recentJobs`, `recentCompanies`) from recent session turns for natural follow-up resolution.
