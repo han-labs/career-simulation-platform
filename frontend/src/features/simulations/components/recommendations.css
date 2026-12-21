@@ -137,6 +137,24 @@
   gap: 10px;
 }
 
+.reco-section--compact-vertical .reco-grid {
+  max-height: 320px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+.reco-section--compact-vertical .reco-grid::-webkit-scrollbar {
+  width: 5px;
+}
+
+.reco-section--compact-vertical .reco-grid::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+}
+
 .reco-section--compact-vertical .reco-card {
   padding: 13px 14px;
   gap: 8px;

@@ -199,7 +199,7 @@ it.each(['STUDENT','ADMIN','ENTERPRISE',null])('renders the global Agent launche
   if(path==='/v2/me/notifications')return { items: [], unreadCount: 0 }
   throw new Error('Unexpected route')
  });page('/');await waitFor(()=>expect(apiRequest.mock.calls.some(([p])=>p==='/v2/me')).toBe(true))
- if(role==='STUDENT'){const launcher=await screen.findByRole('button',{name:'Career Agent'});expect(launcher.textContent).toBe('');expect(launcher.querySelectorAll('svg')).toHaveLength(2)}
+ if(role==='STUDENT'){const launcher=await screen.findByRole('button',{name:'Career Agent'});expect(launcher.textContent).toBe('');expect(launcher.querySelectorAll('svg.jobi-mascot')).toHaveLength(1)}
  else expect(screen.queryByRole('button',{name:'Career Agent'})).toBeNull()
 })
 it('safely hides the launcher when no published Agent is active',async()=>{

@@ -415,7 +415,7 @@ it('opens SubmissionSummaryModal from Candidate Activity tab View submitted work
     return {}
   })
   view('/dashboard?tab=activity', 'en', 'STUDENT')
-  const viewBtn = await screen.findByRole('button', { name: 'View submitted work' })
+  const viewBtn = await screen.findByRole('button', { name: 'Submitted work' })
   fireEvent.click(viewBtn)
   const dialog = await screen.findByRole('dialog', { name: 'Submitted work summary' })
   expect(await within(dialog).findByText('CV application recorded for employer review.')).toBeTruthy()
