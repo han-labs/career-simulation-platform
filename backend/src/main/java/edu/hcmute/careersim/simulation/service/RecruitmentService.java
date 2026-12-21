@@ -197,32 +197,15 @@ public class RecruitmentService {
     public Inbox inbox(long student, String rawBefore) {
         ActorAccess.requireRole(actors.requireId(student), "STUDENT");
         List<RecruitmentDao.UnifiedInviteItem> legacy = dao.legacyInboxItems(student);
-        List<RecruitmentDao.UnifiedInviteItem> appInvites = dao.applicationInviteInbox(student);
+        List<RecruitmentDao.UnifiedInviteItem> appNotifs = dao.applicationInviteInbox(student);
+        List<RecruitmentDao.UnifiedInviteItem> evalFeedbacks = dao.evaluationFeedbackInbox(student);
 
-        Set<Long> seenEnrollments = new HashSet<>();
+        Set<String> seenEnrollments = new HashSet<>();
         Set<String> seenCompanyJobs = new HashSet<>();
         List<RecruitmentDao.UnifiedInviteItem> merged = new ArrayList<>();
-        for (var entry : legacy) {
-            merged.add(entry);
-            if (entry.enrollmentId() != null) {
-                seenEnrollments.add(entry.enrollmentId());
-            }
-            seenCompanyJobs.add(inviteKey(entry.item().enterprise(), entry.item().programTitle()));
-        }
-        for (var entry : appInvites) {
-            if (entry.enrollmentId() != null) {
-                if (!seenEnrollments.add(entry.enrollmentId())) {
-                    continue;
-                }
-            } else {
-                String fallbackKey =
-                        inviteKey(entry.item().enterprise(), entry.item().programTitle());
-                if (!seenCompanyJobs.add(fallbackKey)) {
-                    continue;
-                }
-            }
-            merged.add(entry);
-        }
+        appendInboxEntries(legacy, seenEnrollments, seenCompanyJobs, merged);
+        appendInboxEntries(appNotifs, seenEnrollments, seenCompanyJobs, merged);
+        appendInboxEntries(evalFeedbacks, seenEnrollments, seenCompanyJobs, merged);
 
         merged.sort(
                 Comparator.comparing(
@@ -264,6 +247,42 @@ public class RecruitmentService {
         return new Inbox(List.copyOf(page), nextCursor);
     }
 
+    private static void appendInboxEntries(
+            List<RecruitmentDao.UnifiedInviteItem> entries,
+            Set<String> seenEnrollments,
+            Set<String> seenCompanyJobs,
+            List<RecruitmentDao.UnifiedInviteItem> merged) {
+        if (entries == null || entries.isEmpty()) {
+            return;
+        }
+        for (var entry : entries) {
+            String bucket = responseBucket(entry.item().responseStatus());
+            if (entry.enrollmentId() != null) {
+                if (!seenEnrollments.add(entry.enrollmentId() + ":" + bucket)) {
+                    continue;
+                }
+            } else {
+                String fallbackKey =
+                        inviteKey(entry.item().enterprise(), entry.item().programTitle())
+                                + ":"
+                                + bucket;
+                if (!seenCompanyJobs.add(fallbackKey)) {
+                    continue;
+                }
+            }
+            merged.add(entry);
+        }
+    }
+
+    private static String responseBucket(String responseStatus) {
+        String normalized =
+                responseStatus == null ? "" : responseStatus.strip().toUpperCase(Locale.ROOT);
+        return switch (normalized) {
+            case "PENDING", "ACCEPTED", "DECLINED", "INVITED" -> "INVITATION";
+            default -> normalized;
+        };
+    }
+
     private static String inviteKey(String enterprise, String jobTitle) {
         String e = enterprise == null ? "" : enterprise.strip().toLowerCase(Locale.ROOT);
         String j = jobTitle == null ? "" : jobTitle.strip().toLowerCase(Locale.ROOT);
@@ -272,10 +291,20 @@ public class RecruitmentService {
 
     @Transactional
     public Received respond(long student, String rawId, String response) {
-        if (rawId != null && rawId.strip().startsWith("app-invite-")) {
-            ActorAccess.requireRole(actors.lock(student), "STUDENT");
-            CoreValues.invalid(
-                    "This interview invitation must be answered directly via email or company contact.");
+        if (rawId != null) {
+            String trimmed = rawId.strip();
+            if (trimmed.startsWith("app-invite-")) {
+                ActorAccess.requireRole(actors.lock(student), "STUDENT");
+                CoreValues.invalid(
+                        "This interview invitation must be answered directly via email or company contact.");
+            }
+            if (trimmed.startsWith("app-reject-")
+                    || trimmed.startsWith("app-feedback-")
+                    || trimmed.startsWith("eval-feedback-")) {
+                ActorAccess.requireRole(actors.lock(student), "STUDENT");
+                CoreValues.invalid(
+                        "This employer response is read-only and cannot be accepted or declined.");
+            }
         }
         return respond(student, CoreValues.id(rawId), response);
     }

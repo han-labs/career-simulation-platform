@@ -313,7 +313,12 @@ public class ApplicationEvaluationAiAdapter {
                                 + secondaryScore * 0.15
                                 + roleScore * 0.20
                                 + depthScore * 0.15;
-        if (depthScore <= 15 && !requiredSkills.isEmpty()) {
+        if (!requiredSkills.isEmpty()
+                && matched.isEmpty()
+                && partial.isEmpty()
+                && secondaryMatched.isEmpty()) {
+            weighted = isNonAnswerOrLowEffort(cvClean, targetRole) ? 0.0 : Math.min(weighted, 15.0);
+        } else if (depthScore <= 15 && !requiredSkills.isEmpty()) {
             weighted = Math.min(weighted, 82.0);
         }
         int overallScore = Math.max(0, Math.min(100, (int) Math.round(weighted)));
@@ -486,6 +491,7 @@ public class ApplicationEvaluationAiAdapter {
                     You are an objective, anti-bias technical recruitment evaluator.
                     Synthesize three pillars against the JD & Rubric: (1) Weighted 4-factor CV vs JD match, (2) Practical Job Explore deliverables scored strictly per rubric criterion, and (3) HR Screening Quiz split into logistics quick facts vs knowledge checks.
                     Do NOT make a hiring decision; provide evidence-grounded signals only.
+                    CRITICAL RUBRIC RULE: Grade ONLY the candidate's actual written/submitted deliverable body — NEVER award points or quote keywords from task titles, prompt instructions, or boilerplate headers. If the candidate submits blank, placeholder, filler, refusal, or low-effort text (such as "i dont know", "idk", "không biết", "n/a", "test", or repeats the prompt), score strictly 0 or 1 out of 10 with rating "MISSING" and quote the literal filler honestly.
                     Return ONLY a valid JSON object matching this schema:
                     {
                       "cvMatchPercent": 78,
@@ -523,7 +529,7 @@ public class ApplicationEvaluationAiAdapter {
                         "quickFacts": [{"label": "Availability", "value": "Immediately"}],
                         "knowledgeTotal": 1,
                         "knowledgePassed": 1,
-                        "knowledgeNotes": [{"question": "question text", "selectedAnswer": "answer", "verdict": "ALIGNED | NEEDS_VERIFY | MISALIGNED", "note": "brief reasoning note"}],
+                        "knowledgeNotes": [{"question": "question text", "selectedAnswer": "answer", "verdict": "CORRECT | INCORRECT | HR_REVIEW", "note": "brief reasoning note"}],
                         "summary": "1 sentence quiz summary"
                       },
                       "quizTakeaway": "Brief summary of Screening Quiz responses or note if absent.",
@@ -672,13 +678,25 @@ public class ApplicationEvaluationAiAdapter {
             List<RubricAssessmentItem> rubricItems =
                     parseAiRubricItems(
                             parsed.path("rubricAssessment"), detBaseline.rubricAssessment());
+            boolean enforceNonAnswerCeiling =
+                    !"CV_ONLY".equals(experienceMode)
+                            && hasWorkEvidenceInputs(originalWorkSample, workSampleText)
+                            && areAllDeliverablesNonAnswers(originalWorkSample, workSampleText);
+            if (enforceNonAnswerCeiling) {
+                rubricItems =
+                        applyNonAnswerCeiling(
+                                rubricItems,
+                                detBaseline.rubricAssessment(),
+                                originalWorkSample,
+                                workSampleText);
+            }
             Integer rubricWeightedScore = computeWeightedRubricScore(rubricItems);
             if (rubricWeightedScore == null) {
                 rubricWeightedScore = detBaseline.rubricWeightedScore();
             }
 
             String workExecutiveSummary = parsed.path("workExecutiveSummary").asText("").strip();
-            if (workExecutiveSummary.isBlank()) {
+            if (workExecutiveSummary.isBlank() || enforceNonAnswerCeiling) {
                 workExecutiveSummary = detBaseline.workExecutiveSummary();
             }
 
@@ -686,15 +704,24 @@ public class ApplicationEvaluationAiAdapter {
                     parseAiQuizSummary(parsed.path("quizSummary"), detBaseline.quizSummary());
 
             String workTakeaway = parsed.path("workTakeaway").asText("").strip();
-            if (workTakeaway.isBlank()) workTakeaway = detBaseline.workTakeaway();
+            if (workTakeaway.isBlank() || enforceNonAnswerCeiling) {
+                workTakeaway = detBaseline.workTakeaway();
+            }
             String quizTakeaway = parsed.path("quizTakeaway").asText("").strip();
-            if (quizTakeaway.isBlank()) quizTakeaway = detBaseline.quizTakeaway();
+            if (quizTakeaway.isBlank()
+                    || (detBaseline.quizSummary() != null
+                            && !detBaseline.quizSummary().knowledgeNotes().isEmpty())) {
+                quizTakeaway = detBaseline.quizTakeaway();
+            }
             List<String> objSummary = stringList(parsed.path("objectiveWorkSummary"));
             if (objSummary.isEmpty()) objSummary = detBaseline.objectiveWorkSummary();
             List<String> probes = stringList(parsed.path("suggestedInterviewQuestions"));
             if (probes.isEmpty()) probes = detBaseline.suggestedInterviewQuestions();
 
             String fitSignal = normalizeFitSignal(parsed.path("fitSignal").asText(""), match);
+            if (enforceNonAnswerCeiling) {
+                fitSignal = "NEEDS_REVIEW";
+            }
             String fitSummary = parsed.path("fitSummary").asText("").strip();
             if (fitSummary.isBlank()) {
                 fitSummary =
@@ -923,12 +950,16 @@ public class ApplicationEvaluationAiAdapter {
             boolean hasCv,
             String cvFileName) {
         String cvOnlyNorm = normalizeForMatch(cvEvidenceText);
+        String candidateWorkOnly = extractCandidateBodyOnly(originalWorkSample, workSampleText);
         CvMatchDetails cvDetails;
         if (!cvOnlyNorm.isBlank()) {
             cvDetails = computeCvMatchDetails(targetRole, jdSkills, jobDescription, cvEvidenceText);
-        } else if (!hasCv && workSampleText != null && !workSampleText.isBlank()) {
+        } else if (!hasCv
+                && candidateWorkOnly != null
+                && !candidateWorkOnly.isBlank()
+                && !areAllDeliverablesNonAnswers(originalWorkSample, workSampleText)) {
             CvMatchDetails workDerived =
-                    computeCvMatchDetails(targetRole, jdSkills, jobDescription, workSampleText);
+                    computeCvMatchDetails(targetRole, jdSkills, jobDescription, candidateWorkOnly);
             cvDetails =
                     new CvMatchDetails(
                             workDerived.overallScore(),
@@ -1006,11 +1037,17 @@ public class ApplicationEvaluationAiAdapter {
 
         int effMatch = cvMatchPercent == null ? 0 : cvMatchPercent;
         int effWork = rubricWeightedScore == null ? 0 : rubricWeightedScore;
+        boolean allWorkNonAnswers =
+                !"CV_ONLY".equals(experienceMode)
+                        && hasWorkEvidenceInputs(originalWorkSample, workSampleText)
+                        && areAllDeliverablesNonAnswers(originalWorkSample, workSampleText);
         String fitSignal = "NEEDS_REVIEW";
-        if ((effMatch >= 65 || effWork >= 75)
+        if (!allWorkNonAnswers
+                && (effMatch >= 65 || effWork >= 75)
                 && (practicalTaskCount > 0 || "CV_ONLY".equals(experienceMode))) {
             fitSignal = "HIGH_FIT";
-        } else if (effMatch >= 40 || effWork >= 50 || practicalTaskCount > 0) {
+        } else if (!allWorkNonAnswers
+                && (effMatch >= 40 || effWork >= 50 || practicalTaskCount > 0)) {
             fitSignal = "MODERATE_FIT";
         }
 
@@ -1343,6 +1380,9 @@ public class ApplicationEvaluationAiAdapter {
         return lines;
     }
 
+    private record CandidateDeliverable(
+            String taskTitle, String rawBody, boolean artifactPresent, boolean substantive) {}
+
     private List<RubricAssessmentItem> evaluateRubricCriteria(
             String rubricJson,
             List<SubmittedTaskEvidence> originalWorkSample,
@@ -1354,53 +1394,42 @@ public class ApplicationEvaluationAiAdapter {
             JsonNode arr = objectMapper.readTree(rubricJson);
             if (!arr.isArray() || arr.isEmpty()) return List.of();
 
+            List<CandidateDeliverable> deliverables =
+                    collectCandidateDeliverables(originalWorkSample, workSampleText);
+            boolean hasAnyCandidateText =
+                    deliverables.stream()
+                            .anyMatch(d -> !d.rawBody().isBlank() || d.artifactPresent());
+            boolean allNonAnswers =
+                    !hasAnyCandidateText
+                            || deliverables.stream().noneMatch(CandidateDeliverable::substantive);
+            String firstRawNonAnswer =
+                    deliverables.stream()
+                            .map(CandidateDeliverable::rawBody)
+                            .filter(s -> !s.isBlank())
+                            .findFirst()
+                            .orElse("");
+
             record CandidateSentence(String taskTitle, String text, String norm, int index) {}
             List<CandidateSentence> pool = new ArrayList<>();
-            if (originalWorkSample != null && !originalWorkSample.isEmpty()) {
-                for (SubmittedTaskEvidence task : originalWorkSample) {
-                    if (task.deliverables() == null) continue;
-                    for (DeliverableEvidence del : task.deliverables()) {
-                        String text = nonNull(del.contentText());
-                        if (text.isBlank()
-                                && del.contentUrl() != null
-                                && !del.contentUrl().isBlank()) {
-                            text =
-                                    "Submitted artifact link ("
-                                            + del.definitionName()
-                                            + "): "
-                                            + del.contentUrl();
-                        } else if (text.isBlank()
-                                && del.fileName() != null
-                                && !del.fileName().isBlank()) {
-                            text =
-                                    "Submitted file ("
-                                            + del.definitionName()
-                                            + "): "
-                                            + del.fileName();
-                        }
-                        for (String sent : splitWorkSentences(text)) {
-                            pool.add(
-                                    new CandidateSentence(
-                                            task.taskTitle(),
-                                            sent,
-                                            normalizeForMatch(sent),
-                                            pool.size()));
-                        }
+            if (!allNonAnswers) {
+                for (CandidateDeliverable del : deliverables) {
+                    if (!del.substantive()) continue;
+                    List<String> sents = splitWorkSentences(del.rawBody());
+                    if (sents.isEmpty() && !del.rawBody().isBlank()) {
+                        sents = List.of(del.rawBody());
+                    }
+                    for (String sent : sents) {
+                        if (isNonAnswerOrLowEffort(sent, del.taskTitle())) continue;
+                        pool.add(
+                                new CandidateSentence(
+                                        del.taskTitle(),
+                                        sent,
+                                        normalizeForMatch(sent),
+                                        pool.size()));
                     }
                 }
             }
-            if (pool.isEmpty() && workSampleText != null && !workSampleText.isBlank()) {
-                for (String sent : splitWorkSentences(stripPii(workSampleText))) {
-                    pool.add(
-                            new CandidateSentence(
-                                    "Practical Submission",
-                                    sent,
-                                    normalizeForMatch(sent),
-                                    pool.size()));
-                }
-            }
 
-            boolean hasWork = !pool.isEmpty();
             Set<Integer> usedSentenceIndices = new HashSet<>();
             List<RubricAssessmentItem> items = new ArrayList<>();
 
@@ -1410,7 +1439,7 @@ public class ApplicationEvaluationAiAdapter {
                 String desc = n.path("description").asText("");
                 List<String> keywords = extractCriterionKeywords(title, desc);
 
-                if (!hasWork) {
+                if (!hasAnyCandidateText) {
                     items.add(
                             new RubricAssessmentItem(
                                     title,
@@ -1423,6 +1452,21 @@ public class ApplicationEvaluationAiAdapter {
                                     0,
                                     "MISSING",
                                     "No practical deliverable text was submitted for evaluation."));
+                    continue;
+                }
+
+                if (allNonAnswers || pool.isEmpty()) {
+                    int lowScore = firstRawNonAnswer.isBlank() ? 0 : 1;
+                    items.add(
+                            new RubricAssessmentItem(
+                                    title,
+                                    weight,
+                                    "Missing",
+                                    truncateAtWordBoundary(firstRawNonAnswer, 220),
+                                    "Candidate submitted a placeholder/non-answer response; probe fundamentals thoroughly or treat as incomplete.",
+                                    lowScore,
+                                    "MISSING",
+                                    "No substantive technical evidence provided in candidate response."));
                     continue;
                 }
 
@@ -1791,53 +1835,22 @@ public class ApplicationEvaluationAiAdapter {
             for (QuizQuestionAnswer q : section.questions()) {
                 String questionText = nonNull(q.questionText()).strip();
                 String answer = nonNull(q.selectedAnswer()).strip();
+                String correctOption = nonNull(q.correctOption()).strip();
                 if (questionText.isBlank()) continue;
 
-                if (isLogisticsOrOpenQuestion(questionText, q.options(), domainNorm)) {
-                    quickFacts.add(
-                            new QuizQuickFact(
-                                    extractQuickFactLabel(questionText),
-                                    answer.isBlank()
-                                            ? "No response"
-                                            : truncateAtWordBoundary(answer, 140)));
-                } else {
-                    String qNorm = normalizeForMatch(questionText);
-                    String ansNorm = normalizeForMatch(answer);
+                if (!correctOption.isBlank()) {
                     String verdict;
                     String note;
-                    if (ansNorm.isBlank()) {
-                        verdict = "MISALIGNED";
-                        note = "Candidate left technical screening question blank.";
-                    } else if (ansNorm.contains("skip validation")
-                            || ansNorm.contains("ignore")
-                            || ansNorm.contains("disable")
-                            || ansNorm.contains("don't know")
-                            || ansNorm.contains("dont know")
-                            || ansNorm.contains("no idea")) {
-                        verdict = "MISALIGNED";
-                        note =
-                                "Response conflicts with safe engineering practice or indicates a gap.";
+                    if (answer.isBlank()) {
+                        verdict = "INCORRECT";
+                        note = "Candidate left knowledge check blank (answer key mismatch).";
+                    } else if (matchesQuizAnswerKey(answer, correctOption)) {
+                        verdict = "CORRECT";
+                        knowledgePassed++;
+                        note = "Matches configured answer key deterministically.";
                     } else {
-                        int conceptHits = 0;
-                        for (String skill : COMMON_IT_SKILLS) {
-                            String sn = normalizeForMatch(skill);
-                            if ((domainNorm.contains(sn) || qNorm.contains(sn))
-                                    && containsSkillKeyword(ansNorm, skill)) {
-                                conceptHits++;
-                            }
-                        }
-                        if (conceptHits >= 1
-                                || ansNorm.length() >= 28
-                                || (q.options() != null
-                                        && q.options().size() >= 2
-                                        && ansNorm.length() >= 10)) {
-                            verdict = "ALIGNED";
-                            knowledgePassed++;
-                            note = "Response aligns with expected technical domain concepts.";
-                        } else {
-                            verdict = "NEEDS_VERIFY";
-                            note = "Short response; probe engineering trade-offs in interview.";
-                        }
+                        verdict = "INCORRECT";
+                        note = "Selected response does not match configured answer key.";
                     }
                     knowledgeNotes.add(
                             new QuizKnowledgeItem(
@@ -1845,10 +1858,32 @@ public class ApplicationEvaluationAiAdapter {
                                     answer.isBlank() ? "No response" : answer,
                                     verdict,
                                     note));
+                } else if (isLogisticsOrOpenQuestion(questionText, q.options(), domainNorm)) {
+                    quickFacts.add(
+                            new QuizQuickFact(
+                                    extractQuickFactLabel(questionText),
+                                    answer.isBlank()
+                                            ? "No response"
+                                            : truncateAtWordBoundary(answer, 140)));
+                } else {
+                    knowledgeNotes.add(
+                            new QuizKnowledgeItem(
+                                    questionText,
+                                    answer.isBlank() ? "No response" : answer,
+                                    "HR_REVIEW",
+                                    "No answer key set — informational response for HR review"));
                 }
             }
         }
-        int knowledgeTotal = knowledgeNotes.size();
+        int keyedTotal =
+                (int)
+                        knowledgeNotes.stream()
+                                .filter(
+                                        k ->
+                                                "CORRECT".equals(k.verdict())
+                                                        || "INCORRECT".equals(k.verdict()))
+                                .count();
+        int knowledgeTotal = keyedTotal;
         String summary =
                 "Captured "
                         + quickFacts.size()
@@ -1858,8 +1893,12 @@ public class ApplicationEvaluationAiAdapter {
                                         + knowledgePassed
                                         + "/"
                                         + knowledgeTotal
-                                        + " aligned knowledge check(s)."
-                                : " (logistics/open screening only).");
+                                        + " graded knowledge check(s)."
+                                : !knowledgeNotes.isEmpty()
+                                        ? " and "
+                                                + knowledgeNotes.size()
+                                                + " informational response(s) for HR review."
+                                        : " (logistics/open screening only).");
         return new QuizEvaluationSummary(
                 List.copyOf(quickFacts),
                 knowledgeTotal,
@@ -2042,6 +2081,11 @@ public class ApplicationEvaluationAiAdapter {
 
     private QuizEvaluationSummary parseAiQuizSummary(
             JsonNode node, QuizEvaluationSummary fallback) {
+        if (fallback != null
+                && (!fallback.knowledgeNotes().isEmpty() || !fallback.quickFacts().isEmpty())) {
+            // Deterministic answer-key grading & quick-fact classification stay authoritative.
+            return fallback;
+        }
         if (node == null || !node.isObject() || !node.has("summary")) {
             return fallback;
         }
@@ -2433,6 +2477,284 @@ public class ApplicationEvaluationAiAdapter {
             }
         }
         return sb.toString();
+    }
+
+    public boolean hasStaleNonAnswerInflation(
+            ApplicationEvaluation cached,
+            List<SubmittedTaskEvidence> originalWorkSample,
+            String workSampleText) {
+        if (cached == null
+                || cached.rubricAssessment() == null
+                || cached.rubricAssessment().isEmpty()
+                || !hasWorkEvidenceInputs(originalWorkSample, workSampleText)
+                || !areAllDeliverablesNonAnswers(originalWorkSample, workSampleText)) {
+            return false;
+        }
+        return cached.rubricAssessment().stream()
+                .anyMatch(
+                        item ->
+                                (item.scoreOutOf10() != null && item.scoreOutOf10() > 2)
+                                        || "STRONG".equalsIgnoreCase(item.rating())
+                                        || "ADEQUATE".equalsIgnoreCase(item.rating()));
+    }
+
+    public boolean hasStaleQuizVerdicts(
+            ApplicationEvaluation cached, List<QuizAnswerEvidence> quizAnswers) {
+        if (cached == null
+                || cached.quizSummary() == null
+                || cached.quizSummary().knowledgeNotes() == null
+                || quizAnswers == null
+                || quizAnswers.isEmpty()) {
+            return false;
+        }
+        return cached.quizSummary().knowledgeNotes().stream()
+                .anyMatch(
+                        note ->
+                                "ALIGNED".equalsIgnoreCase(note.verdict())
+                                        || "MISALIGNED".equalsIgnoreCase(note.verdict())
+                                        || "NEEDS_VERIFY".equalsIgnoreCase(note.verdict()));
+    }
+
+    private static boolean hasWorkEvidenceInputs(
+            List<SubmittedTaskEvidence> originalWorkSample, String workSampleText) {
+        return (originalWorkSample != null && !originalWorkSample.isEmpty())
+                || (workSampleText != null && !workSampleText.isBlank());
+    }
+
+    private static boolean areAllDeliverablesNonAnswers(
+            List<SubmittedTaskEvidence> originalWorkSample, String workSampleText) {
+        List<CandidateDeliverable> deliverables =
+                collectCandidateDeliverables(originalWorkSample, workSampleText);
+        if (deliverables.isEmpty()) {
+            return true;
+        }
+        return deliverables.stream().noneMatch(CandidateDeliverable::substantive);
+    }
+
+    private static String extractCandidateBodyOnly(
+            List<SubmittedTaskEvidence> originalWorkSample, String workSampleText) {
+        List<CandidateDeliverable> deliverables =
+                collectCandidateDeliverables(originalWorkSample, workSampleText);
+        return deliverables.stream()
+                .filter(CandidateDeliverable::substantive)
+                .map(CandidateDeliverable::rawBody)
+                .filter(s -> !s.isBlank())
+                .collect(java.util.stream.Collectors.joining("\n"));
+    }
+
+    private static List<CandidateDeliverable> collectCandidateDeliverables(
+            List<SubmittedTaskEvidence> originalWorkSample, String workSampleText) {
+        List<CandidateDeliverable> deliverables = new ArrayList<>();
+        if (originalWorkSample != null && !originalWorkSample.isEmpty()) {
+            for (SubmittedTaskEvidence task : originalWorkSample) {
+                if (task.deliverables() == null) continue;
+                for (DeliverableEvidence del : task.deliverables()) {
+                    String body = stripPii(nonNull(del.contentText())).strip();
+                    boolean hasUrl = del.contentUrl() != null && !del.contentUrl().isBlank();
+                    boolean hasFile = del.fileName() != null && !del.fileName().isBlank();
+                    if (!body.isBlank()) {
+                        boolean nonAnswer = isNonAnswerOrLowEffort(body, task.taskTitle());
+                        deliverables.add(
+                                new CandidateDeliverable(
+                                        task.taskTitle(), body, hasUrl || hasFile, !nonAnswer));
+                    } else if (hasUrl) {
+                        String url = del.contentUrl().strip();
+                        deliverables.add(
+                                new CandidateDeliverable(task.taskTitle(), url, true, true));
+                    } else if (hasFile) {
+                        String fname = del.fileName().strip();
+                        deliverables.add(
+                                new CandidateDeliverable(task.taskTitle(), fname, true, true));
+                    } else {
+                        deliverables.add(
+                                new CandidateDeliverable(task.taskTitle(), "", false, false));
+                    }
+                }
+            }
+            return deliverables;
+        }
+        if (workSampleText != null && !workSampleText.isBlank()) {
+            String body = extractBodyOnlyFromPlainSample(stripPii(workSampleText));
+            deliverables.add(
+                    new CandidateDeliverable(
+                            "Practical Submission",
+                            body,
+                            false,
+                            !isNonAnswerOrLowEffort(body, null)));
+        }
+        return deliverables;
+    }
+
+    private static String extractBodyOnlyFromPlainSample(String workSample) {
+        if (workSample == null || workSample.isBlank()) {
+            return "";
+        }
+        String trimmed = workSample.strip();
+        int colon = trimmed.indexOf(':');
+        if (colon > 0 && colon < 90) {
+            String prefix = trimmed.substring(0, colon).strip();
+            String remainder = trimmed.substring(colon + 1).strip();
+            if (!remainder.isBlank()
+                    && (prefix.startsWith("Task")
+                            || prefix.contains("(")
+                            || remainder.length() <= 60)) {
+                return remainder;
+            }
+        }
+        return trimmed;
+    }
+
+    static boolean isNonAnswerOrLowEffort(String rawBody, String taskTitleOrPrompt) {
+        if (rawBody == null || rawBody.isBlank()) {
+            return true;
+        }
+        String clean = stripPii(rawBody).strip();
+        if (clean.isBlank()) {
+            return true;
+        }
+        String folded = foldVietnameseForQuiz(clean).replaceAll("\\s+", " ").strip();
+        String strippedEdges =
+                folded.replaceAll("^[^\\p{Alnum}]+|[^\\p{Alnum}]+$", "")
+                        .replaceAll("[^\\p{Alnum}'\\s-]+", " ")
+                        .replaceAll("\\s+", " ")
+                        .strip();
+        if (strippedEdges.isEmpty()) {
+            return true;
+        }
+        String collapsedQuotes = strippedEdges.replace("'", "");
+        Set<String> fillerPhrases =
+                Set.of(
+                        "i dont know",
+                        "dont know",
+                        "idk",
+                        "no idea",
+                        "not sure",
+                        "na",
+                        "n a",
+                        "none",
+                        "nothing",
+                        "null",
+                        "empty",
+                        "skip",
+                        "skipped",
+                        "pass",
+                        "tbd",
+                        "todo",
+                        "test",
+                        "testing",
+                        "asdf",
+                        "qwerty",
+                        "khong biet",
+                        "chua biet",
+                        "em khong biet",
+                        "minh khong biet",
+                        "toi khong biet",
+                        "ko biet",
+                        "k biet",
+                        "k bit",
+                        "bo qua",
+                        "bo trong",
+                        "khong ro",
+                        "chua lam",
+                        "chua ro");
+        if (fillerPhrases.contains(collapsedQuotes) || fillerPhrases.contains(strippedEdges)) {
+            return true;
+        }
+        String alphaNumericOnly = collapsedQuotes.replaceAll("[^\\p{Alnum}]", "");
+        if (alphaNumericOnly.length() < 20) {
+            return true;
+        }
+        List<String> words =
+                Arrays.stream(collapsedQuotes.split("\\s+")).filter(w -> w.length() >= 2).toList();
+        if (words.size() >= 2 && new HashSet<>(words).size() == 1) {
+            return true;
+        }
+        if (taskTitleOrPrompt != null && !taskTitleOrPrompt.isBlank()) {
+            Set<String> promptTokens =
+                    Arrays.stream(foldVietnameseForQuiz(taskTitleOrPrompt).split("[^\\p{Alnum}]+"))
+                            .filter(w -> w.length() >= 3)
+                            .collect(java.util.stream.Collectors.toSet());
+            List<String> bodyTokens =
+                    Arrays.stream(collapsedQuotes.split("[^\\p{Alnum}]+"))
+                            .filter(w -> w.length() >= 3)
+                            .toList();
+            if (!promptTokens.isEmpty()
+                    && !bodyTokens.isEmpty()
+                    && bodyTokens.size() <= promptTokens.size() + 4) {
+                long overlap = bodyTokens.stream().filter(promptTokens::contains).count();
+                if ((double) overlap / bodyTokens.size() >= 0.70) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static List<RubricAssessmentItem> applyNonAnswerCeiling(
+            List<RubricAssessmentItem> aiItems,
+            List<RubricAssessmentItem> detItems,
+            List<SubmittedTaskEvidence> originalWorkSample,
+            String workSampleText) {
+        String honestQuote =
+                collectCandidateDeliverables(originalWorkSample, workSampleText).stream()
+                        .map(CandidateDeliverable::rawBody)
+                        .filter(s -> !s.isBlank())
+                        .findFirst()
+                        .orElse("");
+        int maxScore = honestQuote.isBlank() ? 0 : 1;
+        List<RubricAssessmentItem> source =
+                aiItems == null || aiItems.isEmpty() ? detItems : aiItems;
+        if (source == null || source.isEmpty()) {
+            return List.of();
+        }
+        List<RubricAssessmentItem> clamped = new ArrayList<>(source.size());
+        for (int i = 0; i < source.size(); i++) {
+            RubricAssessmentItem item = source.get(i);
+            RubricAssessmentItem det =
+                    detItems != null && i < detItems.size() ? detItems.get(i) : null;
+            int bounded =
+                    item.scoreOutOf10() == null
+                            ? maxScore
+                            : Math.min(maxScore, Math.max(0, item.scoreOutOf10()));
+            String quote =
+                    !honestQuote.isBlank()
+                            ? truncateAtWordBoundary(honestQuote, 220)
+                            : (det == null ? "" : det.evidenceQuote());
+            clamped.add(
+                    new RubricAssessmentItem(
+                            item.criterionName(),
+                            item.weightPercent(),
+                            "Missing",
+                            quote,
+                            "Candidate submitted a placeholder/non-answer response; probe fundamentals thoroughly or treat as incomplete.",
+                            bounded,
+                            "MISSING",
+                            "No substantive technical evidence provided in candidate response."));
+        }
+        return List.copyOf(clamped);
+    }
+
+    private static boolean matchesQuizAnswerKey(String selectedAnswer, String correctOption) {
+        String sel = foldVietnameseForQuiz(selectedAnswer).replaceAll("\\s+", " ").strip();
+        String key = foldVietnameseForQuiz(correctOption).replaceAll("\\s+", " ").strip();
+        if (sel.equals(key)) {
+            return true;
+        }
+        String selNorm = normalizeForMatch(selectedAnswer);
+        String keyNorm = normalizeForMatch(correctOption);
+        return !keyNorm.isBlank() && selNorm.equals(keyNorm);
+    }
+
+    private static String foldVietnameseForQuiz(String input) {
+        if (input == null || input.isBlank()) {
+            return "";
+        }
+        String decomposed = Normalizer.normalize(input, Normalizer.Form.NFD);
+        return decomposed
+                .replaceAll("\\p{InCombiningDiacriticalMarks}+", "")
+                .replace('đ', 'd')
+                .replace('Đ', 'd')
+                .toLowerCase(Locale.ROOT);
     }
 
     private static String truncate(String s, int max) {

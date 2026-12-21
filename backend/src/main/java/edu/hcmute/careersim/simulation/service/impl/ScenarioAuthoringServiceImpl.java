@@ -366,7 +366,8 @@ public class ScenarioAuthoringServiceImpl
                         "license",
                         "reviewedByUserId",
                         "reviewedAt",
-                        "notes"));
+                        "notes",
+                        "closedBookPolicy"));
         if (publish) {
             var p = m.provenance();
             if (!CoreValues.schemaOne(p)
@@ -508,6 +509,20 @@ public class ScenarioAuthoringServiceImpl
             CoreValues.invalid("Invalid experience mode.");
         for (String skill : m.skills()) {
             CoreValues.text(skill, 60);
+        }
+        if (m.closedBookPolicy() != null) {
+            Integer tl = m.closedBookPolicy().timeLimitMinutes();
+            if (tl != null && (tl < 5 || tl > 240)) {
+                CoreValues.invalid("Closed-Book time limit must be between 5 and 240 minutes.");
+            }
+            Integer mi = m.closedBookPolicy().maxInterruptions();
+            if (mi != null && (mi < 1 || mi > 20)) {
+                CoreValues.invalid("Closed-Book max interruptions must be between 1 and 20.");
+            }
+            Integer ma = m.closedBookPolicy().maxAttempts();
+            if (ma != null && (ma < 1 || ma > 5)) {
+                CoreValues.invalid("Closed-Book max attempts must be between 1 and 5.");
+            }
         }
     }
 

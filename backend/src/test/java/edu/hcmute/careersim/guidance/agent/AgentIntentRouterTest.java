@@ -105,4 +105,42 @@ class AgentIntentRouterTest {
         assertThat(AgentIntentRouter.requiresLiveTool("What open jobs exist?", Set.of("kb.search")))
                 .isEmpty();
     }
+
+    @Test
+    void handlesJobSearchStrugglesFollowUpQuestionsFeedbackAndFallback() {
+        assertThat(AgentIntentRouter.classify("Em đang gặp khó khăn tìm việc IT"))
+                .isEqualTo(Intent.JOB_RECOMMENDATIONS);
+        assertThat(AgentIntentRouter.classify("Mình muốn tìm thực tập backend"))
+                .isEqualTo(Intent.JOB_RECOMMENDATIONS);
+        assertThat(AgentIntentRouter.classify("I am struggling to find a job as a fresher"))
+                .isEqualTo(Intent.JOB_RECOMMENDATIONS);
+
+        // Fallback to simulation.explore when jobs.recommend is disabled
+        assertThat(
+                        AgentIntentRouter.requiresLiveTool(
+                                "Em đang tìm thực tập", Set.of("simulation.explore")))
+                .contains("simulation.explore");
+
+        // Follow-up job details / salary / requirements / company queries -> simulation.explore
+        assertThat(AgentIntentRouter.classify("Công việc này yêu cầu những gì và lương bao nhiêu?"))
+                .isEqualTo(Intent.PUBLIC_JOB_LOOKUP);
+        assertThat(AgentIntentRouter.classify("Công ty đó còn vị trí nào đang tuyển không?"))
+                .isEqualTo(Intent.PUBLIC_JOB_LOOKUP);
+        assertThat(
+                        AgentIntentRouter.classify(
+                                "What does this role require and how much does it pay?"))
+                .isEqualTo(Intent.PUBLIC_JOB_LOOKUP);
+        assertThat(
+                        AgentIntentRouter.requiresLiveTool(
+                                "Công việc này yêu cầu những gì?", Set.of("simulation.explore")))
+                .contains("simulation.explore");
+
+        // Employer feedback / rejection -> simulation.myEvidence (except quiz/RIASEC feedback)
+        assertThat(AgentIntentRouter.classify("Nhà tuyển dụng có nhận xét hay phản hồi gì chưa?"))
+                .isEqualTo(Intent.PERSONAL_APPLICATIONS);
+        assertThat(AgentIntentRouter.classify("Vì sao đơn của tôi bị từ chối?"))
+                .isEqualTo(Intent.PERSONAL_APPLICATIONS);
+        assertThat(AgentIntentRouter.classify("Check my application feedback"))
+                .isEqualTo(Intent.PERSONAL_APPLICATIONS);
+    }
 }

@@ -677,7 +677,12 @@ public class StudentAgentServiceImpl implements StudentAgentService {
         var input = new LinkedHashMap<String, Object>();
         input.put("request", e.inputSnapshot().path("query").asText());
         input.put("taskType", e.taskType());
-        if (c.memoryPolicy().path("enabled").asBoolean()) {
+        boolean memoryEnabled = c.memoryPolicy().path("enabled").asBoolean();
+        boolean includeHistory =
+                c.experienceConfig() != null
+                        && c.experienceConfig().path("chat").path("includeHistory").asBoolean();
+        var recentSucceededRuns = new ArrayList<Run>();
+        if (memoryEnabled) {
             var profile = identity.me(owner).profile();
             var light = new LinkedHashMap<String, String>();
             for (String key : List.of("major", "careerGoal", "declaredInterests"))
@@ -705,7 +710,11 @@ public class StudentAgentServiceImpl implements StudentAgentService {
                 for (var i : sessions.recent(owner, UUID.fromString(e.sessionId()), 12)) {
                     if ("ASSISTANT".equals(i.actorType()) && i.executionId() != null) {
                         try {
-                            read(owner, UUID.fromString(i.executionId()));
+                            Run previous = read(owner, UUID.fromString(i.executionId()));
+                            if ("SUCCEEDED".equals(previous.status())
+                                    && recentSucceededRuns.size() < 3) {
+                                recentSucceededRuns.add(previous);
+                            }
                         } catch (ApiException denied) {
                             continue;
                         }
@@ -721,9 +730,8 @@ public class StudentAgentServiceImpl implements StudentAgentService {
                 input.put("recentNarrativeNotVerifiedEvidence", recent);
             }
         }
-        if (c.experienceConfig() != null
-                && c.experienceConfig().path("chat").path("includeHistory").asBoolean()) {
-            if (c.memoryPolicy().path("enabled").asBoolean()) {
+        if (includeHistory) {
+            if (memoryEnabled) {
                 var checkpoint = sessions.summary(UUID.fromString(e.sessionId()));
                 if (checkpoint != null)
                     input.put("summaryNarrativeNotVerifiedEvidence", checkpoint);
@@ -740,6 +748,9 @@ public class StudentAgentServiceImpl implements StudentAgentService {
                 try {
                     var previous = read(owner, UUID.fromString(answer.executionId()));
                     if (!"SUCCEEDED".equals(previous.status())) continue;
+                    if (recentSucceededRuns.size() < 3) {
+                        recentSucceededRuns.add(previous);
+                    }
                 } catch (ApiException unavailable) {
                     continue;
                 }
@@ -753,7 +764,102 @@ public class StudentAgentServiceImpl implements StudentAgentService {
             Collections.reverse(pairs);
             input.put("recentNarrativeNotVerifiedEvidence", pairs);
         }
+        if ((memoryEnabled || includeHistory)
+                && recentSucceededRuns.isEmpty()
+                && e.sessionId() != null
+                && !e.sessionId().isBlank()) {
+            for (var item : sessions.recent(owner, UUID.fromString(e.sessionId()), 12)) {
+                if (recentSucceededRuns.size() >= 3) break;
+                if ("ASSISTANT".equals(item.actorType()) && item.executionId() != null) {
+                    try {
+                        Run previous = read(owner, UUID.fromString(item.executionId()));
+                        if ("SUCCEEDED".equals(previous.status())) {
+                            recentSucceededRuns.add(previous);
+                        }
+                    } catch (ApiException unavailable) {
+                        // Skip unreadable or revoked prior execution cleanly.
+                    }
+                }
+            }
+        }
+        if (memoryEnabled || includeHistory) {
+            var discussed = extractRecentDiscussedEntities(recentSucceededRuns);
+            if (!discussed.isEmpty()) {
+                input.put("recentDiscussedEntitiesNotVerifiedEvidence", discussed);
+            }
+        }
         return AgentContextBudget.fit(input);
+    }
+
+    static Map<String, Object> extractRecentDiscussedEntities(Collection<Run> runs) {
+        if (runs == null || runs.isEmpty()) {
+            return Map.of();
+        }
+        var recentJobs = new ArrayList<Map<String, String>>();
+        var seenJobKeys = new LinkedHashSet<String>();
+        var recentCompanies = new LinkedHashSet<String>();
+        for (var run : runs) {
+            if (run == null || run.toolStepsAndSources() == null) continue;
+            for (var step : run.toolStepsAndSources()) {
+                for (var ev : step.path("evidence")) {
+                    String kind = ev.path("kind").asText("");
+                    JsonNode data = ev.path("data");
+                    switch (kind) {
+                        case "PUBLISHED_JOB_EXPERIENCE", "PUBLISHED_SCENARIO" ->
+                                recordDiscussedJob(data, recentJobs, seenJobKeys, recentCompanies);
+                        case "JOB_RECOMMENDATIONS" -> {
+                            for (var item : data.path("items")) {
+                                recordDiscussedJob(item, recentJobs, seenJobKeys, recentCompanies);
+                            }
+                        }
+                        case "OWN_APPLICATION_HISTORY" -> {
+                            for (var item : data.path("recent")) {
+                                recordDiscussedJob(item, recentJobs, seenJobKeys, recentCompanies);
+                            }
+                        }
+                        default -> {}
+                    }
+                }
+            }
+        }
+        if (recentJobs.isEmpty() && recentCompanies.isEmpty()) {
+            return Map.of();
+        }
+        var out = new LinkedHashMap<String, Object>();
+        if (!recentJobs.isEmpty()) {
+            out.put("recentJobs", List.copyOf(recentJobs));
+        }
+        if (!recentCompanies.isEmpty()) {
+            out.put("recentCompanies", List.copyOf(recentCompanies));
+        }
+        return out;
+    }
+
+    private static void recordDiscussedJob(
+            JsonNode node,
+            List<Map<String, String>> recentJobs,
+            Set<String> seenJobKeys,
+            Set<String> recentCompanies) {
+        if (node == null || !node.isObject()) {
+            return;
+        }
+        String slug = AgentInputPolicy.minimize(node.path("slug").asText("").strip(), 120);
+        String title = AgentInputPolicy.minimize(node.path("title").asText("").strip(), 160);
+        String company = AgentInputPolicy.minimize(node.path("company").asText("").strip(), 120);
+        if (!company.isEmpty() && recentCompanies.size() < 5) {
+            recentCompanies.add(company);
+        }
+        if (recentJobs.size() >= 5 || (slug.isEmpty() && title.isEmpty())) {
+            return;
+        }
+        String key = !slug.isEmpty() ? slug : (title + "::" + company).toLowerCase(Locale.ROOT);
+        if (seenJobKeys.add(key)) {
+            var job = new LinkedHashMap<String, String>();
+            if (!slug.isEmpty()) job.put("slug", slug);
+            if (!title.isEmpty()) job.put("title", title);
+            if (!company.isEmpty()) job.put("company", company);
+            recentJobs.add(Map.copyOf(job));
+        }
     }
 
     private String instructions(Configuration c, String task) {

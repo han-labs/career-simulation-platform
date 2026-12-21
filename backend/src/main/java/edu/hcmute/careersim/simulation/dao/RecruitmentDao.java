@@ -266,6 +266,10 @@ public class RecruitmentDao {
     }
 
     public List<UnifiedInviteItem> applicationInviteInbox(long student) {
+        return unifiedInboxNotifications(student);
+    }
+
+    public List<UnifiedInviteItem> unifiedInboxNotifications(long student) {
         return jdbc.query(
                 """
                 SELECT n.id,
@@ -276,33 +280,120 @@ public class RecruitmentDao {
                        n.body,
                        n.created_at AS sent_at,
                        s.slug AS scenario_slug,
-                       n.enrollment_id
+                       n.enrollment_id,
+                       n.kind
                 FROM public.candidate_notification n
                 LEFT JOIN public.simulation_enrollment e ON e.id = n.enrollment_id
                 LEFT JOIN public.scenario_version v ON v.id = e.scenario_version_id
                 LEFT JOIN public.scenario s ON s.id = v.scenario_id
                 LEFT JOIN public.enterprise ent ON ent.id = COALESCE(n.enterprise_id, s.enterprise_id)
-                WHERE n.student_id = ? AND n.kind = 'APPLICATION_INVITE'
+                WHERE n.student_id = ?
+                  AND n.kind IN ('APPLICATION_INVITE', 'APPLICATION_REJECT', 'APPLICATION_FEEDBACK', 'APPLICATION_REVIEW')
                 ORDER BY n.created_at DESC, n.id DESC
                 LIMIT 200
                 """,
                 (r, n) -> {
                     Timestamp sent = r.getTimestamp(7);
                     Instant sentAt = sent == null ? null : sent.toInstant();
+                    long notifId = r.getLong(1);
+                    String kind = r.getString(10);
+                    String mappedId;
+                    String responseStatus;
+                    String source;
+                    if ("APPLICATION_REJECT".equals(kind)) {
+                        mappedId = "app-reject-" + notifId;
+                        responseStatus = "NOT_SUITABLE";
+                        source = "APPLICATION_REJECT";
+                    } else if ("APPLICATION_FEEDBACK".equals(kind)
+                            || "APPLICATION_REVIEW".equals(kind)) {
+                        mappedId = "app-feedback-" + notifId;
+                        responseStatus = "FEEDBACK";
+                        source = kind;
+                    } else {
+                        mappedId = "app-invite-" + notifId;
+                        responseStatus = "INVITED";
+                        source = "APPLICATION_INVITE";
+                    }
                     return new UnifiedInviteItem(
                             new Received(
-                                    "app-invite-" + r.getLong(1),
+                                    mappedId,
                                     r.getString(2),
                                     r.getString(3),
                                     r.getInt(4),
                                     r.getString(5),
                                     r.getString(6),
                                     null,
-                                    "INVITED",
+                                    responseStatus,
                                     sentAt,
-                                    "APPLICATION_INVITE",
+                                    source,
                                     r.getString(8)),
                             r.getObject(9, Long.class),
+                            null);
+                },
+                student);
+    }
+
+    public List<UnifiedInviteItem> evaluationFeedbackInbox(long student) {
+        return jdbc.query(
+                """
+                SELECT eval.id,
+                       COALESCE(ent.name, '') AS enterprise_name,
+                       COALESCE(v.title, '') AS job_title,
+                       COALESCE(v.version_number, 1) AS version_number,
+                       CASE
+                           WHEN eval.hr_decision = 'SHORTLISTED' THEN 'Application Update — Invited'
+                           WHEN eval.hr_decision = 'NOT_SUITABLE' THEN 'Application Update — Not Suitable'
+                           ELSE 'Employer Feedback'
+                       END AS title,
+                       COALESCE(NULLIF(btrim(eval.feedback_draft), ''), '') AS body,
+                       CASE
+                           WHEN eval.hr_decision = 'SHORTLISTED' THEN 'INVITED'
+                           WHEN eval.hr_decision = 'NOT_SUITABLE' THEN 'NOT_SUITABLE'
+                           ELSE 'FEEDBACK'
+                       END AS response_status,
+                       COALESCE(eval.feedback_sent_at, eval.updated_at) AS sent_at,
+                       s.slug AS scenario_slug,
+                       eval.enrollment_id
+                FROM public.application_ai_evaluation eval
+                JOIN public.simulation_enrollment e ON e.id = eval.enrollment_id
+                JOIN public.scenario_version v ON v.id = e.scenario_version_id
+                JOIN public.scenario s ON s.id = v.scenario_id
+                JOIN public.enterprise ent ON ent.id = s.enterprise_id
+                WHERE e.student_id = ?
+                  AND (
+                        eval.feedback_sent_at IS NOT NULL
+                     OR (
+                           eval.hr_decision IN ('SHORTLISTED', 'NOT_SUITABLE')
+                       AND NULLIF(btrim(COALESCE(eval.feedback_draft, '')), '') IS NOT NULL
+                     )
+                  )
+                  AND NOT EXISTS (
+                        SELECT 1
+                        FROM public.candidate_notification n
+                        WHERE n.enrollment_id = eval.enrollment_id
+                          AND n.student_id = e.student_id
+                          AND n.kind IN ('APPLICATION_INVITE', 'APPLICATION_REJECT', 'APPLICATION_FEEDBACK', 'APPLICATION_REVIEW')
+                  )
+                ORDER BY COALESCE(eval.feedback_sent_at, eval.updated_at) DESC, eval.id DESC
+                LIMIT 200
+                """,
+                (r, n) -> {
+                    Timestamp sent = r.getTimestamp(8);
+                    Instant sentAt = sent == null ? null : sent.toInstant();
+                    return new UnifiedInviteItem(
+                            new Received(
+                                    "eval-feedback-" + r.getLong(1),
+                                    r.getString(2),
+                                    r.getString(3),
+                                    r.getInt(4),
+                                    r.getString(5),
+                                    r.getString(6),
+                                    null,
+                                    r.getString(7),
+                                    sentAt,
+                                    "EVALUATION_FEEDBACK",
+                                    r.getString(9)),
+                            r.getObject(10, Long.class),
                             null);
                 },
                 student);

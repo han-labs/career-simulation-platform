@@ -393,7 +393,86 @@ class ApplicationEvaluationServiceImplTest {
                 "Java developer",
                 tasks,
                 List.of(),
-                workSampleText);
+                workSampleText,
+                null);
+    }
+
+    @Test
+    void attachesIntegrityAlertSummaryForFlaggedClosedBookEvaluation() {
+        var alert = new IntegrityAlertSummary(true, 5, 3, 2, 3, 1, 24, true);
+        EnrollmentContext ctx =
+                new EnrollmentContext(
+                        92L,
+                        42L,
+                        55L,
+                        10L,
+                        "Closed-Book Backend",
+                        "Acme Tech",
+                        "Backend Engineer",
+                        "RECRUITMENT",
+                        List.of("Java"),
+                        "Build REST APIs",
+                        "[]",
+                        null,
+                        null,
+                        "Nguyen Van A",
+                        "candidate@jobvibe.test",
+                        301L,
+                        "Java developer",
+                        List.of(),
+                        List.of(),
+                        "Work sample",
+                        alert);
+        ApplicationEvaluation evalNoAlert =
+                new ApplicationEvaluation(
+                        "92",
+                        82,
+                        new CvMatchBreakdown(List.of("Java"), List.of()),
+                        List.of("Work summary"),
+                        List.of(),
+                        List.of("Probe 1"),
+                        null,
+                        "PENDING",
+                        null,
+                        "AI",
+                        Instant.now(),
+                        "HIGH_FIT",
+                        "Strong fit",
+                        "Work takeaway",
+                        null,
+                        List.of(),
+                        List.of(),
+                        false,
+                        null,
+                        null,
+                        null,
+                        new CvMatchDetails(
+                                82,
+                                80,
+                                80,
+                                85,
+                                80,
+                                List.of("Java"),
+                                List.of(),
+                                List.of(),
+                                List.of(),
+                                List.of(),
+                                "Cached"),
+                        null,
+                        null,
+                        null,
+                        null);
+        when(dao.loadOwnedContext(92L, 42L)).thenReturn(ctx);
+        when(dao.findByEnrollment(eq(92L), any())).thenReturn(Optional.of(evalNoAlert));
+
+        ApplicationEvaluation returned = service.getOrEvaluate(7L, 92L);
+
+        assertThat(returned.integrityAlert()).isNotNull();
+        assertThat(returned.integrityAlert().closedBook()).isTrue();
+        assertThat(returned.integrityAlert().totalInterruptions()).isEqualTo(5);
+        assertThat(returned.integrityAlert().maxInterruptions()).isEqualTo(3);
+        assertThat(returned.integrityAlert().durationMinutes()).isEqualTo(24);
+        assertThat(returned.integrityAlert().flaggedHighRisk()).isTrue();
     }
 
     private static ApplicationEvaluation sampleEvaluation(

@@ -30,12 +30,12 @@ public final class AgentIntentRouter {
                             Intent.PERSONAL_APPLICATIONS,
                             "simulation.myEvidence",
                             Pattern.compile(
-                                    "(?:(?<!cách )(?<!cach )(?<!quy trình )(?<!quy trinh )(?:ứng tuyển|ung tuyen)|đơn ứng tuyển|don ung tuyen|đã nộp|da nop|trạng thái|trang thai|phản hồi hr|phan hoi hr|mời phỏng vấn|moi phong van|\\bapplied\\b|\\bmy applications?\\b|\\bapplication status\\b|\\bapplications\\b|\\bshortlisted\\b|\\binvited\\b|\\bnot suitable\\b)")),
+                                    "(?:(?<!cách )(?<!cach )(?<!quy trình )(?<!quy trinh )(?:ứng tuyển|ung tuyen)|đơn ứng tuyển|don ung tuyen|đã nộp|da nop|trạng thái|trang thai|phản hồi hr|phan hoi hr|mời phỏng vấn|moi phong van|(?:phản hồi|phan hoi|nhận xét|nhan xet|\\bfeedback\\b)(?!.*(?:riasec|trắc nghiệm|trac nghiem|\\bquiz\\b))|bị từ chối|bi tu choi|từ chối|tu choi|\\breject(?:ed|ion)?\\b|\\bapplied\\b|\\bmy applications?\\b|\\bapplication status\\b|\\bapplications\\b|\\bshortlisted\\b|\\binvited\\b|\\bnot suitable\\b)")),
                     new Rule(
                             Intent.JOB_RECOMMENDATIONS,
                             "jobs.recommend",
                             Pattern.compile(
-                                    "(?:gợi ý|goi y|đề xuất việc|de xuat viec|việc làm phù hợp|viec lam phu hop|\\bphù hợp với (?:tôi|em|mình|hồ sơ)|\\bphu hop voi (?:toi|em|minh|ho so)|\\brecommend(?:ations?|ed)?\\b|\\bmatching jobs?\\b|\\bjobs? (?:for|fit) me\\b|\\bfit my profile\\b)")),
+                                    "(?:gợi ý|goi y|đề xuất việc|de xuat viec|việc làm phù hợp|viec lam phu hop|\\bphù hợp với (?:tôi|em|mình|hồ sơ)|\\bphu hop voi (?:toi|em|minh|ho so)|khó khăn tìm việc|kho khan tim viec|tìm thực tập|tim thuc tap|tìm việc mới|tim viec moi|muốn tìm job|muon tim job|tìm việc|tim viec|tìm job|tim job|\\brecommend(?:ations?|ed)?\\b|\\bmatching jobs?\\b|\\bjobs? (?:for|fit) me\\b|\\bfit my profile\\b|\\blooking for (?:a |an )?(?:job|internship)\\b|\\bstruggling to find (?:a )?job\\b|\\bfind (?:a |an )?(?:job|internship)\\b|\\bneed (?:a )?job\\b)")),
                     new Rule(
                             Intent.PERSONAL_PROFILE,
                             "profile.me",
@@ -55,7 +55,7 @@ public final class AgentIntentRouter {
                             Intent.PUBLIC_JOB_LOOKUP,
                             "simulation.explore",
                             Pattern.compile(
-                                    "(?:/simulations/[a-z0-9-]+|cách ứng tuyển|cach ung tuyen|quy trình ứng tuyển|quy trinh ung tuyen|việc làm đang mở|viec lam dang mo|danh sách job|danh sach job|mức lương|muc luong|\\bopen jobs?\\b|\\bavailable (?:jobs?|roles?|simulations?)\\b|\\bhow to apply\\b|\\bsalary\\b|\\bexplore jobs?\\b)")));
+                                    "(?:/simulations/[a-z0-9-]+|cách ứng tuyển|cach ung tuyen|quy trình ứng tuyển|quy trinh ung tuyen|việc làm đang mở|viec lam dang mo|danh sách job|danh sach job|mức lương|muc luong|lương bao nhiêu|luong bao nhieu|trả bao nhiêu|tra bao nhieu|yêu cầu những gì|yeu cau nhung gi|yêu cầu gì|yeu cau gi|đòi hỏi gì|doi hoi gi|công việc này|cong viec nay|vị trí này|vi tri nay|\\bjob này\\b|\\bjob nay\\b|tất cả vị trí|tat ca vi tri|đang tuyển|dang tuyen|công ty|cong ty|\\bopen jobs?\\b|\\bavailable (?:jobs?|roles?|simulations?)\\b|\\bhow to apply\\b|\\bsalary\\b|\\bhow much does it pay\\b|\\brequirements?\\b|\\bwhat does it require\\b|\\bthis job\\b|\\bthis role\\b|\\bthat company\\b|\\bother positions\\b|\\bexplore jobs?\\b)")));
 
     private static final Pattern DIACRITICS = Pattern.compile("\\p{M}+");
 
@@ -91,6 +91,10 @@ public final class AgentIntentRouter {
                 if (rule.intent() == Intent.PERSONAL_PROFILE
                         && enabledTools.contains("simulation.myEvidence")) {
                     return Optional.of("simulation.myEvidence");
+                }
+                if (rule.intent() == Intent.JOB_RECOMMENDATIONS
+                        && enabledTools.contains("simulation.explore")) {
+                    return Optional.of("simulation.explore");
                 }
                 return Optional.empty();
             }

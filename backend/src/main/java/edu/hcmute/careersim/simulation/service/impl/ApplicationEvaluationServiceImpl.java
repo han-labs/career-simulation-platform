@@ -95,10 +95,47 @@ public class ApplicationEvaluationServiceImpl implements ApplicationEvaluationSe
         if (cachedOpt.isPresent()) {
             ApplicationEvaluation cached = cachedOpt.get();
             if (!needsRecompute(cached, context)) {
-                return cached;
+                return attachIntegrityAlert(cached, context);
             }
         }
         return generateAndPersist(context);
+    }
+
+    private static ApplicationEvaluation attachIntegrityAlert(
+            ApplicationEvaluation eval, EnrollmentContext context) {
+        if (eval == null
+                || eval.integrityAlert() != null
+                || context == null
+                || context.integrityAlert() == null) {
+            return eval;
+        }
+        return new ApplicationEvaluation(
+                eval.enrollmentId(),
+                eval.cvMatchPercent(),
+                eval.cvMatchBreakdown(),
+                eval.objectiveWorkSummary(),
+                eval.rubricAssessment(),
+                eval.suggestedInterviewQuestions(),
+                eval.feedbackDraft(),
+                eval.hrDecision(),
+                eval.feedbackSentAt(),
+                eval.provenance(),
+                eval.updatedAt(),
+                eval.fitSignal(),
+                eval.fitSummary(),
+                eval.workTakeaway(),
+                eval.quizTakeaway(),
+                eval.quizAnswers(),
+                eval.originalWorkSample(),
+                eval.hasCv(),
+                eval.cvFileName(),
+                eval.emailDeliveryStatus(),
+                eval.emailDeliveryError(),
+                eval.cvMatchDetails(),
+                eval.rubricWeightedScore(),
+                eval.workExecutiveSummary(),
+                eval.quizSummary(),
+                context.integrityAlert());
     }
 
     private boolean needsRecompute(ApplicationEvaluation cached, EnrollmentContext context) {
@@ -120,6 +157,13 @@ public class ApplicationEvaluationServiceImpl implements ApplicationEvaluationSe
         if (cached.quizSummary() == null
                 && context.quizAnswers() != null
                 && !context.quizAnswers().isEmpty()) {
+            return true;
+        }
+        if (ai.hasStaleNonAnswerInflation(
+                cached, context.originalWorkSample(), context.workSampleText())) {
+            return true;
+        }
+        if (ai.hasStaleQuizVerdicts(cached, context.quizAnswers())) {
             return true;
         }
         if (context.cvFileId() == null) {
@@ -504,7 +548,8 @@ public class ApplicationEvaluationServiceImpl implements ApplicationEvaluationSe
                 context.candidateProfileSummary(),
                 List.copyOf(enrichedTasks),
                 context.quizAnswers(),
-                combinedWork);
+                combinedWork,
+                context.integrityAlert());
     }
 
     private DeliverableEvidence inspectDeliverable(DeliverableEvidence d) {
@@ -729,7 +774,7 @@ public class ApplicationEvaluationServiceImpl implements ApplicationEvaluationSe
                         context.cvFileId() != null,
                         context.cvFileName(),
                         context.enterpriseId());
-        return dao.upsert(eval, context);
+        return attachIntegrityAlert(dao.upsert(eval, context), context);
     }
 
     private String extractCvEvidenceText(EnrollmentContext context) {

@@ -137,7 +137,7 @@ class Wave6GuardrailsAndMeteringIntegrationTest {
                                         "quickFacts": [{"label": "Availability", "value": "Immediately"}],
                                         "knowledgeTotal": 1,
                                         "knowledgePassed": 1,
-                                        "knowledgeNotes": [{"question": "Why combine BM25 with pgvector?", "selectedAnswer": "Hybrid recall and exact acronym matching", "verdict": "ALIGNED", "note": "Sound technical rationale"}],
+                                        "knowledgeNotes": [{"question": "Why combine BM25 with pgvector?", "selectedAnswer": "Hybrid recall and exact acronym matching", "verdict": "CORRECT", "note": "Sound technical rationale"}],
                                         "summary": "Captured 1 HR quick fact and 1/1 aligned knowledge check."
                                       },
                                       "quizTakeaway": "Immediately available; aligned hybrid search rationale.",
@@ -424,7 +424,7 @@ class Wave6GuardrailsAndMeteringIntegrationTest {
                 """
                 [
                   {"id":"q1","type":"SINGLE_CHOICE","question":"When are you available to start if selected?","options":["Immediately","Within 2 weeks"],"required":true},
-                  {"id":"q2","type":"SINGLE_CHOICE","question":"Why combine BM25 lexical search with RAG pgvector retrieval?","options":["Exact identifier precision paired with semantic vector recall","To skip schema validation"],"required":true}
+                  {"id":"q2","type":"SINGLE_CHOICE","question":"Why combine BM25 lexical search with RAG pgvector retrieval?","options":["Exact identifier precision paired with semantic vector recall","To skip schema validation"],"correctOption":"Exact identifier precision paired with semantic vector recall","required":true}
                 ]
                 """;
 

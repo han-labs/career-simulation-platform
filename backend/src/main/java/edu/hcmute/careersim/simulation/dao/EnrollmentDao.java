@@ -230,6 +230,30 @@ public class EnrollmentDao {
                 .findFirst();
     }
 
+    public int countIntegrityEvents(long enrollmentId) {
+        Integer count =
+                jdbc.queryForObject(
+                        "SELECT count(*) FROM public.simulation_integrity_event WHERE enrollment_id=?",
+                        Integer.class,
+                        enrollmentId);
+        return count == null ? 0 : count;
+    }
+
+    public int countScenarioAttempts(long studentId, long scenarioId) {
+        Integer count =
+                jdbc.queryForObject(
+                        """
+                        SELECT count(*)
+                        FROM public.simulation_enrollment e
+                        JOIN public.scenario_version v ON v.id = e.scenario_version_id
+                        WHERE e.student_id = ? AND v.scenario_id = ?
+                        """,
+                        Integer.class,
+                        studentId,
+                        scenarioId);
+        return count == null ? 0 : count;
+    }
+
     public int maxAttemptNumber(long owner, long version) {
         Integer max =
                 jdbc.queryForObject(

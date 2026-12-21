@@ -178,4 +178,129 @@ class RecruitmentServiceInboxTest {
                         ApiException.class,
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.DOMAIN_VALIDATION));
     }
+
+    @Test
+    void inboxUnifiesRejectionsAndEvaluationFeedbackDeduplicatedNewestFirstAndReadOnly() {
+        Instant t1 = Instant.parse("2026-12-10T08:00:00Z");
+        Instant t2 = Instant.parse("2026-12-11T08:00:00Z");
+        Instant t3 = Instant.parse("2026-12-12T08:00:00Z");
+        Instant t4 = Instant.parse("2026-12-13T08:00:00Z");
+
+        var rejectionNotif =
+                new UnifiedInviteItem(
+                        new Received(
+                                "app-reject-201",
+                                "FintechVN",
+                                "Java Intern",
+                                1,
+                                "Application update",
+                                "Thank you for applying; not suitable at this stage.",
+                                null,
+                                "NOT_SUITABLE",
+                                t3,
+                                "APPLICATION_REJECT",
+                                "fintechvn-java-intern"),
+                        801L,
+                        null);
+
+        var feedbackNotifSameEnrollment =
+                new UnifiedInviteItem(
+                        new Received(
+                                "app-feedback-202",
+                                "FintechVN",
+                                "Java Intern",
+                                1,
+                                "Technical review feedback",
+                                "Strong API design; brush up on indexing.",
+                                null,
+                                "FEEDBACK",
+                                t2,
+                                "APPLICATION_FEEDBACK",
+                                "fintechvn-java-intern"),
+                        801L,
+                        null);
+
+        var duplicateEvalReject =
+                new UnifiedInviteItem(
+                        new Received(
+                                "eval-feedback-901",
+                                "FintechVN",
+                                "Java Intern",
+                                1,
+                                "Application Update — Not Suitable",
+                                "Should dedup against notification rejection",
+                                null,
+                                "NOT_SUITABLE",
+                                t4,
+                                "EVALUATION_FEEDBACK",
+                                "fintechvn-java-intern"),
+                        801L,
+                        null);
+
+        var distinctEvalFeedback =
+                new UnifiedInviteItem(
+                        new Received(
+                                "eval-feedback-902",
+                                "CloudOps",
+                                "DevOps Intern",
+                                1,
+                                "Employer Feedback",
+                                "Clean Docker setup and CI diagnosis.",
+                                null,
+                                "FEEDBACK",
+                                t1,
+                                "EVALUATION_FEEDBACK",
+                                "cloudops-devops-intern"),
+                        802L,
+                        null);
+
+        var inviteNotif =
+                new UnifiedInviteItem(
+                        new Received(
+                                "app-invite-203",
+                                "JobVibe Demo Company",
+                                "AI Engineer Intern",
+                                1,
+                                "Interview Invitation",
+                                "Please join our technical call.",
+                                null,
+                                "INVITED",
+                                t4,
+                                "APPLICATION_INVITE",
+                                "jobvibe-ai-intern"),
+                        803L,
+                        null);
+
+        when(dao.legacyInboxItems(11L)).thenReturn(List.of());
+        when(dao.applicationInviteInbox(11L))
+                .thenReturn(List.of(inviteNotif, rejectionNotif, feedbackNotifSameEnrollment));
+        when(dao.evaluationFeedbackInbox(11L))
+                .thenReturn(List.of(duplicateEvalReject, distinctEvalFeedback));
+
+        Inbox inbox = service.inbox(11L, null);
+
+        assertThat(inbox.invitations())
+                .extracting(Received::id)
+                .containsExactly(
+                        "app-invite-203",
+                        "app-reject-201",
+                        "app-feedback-202",
+                        "eval-feedback-902");
+        assertThat(inbox.invitations())
+                .extracting(Received::responseStatus)
+                .containsExactly("INVITED", "NOT_SUITABLE", "FEEDBACK", "FEEDBACK");
+
+        assertThatThrownBy(() -> service.respond(11L, "app-reject-201", "ACCEPTED"))
+                .isInstanceOfSatisfying(
+                        ApiException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.DOMAIN_VALIDATION));
+        assertThatThrownBy(() -> service.respond(11L, "app-feedback-202", "DECLINED"))
+                .isInstanceOfSatisfying(
+                        ApiException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.DOMAIN_VALIDATION));
+        assertThatThrownBy(() -> service.respond(11L, "eval-feedback-902", "ACCEPTED"))
+                .isInstanceOfSatisfying(
+                        ApiException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.DOMAIN_VALIDATION));
+    }
 }

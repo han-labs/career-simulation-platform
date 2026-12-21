@@ -104,7 +104,29 @@ public final class ApplicationEvaluationContracts {
             List<DeliverableEvidence> deliverables) {}
 
     public record QuizQuestionAnswer(
-            String questionId, String questionText, List<String> options, String selectedAnswer) {}
+            String questionId,
+            String questionText,
+            List<String> options,
+            String selectedAnswer,
+            String correctOption) {
+        public QuizQuestionAnswer(
+                String questionId,
+                String questionText,
+                List<String> options,
+                String selectedAnswer) {
+            this(questionId, questionText, options, selectedAnswer, null);
+        }
+    }
+
+    public record IntegrityAlertSummary(
+            boolean closedBook,
+            int totalInterruptions,
+            int tabHiddenCount,
+            int fullscreenExitCount,
+            int maxInterruptions,
+            int attemptNumber,
+            Integer durationMinutes,
+            boolean flaggedHighRisk) {}
 
     public record QuizAnswerEvidence(String taskTitle, List<QuizQuestionAnswer> questions) {}
 
@@ -133,7 +155,63 @@ public final class ApplicationEvaluationContracts {
             CvMatchDetails cvMatchDetails,
             Integer rubricWeightedScore,
             String workExecutiveSummary,
-            QuizEvaluationSummary quizSummary) {
+            QuizEvaluationSummary quizSummary,
+            IntegrityAlertSummary integrityAlert) {
+        public ApplicationEvaluation(
+                String enrollmentId,
+                Integer cvMatchPercent,
+                CvMatchBreakdown cvMatchBreakdown,
+                List<String> objectiveWorkSummary,
+                List<RubricAssessmentItem> rubricAssessment,
+                List<String> suggestedInterviewQuestions,
+                String feedbackDraft,
+                String hrDecision,
+                Instant feedbackSentAt,
+                String provenance,
+                Instant updatedAt,
+                String fitSignal,
+                String fitSummary,
+                String workTakeaway,
+                String quizTakeaway,
+                List<QuizAnswerEvidence> quizAnswers,
+                List<SubmittedTaskEvidence> originalWorkSample,
+                boolean hasCv,
+                String cvFileName,
+                String emailDeliveryStatus,
+                String emailDeliveryError,
+                CvMatchDetails cvMatchDetails,
+                Integer rubricWeightedScore,
+                String workExecutiveSummary,
+                QuizEvaluationSummary quizSummary) {
+            this(
+                    enrollmentId,
+                    cvMatchPercent,
+                    cvMatchBreakdown,
+                    objectiveWorkSummary,
+                    rubricAssessment,
+                    suggestedInterviewQuestions,
+                    feedbackDraft,
+                    hrDecision,
+                    feedbackSentAt,
+                    provenance,
+                    updatedAt,
+                    fitSignal,
+                    fitSummary,
+                    workTakeaway,
+                    quizTakeaway,
+                    quizAnswers,
+                    originalWorkSample,
+                    hasCv,
+                    cvFileName,
+                    emailDeliveryStatus,
+                    emailDeliveryError,
+                    cvMatchDetails,
+                    rubricWeightedScore,
+                    workExecutiveSummary,
+                    quizSummary,
+                    null);
+        }
+
         public ApplicationEvaluation(
                 String enrollmentId,
                 Integer cvMatchPercent,
@@ -181,6 +259,7 @@ public final class ApplicationEvaluationContracts {
                     null,
                     null,
                     null,
+                    null,
                     null);
         }
 
@@ -215,6 +294,7 @@ public final class ApplicationEvaluationContracts {
                     List.of(),
                     List.of(),
                     false,
+                    null,
                     null,
                     null,
                     null,

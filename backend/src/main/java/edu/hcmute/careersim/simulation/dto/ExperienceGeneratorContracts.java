@@ -51,7 +51,17 @@ public final class ExperienceGeneratorContracts {
     }
 
     public record ScreeningQuestion(
-            String id, String question, String type, List<String> options, boolean required) {}
+            String id,
+            String question,
+            String type,
+            List<String> options,
+            boolean required,
+            String correctOption) {
+        public ScreeningQuestion(
+                String id, String question, String type, List<String> options, boolean required) {
+            this(id, question, type, options, required, null);
+        }
+    }
 
     public record GeneratedExperienceDraft(
             String status,
