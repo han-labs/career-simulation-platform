@@ -1,0 +1,400 @@
+package edu.hcmute.careersim.enterprise.dao;
+
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import edu.hcmute.careersim.enterprise.dto.EnterpriseTalentDiscoveryContracts.SharedCvRef;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.*;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Repository;
+
+/**
+ * Persistence projection for Opt-In Enterprise Talent Discovery. NEVER queries or projects private
+ * emails, phones, addresses, passwords, or non-visible CVs.
+ */
+@Repository
+@RequiredArgsConstructor
+public class EnterpriseTalentDiscoveryDao {
+    private final JdbcTemplate jdbc;
+    private final ObjectMapper json;
+
+    public record ScenarioSummaryRow(
+            long scenarioId,
+            long enterpriseId,
+            String availabilityStatus,
+            String versionStatus,
+            String slug,
+            String title,
+            String targetRole,
+            String careerTrack,
+            String jobDescription,
+            List<String> skillsJson,
+            List<String> taskSkills) {}
+
+    public record OptInCandidateRow(
+            long studentId,
+            UUID publicKey,
+            String displayName,
+            String headline,
+            String about,
+            String schoolName,
+            String educationLevel,
+            String major,
+            Integer graduationYear,
+            String location,
+            boolean hasAvatar,
+            List<String> skills,
+            List<String> projectTexts,
+            int projectCount,
+            boolean showActivity,
+            boolean showQuizzes,
+            Instant updatedAt,
+            List<SharedCvRef> sharedCvs) {}
+
+    public record OptInTarget(long studentId, String displayName) {}
+
+    public Optional<ScenarioSummaryRow> findOwnedScenario(long scenarioId) {
+        var base =
+                jdbc
+                        .query(
+                                """
+                                SELECT s.id,
+                                       s.enterprise_id,
+                                       s.availability_status,
+                                       COALESCE(v.status, '') AS version_status,
+                                       s.slug,
+                                       COALESCE(v.title, '') AS title,
+                                       COALESCE(v.target_role, '') AS target_role,
+                                       COALESCE(v.career_track, '') AS career_track,
+                                       COALESCE(to_jsonb(v)->>'job_description', '') AS job_description,
+                                       COALESCE(to_jsonb(v)->'skills_json', '[]'::jsonb)::text AS skills_json,
+                                       v.id AS version_id
+                                FROM public.scenario s
+                                LEFT JOIN public.scenario_version v
+                                  ON v.id = COALESCE(
+                                      s.current_version_id,
+                                      (SELECT v2.id
+                                       FROM public.scenario_version v2
+                                       WHERE v2.scenario_id = s.id
+                                       ORDER BY v2.version_number DESC, v2.id DESC
+                                       LIMIT 1)
+                                  )
+                                WHERE s.id = ?
+                                """,
+                                (r, n) ->
+                                        Map.ofEntries(
+                                                Map.entry("scenarioId", r.getLong("id")),
+                                                Map.entry(
+                                                        "enterpriseId", r.getLong("enterprise_id")),
+                                                Map.entry(
+                                                        "availabilityStatus",
+                                                        r.getString("availability_status")),
+                                                Map.entry(
+                                                        "versionStatus",
+                                                        r.getString("version_status")),
+                                                Map.entry("slug", r.getString("slug")),
+                                                Map.entry("title", r.getString("title")),
+                                                Map.entry("targetRole", r.getString("target_role")),
+                                                Map.entry(
+                                                        "careerTrack", r.getString("career_track")),
+                                                Map.entry(
+                                                        "jobDescription",
+                                                        r.getString("job_description")),
+                                                Map.entry("skillsJson", r.getString("skills_json")),
+                                                Map.entry(
+                                                        "versionId",
+                                                        r.getObject("version_id", Long.class)
+                                                                        == null
+                                                                ? 0L
+                                                                : r.getLong("version_id"))),
+                                scenarioId)
+                        .stream()
+                        .findFirst();
+        if (base.isEmpty()) {
+            return Optional.empty();
+        }
+        var row = base.get();
+        long versionId = (Long) row.get("versionId");
+        List<String> taskSkills =
+                versionId > 0L
+                        ? jdbc.queryForList(
+                                """
+                                SELECT DISTINCT cs.name
+                                FROM public.simulation_task st
+                                JOIN public.task_skill ts ON ts.task_id = st.id
+                                JOIN public.career_skill cs ON cs.id = ts.skill_id
+                                WHERE st.scenario_version_id = ?
+                                ORDER BY cs.name ASC
+                                """,
+                                String.class,
+                                versionId)
+                        : List.of();
+        return Optional.of(
+                new ScenarioSummaryRow(
+                        (Long) row.get("scenarioId"),
+                        (Long) row.get("enterpriseId"),
+                        (String) row.get("availabilityStatus"),
+                        (String) row.get("versionStatus"),
+                        (String) row.get("slug"),
+                        (String) row.get("title"),
+                        (String) row.get("targetRole"),
+                        (String) row.get("careerTrack"),
+                        (String) row.get("jobDescription"),
+                        readStringList((String) row.get("skillsJson")),
+                        taskSkills));
+    }
+
+    public List<OptInCandidateRow> findOptInCandidates() {
+        record BaseCandidate(
+                long studentId,
+                UUID publicKey,
+                String displayName,
+                String headline,
+                String about,
+                String schoolName,
+                String educationLevel,
+                String major,
+                Integer graduationYear,
+                String location,
+                boolean hasAvatar,
+                List<String> skills,
+                List<String> projectTexts,
+                int projectCount,
+                boolean showActivity,
+                boolean showQuizzes,
+                Instant updatedAt) {}
+
+        List<BaseCandidate> baseRows =
+                jdbc.query(
+                        """
+                        SELECT u.id AS student_id,
+                               cp.public_key,
+                               u.display_name,
+                               COALESCE(cp.headline, '') AS headline,
+                               COALESCE(cp.about, '') AS about,
+                               COALESCE(sp.school_name, '') AS school_name,
+                               COALESCE(sp.education_level, '') AS education_level,
+                               COALESCE(sp.major, '') AS major,
+                               sp.graduation_year,
+                               COALESCE(to_jsonb(cp)->>'location', '') AS location,
+                               (cp.avatar_id IS NOT NULL) AS has_avatar,
+                               COALESCE(cp.skills, '[]'::jsonb)::text AS skills_json,
+                               COALESCE(cp.projects, '[]'::jsonb)::text AS projects_json,
+                               cp.show_activity,
+                               cp.show_quizzes,
+                               GREATEST(u.updated_at, sp.updated_at) AS updated_at
+                        FROM public.app_users u
+                        JOIN public.student_profiles sp ON sp.user_id = u.id
+                        JOIN public.candidate_profile cp ON cp.student_id = u.id
+                        WHERE u.role = 'STUDENT'
+                          AND u.status = 'ACTIVE'
+                          AND cp.public_key IS NOT NULL
+                        ORDER BY GREATEST(u.updated_at, sp.updated_at) DESC, u.id DESC
+                        """,
+                        (r, n) -> {
+                            List<String> projectTexts =
+                                    readProjectTexts(r.getString("projects_json"));
+                            Number gradYear = (Number) r.getObject("graduation_year");
+                            Timestamp updated = r.getTimestamp("updated_at");
+                            return new BaseCandidate(
+                                    r.getLong("student_id"),
+                                    r.getObject("public_key", UUID.class),
+                                    r.getString("display_name"),
+                                    r.getString("headline"),
+                                    r.getString("about"),
+                                    r.getString("school_name"),
+                                    r.getString("education_level"),
+                                    r.getString("major"),
+                                    gradYear == null ? null : gradYear.intValue(),
+                                    r.getString("location"),
+                                    r.getBoolean("has_avatar"),
+                                    readStringList(r.getString("skills_json")),
+                                    projectTexts,
+                                    projectTexts.size(),
+                                    r.getBoolean("show_activity"),
+                                    r.getBoolean("show_quizzes"),
+                                    updated == null ? Instant.now() : updated.toInstant());
+                        });
+
+        if (baseRows.isEmpty()) {
+            return List.of();
+        }
+
+        Long[] studentIds = baseRows.stream().map(BaseCandidate::studentId).toArray(Long[]::new);
+        Map<Long, List<SharedCvRef>> cvsByStudent = new HashMap<>();
+        jdbc.query(
+                """
+                SELECT student_id, id, title
+                FROM public.candidate_cv
+                WHERE student_id = ANY(?::bigint[])
+                  AND removed_at IS NULL
+                  AND is_visible = true
+                ORDER BY is_default DESC, id ASC
+                """,
+                rs -> {
+                    long sid = rs.getLong("student_id");
+                    cvsByStudent
+                            .computeIfAbsent(sid, ignored -> new ArrayList<>())
+                            .add(
+                                    new SharedCvRef(
+                                            Long.toString(rs.getLong("id")),
+                                            rs.getString("title")));
+                },
+                (Object) studentIds);
+
+        return baseRows.stream()
+                .map(
+                        b ->
+                                new OptInCandidateRow(
+                                        b.studentId(),
+                                        b.publicKey(),
+                                        b.displayName(),
+                                        b.headline(),
+                                        b.about(),
+                                        b.schoolName(),
+                                        b.educationLevel(),
+                                        b.major(),
+                                        b.graduationYear(),
+                                        b.location(),
+                                        b.hasAvatar(),
+                                        b.skills(),
+                                        b.projectTexts(),
+                                        b.projectCount(),
+                                        b.showActivity(),
+                                        b.showQuizzes(),
+                                        b.updatedAt(),
+                                        List.copyOf(
+                                                cvsByStudent.getOrDefault(
+                                                        b.studentId(), List.of()))))
+                .toList();
+    }
+
+    public Optional<OptInTarget> findOptInCandidateByKey(UUID publicKey) {
+        return jdbc
+                .query(
+                        """
+                        SELECT u.id AS student_id, u.display_name
+                        FROM public.app_users u
+                        JOIN public.student_profiles sp ON sp.user_id = u.id
+                        JOIN public.candidate_profile cp ON cp.student_id = u.id
+                        WHERE cp.public_key = ?
+                          AND u.role = 'STUDENT'
+                          AND u.status = 'ACTIVE'
+                        """,
+                        (r, n) ->
+                                new OptInTarget(
+                                        r.getLong("student_id"), r.getString("display_name")),
+                        publicKey)
+                .stream()
+                .findFirst();
+    }
+
+    public Set<Long> findRecentlyInvitedStudentIds(long enterpriseId, String jobTitle) {
+        if (jobTitle == null || jobTitle.isBlank()) {
+            return Set.of();
+        }
+        return new HashSet<>(
+                jdbc.queryForList(
+                        """
+                        SELECT DISTINCT student_id
+                        FROM public.candidate_notification
+                        WHERE enterprise_id = ?
+                          AND kind = 'APPLICATION_INVITE'
+                          AND lower(btrim(job_title)) = lower(btrim(?))
+                          AND created_at >= CURRENT_TIMESTAMP - INTERVAL '7 days'
+                        """,
+                        Long.class,
+                        enterpriseId,
+                        jobTitle));
+    }
+
+    public boolean hasRecentInvite(long studentId, long enterpriseId, String jobTitle) {
+        return Boolean.TRUE.equals(
+                jdbc.queryForObject(
+                        """
+                        SELECT EXISTS(
+                            SELECT 1
+                            FROM public.candidate_notification
+                            WHERE student_id = ?
+                              AND enterprise_id = ?
+                              AND kind = 'APPLICATION_INVITE'
+                              AND lower(btrim(job_title)) = lower(btrim(?))
+                              AND created_at >= CURRENT_TIMESTAMP - INTERVAL '7 days'
+                        )
+                        """,
+                        Boolean.class,
+                        studentId,
+                        enterpriseId,
+                        jobTitle));
+    }
+
+    public Instant insertInviteNotification(
+            long studentId,
+            long enterpriseId,
+            String companyName,
+            String jobTitle,
+            String title,
+            String body) {
+        Timestamp created =
+                jdbc.queryForObject(
+                        """
+                        INSERT INTO public.candidate_notification(
+                            student_id, enterprise_id, enrollment_id, kind, title, body,
+                            company_name, job_title, email_delivery_status
+                        )
+                        VALUES (?, ?, NULL, 'APPLICATION_INVITE', ?, ?, ?, ?, 'IN_APP_ONLY')
+                        RETURNING created_at
+                        """,
+                        Timestamp.class,
+                        studentId,
+                        enterpriseId,
+                        truncate(title, 220),
+                        body,
+                        truncate(companyName, 200),
+                        truncate(jobTitle, 220));
+        return created == null ? Instant.now() : created.toInstant();
+    }
+
+    private List<String> readStringList(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return List.of();
+        }
+        try {
+            return json.readValue(raw, new TypeReference<List<String>>() {});
+        } catch (Exception ex) {
+            return List.of();
+        }
+    }
+
+    private List<String> readProjectTexts(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return List.of();
+        }
+        try {
+            JsonNode tree = json.readTree(raw);
+            if (!tree.isArray()) {
+                return List.of();
+            }
+            List<String> out = new ArrayList<>(tree.size());
+            for (JsonNode item : tree) {
+                String t = item.path("title").asText("").strip();
+                String d = item.path("description").asText("").strip();
+                String combined = (t + " " + d).strip();
+                if (!combined.isEmpty()) {
+                    out.add(combined);
+                }
+            }
+            return out;
+        } catch (Exception ex) {
+            return List.of();
+        }
+    }
+
+    private static String truncate(String s, int max) {
+        if (s == null) return "";
+        return s.length() <= max ? s : s.substring(0, max);
+    }
+}

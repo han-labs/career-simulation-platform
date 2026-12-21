@@ -102,7 +102,10 @@ public class CandidateProfileController {
     }
 
     @GetMapping("/public/candidate-profiles/{key}/cvs/{id}")
-    public ResponseEntity<byte[]> sharedCv(@PathVariable UUID key, @PathVariable String id) {
-        return ProfileFileResponse.of(profiles.sharedAsset(key, "cv", CoreValues.id(id)));
+    public ResponseEntity<byte[]> sharedCv(
+            @PathVariable UUID key,
+            @PathVariable String id,
+            @RequestParam(defaultValue = "false") boolean inline) {
+        return ProfileFileResponse.of(profiles.sharedAsset(key, "cv", CoreValues.id(id)), inline);
     }
 }

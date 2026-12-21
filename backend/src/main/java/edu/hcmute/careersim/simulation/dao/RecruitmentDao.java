@@ -279,7 +279,17 @@ public class RecruitmentDao {
                        n.title,
                        n.body,
                        n.created_at AS sent_at,
-                       s.slug AS scenario_slug,
+                       COALESCE(
+                           s.slug,
+                           (SELECT s2.slug
+                            FROM public.scenario s2
+                            JOIN public.scenario_version v2 ON v2.scenario_id = s2.id
+                            WHERE n.enterprise_id IS NOT NULL
+                              AND s2.enterprise_id = n.enterprise_id
+                              AND lower(btrim(v2.title)) = lower(btrim(n.job_title))
+                            ORDER BY v2.published_at DESC NULLS LAST, v2.id DESC
+                            LIMIT 1)
+                       ) AS scenario_slug,
                        n.enrollment_id,
                        n.kind
                 FROM public.candidate_notification n

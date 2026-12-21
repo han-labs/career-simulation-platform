@@ -19,6 +19,16 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
 import org.springframework.security.web.csrf.*;
+import org.springframework.security.web.header.HeaderWriter;
+import org.springframework.security.web.header.writers.CompositeHeaderWriter;
+import org.springframework.security.web.header.writers.ContentSecurityPolicyHeaderWriter;
+import org.springframework.security.web.header.writers.DelegatingRequestMatcherHeaderWriter;
+import org.springframework.security.web.header.writers.frameoptions.XFrameOptionsHeaderWriter;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.AndRequestMatcher;
+import org.springframework.security.web.util.matcher.NegatedRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.cors.*;
 
 @Configuration
@@ -49,6 +59,21 @@ public class SecurityConfig {
             edu.hcmute.careersim.identity.access.ActorAccess actors,
             org.springframework.beans.factory.ObjectProvider<ClientRegistrationRepository> clients)
             throws Exception {
+        RequestMatcher inlineCvPreview = inlineCvPreviewMatcher();
+        HeaderWriter defaultFramingHeaders =
+                new CompositeHeaderWriter(
+                        List.of(
+                                new XFrameOptionsHeaderWriter(
+                                        XFrameOptionsHeaderWriter.XFrameOptionsMode.DENY),
+                                new ContentSecurityPolicyHeaderWriter(
+                                        "default-src 'none'; frame-ancestors 'none'")));
+        HeaderWriter inlineCvFramingHeaders =
+                new CompositeHeaderWriter(
+                        List.of(
+                                new XFrameOptionsHeaderWriter(
+                                        XFrameOptionsHeaderWriter.XFrameOptionsMode.SAMEORIGIN),
+                                new ContentSecurityPolicyHeaderWriter(
+                                        "default-src 'self'; object-src 'self'; frame-ancestors 'self'")));
         http.csrf(
                         c ->
                                 c.csrfTokenRepository(csrf)
@@ -66,11 +91,14 @@ public class SecurityConfig {
                 .httpBasic(b -> b.disable())
                 .headers(
                         h ->
-                                h.contentSecurityPolicy(
-                                                p ->
-                                                        p.policyDirectives(
-                                                                "default-src 'none'; frame-ancestors 'none'"))
-                                        .frameOptions(f -> f.deny()))
+                                h.frameOptions(f -> f.disable())
+                                        .addHeaderWriter(
+                                                new DelegatingRequestMatcherHeaderWriter(
+                                                        inlineCvPreview, inlineCvFramingHeaders))
+                                        .addHeaderWriter(
+                                                new DelegatingRequestMatcherHeaderWriter(
+                                                        new NegatedRequestMatcher(inlineCvPreview),
+                                                        defaultFramingHeaders)))
                 .authorizeHttpRequests(
                         r ->
                                 r.requestMatchers(
@@ -165,6 +193,22 @@ public class SecurityConfig {
             http.addFilterBefore(
                     new LocalDemoAuthenticationFilter(actors), AnonymousAuthenticationFilter.class);
         return http.build();
+    }
+
+    private static RequestMatcher inlineCvPreviewMatcher() {
+        var paths = PathPatternRequestMatcher.withDefaults();
+        RequestMatcher routes =
+                new OrRequestMatcher(
+                        paths.matcher(HttpMethod.GET, "/v2/public/candidate-profiles/*/cvs/*"),
+                        paths.matcher(HttpMethod.GET, "/v2/me/cvs/*/download"),
+                        paths.matcher(HttpMethod.GET, "/v2/enterprise/applications/*/cv"),
+                        paths.matcher(HttpMethod.GET, "/v2/enterprise/submissions/*/cv"));
+        RequestMatcher inlineFlag =
+                request -> {
+                    String inline = request.getParameter("inline");
+                    return inline != null && "true".equalsIgnoreCase(inline.trim());
+                };
+        return new AndRequestMatcher(routes, inlineFlag);
     }
 
     public static boolean localAdminEnabled(Environment env) {
