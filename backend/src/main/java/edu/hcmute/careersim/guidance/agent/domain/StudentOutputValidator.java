@@ -6,9 +6,15 @@ import edu.hcmute.careersim.common.value.CoreValues;
 import edu.hcmute.careersim.guidance.knowledge.dto.KnowledgeContracts.Passage;
 import edu.hcmute.careersim.guidance.service.SynGuidanceProvider;
 import java.util.*;
+import java.util.regex.Pattern;
 
 /** Closed schemas. Only actual delivered evidence may support generated structured artefacts. */
 public final class StudentOutputValidator {
+    private static final Pattern ALLOWED_ACTION_ROUTE =
+            Pattern.compile(
+                    "^/(?:simulations(?:/[a-z0-9-]+)?|dashboard(?:\\?tab=(?:overview|cv|activity|saved|applications))?|assessment(?:/[A-Za-z0-9_-]+)?)$|^/$");
+    private static final Pattern SLUG_PATTERN = Pattern.compile("^[a-z0-9-]+$");
+
     private StudentOutputValidator() {}
 
     public static JsonNode validate(
@@ -30,6 +36,7 @@ public final class StudentOutputValidator {
         }
         JsonNode rawMemorySuggestions =
                 output.has("memorySuggestions") ? output.remove("memorySuggestions") : null;
+        JsonNode rawActionLinks = output.has("actionLinks") ? output.remove("actionLinks") : null;
         String extra =
                 switch (task) {
                     case "INSIGHT_REPORT" -> "report";
@@ -74,6 +81,8 @@ public final class StudentOutputValidator {
         if (rawMemorySuggestions != null && !rawMemorySuggestions.isNull()) {
             validateMemorySuggestions(rawMemorySuggestions, domainScores);
         }
+        List<Map<String, String>> sanitizedActionLinks =
+                sanitizeActionLinks(rawActionLinks, domainScores);
         Set<String> inlineRefs = new HashSet<>();
         passages.forEach(p -> inlineRefs.add(p.referenceId()));
         var inline =
@@ -86,6 +95,8 @@ public final class StudentOutputValidator {
                 ((ObjectNode) validated).put("requestedAction", requestedAction);
             if (rawMemorySuggestions != null && !rawMemorySuggestions.isNull())
                 ((ObjectNode) validated).set("memorySuggestions", rawMemorySuggestions);
+            if (!sanitizedActionLinks.isEmpty())
+                ((ObjectNode) validated).set("actionLinks", CoreValues.tree(sanitizedActionLinks));
             return validated;
         }
         if (artifact == null || !artifact.isObject()) invalid();
@@ -162,9 +173,149 @@ public final class StudentOutputValidator {
         if (requestedAction != null) result.put("requestedAction", requestedAction);
         if (rawMemorySuggestions != null && !rawMemorySuggestions.isNull())
             result.set("memorySuggestions", rawMemorySuggestions);
+        if (!sanitizedActionLinks.isEmpty())
+            result.set("actionLinks", CoreValues.tree(sanitizedActionLinks));
         if (task.equals("PLAN_SUGGESTION"))
             result.put("planContentHash", CoreValues.hash(artifact));
         return result;
+    }
+
+    public static boolean isAllowedActionRoute(String route) {
+        return route != null && ALLOWED_ACTION_ROUTE.matcher(route).matches();
+    }
+
+    public static List<Map<String, String>> deriveActionLinks(Collection<DomainEvidence> domain) {
+        if (domain == null || domain.isEmpty()) {
+            return List.of();
+        }
+        var links = new LinkedHashMap<String, String>();
+        int directJobCount = 0;
+
+        for (var d : domain) {
+            if (links.size() >= 3) break;
+            if ("AP:recent".equals(d.referenceId()) || "OWN_APPLICATION_HISTORY".equals(d.kind())) {
+                addActionLink(links, "/dashboard?tab=applications", "View My Applications");
+            } else if ("PM:profile".equals(d.referenceId())
+                    || "OWN_CANDIDATE_PROFILE".equals(d.kind())) {
+                addActionLink(links, "/dashboard", "Open My Profile");
+            } else if (d.referenceId().startsWith("AR:")
+                    || d.referenceId().startsWith("OV:assessment:")
+                    || "ASSESSMENT_RESULT".equals(d.kind())
+                    || "OWN_ASSESSMENT_ACTIVITY".equals(d.kind())) {
+                addActionLink(links, "/assessment", "View Career Quizzes");
+            }
+        }
+
+        for (var d : domain) {
+            if (links.size() >= 3 || directJobCount >= 2) break;
+            if ("PUBLISHED_JOB_EXPERIENCE".equals(d.kind()) || d.referenceId().startsWith("JE:")) {
+                String slug = d.data().path("slug").asText("");
+                String title = d.data().path("title").asText("");
+                if (addJobActionLink(links, slug, title)) {
+                    directJobCount++;
+                }
+            } else if ("JOB_RECOMMENDATIONS".equals(d.kind())
+                    || "JR:feed".equals(d.referenceId())) {
+                for (var item : d.data().path("items")) {
+                    if (links.size() >= 3 || directJobCount >= 2) break;
+                    if (addJobActionLink(
+                            links, item.path("slug").asText(""), item.path("title").asText(""))) {
+                        directJobCount++;
+                    }
+                }
+            } else if ("PUBLISHED_SCENARIO".equals(d.kind()) || d.referenceId().startsWith("SC:")) {
+                if (addJobActionLink(
+                        links,
+                        d.data().path("slug").asText(""),
+                        d.data().path("title").asText(""))) {
+                    directJobCount++;
+                }
+            }
+        }
+
+        for (var d : domain) {
+            if (links.size() >= 3) break;
+            if ("OV:simulations".equals(d.referenceId())
+                    || "OWN_SIMULATION_ACTIVITY".equals(d.kind())
+                    || d.referenceId().startsWith("EN:")
+                    || "OWN_ENROLLMENT_PROGRESS".equals(d.kind())) {
+                addActionLink(links, "/dashboard?tab=activity", "Open My Activity");
+            }
+        }
+
+        if (links.isEmpty()) {
+            return List.of();
+        }
+        return links.entrySet().stream()
+                .map(entry -> Map.of("label", entry.getValue(), "route", entry.getKey()))
+                .toList();
+    }
+
+    private static boolean addJobActionLink(Map<String, String> links, String slug, String title) {
+        if (!SLUG_PATTERN.matcher(slug).matches()) {
+            return false;
+        }
+        String route = "/simulations/" + slug;
+        if (!isAllowedActionRoute(route) || links.containsKey(route)) {
+            return false;
+        }
+        String shortTitle = shortenTitle(title, 52);
+        String label = shortTitle.isBlank() ? "View Job Details" : "View " + shortTitle;
+        return addActionLink(links, route, label);
+    }
+
+    private static boolean addActionLink(Map<String, String> links, String route, String label) {
+        if (links.size() >= 3 || !isAllowedActionRoute(route) || links.containsKey(route)) {
+            return false;
+        }
+        String cleanLabel = shortenTitle(label, 60);
+        if (cleanLabel.isBlank()) {
+            return false;
+        }
+        links.put(route, cleanLabel);
+        return true;
+    }
+
+    private static String shortenTitle(String raw, int max) {
+        if (raw == null || raw.isBlank()) return "";
+        String clean = raw.replaceAll("[\\p{Cc}\\s]+", " ").strip();
+        if (clean.length() <= max) return clean;
+        return clean.substring(0, max - 3).stripTrailing() + "...";
+    }
+
+    private static List<Map<String, String>> sanitizeActionLinks(
+            JsonNode rawActionLinks, List<Integer> scores) {
+        if (rawActionLinks == null || !rawActionLinks.isArray() || rawActionLinks.isEmpty()) {
+            return List.of();
+        }
+        var seenRoutes = new HashSet<String>();
+        var sanitized = new ArrayList<Map<String, String>>();
+        for (var item : rawActionLinks) {
+            if (sanitized.size() >= 3) break;
+            if (!item.isObject()) continue;
+            String label = item.path("label").asText("").strip();
+            String route = item.path("route").asText("").strip();
+            if (label.isEmpty() || label.length() > 60 || hasUnsafeControlChars(label)) continue;
+            if (route.isEmpty() || route.length() > 160 || !isAllowedActionRoute(route)) continue;
+            if (!seenRoutes.add(route)) continue;
+            try {
+                edu.hcmute.careersim.guidance.domain.SynReplyValidator.checkEvidence(
+                        new SynGuidanceProvider.AiReply(label, List.of()), scores);
+            } catch (SynGuidanceProvider.ProviderException ignored) {
+                continue;
+            }
+            sanitized.add(Map.of("label", label, "route", route));
+        }
+        return List.copyOf(sanitized);
+    }
+
+    private static boolean hasUnsafeControlChars(String value) {
+        return value.codePoints()
+                .anyMatch(
+                        c ->
+                                Character.isISOControl(c)
+                                        || c >= 0x202a && c <= 0x202e
+                                        || c >= 0x2066 && c <= 0x2069);
     }
 
     private static void validateMemorySuggestions(JsonNode suggestions, List<Integer> scores) {

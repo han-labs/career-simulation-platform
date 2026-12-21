@@ -17,12 +17,15 @@ import edu.hcmute.careersim.simulation.dao.RecruitmentDao;
 import edu.hcmute.careersim.simulation.domain.ApplicationReviewStage;
 import edu.hcmute.careersim.simulation.dto.ApplicationEvaluationContracts.*;
 import edu.hcmute.careersim.simulation.service.ApplicationEvaluationService;
+import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -41,6 +44,34 @@ public class ApplicationEvaluationServiceImpl implements ApplicationEvaluationSe
     private static final Logger log =
             LoggerFactory.getLogger(ApplicationEvaluationServiceImpl.class);
     private static final int MAX_CV_TEXT_CHARS = 15_000;
+    private static final int MAX_DELIVERABLE_TEXT_CHARS = 6_000;
+    private static final int MAX_WORK_SAMPLE_TOTAL_CHARS = 18_000;
+    private static final Set<String> TEXT_EXTENSIONS =
+            Set.of(
+                    ".txt",
+                    ".md",
+                    ".markdown",
+                    ".py",
+                    ".java",
+                    ".js",
+                    ".ts",
+                    ".jsx",
+                    ".tsx",
+                    ".sql",
+                    ".json",
+                    ".csv",
+                    ".yml",
+                    ".yaml",
+                    ".xml",
+                    ".html",
+                    ".css",
+                    ".sh",
+                    ".go",
+                    ".rs",
+                    ".kt",
+                    ".c",
+                    ".cpp",
+                    ".h");
 
     private final ActorAccess actors;
     private final EnterpriseAccess enterprise;
@@ -57,17 +88,54 @@ public class ApplicationEvaluationServiceImpl implements ApplicationEvaluationSe
     @Transactional
     public ApplicationEvaluation getOrEvaluate(long actor, long enrollmentId) {
         long enterpriseId = requireEnterpriseActor(actor, false);
-        var context = dao.loadOwnedContext(enrollmentId, enterpriseId);
+        var context = enrichWorkSample(dao.loadOwnedContext(enrollmentId, enterpriseId));
         // Auto-record REVIEWING milestone when HR opens Candidate Evaluation
         dao.recordStageIfAbsent(enrollmentId, ApplicationReviewStage.REVIEWING, actor);
         var cachedOpt = dao.findByEnrollment(enrollmentId, context);
         if (cachedOpt.isPresent()) {
             ApplicationEvaluation cached = cachedOpt.get();
             if (!needsRecompute(cached, context)) {
-                return cached;
+                return attachIntegrityAlert(cached, context);
             }
         }
         return generateAndPersist(context);
+    }
+
+    private static ApplicationEvaluation attachIntegrityAlert(
+            ApplicationEvaluation eval, EnrollmentContext context) {
+        if (eval == null
+                || eval.integrityAlert() != null
+                || context == null
+                || context.integrityAlert() == null) {
+            return eval;
+        }
+        return new ApplicationEvaluation(
+                eval.enrollmentId(),
+                eval.cvMatchPercent(),
+                eval.cvMatchBreakdown(),
+                eval.objectiveWorkSummary(),
+                eval.rubricAssessment(),
+                eval.suggestedInterviewQuestions(),
+                eval.feedbackDraft(),
+                eval.hrDecision(),
+                eval.feedbackSentAt(),
+                eval.provenance(),
+                eval.updatedAt(),
+                eval.fitSignal(),
+                eval.fitSummary(),
+                eval.workTakeaway(),
+                eval.quizTakeaway(),
+                eval.quizAnswers(),
+                eval.originalWorkSample(),
+                eval.hasCv(),
+                eval.cvFileName(),
+                eval.emailDeliveryStatus(),
+                eval.emailDeliveryError(),
+                eval.cvMatchDetails(),
+                eval.rubricWeightedScore(),
+                eval.workExecutiveSummary(),
+                eval.quizSummary(),
+                context.integrityAlert());
     }
 
     private boolean needsRecompute(ApplicationEvaluation cached, EnrollmentContext context) {
@@ -89,6 +157,13 @@ public class ApplicationEvaluationServiceImpl implements ApplicationEvaluationSe
         if (cached.quizSummary() == null
                 && context.quizAnswers() != null
                 && !context.quizAnswers().isEmpty()) {
+            return true;
+        }
+        if (ai.hasStaleNonAnswerInflation(
+                cached, context.originalWorkSample(), context.workSampleText())) {
+            return true;
+        }
+        if (ai.hasStaleQuizVerdicts(cached, context.quizAnswers())) {
             return true;
         }
         if (context.cvFileId() == null) {
@@ -119,12 +194,11 @@ public class ApplicationEvaluationServiceImpl implements ApplicationEvaluationSe
     public ApplicationEvaluation draftFeedback(
             long actor, long enrollmentId, FeedbackDraftRequest request) {
         long enterpriseId = requireEnterpriseActor(actor, true);
-        var context = dao.loadOwnedContext(enrollmentId, enterpriseId);
+        var context = enrichWorkSample(dao.loadOwnedContext(enrollmentId, enterpriseId));
         dao.recordStageIfAbsent(enrollmentId, ApplicationReviewStage.REVIEWING, actor);
-        if (dao.findByEnrollment(enrollmentId, context).isEmpty()) {
-            generateAndPersist(context);
-        }
-        String draft = ai.draftFeedback(context.targetRole(), request.hrDecision());
+        var currentOpt = dao.findByEnrollment(enrollmentId, context);
+        ApplicationEvaluation evaluation = currentOpt.orElseGet(() -> generateAndPersist(context));
+        String draft = ai.draftFeedback(context.targetRole(), request.hrDecision(), evaluation);
         return dao.updateDecisionAndEmail(
                 enrollmentId, draft, request.hrDecision(), null, null, null, context);
     }
@@ -134,19 +208,56 @@ public class ApplicationEvaluationServiceImpl implements ApplicationEvaluationSe
     public ApplicationEvaluation saveFeedback(
             long actor, long enrollmentId, SaveFeedbackRequest request) {
         long enterpriseId = requireEnterpriseActor(actor, true);
-        var context = dao.loadOwnedContext(enrollmentId, enterpriseId);
+        var context = enrichWorkSample(dao.loadOwnedContext(enrollmentId, enterpriseId));
         dao.recordStageIfAbsent(enrollmentId, ApplicationReviewStage.REVIEWING, actor);
-        if (dao.findByEnrollment(enrollmentId, context).isEmpty()) {
-            generateAndPersist(context);
+        var currentOpt = dao.findByEnrollment(enrollmentId, context);
+        if (currentOpt.isEmpty()) {
+            currentOpt = Optional.of(generateAndPersist(context));
         }
-        Instant sentAt = request.sendEmail() ? Instant.now() : null;
+        String feedback = request.feedbackText().strip();
+        String effDecision =
+                request.hrDecision() != null ? request.hrDecision() : currentOpt.get().hrDecision();
+        Instant sentAt = null;
+        String emailStatus = "IN_APP_ONLY";
+        String emailError = null;
+        if (request.sendEmail()) {
+            String templateType = "NOT_SUITABLE".equals(effDecision) ? "REJECT" : "INVITE";
+            boolean neutralDecision =
+                    !"SHORTLISTED".equals(effDecision) && !"NOT_SUITABLE".equals(effDecision);
+            String customSubject =
+                    neutralDecision
+                            ? "Feedback on your {{jobTitle}} application at {{companyName}}"
+                            : null;
+            String customBody =
+                    neutralDecision
+                            ? "Hi {{candidateName}},\n\n{{feedback}}\n\nBest regards,\n{{companyName}}"
+                            : null;
+            var dispatchResult =
+                    emailDispatch.dispatchDecisionEmail(
+                            new DispatchCommand(
+                                    enterpriseId,
+                                    templateType,
+                                    context.candidateEmail(),
+                                    context.candidateName(),
+                                    context.scenarioTitle(),
+                                    context.companyName(),
+                                    feedback,
+                                    null,
+                                    customSubject,
+                                    customBody));
+            emailStatus = dispatchResult.status();
+            emailError = dispatchResult.error();
+            if ("SENT".equals(emailStatus)) {
+                sentAt = Instant.now();
+            }
+        }
         return dao.updateDecisionAndEmail(
                 enrollmentId,
-                request.feedbackText().strip(),
+                feedback,
                 request.hrDecision(),
                 sentAt,
-                null,
-                null,
+                emailStatus,
+                emailError,
                 context);
     }
 
@@ -277,7 +388,7 @@ public class ApplicationEvaluationServiceImpl implements ApplicationEvaluationSe
         if (!recruitment.lockActiveMember(actor, enterpriseId)) {
             throw new ApiException(ErrorCode.FORBIDDEN);
         }
-        var context = dao.loadOwnedContext(enrollmentId, enterpriseId);
+        var context = enrichWorkSample(dao.loadOwnedContext(enrollmentId, enterpriseId));
         dao.recordStageIfAbsent(enrollmentId, ApplicationReviewStage.REVIEWING, actor);
         if (dao.findByEnrollment(enrollmentId, context).isEmpty()) {
             generateAndPersist(context);
@@ -366,6 +477,286 @@ public class ApplicationEvaluationServiceImpl implements ApplicationEvaluationSe
                 updatedEval);
     }
 
+    private EnrollmentContext enrichWorkSample(EnrollmentContext context) {
+        if (context == null
+                || context.originalWorkSample() == null
+                || context.originalWorkSample().isEmpty()) {
+            return context;
+        }
+        List<SubmittedTaskEvidence> enrichedTasks =
+                new ArrayList<>(context.originalWorkSample().size());
+        List<String> extractedSections = new ArrayList<>();
+        for (SubmittedTaskEvidence task : context.originalWorkSample()) {
+            List<DeliverableEvidence> rawDeliverables =
+                    task.deliverables() == null ? List.of() : task.deliverables();
+            List<DeliverableEvidence> enrichedDeliverables =
+                    new ArrayList<>(rawDeliverables.size());
+            for (DeliverableEvidence d : rawDeliverables) {
+                DeliverableEvidence enriched = inspectDeliverable(d);
+                enrichedDeliverables.add(enriched);
+                if ("EXTRACTED_TEXT".equals(enriched.inspectionStatus())
+                        || "BINARY_MANUAL_REVIEW".equals(enriched.inspectionStatus())) {
+                    String content = enriched.contentText();
+                    if (content != null && !content.isBlank()) {
+                        extractedSections.add(
+                                "[Deliverable: "
+                                        + task.taskTitle()
+                                        + " / "
+                                        + d.definitionName()
+                                        + " ("
+                                        + enriched.inspectionStatus()
+                                        + ")]:\n"
+                                        + content);
+                    }
+                }
+            }
+            enrichedTasks.add(
+                    new SubmittedTaskEvidence(
+                            task.taskId(),
+                            task.position(),
+                            task.taskTitle(),
+                            task.taskType(),
+                            List.copyOf(enrichedDeliverables)));
+        }
+        String baseWork = context.workSampleText() == null ? "" : context.workSampleText();
+        String combinedWork =
+                extractedSections.isEmpty()
+                        ? baseWork
+                        : (baseWork.isBlank()
+                                ? String.join("\n\n", extractedSections)
+                                : baseWork + "\n\n" + String.join("\n\n", extractedSections));
+        if (combinedWork.length() > MAX_WORK_SAMPLE_TOTAL_CHARS) {
+            combinedWork = combinedWork.substring(0, MAX_WORK_SAMPLE_TOTAL_CHARS);
+        }
+        return new EnrollmentContext(
+                context.enrollmentId(),
+                context.enterpriseId(),
+                context.studentId(),
+                context.scenarioVersionId(),
+                context.scenarioTitle(),
+                context.companyName(),
+                context.targetRole(),
+                context.experienceMode(),
+                context.jdSkills(),
+                context.jobDescription(),
+                context.rubricJson(),
+                context.cvFileId(),
+                context.cvFileName(),
+                context.candidateName(),
+                context.candidateEmail(),
+                context.completionId(),
+                context.candidateProfileSummary(),
+                List.copyOf(enrichedTasks),
+                context.quizAnswers(),
+                combinedWork,
+                context.integrityAlert());
+    }
+
+    private DeliverableEvidence inspectDeliverable(DeliverableEvidence d) {
+        if (d.fileAssetId() != null && !d.fileAssetId().isBlank()) {
+            String fallbackName =
+                    d.fileName() != null && !d.fileName().isBlank()
+                            ? d.fileName()
+                            : "file-" + d.fileAssetId();
+            String fallbackMime =
+                    d.mimeType() != null && !d.mimeType().isBlank()
+                            ? d.mimeType()
+                            : "application/octet-stream";
+            try {
+                var download = fileAssets.readAssociated(CoreValues.id(d.fileAssetId()));
+                String fileName =
+                        d.fileName() != null && !d.fileName().isBlank()
+                                ? d.fileName()
+                                : (download.asset().originalName() != null
+                                        ? download.asset().originalName()
+                                        : fallbackName);
+                String rawMime =
+                        d.mimeType() != null && !d.mimeType().isBlank()
+                                ? d.mimeType()
+                                : (download.asset().mimeType() != null
+                                        ? download.asset().mimeType()
+                                        : fallbackMime);
+                String mime = rawMime.toLowerCase(Locale.ROOT);
+                String lowerName = fileName.toLowerCase(Locale.ROOT);
+                byte[] bytes = download.bytes();
+                if (mime.contains("pdf") || lowerName.endsWith(".pdf")) {
+                    String pdfText = extractPdfDeliverableText(bytes, fileName);
+                    if (!pdfText.isBlank()) {
+                        return new DeliverableEvidence(
+                                d.definitionName(),
+                                d.format(),
+                                capDeliverableText(pdfText),
+                                d.contentUrl(),
+                                d.fileAssetId(),
+                                fileName,
+                                rawMime,
+                                "EXTRACTED_TEXT");
+                    }
+                    return new DeliverableEvidence(
+                            d.definitionName(),
+                            d.format(),
+                            "[Attached PDF has no extractable text: "
+                                    + fileName
+                                    + " ("
+                                    + rawMime
+                                    + ") — requires manual HR inspection]",
+                            d.contentUrl(),
+                            d.fileAssetId(),
+                            fileName,
+                            rawMime,
+                            "BINARY_MANUAL_REVIEW");
+                }
+                if (isTextLikeDeliverable(mime, lowerName, bytes)) {
+                    String decoded =
+                            normalizeDeliverableText(new String(bytes, StandardCharsets.UTF_8));
+                    if (!decoded.isBlank()) {
+                        return new DeliverableEvidence(
+                                d.definitionName(),
+                                d.format(),
+                                capDeliverableText(decoded),
+                                d.contentUrl(),
+                                d.fileAssetId(),
+                                fileName,
+                                rawMime,
+                                "EXTRACTED_TEXT");
+                    }
+                }
+                return new DeliverableEvidence(
+                        d.definitionName(),
+                        d.format(),
+                        "[Attached binary file: "
+                                + fileName
+                                + " ("
+                                + rawMime
+                                + ") — requires manual HR inspection]",
+                        d.contentUrl(),
+                        d.fileAssetId(),
+                        fileName,
+                        rawMime,
+                        "BINARY_MANUAL_REVIEW");
+            } catch (Exception ex) {
+                log.warn(
+                        "Unable to inspect FILE deliverable assetId={}: {}",
+                        d.fileAssetId(),
+                        ex.getMessage());
+                return new DeliverableEvidence(
+                        d.definitionName(),
+                        d.format(),
+                        "[Attached file unavailable for automated text extraction: "
+                                + fallbackName
+                                + " ("
+                                + fallbackMime
+                                + ") — requires manual HR inspection]",
+                        d.contentUrl(),
+                        d.fileAssetId(),
+                        d.fileName(),
+                        d.mimeType(),
+                        "BINARY_MANUAL_REVIEW");
+            }
+        }
+        if ("URL".equalsIgnoreCase(d.format())
+                || (d.contentUrl() != null
+                        && !d.contentUrl().isBlank()
+                        && (d.contentText() == null || d.contentText().isBlank()))) {
+            return new DeliverableEvidence(
+                    d.definitionName(),
+                    d.format(),
+                    d.contentText(),
+                    d.contentUrl(),
+                    d.fileAssetId(),
+                    d.fileName(),
+                    d.mimeType(),
+                    "URL_REFERENCE");
+        }
+        if ("FILE".equalsIgnoreCase(d.format())) {
+            String status =
+                    d.contentText() != null && !d.contentText().isBlank()
+                            ? "EXTRACTED_TEXT"
+                            : "BINARY_MANUAL_REVIEW";
+            return new DeliverableEvidence(
+                    d.definitionName(),
+                    d.format(),
+                    d.contentText(),
+                    d.contentUrl(),
+                    d.fileAssetId(),
+                    d.fileName(),
+                    d.mimeType(),
+                    status);
+        }
+        return new DeliverableEvidence(
+                d.definitionName(),
+                d.format(),
+                d.contentText(),
+                d.contentUrl(),
+                d.fileAssetId(),
+                d.fileName(),
+                d.mimeType(),
+                "TEXT_INLINE");
+    }
+
+    private String extractPdfDeliverableText(byte[] bytes, String fileName) {
+        if (bytes == null || bytes.length == 0) {
+            return "";
+        }
+        try (PDDocument doc = Loader.loadPDF(bytes)) {
+            PDFTextStripper stripper = new PDFTextStripper();
+            stripper.setSortByPosition(true);
+            return normalizeDeliverableText(stripper.getText(doc));
+        } catch (Exception ex) {
+            log.warn(
+                    "Unable to extract PDF text from deliverable {}: {}",
+                    fileName,
+                    ex.getMessage());
+            return "";
+        }
+    }
+
+    private static boolean isTextLikeDeliverable(String mime, String lowerName, byte[] bytes) {
+        if (bytes == null || bytes.length == 0) {
+            return false;
+        }
+        int checkLen = Math.min(bytes.length, 4096);
+        for (int i = 0; i < checkLen; i++) {
+            if (bytes[i] == 0) {
+                return false;
+            }
+        }
+        if (mime.startsWith("text/")
+                || "application/json".equals(mime)
+                || "application/xml".equals(mime)
+                || "application/x-yaml".equals(mime)
+                || "application/yaml".equals(mime)
+                || "application/javascript".equals(mime)
+                || "application/x-python-code".equals(mime)
+                || "application/sql".equals(mime)) {
+            return true;
+        }
+        for (String ext : TEXT_EXTENSIONS) {
+            if (lowerName.endsWith(ext)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String normalizeDeliverableText(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "";
+        }
+        return Normalizer.normalize(raw, Normalizer.Form.NFKC)
+                .replace('\u00A0', ' ')
+                .replace("\r\n", "\n")
+                .replace('\r', '\n')
+                .replaceAll("[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\x7F]", "")
+                .strip();
+    }
+
+    private static String capDeliverableText(String text) {
+        return text.length() <= MAX_DELIVERABLE_TEXT_CHARS
+                ? text
+                : text.substring(0, MAX_DELIVERABLE_TEXT_CHARS);
+    }
+
     private ApplicationEvaluation generateAndPersist(EnrollmentContext context) {
         String cvText = extractCvEvidenceText(context);
         ApplicationEvaluation eval =
@@ -383,7 +774,7 @@ public class ApplicationEvaluationServiceImpl implements ApplicationEvaluationSe
                         context.cvFileId() != null,
                         context.cvFileName(),
                         context.enterpriseId());
-        return dao.upsert(eval, context);
+        return attachIntegrityAlert(dao.upsert(eval, context), context);
     }
 
     private String extractCvEvidenceText(EnrollmentContext context) {

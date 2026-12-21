@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.hcmute.careersim.assessment.access.VersionedAssessmentAccess;
+import edu.hcmute.careersim.assessment.domain.AssessmentEvaluatorRegistry;
 import edu.hcmute.careersim.assessment.service.VersionedAssessmentService;
 import edu.hcmute.careersim.common.exception.NotFoundException;
 import edu.hcmute.careersim.common.value.CoreValues;
@@ -82,7 +83,7 @@ public class StudentEvidenceTools {
                                             case "assessment.lookup" ->
                                                     "Read career quizzes with scope PERSONAL (this Student: exact activity counts, latest saved results), CATALOG (public quiz details/counts/duration, no private data), or ALL (default). Use PERSONAL for any wording of I did a quiz, find/analyse my results, have I completed any, including Vietnamese paraphrases. Optional assessmentType code filter applies before result limits. Details are bounded; activity counts are totals, not the length of the detail list. No answers, grading keys or other users.";
                                             case "simulation.explore" ->
-                                                    "Find published JobVibe jobs and their linked career experiences. Given a JobVibe /simulations/{slug} link, set slug alone for an exact lookup. Otherwise search with optional query, careerTrack, difficulty, location, workMode (ONSITE|HYBRID|REMOTE), experienceMode (EXPLORATION|RECRUITMENT|CV_ONLY), experienceLevel, or {} for newest open discovery. Use topic APPLICATION_WORKFLOW alone for JobVibe onboarding or steps to apply. No enrollment required. Never returns task solutions.";
+                                                    "Find published JobVibe jobs and their linked career experiences, including sanitized jobDescription, salary, deadline, and researchAllowed status. Given a JobVibe /simulations/{slug} link or slug from recent conversation context, set slug alone for an exact lookup. Otherwise search with optional query, company, careerTrack, difficulty, location, workMode (ONSITE|HYBRID|REMOTE), experienceMode (EXPLORATION|RECRUITMENT|CV_ONLY), experienceLevel, or {} for newest open discovery. Supports typo-tolerant company/title matching and returns an active directory if zero exact matches exist. Use topic APPLICATION_WORKFLOW alone for JobVibe onboarding or steps to apply. No enrollment required. Never returns task solutions.";
                                             case "simulation.myEvidence" ->
                                                     "Read this Student's exact accessible enrollment counts, practiced skills, task quizzes and completions. Use scope APPLICATIONS for the signed-in candidate's newest submitted/reviewed/invited/not-suitable job applications (including CV-only and unshared). Never certify proficiency.";
                                             case "profile.me" ->
@@ -141,8 +142,8 @@ public class StudentEvidenceTools {
     private static int argumentLimit(String name, String key) {
         if (name.equals("simulation.explore")) {
             if (key.equals("query")) return 200;
+            if (key.equals("company") || key.equals("slug") || key.equals("location")) return 120;
             if (key.equals("careerTrack") || key.equals("experienceLevel")) return 60;
-            if (key.equals("slug") || key.equals("location")) return 120;
         }
         if (name.equals("jobs.recommend") && key.equals("query")) return 200;
         return key.equals("query") ? 2000 : 80;
@@ -154,6 +155,7 @@ public class StudentEvidenceTools {
             case "simulation.explore" ->
                     Set.of(
                             "query",
+                            "company",
                             "careerTrack",
                             "difficulty",
                             "location",
@@ -480,14 +482,29 @@ public class StudentEvidenceTools {
                         "OWNER",
                         "CURRENT",
                         Objects.requireNonNull(assessments.activity(owner, filter)));
-                for (var a : assessments.readOwned(owner, filter).stream().limit(20).toList())
+                for (var a : assessments.readOwned(owner, filter).stream().limit(20).toList()) {
+                    var payload = new LinkedHashMap<String, Object>();
+                    payload.put("attemptId", a.attemptId());
+                    payload.put("assessmentTypeCode", a.assessmentTypeCode());
+                    payload.put("assessmentVersionId", a.assessmentVersionId());
+                    payload.put("evaluatorKey", a.evaluatorKey());
+                    payload.put("evaluatorVersion", a.evaluatorVersion());
+                    payload.put("resultData", a.resultData());
+                    payload.put("calculatedAt", a.calculatedAt());
+                    String summaryText =
+                            AssessmentEvaluatorRegistry.summarizeResult(
+                                    a.assessmentTypeCode(), a.resultData());
+                    if (summaryText != null && !summaryText.isBlank()) {
+                        payload.put("resultSummary", summaryText);
+                    }
                     add(
                             result,
                             "AR:" + a.attemptId(),
                             "ASSESSMENT_RESULT",
                             "OWNER",
                             a.assessmentVersionId(),
-                            a);
+                            payload);
+                }
             }
             if (!scope.equals("PERSONAL"))
                 for (var t : catalogue.publicCatalog())
@@ -571,6 +588,11 @@ public class StudentEvidenceTools {
                 CoreValues.invalid("Query must be text.");
             String q = args.path("query").asText("");
             if (q.length() > 200) CoreValues.invalid("Query too long.");
+            String company = args.path("company").asText("").strip();
+            String careerTrack = args.path("careerTrack").asText(null);
+            String difficulty = args.path("difficulty").asText(null);
+            String experienceLevel = args.path("experienceLevel").asText(null);
+            String location = args.path("location").asText(null);
             String workModeFilter =
                     args.has("workMode")
                             ? args.path("workMode").asText().toUpperCase(Locale.ROOT)
@@ -579,34 +601,98 @@ public class StudentEvidenceTools {
                     args.has("experienceMode")
                             ? args.path("experienceMode").asText().toUpperCase(Locale.ROOT)
                             : null;
-            for (var s :
-                    scenarios
-                            .search(
-                                    new edu.hcmute.careersim.simulation.dto.ScenarioContracts
-                                            .CatalogQuery(
-                                            q,
-                                            args.path("careerTrack").asText(null),
-                                            args.path("difficulty").asText(null),
-                                            "NEWEST",
-                                            null,
-                                            8,
-                                            null,
-                                            args.path("experienceLevel").asText(null),
-                                            workModeFilter,
-                                            expModeFilter,
-                                            args.path("location").asText(null),
-                                            null,
-                                            null))
-                            .items())
-                add(
-                        result,
-                        "SC:" + s.scenarioVersionId(),
-                        "PUBLISHED_SCENARIO",
-                        "PUBLIC",
-                        s.scenarioVersionId(),
-                        publicScenario(s));
+
+            int primaryLimit = company.isEmpty() ? 8 : 40;
+            var primaryPage =
+                    scenarios.search(
+                            new edu.hcmute.careersim.simulation.dto.ScenarioContracts.CatalogQuery(
+                                    q,
+                                    careerTrack,
+                                    difficulty,
+                                    "NEWEST",
+                                    null,
+                                    primaryLimit,
+                                    null,
+                                    experienceLevel,
+                                    workModeFilter,
+                                    expModeFilter,
+                                    location,
+                                    null,
+                                    null));
+            List<edu.hcmute.careersim.simulation.dto.ScenarioContracts.Summary> matched =
+                    primaryPage == null || primaryPage.items() == null
+                            ? List.of()
+                            : primaryPage.items();
+
+            if (!company.isEmpty()) {
+                matched =
+                        matched.stream()
+                                .filter(s -> fuzzyMatchScore(s, q, company) > 0)
+                                .sorted(
+                                        Comparator.comparingInt(
+                                                        (edu.hcmute.careersim.simulation.dto
+                                                                                .ScenarioContracts
+                                                                                .Summary
+                                                                        s) ->
+                                                                fuzzyMatchScore(s, q, company))
+                                                .reversed())
+                                .limit(8)
+                                .toList();
+            }
+
+            if (matched.isEmpty() && (!q.isBlank() || !company.isEmpty())) {
+                List<edu.hcmute.careersim.simulation.dto.ScenarioContracts.Summary> pool =
+                        loadFallbackCatalogPool(
+                                careerTrack,
+                                difficulty,
+                                experienceLevel,
+                                workModeFilter,
+                                expModeFilter,
+                                location);
+                matched =
+                        pool.stream()
+                                .filter(s -> fuzzyMatchScore(s, q, company) > 0)
+                                .sorted(
+                                        Comparator.comparingInt(
+                                                        (edu.hcmute.careersim.simulation.dto
+                                                                                .ScenarioContracts
+                                                                                .Summary
+                                                                        s) ->
+                                                                fuzzyMatchScore(s, q, company))
+                                                .reversed())
+                                .limit(8)
+                                .toList();
+                if (!matched.isEmpty()) {
+                    for (var s : matched) {
+                        add(
+                                result,
+                                "SC:" + s.scenarioVersionId(),
+                                "PUBLISHED_SCENARIO",
+                                "PUBLIC",
+                                s.scenarioVersionId(),
+                                publicScenario(s));
+                    }
+                } else {
+                    if (pool.isEmpty()) {
+                        pool = loadFallbackCatalogPool(null, null, null, null, null, null);
+                    }
+                    if (!pool.isEmpty()) {
+                        addOpenCatalogDirectory(result, q, company, pool);
+                    }
+                }
+            } else {
+                for (var s : matched) {
+                    add(
+                            result,
+                            "SC:" + s.scenarioVersionId(),
+                            "PUBLISHED_SCENARIO",
+                            "PUBLIC",
+                            s.scenarioVersionId(),
+                            publicScenario(s));
+                }
+            }
         } else if (name.equals("simulation.myEvidence") && args.has("scope")) {
-            Map<String, Object> appHistory = readAllCandidateApplications(owner);
+            Map<String, Object> appHistory = readAllCandidateApplications(owner, 10);
             add(result, "AP:recent", "OWN_APPLICATION_HISTORY", "OWNER", "CURRENT", appHistory);
         } else if (name.equals("simulation.myEvidence")) {
             add(
@@ -616,32 +702,22 @@ public class StudentEvidenceTools {
                     "OWNER",
                     "CURRENT",
                     Objects.requireNonNull(enrollments.activity(owner)));
-            int i = 0;
-            for (var p : evidence.readOwned(owner, 20))
+            Map<String, Object> compactApps = readAllCandidateApplications(owner, 6);
+            if (compactApps != null) {
                 add(
                         result,
-                        "SE:" + p.submissionId() + ":" + (i++),
-                        "PRACTICED_SKILL",
+                        "AP:recent",
+                        "OWN_APPLICATION_HISTORY",
                         "OWNER",
-                        p.scenarioVersionId(),
-                        p);
-            for (var c : evidence.completions(owner).stream().limit(10).toList())
-                add(
-                        result,
-                        "CO:" + c.id(),
-                        "COMPLETION_NOT_COMPETENCE",
-                        "OWNER",
-                        c.id(),
-                        Map.of(
-                                "completionId",
-                                c.id(),
-                                "enrollmentId",
-                                c.enrollmentId(),
-                                "completedAt",
-                                c.completedAt(),
-                                "resumeSnippet",
-                                c.resumeSnippetText()));
-            for (var e : enrollments.list(owner, 0, 5)) {
+                        "CURRENT",
+                        compactApps);
+            }
+            List<edu.hcmute.careersim.simulation.dto.ScenarioContracts.Enrollment>
+                    recentEnrollments = enrollments.listRecent(owner, 5);
+            if (recentEnrollments == null || recentEnrollments.isEmpty()) {
+                recentEnrollments = enrollments.list(owner, 0, 5);
+            }
+            for (var e : recentEnrollments) {
                 add(
                         result,
                         "EN:" + e.id(),
@@ -695,6 +771,31 @@ public class StudentEvidenceTools {
                                         progress.reviewed()));
                 }
             }
+            for (var c : evidence.completions(owner).stream().limit(10).toList())
+                add(
+                        result,
+                        "CO:" + c.id(),
+                        "COMPLETION_NOT_COMPETENCE",
+                        "OWNER",
+                        c.id(),
+                        Map.of(
+                                "completionId",
+                                c.id(),
+                                "enrollmentId",
+                                c.enrollmentId(),
+                                "completedAt",
+                                c.completedAt(),
+                                "resumeSnippet",
+                                c.resumeSnippetText()));
+            int i = 0;
+            for (var p : evidence.readOwned(owner, 20))
+                add(
+                        result,
+                        "SE:" + p.submissionId() + ":" + (i++),
+                        "PRACTICED_SKILL",
+                        "OWNER",
+                        p.scenarioVersionId(),
+                        p);
         } else CoreValues.invalid("Unknown Core tool.");
         return boundEvidence(result);
     }
@@ -704,7 +805,7 @@ public class StudentEvidenceTools {
         var bounded = new ArrayList<DomainEvidence>();
         for (var d : result) {
             int length = CoreValues.write(d).length();
-            if (size + length > 8000) continue;
+            if (size + length > 12000) continue;
             size += length;
             bounded.add(d);
         }
@@ -724,8 +825,10 @@ public class StudentEvidenceTools {
         fields.put("summary", s.metadata().summary());
         fields.put("targetRole", s.metadata().targetRole());
         fields.put("introduction", s.metadata().introduction());
+        fields.put("jobDescription", jobExcerpt(s.metadata().jobDescription(), 1600));
         fields.put("learningObjectives", s.metadata().learningObjectives());
         fields.put("estimatedMinutes", s.metadata().estimatedMinutes());
+        fields.put("researchAllowed", !Boolean.FALSE.equals(s.metadata().researchAllowed()));
         fields.put("location", s.metadata().location());
         fields.put("workMode", s.metadata().workMode());
         fields.put("experienceLevel", s.metadata().experienceLevel());
@@ -794,29 +897,43 @@ public class StudentEvidenceTools {
         return "Not disclosed";
     }
 
-    private Map<String, Object> readAllCandidateApplications(long owner) {
+    private Map<String, Object> readAllCandidateApplications(long owner, int maxRows) {
+        int cap = Math.max(1, Math.min(maxRows, 10));
         if (jdbc == null) {
-            var page = applications.applications(owner, Long.MAX_VALUE);
+            var page =
+                    applications == null ? null : applications.applications(owner, Long.MAX_VALUE);
+            if (page == null) {
+                return null;
+            }
             var entries =
                     page.items().stream()
-                            .limit(10)
+                            .limit(cap)
                             .map(
-                                    entry ->
-                                            Map.<String, Object>of(
-                                                    "enrollmentId", entry.enrollmentId(),
-                                                    "title", jobExcerpt(entry.title(), 180),
-                                                    "company", jobExcerpt(entry.company(), 140),
-                                                    "currentlyShared", entry.sharingActive(),
-                                                    "status",
-                                                            entry.invitedAt() != null
-                                                                    ? "INVITED"
-                                                                    : entry.reviewedAt() != null
-                                                                            ? "REVIEWED"
-                                                                            : entry
-                                                                                                    .reviewStartedAt()
-                                                                                            != null
-                                                                                    ? "REVIEWING"
-                                                                                    : "SUBMITTED"))
+                                    entry -> {
+                                        var row = new LinkedHashMap<String, Object>();
+                                        row.put("enrollmentId", entry.enrollmentId());
+                                        row.put("slug", entry.slug());
+                                        row.put("title", jobExcerpt(entry.title(), 180));
+                                        row.put("company", jobExcerpt(entry.company(), 140));
+                                        row.put("currentlyShared", entry.sharingActive());
+                                        row.put(
+                                                "status",
+                                                entry.invitedAt() != null
+                                                        ? "INVITED"
+                                                        : entry.reviewedAt() != null
+                                                                ? "REVIEWED"
+                                                                : entry.reviewStartedAt() != null
+                                                                        ? "REVIEWING"
+                                                                        : "SUBMITTED");
+                                        String feedbackText =
+                                                entry.hrFeedback() == null
+                                                        ? ""
+                                                        : jobExcerpt(entry.hrFeedback(), 400);
+                                        if (!feedbackText.isEmpty()) {
+                                            row.put("feedbackText", feedbackText);
+                                        }
+                                        return (Map<String, Object>) row;
+                                    })
                             .toList();
             return Map.of(
                     "recent",
@@ -840,6 +957,8 @@ public class StudentEvidenceTools {
                        se.status AS enrollment_status,
                        s.availability_status,
                        eval.hr_decision,
+                       eval.feedback_draft,
+                       eval.feedback_sent_at,
                        (eval.feedback_sent_at IS NOT NULL OR NULLIF(btrim(COALESCE(eval.feedback_draft, '')), '') IS NOT NULL) AS has_feedback,
                        EXISTS(
                            SELECT 1 FROM public.application_review_event are
@@ -874,7 +993,7 @@ public class StudentEvidenceTools {
                 LEFT JOIN public.application_ai_evaluation eval ON eval.enrollment_id = se.id
                 WHERE se.student_id = ?
                 ORDER BY COALESCE(se.completed_at, se.started_at, se.enrolled_at) DESC, se.id DESC
-                LIMIT 11
+                LIMIT ?
                 """,
                         (r, n) -> {
                             String hrDecision = r.getString("hr_decision");
@@ -928,13 +1047,27 @@ public class StudentEvidenceTools {
                             item.put("jobAvailability", r.getString("availability_status"));
                             item.put("status", status);
                             item.put("hrDecision", hrDecision == null ? "PENDING" : hrDecision);
-                            item.put("hasFeedback", r.getBoolean("has_feedback"));
+                            boolean hasFeedback = r.getBoolean("has_feedback");
+                            item.put("hasFeedback", hasFeedback);
+                            Timestamp feedbackSentTs = r.getTimestamp("feedback_sent_at");
+                            boolean feedbackVisible =
+                                    feedbackSentTs != null
+                                            || "SHORTLISTED".equals(hrDecision)
+                                            || "NOT_SUITABLE".equals(hrDecision);
+                            if (feedbackVisible) {
+                                String sanitizedFeedback =
+                                        jobExcerpt(r.getString("feedback_draft"), 400);
+                                if (!sanitizedFeedback.isEmpty()) {
+                                    item.put("feedbackText", sanitizedFeedback);
+                                }
+                            }
                             item.put("currentlyShared", r.getBoolean("currently_shared"));
                             return (Map<String, Object>) item;
                         },
-                        owner);
-        boolean more = rows.size() > 10;
-        var boundedRows = rows.stream().limit(10).toList();
+                        owner,
+                        cap + 1);
+        boolean more = rows.size() > cap;
+        var boundedRows = rows.stream().limit(cap).toList();
         return Map.of("recent", boundedRows, "more", more);
     }
 
@@ -1086,6 +1219,250 @@ public class StudentEvidenceTools {
                         .toList());
         fields.put("skills", job.skills().stream().limit(8).map(s -> jobExcerpt(s, 50)).toList());
         return fields;
+    }
+
+    private List<edu.hcmute.careersim.simulation.dto.ScenarioContracts.Summary>
+            loadFallbackCatalogPool(
+                    String careerTrack,
+                    String difficulty,
+                    String experienceLevel,
+                    String workMode,
+                    String experienceMode,
+                    String location) {
+        List<edu.hcmute.careersim.simulation.dto.ScenarioContracts.Summary> pool = List.of();
+        try {
+            var filtered =
+                    scenarios.search(
+                            new edu.hcmute.careersim.simulation.dto.ScenarioContracts.CatalogQuery(
+                                    "",
+                                    careerTrack,
+                                    difficulty,
+                                    "NEWEST",
+                                    null,
+                                    40,
+                                    null,
+                                    experienceLevel,
+                                    workMode,
+                                    experienceMode,
+                                    location,
+                                    null,
+                                    null));
+            if (filtered != null && filtered.items() != null && !filtered.items().isEmpty()) {
+                pool = filtered.items();
+            }
+        } catch (Exception ignored) {
+            pool = List.of();
+        }
+        if (pool.isEmpty()) {
+            try {
+                var listed = scenarios.list(null, 40, "");
+                if (listed != null && !listed.isEmpty()) {
+                    pool =
+                            listed.stream()
+                                    .filter(
+                                            s ->
+                                                    (careerTrack == null
+                                                                    || careerTrack.isBlank()
+                                                                    || careerTrack.equalsIgnoreCase(
+                                                                            s.metadata()
+                                                                                    .careerTrack()))
+                                                            && (difficulty == null
+                                                                    || difficulty.isBlank()
+                                                                    || difficulty.equalsIgnoreCase(
+                                                                            s.metadata()
+                                                                                    .difficulty()))
+                                                            && (workMode == null
+                                                                    || workMode.isBlank()
+                                                                    || workMode.equalsIgnoreCase(
+                                                                            s.metadata()
+                                                                                    .workMode()))
+                                                            && (experienceMode == null
+                                                                    || experienceMode.isBlank()
+                                                                    || experienceMode
+                                                                            .equalsIgnoreCase(
+                                                                                    s.metadata()
+                                                                                            .experienceMode())))
+                                    .toList();
+                }
+            } catch (Exception ignored) {
+                pool = List.of();
+            }
+        }
+        return pool;
+    }
+
+    private void addOpenCatalogDirectory(
+            List<DomainEvidence> result,
+            String searchedQuery,
+            String searchedCompany,
+            List<edu.hcmute.careersim.simulation.dto.ScenarioContracts.Summary> pool) {
+        var openJobs =
+                pool.stream()
+                        .limit(15)
+                        .map(
+                                s -> {
+                                    var row = new LinkedHashMap<String, Object>();
+                                    row.put("slug", s.slug());
+                                    row.put("title", jobExcerpt(s.metadata().title(), 120));
+                                    row.put("company", jobExcerpt(s.enterpriseName(), 100));
+                                    row.put("workMode", s.metadata().workMode());
+                                    row.put("experienceMode", s.metadata().experienceMode());
+                                    row.put("salaryMin", s.metadata().salaryMin());
+                                    row.put("salaryMax", s.metadata().salaryMax());
+                                    row.put("salaryCurrency", s.metadata().salaryCurrency());
+                                    row.put(
+                                            "salaryNegotiable",
+                                            Boolean.TRUE.equals(s.metadata().salaryNegotiable()));
+                                    return row;
+                                })
+                        .toList();
+        var data = new LinkedHashMap<String, Object>();
+        if (searchedQuery != null && !searchedQuery.isBlank()) {
+            data.put("searchedQuery", searchedQuery);
+        }
+        if (searchedCompany != null && !searchedCompany.isBlank()) {
+            data.put("searchedCompany", searchedCompany);
+        }
+        data.put("openJobs", openJobs);
+        add(result, "CD:open-jobs", "OPEN_CATALOG_DIRECTORY", "PUBLIC", "CURRENT", data);
+    }
+
+    private static int fuzzyMatchScore(
+            edu.hcmute.careersim.simulation.dto.ScenarioContracts.Summary s,
+            String query,
+            String companyQuery) {
+        String company = foldForFuzzy(s.enterpriseName());
+        String title = foldForFuzzy(s.metadata().title());
+        String targetRole = foldForFuzzy(s.metadata().targetRole());
+        String summary = foldForFuzzy(s.metadata().summary());
+        String jd = foldForFuzzy(s.metadata().jobDescription());
+        String skillsText =
+                foldForFuzzy(
+                        String.join(
+                                " ",
+                                s.skills() == null || s.skills().isEmpty()
+                                        ? s.metadata().skills()
+                                        : s.skills()));
+        String allHaystack =
+                String.join(" ", company, title, targetRole, summary, jd, skillsText).strip();
+
+        int score = 0;
+        if (companyQuery != null && !companyQuery.isBlank()) {
+            int companyScore = fuzzyPhraseScore(foldForFuzzy(companyQuery), company);
+            if (companyScore <= 0) {
+                return 0;
+            }
+            score += companyScore * 3;
+        }
+        if (query != null && !query.isBlank()) {
+            String foldedQ = foldForFuzzy(query);
+            int directScore =
+                    fuzzyPhraseScore(
+                            foldedQ,
+                            String.join(" ", company, title, targetRole, skillsText).strip());
+            if (directScore <= 0 && !foldedQ.isEmpty() && allHaystack.contains(foldedQ)) {
+                directScore = 80;
+            }
+            if (directScore <= 0) {
+                if (companyQuery == null || companyQuery.isBlank()) {
+                    return 0;
+                }
+            } else {
+                score += directScore;
+            }
+        }
+        return score;
+    }
+
+    private static int fuzzyPhraseScore(String needle, String haystack) {
+        if (needle.isEmpty() || haystack.isEmpty()) {
+            return 0;
+        }
+        if (haystack.contains(needle)) {
+            return 100;
+        }
+        List<String> needleTokens = tokenizeFuzzy(needle);
+        List<String> hayTokens = tokenizeFuzzy(haystack);
+        if (needleTokens.isEmpty() || hayTokens.isEmpty()) {
+            return 0;
+        }
+        int matched = 0;
+        int tokenPoints = 0;
+        for (String nt : needleTokens) {
+            int bestTokenScore = 0;
+            for (String ht : hayTokens) {
+                if (ht.equals(nt)) {
+                    bestTokenScore = Math.max(bestTokenScore, 30);
+                } else if (nt.length() >= 3 && (ht.contains(nt) || nt.contains(ht))) {
+                    bestTokenScore = Math.max(bestTokenScore, 22);
+                } else if (nt.length() >= 4 && ht.length() >= 4) {
+                    int maxDist = Math.max(nt.length(), ht.length()) >= 8 ? 2 : 1;
+                    int dist = levenshteinDistance(nt, ht, 2);
+                    if (dist <= 2 && dist <= maxDist + (nt.length() >= 6 ? 1 : 0)) {
+                        bestTokenScore = Math.max(bestTokenScore, dist == 1 ? 20 : 12);
+                    }
+                }
+            }
+            if (bestTokenScore > 0) {
+                matched++;
+                tokenPoints += bestTokenScore;
+            }
+        }
+        int minRequired = needleTokens.size() == 1 ? 1 : (int) Math.ceil(needleTokens.size() * 0.6);
+        return matched >= minRequired ? tokenPoints : 0;
+    }
+
+    private static List<String> tokenizeFuzzy(String text) {
+        if (text == null || text.isBlank()) {
+            return List.of();
+        }
+        return Arrays.stream(text.split("[^\\p{Alnum}]+"))
+                .map(String::strip)
+                .filter(t -> t.length() >= 2)
+                .toList();
+    }
+
+    private static String foldForFuzzy(String input) {
+        if (input == null || input.isBlank()) {
+            return "";
+        }
+        String decomposed = java.text.Normalizer.normalize(input, java.text.Normalizer.Form.NFD);
+        String stripped = decomposed.replaceAll("\\p{InCombiningDiacriticalMarks}+", "");
+        return stripped.replace('đ', 'd')
+                .replace('Đ', 'd')
+                .toLowerCase(Locale.ROOT)
+                .replaceAll("\\s+", " ")
+                .strip();
+    }
+
+    private static int levenshteinDistance(String a, String b, int threshold) {
+        int n = a.length();
+        int m = b.length();
+        if (Math.abs(n - m) > threshold) {
+            return threshold + 1;
+        }
+        int[] prev = new int[m + 1];
+        int[] curr = new int[m + 1];
+        for (int j = 0; j <= m; j++) {
+            prev[j] = j;
+        }
+        for (int i = 1; i <= n; i++) {
+            curr[0] = i;
+            int rowMin = curr[0];
+            char ca = a.charAt(i - 1);
+            for (int j = 1; j <= m; j++) {
+                int cost = ca == b.charAt(j - 1) ? 0 : 1;
+                curr[j] = Math.min(Math.min(curr[j - 1] + 1, prev[j] + 1), prev[j - 1] + cost);
+                rowMin = Math.min(rowMin, curr[j]);
+            }
+            if (rowMin > threshold) {
+                return threshold + 1;
+            }
+            int[] tmp = prev;
+            prev = curr;
+            curr = tmp;
+        }
+        return prev[m];
     }
 
     private String jobExcerpt(String text, int limit) {

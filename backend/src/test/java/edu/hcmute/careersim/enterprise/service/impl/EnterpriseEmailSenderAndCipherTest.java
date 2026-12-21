@@ -110,4 +110,52 @@ class EnterpriseEmailSenderAndCipherTest {
             server.stop(0);
         }
     }
+
+    @Test
+    void buildSmtpPropertiesHardensTimeoutAndTlsAndNormalizesAppPassword() {
+        assertThat(EnterpriseEmailSender.normalizeSmtpPassword("abcd efgh\tijkl\nmnop "))
+                .isEqualTo("abcdefghijklmnop");
+        assertThat(EnterpriseEmailSender.normalizeSmtpPassword(null)).isEmpty();
+
+        var startTlsCfg =
+                new ConfigRow(
+                        1L,
+                        "SMTP",
+                        "JobVibe HR",
+                        "hr@jobvibe.test",
+                        "",
+                        "smtp.gmail.com",
+                        587,
+                        "hr@jobvibe.test",
+                        "enc",
+                        true,
+                        null,
+                        Instant.now());
+        var startTlsProps = EnterpriseEmailSender.buildSmtpProperties(startTlsCfg);
+        assertThat(startTlsProps.getProperty("mail.smtp.connectiontimeout")).isEqualTo("10000");
+        assertThat(startTlsProps.getProperty("mail.smtp.timeout")).isEqualTo("10000");
+        assertThat(startTlsProps.getProperty("mail.smtp.writetimeout")).isEqualTo("10000");
+        assertThat(startTlsProps.getProperty("mail.smtp.starttls.enable")).isEqualTo("true");
+        assertThat(startTlsProps.getProperty("mail.smtp.ssl.protocols"))
+                .isEqualTo("TLSv1.2 TLSv1.3");
+        assertThat(startTlsProps.getProperty("mail.smtp.auth")).isEqualTo("true");
+
+        var smtpsCfg =
+                new ConfigRow(
+                        1L,
+                        "SMTP",
+                        "JobVibe HR",
+                        "hr@jobvibe.test",
+                        "",
+                        "smtp.gmail.com",
+                        465,
+                        "hr@jobvibe.test",
+                        "enc",
+                        false,
+                        null,
+                        Instant.now());
+        var smtpsProps = EnterpriseEmailSender.buildSmtpProperties(smtpsCfg);
+        assertThat(smtpsProps.getProperty("mail.smtp.ssl.enable")).isEqualTo("true");
+        assertThat(smtpsProps.getProperty("mail.smtp.ssl.protocols")).isEqualTo("TLSv1.2 TLSv1.3");
+    }
 }

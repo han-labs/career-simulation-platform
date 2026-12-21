@@ -5,7 +5,9 @@ import edu.hcmute.careersim.common.exception.NotFoundException;
 import edu.hcmute.careersim.common.value.CoreValues;
 import edu.hcmute.careersim.simulation.domain.ApplicationReviewStage;
 import edu.hcmute.careersim.simulation.dto.ApplicationEvaluationContracts.*;
+import edu.hcmute.careersim.simulation.dto.ScenarioContracts.ClosedBookPolicy;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -40,7 +42,53 @@ public class ApplicationEvaluationDao {
             String candidateProfileSummary,
             List<SubmittedTaskEvidence> originalWorkSample,
             List<QuizAnswerEvidence> quizAnswers,
-            String workSampleText) {}
+            String workSampleText,
+            IntegrityAlertSummary integrityAlert) {
+        public EnrollmentContext(
+                long enrollmentId,
+                long enterpriseId,
+                long studentId,
+                long scenarioVersionId,
+                String scenarioTitle,
+                String companyName,
+                String targetRole,
+                String experienceMode,
+                List<String> jdSkills,
+                String jobDescription,
+                String rubricJson,
+                Long cvFileId,
+                String cvFileName,
+                String candidateName,
+                String candidateEmail,
+                Long completionId,
+                String candidateProfileSummary,
+                List<SubmittedTaskEvidence> originalWorkSample,
+                List<QuizAnswerEvidence> quizAnswers,
+                String workSampleText) {
+            this(
+                    enrollmentId,
+                    enterpriseId,
+                    studentId,
+                    scenarioVersionId,
+                    scenarioTitle,
+                    companyName,
+                    targetRole,
+                    experienceMode,
+                    jdSkills,
+                    jobDescription,
+                    rubricJson,
+                    cvFileId,
+                    cvFileName,
+                    candidateName,
+                    candidateEmail,
+                    completionId,
+                    candidateProfileSummary,
+                    originalWorkSample,
+                    quizAnswers,
+                    workSampleText,
+                    null);
+        }
+    }
 
     public EnrollmentContext loadOwnedContext(long enrollmentId, long enterpriseId) {
         return jdbc
@@ -144,7 +192,8 @@ public class ApplicationEvaluationDao {
                                     profileSummary,
                                     bundle.workTasks(),
                                     bundle.quizTasks(),
-                                    bundle.combinedText());
+                                    bundle.combinedText(),
+                                    loadIntegrityAlertSummary(eid));
                         },
                         enrollmentId,
                         enterpriseId)
@@ -331,8 +380,17 @@ public class ApplicationEvaluationDao {
                             answerNode != null && !qId.isBlank() && answerNode.has(qId)
                                     ? answerNode.get(qId).asText("")
                                     : "";
+                    String correctOption = null;
+                    if (q.path("correctOption").isTextual()
+                            && !q.path("correctOption").asText("").isBlank()) {
+                        correctOption = q.path("correctOption").asText().strip();
+                    } else if (q.path("answerKey").isTextual()
+                            && !q.path("answerKey").asText("").isBlank()) {
+                        correctOption = q.path("answerKey").asText().strip();
+                    }
                     questions.add(
-                            new QuizQuestionAnswer(qId, qText, List.copyOf(options), selected));
+                            new QuizQuestionAnswer(
+                                    qId, qText, List.copyOf(options), selected, correctOption));
                 }
             }
         } catch (Exception ignored) {
@@ -442,6 +500,11 @@ public class ApplicationEvaluationDao {
                                             : CoreValues.convert(
                                                     CoreValues.json(rawDetails),
                                                     EvaluationDetailsPayload.class);
+                            IntegrityAlertSummary liveIntegrity =
+                                    loadIntegrityAlertSummary(enrollmentId);
+                            if (liveIntegrity == null && context != null) {
+                                liveIntegrity = context.integrityAlert();
+                            }
                             return new ApplicationEvaluation(
                                     Long.toString(rs.getLong("enrollment_id")),
                                     rs.getObject("cv_match_percent", Integer.class),
@@ -469,7 +532,8 @@ public class ApplicationEvaluationDao {
                                     details.cvMatchDetails(),
                                     details.rubricWeightedScore(),
                                     details.workExecutiveSummary(),
-                                    details.quizSummary());
+                                    details.quizSummary(),
+                                    liveIntegrity);
                         },
                         enrollmentId)
                 .stream()
@@ -664,6 +728,73 @@ public class ApplicationEvaluationDao {
                 nextStep,
                 delivered ? "DELIVERED" : "PENDING",
                 delivered ? Timestamp.from(Instant.now()) : null);
+    }
+
+    public IntegrityAlertSummary loadIntegrityAlertSummary(long enrollmentId) {
+        return jdbc
+                .query(
+                        """
+                        SELECT COALESCE(e.attempt_number, 1) AS attempt_number,
+                               COALESCE(e.started_at, e.enrolled_at) AS effective_started_at,
+                               e.completed_at,
+                               COALESCE(v.research_allowed, true) AS research_allowed,
+                               COALESCE(v.estimated_minutes, 45) AS estimated_minutes,
+                               COALESCE(v.provenance::text, '{}') AS provenance_json,
+                               COALESCE(SUM(CASE WHEN sie.kind = 'TAB_HIDDEN' THEN 1 ELSE 0 END), 0) AS tab_hidden_count,
+                               COALESCE(SUM(CASE WHEN sie.kind = 'FULLSCREEN_EXIT' THEN 1 ELSE 0 END), 0) AS fullscreen_exit_count
+                        FROM public.simulation_enrollment e
+                        JOIN public.scenario_version v ON v.id = e.scenario_version_id
+                        LEFT JOIN public.simulation_integrity_event sie ON sie.enrollment_id = e.id
+                        WHERE e.id = ?
+                        GROUP BY e.id, v.id, e.attempt_number, e.started_at, e.enrolled_at, e.completed_at,
+                                 v.research_allowed, v.estimated_minutes, v.provenance::text
+                        """,
+                        (rs, n) -> {
+                            boolean researchAllowed = rs.getBoolean("research_allowed");
+                            boolean closedBook = !researchAllowed;
+                            int estimatedMinutes = rs.getInt("estimated_minutes");
+                            JsonNode provNode = CoreValues.json(rs.getString("provenance_json"));
+                            ClosedBookPolicy policy =
+                                    ClosedBookPolicy.fromProvenance(
+                                            provNode, researchAllowed, estimatedMinutes);
+                            int maxInterruptions =
+                                    closedBook
+                                                    && policy != null
+                                                    && policy.maxInterruptions() != null
+                                            ? policy.maxInterruptions()
+                                            : 3;
+                            int tabHidden = rs.getInt("tab_hidden_count");
+                            int fullscreenExit = rs.getInt("fullscreen_exit_count");
+                            int totalInterruptions = tabHidden + fullscreenExit;
+                            int attemptNumber = Math.max(1, rs.getInt("attempt_number"));
+                            Timestamp startTs = rs.getTimestamp("effective_started_at");
+                            Timestamp endTs = rs.getTimestamp("completed_at");
+                            Integer durationMinutes =
+                                    startTs != null && endTs != null
+                                            ? (int)
+                                                    Math.max(
+                                                            0L,
+                                                            Duration.between(
+                                                                            startTs.toInstant(),
+                                                                            endTs.toInstant())
+                                                                    .toMinutes())
+                                            : null;
+                            boolean flaggedHighRisk =
+                                    closedBook && totalInterruptions > maxInterruptions;
+                            return new IntegrityAlertSummary(
+                                    closedBook,
+                                    totalInterruptions,
+                                    tabHidden,
+                                    fullscreenExit,
+                                    maxInterruptions,
+                                    attemptNumber,
+                                    durationMinutes,
+                                    flaggedHighRisk);
+                        },
+                        enrollmentId)
+                .stream()
+                .findFirst()
+                .orElse(null);
     }
 
     private static String buildProfileSummary(

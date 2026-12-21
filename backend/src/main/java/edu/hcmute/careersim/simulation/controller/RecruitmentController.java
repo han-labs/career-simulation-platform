@@ -68,24 +68,19 @@ public class RecruitmentController {
                 service.retry(actors.require(principal).id(), CoreValues.id(id)));
     }
 
-    @GetMapping("/me/recruitment/invitations")
+    @GetMapping({"/me/recruitment/invitations", "/student/invitations"})
     public ApiResponse<Inbox> inbox(
             Principal principal, @RequestParam(required = false) String before) {
-        return ApiResponse.success(
-                service.inbox(
-                        actors.student(principal).id(),
-                        before == null ? 0 : CoreValues.id(before)));
+        return ApiResponse.success(service.inbox(actors.student(principal).id(), before));
     }
 
-    @PutMapping("/me/recruitment/invitations/{id}/response")
+    @PutMapping({"/me/recruitment/invitations/{id}/response", "/student/invitations/{id}/response"})
     public ApiResponse<Received> respond(
             Principal principal, @PathVariable String id, @RequestBody JsonNode request) {
         fields(request, "response");
         return ApiResponse.success(
                 service.respond(
-                        actors.student(principal).id(),
-                        CoreValues.id(id),
-                        request.path("response").asText()));
+                        actors.student(principal).id(), id, request.path("response").asText()));
     }
 
     @GetMapping("/completions/{id}/recruitment-consent")

@@ -81,7 +81,9 @@ class AdminAiFeatureRegionControllerTest {
                         0L,
                         145L,
                         Instant.now(),
-                        Instant.now());
+                        Instant.now(),
+                        1240L,
+                        new java.math.BigDecimal("0.001250"));
         when(service.listRegions(1L, "7d"))
                 .thenReturn(
                         new RegionListResponse(
@@ -96,7 +98,15 @@ class AdminAiFeatureRegionControllerTest {
                                                 4L,
                                                 1L,
                                                 1240L,
-                                                new java.math.BigDecimal("0.001250")))));
+                                                new java.math.BigDecimal("0.001250"))),
+                                new GlobalRegionSummary(
+                                        4L,
+                                        3L,
+                                        1L,
+                                        0L,
+                                        145L,
+                                        1240L,
+                                        new java.math.BigDecimal("0.001250"))));
         when(service.regionLogs(1L, "HR_FIT_EVALUATION", 25))
                 .thenReturn(
                         new RegionLogsResponse(
@@ -111,6 +121,21 @@ class AdminAiFeatureRegionControllerTest {
                                                 120,
                                                 "enrollment:11",
                                                 "AI 3-pillar evaluation (CV match 100%)",
+                                                Instant.now()))));
+        when(service.regionLogs(1L, "HR_FIT_EVALUATION", 25, "FAILED"))
+                .thenReturn(
+                        new RegionLogsResponse(
+                                "HR_FIT_EVALUATION",
+                                List.of(
+                                        new RegionLogEntry(
+                                                "11",
+                                                "HR_FIT_EVALUATION",
+                                                "GEMINI",
+                                                "gemini-2.5-flash",
+                                                "FAILED",
+                                                210,
+                                                "enrollment:12",
+                                                "Upstream timeout",
                                                 Instant.now()))));
         when(service.updateConfig(eq(1L), eq("HR_FIT_EVALUATION"), any())).thenReturn(summary);
         when(service.testRegion(eq(1L), eq("HR_FIT_EVALUATION"), any()))
@@ -128,9 +153,12 @@ class AdminAiFeatureRegionControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.range").value("7d"))
                 .andExpect(jsonPath("$.data.items[0].regionKey").value("HR_FIT_EVALUATION"))
+                .andExpect(jsonPath("$.data.items[0].totalTokens").value(1240))
                 .andExpect(jsonPath("$.data.items[0].hasApiKey").value(true))
                 .andExpect(jsonPath("$.data.items[0].apiKey").doesNotExist())
                 .andExpect(jsonPath("$.data.items[0].apiKeyCiphertext").doesNotExist())
+                .andExpect(jsonPath("$.data.summary.totalRequests").value(4))
+                .andExpect(jsonPath("$.data.summary.totalTokens").value(1240))
                 .andExpect(
                         jsonPath("$.data.enterpriseUsage[0].enterpriseName")
                                 .value("JobVibe Partner"))
@@ -142,6 +170,14 @@ class AdminAiFeatureRegionControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.regionKey").value("HR_FIT_EVALUATION"))
                 .andExpect(jsonPath("$.data.items[0].outcome").value("SUCCEEDED"));
+
+        mockMvc.perform(
+                        get("/v2/admin/ai-regions/HR_FIT_EVALUATION/logs?limit=25&outcome=FAILED")
+                                .with(user("admin@jobvibe.test").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].outcome").value("FAILED"))
+                .andExpect(jsonPath("$.data.items[0].id").value("11"));
+        verify(service).regionLogs(1L, "HR_FIT_EVALUATION", 25, "FAILED");
 
         mockMvc.perform(
                         put("/v2/admin/ai-regions/HR_FIT_EVALUATION/config")
@@ -184,5 +220,40 @@ class AdminAiFeatureRegionControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.ok").value(true))
                 .andExpect(jsonPath("$.data.provider").value("GEMINI"));
+    }
+
+    @Test
+    void adminReadsAllTimeOneYearAndCustomRangeRegions() throws Exception {
+        when(actors.admin(any()))
+                .thenReturn(
+                        new ActorAccess.Actor(1L, "admin@jobvibe.test", "Admin", "ADMIN", 0, 0));
+
+        when(service.listRegions(1L, "all"))
+                .thenReturn(new RegionListResponse("all", List.of(), List.of()));
+        when(service.listRegions(1L, "1y"))
+                .thenReturn(new RegionListResponse("1y", List.of(), List.of()));
+        Instant from = Instant.parse("2025-01-01T00:00:00Z");
+        Instant to = Instant.parse("2026-06-01T00:00:00Z");
+        when(service.listRegions(1L, "7d", from, to))
+                .thenReturn(new RegionListResponse("custom", List.of(), List.of()));
+
+        mockMvc.perform(
+                        get("/v2/admin/ai-regions?range=all")
+                                .with(user("admin@jobvibe.test").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.range").value("all"));
+
+        mockMvc.perform(
+                        get("/v2/admin/ai-regions?range=1y")
+                                .with(user("admin@jobvibe.test").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.range").value("1y"));
+
+        mockMvc.perform(
+                        get("/v2/admin/ai-regions?from=2025-01-01T00:00:00Z&to=2026-06-01T00:00:00Z")
+                                .with(user("admin@jobvibe.test").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.range").value("custom"));
+        verify(service).listRegions(1L, "7d", from, to);
     }
 }

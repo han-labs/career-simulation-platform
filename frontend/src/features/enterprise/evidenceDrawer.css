@@ -6,9 +6,29 @@
 
 .evidence-drawer-header {
   display: grid;
-  gap: 10px;
-  padding-bottom: 14px;
+  gap: 8px;
+  padding-bottom: 12px;
   border-bottom: 1px solid #e2e8f0;
+}
+
+.evidence-drawer-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 12px;
+}
+
+.evidence-drawer-meta-cluster,
+.evidence-drawer-action-cluster {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.evidence-submitted-meta {
+  white-space: nowrap;
 }
 
 .evidence-drawer-toprow {
@@ -20,12 +40,13 @@
 }
 
 .evidence-stage-select {
-  min-height: 40px;
+  min-height: 38px;
   padding: 6px 10px;
   border-radius: 8px;
   border: 1px solid #cbd5e1;
   background: #ffffff;
   color: #0f172a;
+  font-size: 0.85rem;
 }
 
 .evidence-drawer-actions-row {
@@ -558,12 +579,16 @@
 }
 
 .evidence-rating-pill--strong,
-.evidence-verdict-pill--aligned { background: #dcfce7; color: #166534; }
+.evidence-verdict-pill--aligned,
+.evidence-verdict-pill--correct { background: #dcfce7; color: #166534; }
 .evidence-rating-pill--adequate { background: #e0f2fe; color: #0369a1; }
 .evidence-rating-pill--partial,
 .evidence-verdict-pill--needs_verify { background: #fef3c7; color: #92400e; }
 .evidence-rating-pill--missing,
-.evidence-verdict-pill--misaligned { background: #fee2e2; color: #991b1b; }
+.evidence-verdict-pill--misaligned,
+.evidence-verdict-pill--incorrect { background: #fee2e2; color: #991b1b; }
+.evidence-verdict-pill--hr_review,
+.evidence-verdict-pill--info_only { background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; }
 
 .evidence-criterion-strength,
 .evidence-criterion-gap {
@@ -780,4 +805,132 @@
   .ats-highlights-grid {
     grid-template-columns: 1fr;
   }
+}
+
+.evidence-deliverable-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.evidence-inspection-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.evidence-inspection-badge--extracted {
+  background: #dcfce7;
+  color: #166534;
+  border: 1px solid #bbf7d0;
+}
+
+.evidence-inspection-badge--manual {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fde68a;
+}
+
+.evidence-feedback-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 0.85rem;
+}
+
+.evidence-feedback-notice-body {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 8px;
+  line-height: 1.45;
+}
+
+.evidence-feedback-notice--success {
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  color: #166534;
+}
+
+.evidence-feedback-notice--warning {
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  color: #92400e;
+}
+
+.evidence-feedback-notice--info {
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  color: #334155;
+}
+
+.evidence-integrity-summary {
+  display: grid;
+  gap: 8px;
+}
+
+.evidence-integrity-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.evidence-integrity-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  color: #0f172a;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.evidence-integrity-top-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 13px 15px;
+  border-radius: 12px;
+  border: 1.5px solid transparent;
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.evidence-integrity-top-banner svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.evidence-integrity-top-banner--warning {
+  background: #fffbeb;
+  border-color: #f59e0b;
+  color: #92400e;
+}
+
+.evidence-integrity-top-banner--danger {
+  background: #fef2f2;
+  border-color: #ef4444;
+  color: #991b1b;
+}
+
+.evidence-integrity-top-banner-body {
+  display: grid;
+  gap: 4px;
+}
+
+.evidence-integrity-top-banner-meta {
+  font-size: 0.8rem;
+  opacity: 0.92;
+  font-weight: 600;
 }

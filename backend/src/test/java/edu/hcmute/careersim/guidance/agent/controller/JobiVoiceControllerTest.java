@@ -226,5 +226,55 @@ class JobiVoiceControllerTest {
                                 .contentType("application/json")
                                 .content("{\"text\":\"Hello Jobi\"}"))
                 .andExpect(status().isConflict());
+
+        when(voice.adminTranscribe(
+                        eq(7L),
+                        eq("groq"),
+                        eq("whisper-large-v3-turbo"),
+                        eq("sk-temp"),
+                        eq("audio/webm"),
+                        any(InputStream.class)))
+                .thenReturn("Live mic test ok");
+        mvc.perform(
+                        multipart(ADMIN + "/transcribe")
+                                .file(audio)
+                                .param("provider", "groq")
+                                .param("model", "whisper-large-v3-turbo")
+                                .param("apiKey", "sk-temp")
+                                .with(user("STUDENT").roles("STUDENT"))
+                                .with(csrf()))
+                .andExpect(status().isForbidden());
+        mvc.perform(multipart(ADMIN + "/transcribe").file(audio).with(user("ADMIN").roles("ADMIN")))
+                .andExpect(status().isForbidden());
+        mvc.perform(
+                        multipart(ADMIN + "/transcribe")
+                                .file(audio)
+                                .param("provider", "groq")
+                                .param("model", "whisper-large-v3-turbo")
+                                .param("apiKey", "sk-temp")
+                                .with(user("ADMIN").roles("ADMIN"))
+                                .with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.data.text").value("Live mic test ok"));
+    }
+
+    @Test
+    void availabilityExposesDistinctReasonCodesWhenUnavailableOrDisabled() throws Exception {
+        when(voice.provider()).thenReturn(null);
+        when(voice.availabilityReason()).thenReturn("NOT_CONFIGURED");
+        mvc.perform(get(ADMIN).with(user("ADMIN").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.available").value(false))
+                .andExpect(jsonPath("$.data.provider").doesNotExist())
+                .andExpect(jsonPath("$.data.reason").value("NOT_CONFIGURED"));
+
+        when(voice.provider(7, SESSION)).thenReturn(null);
+        when(voice.availabilityReason()).thenReturn("REGION_DISABLED");
+        mvc.perform(get(PATH).with(user("STUDENT").roles("STUDENT")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.available").value(false))
+                .andExpect(jsonPath("$.data.provider").doesNotExist())
+                .andExpect(jsonPath("$.data.reason").value("REGION_DISABLED"));
     }
 }

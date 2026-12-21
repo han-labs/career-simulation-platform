@@ -626,10 +626,11 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
                   "screeningQuestions": [
                     {
                       "id": "q1",
-                      "question": "short non-graded HR logistics question",
+                      "question": "short HR logistics or technical screening question",
                       "type": "TEXT or SINGLE_CHOICE",
                       "options": ["option 1", "option 2"],
-                      "required": true
+                      "required": true,
+                      "correctOption": "optional exact matching option for technical knowledge questions (null for logistics/open questions)"
                     }
                   ],
                   "criteria": [
@@ -1256,13 +1257,19 @@ public class GeminiExperienceDraftGenerator implements ExperienceDraftGenerator 
                     if (opt.isTextual() && !opt.asText().isBlank()) options.add(opt.asText());
                 }
             }
+            String correctOption =
+                    q.path("correctOption").isTextual()
+                                    && !q.path("correctOption").asText("").isBlank()
+                            ? q.path("correctOption").asText().strip()
+                            : null;
             list.add(
                     new ScreeningQuestion(
                             q.path("id").asText("q" + idx++),
                             text,
                             type,
                             options,
-                            q.path("required").asBoolean(true)));
+                            q.path("required").asBoolean(true),
+                            correctOption));
         }
         return list.isEmpty() ? defaultScreeningQuestions() : list;
     }

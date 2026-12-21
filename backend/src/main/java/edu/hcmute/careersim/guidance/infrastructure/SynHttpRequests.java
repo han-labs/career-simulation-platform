@@ -18,10 +18,12 @@ import org.springframework.http.client.*;
 /** Bounds the entire response, including a stalled body; cancellation releases the connection. */
 public final class SynHttpRequests {
     private static final int MAX_RESPONSE_BYTES = 256 * 1024;
+    private static final String DEFAULT_USER_AGENT = "JobVibe-AI/1.0";
     private static final Semaphore IN_FLIGHT = new Semaphore(8);
     private static final HttpClient CLIENT =
             HttpClient.newBuilder()
-                    .connectTimeout(Duration.ofSeconds(5))
+                    .version(HttpClient.Version.HTTP_1_1)
+                    .connectTimeout(Duration.ofSeconds(10))
                     .followRedirects(HttpClient.Redirect.NEVER)
                     .build();
 
@@ -100,6 +102,9 @@ public final class SynHttpRequests {
                                                 && !name.equalsIgnoreCase("Host"))
                                             values.forEach(value -> builder.header(name, value));
                                     });
+                            if (!headers.containsKey(HttpHeaders.USER_AGENT)) {
+                                builder.header(HttpHeaders.USER_AGENT, DEFAULT_USER_AGENT);
+                            }
                             pending =
                                     SynExecutionScope.admit(
                                             provider,
@@ -183,6 +188,9 @@ public final class SynHttpRequests {
                             .header("Content-Type", "application/json")
                             .header("Accept", "text/event-stream");
             headers.forEach(request::header);
+            if (!headers.containsKey("User-Agent") && !headers.containsKey("user-agent")) {
+                request.header("User-Agent", DEFAULT_USER_AGENT);
+            }
             pending =
                     SynExecutionScope.admit(
                             provider,

@@ -190,10 +190,123 @@ public class RecruitmentService {
 
     @Transactional(readOnly = true)
     public Inbox inbox(long student, long before) {
+        return inbox(student, before <= 0 ? null : Long.toString(before));
+    }
+
+    @Transactional(readOnly = true)
+    public Inbox inbox(long student, String rawBefore) {
         ActorAccess.requireRole(actors.requireId(student), "STUDENT");
-        var list = dao.inbox(student, before, INBOX_PAGE + 1);
-        if (list.size() <= INBOX_PAGE) return new Inbox(list, null);
-        return new Inbox(List.copyOf(list.subList(0, INBOX_PAGE)), list.get(INBOX_PAGE - 1).id());
+        List<RecruitmentDao.UnifiedInviteItem> legacy = dao.legacyInboxItems(student);
+        List<RecruitmentDao.UnifiedInviteItem> appNotifs = dao.applicationInviteInbox(student);
+        List<RecruitmentDao.UnifiedInviteItem> evalFeedbacks = dao.evaluationFeedbackInbox(student);
+
+        Set<String> seenEnrollments = new HashSet<>();
+        Set<String> seenCompanyJobs = new HashSet<>();
+        List<RecruitmentDao.UnifiedInviteItem> merged = new ArrayList<>();
+        appendInboxEntries(legacy, seenEnrollments, seenCompanyJobs, merged);
+        appendInboxEntries(appNotifs, seenEnrollments, seenCompanyJobs, merged);
+        appendInboxEntries(evalFeedbacks, seenEnrollments, seenCompanyJobs, merged);
+
+        merged.sort(
+                Comparator.comparing(
+                                (RecruitmentDao.UnifiedInviteItem e) -> e.item().sentAt(),
+                                Comparator.nullsLast(Comparator.reverseOrder()))
+                        .thenComparing(
+                                e -> e.legacyId() == null ? 0L : e.legacyId(),
+                                Comparator.reverseOrder()));
+
+        int offset = 0;
+        List<RecruitmentDao.UnifiedInviteItem> filtered = merged;
+        if (rawBefore != null && !rawBefore.isBlank()) {
+            String trimmed = rawBefore.strip();
+            if (trimmed.startsWith("off:")) {
+                try {
+                    offset = Integer.parseInt(trimmed.substring(4));
+                    if (offset < 0) CoreValues.invalid("Invalid cursor.");
+                } catch (NumberFormatException ex) {
+                    CoreValues.invalid("Invalid cursor.");
+                }
+            } else {
+                long legacyBefore = CoreValues.id(trimmed);
+                filtered =
+                        merged.stream()
+                                .filter(e -> e.legacyId() != null && e.legacyId() < legacyBefore)
+                                .toList();
+            }
+        }
+
+        if (offset >= filtered.size()) {
+            return new Inbox(List.of(), null);
+        }
+        int end = Math.min(filtered.size(), offset + INBOX_PAGE);
+        List<Received> page =
+                filtered.subList(offset, end).stream()
+                        .map(RecruitmentDao.UnifiedInviteItem::item)
+                        .toList();
+        String nextCursor = end < filtered.size() ? "off:" + end : null;
+        return new Inbox(List.copyOf(page), nextCursor);
+    }
+
+    private static void appendInboxEntries(
+            List<RecruitmentDao.UnifiedInviteItem> entries,
+            Set<String> seenEnrollments,
+            Set<String> seenCompanyJobs,
+            List<RecruitmentDao.UnifiedInviteItem> merged) {
+        if (entries == null || entries.isEmpty()) {
+            return;
+        }
+        for (var entry : entries) {
+            String bucket = responseBucket(entry.item().responseStatus());
+            if (entry.enrollmentId() != null) {
+                if (!seenEnrollments.add(entry.enrollmentId() + ":" + bucket)) {
+                    continue;
+                }
+            } else {
+                String fallbackKey =
+                        inviteKey(entry.item().enterprise(), entry.item().programTitle())
+                                + ":"
+                                + bucket;
+                if (!seenCompanyJobs.add(fallbackKey)) {
+                    continue;
+                }
+            }
+            merged.add(entry);
+        }
+    }
+
+    private static String responseBucket(String responseStatus) {
+        String normalized =
+                responseStatus == null ? "" : responseStatus.strip().toUpperCase(Locale.ROOT);
+        return switch (normalized) {
+            case "PENDING", "ACCEPTED", "DECLINED", "INVITED" -> "INVITATION";
+            default -> normalized;
+        };
+    }
+
+    private static String inviteKey(String enterprise, String jobTitle) {
+        String e = enterprise == null ? "" : enterprise.strip().toLowerCase(Locale.ROOT);
+        String j = jobTitle == null ? "" : jobTitle.strip().toLowerCase(Locale.ROOT);
+        return e + "::" + j;
+    }
+
+    @Transactional
+    public Received respond(long student, String rawId, String response) {
+        if (rawId != null) {
+            String trimmed = rawId.strip();
+            if (trimmed.startsWith("app-invite-")) {
+                ActorAccess.requireRole(actors.lock(student), "STUDENT");
+                CoreValues.invalid(
+                        "This interview invitation must be answered directly via email or company contact.");
+            }
+            if (trimmed.startsWith("app-reject-")
+                    || trimmed.startsWith("app-feedback-")
+                    || trimmed.startsWith("eval-feedback-")) {
+                ActorAccess.requireRole(actors.lock(student), "STUDENT");
+                CoreValues.invalid(
+                        "This employer response is read-only and cannot be accepted or declined.");
+            }
+        }
+        return respond(student, CoreValues.id(rawId), response);
     }
 
     @Transactional

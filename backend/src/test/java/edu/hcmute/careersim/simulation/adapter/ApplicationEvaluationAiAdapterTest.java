@@ -242,7 +242,14 @@ class ApplicationEvaluationAiAdapterTest {
                                                 List.of(
                                                         "To combine exact keyword precision with semantic vector recall",
                                                         "To avoid writing SQL"),
-                                                "To combine exact keyword precision with semantic vector recall"))));
+                                                "To combine exact keyword precision with semantic vector recall",
+                                                "To combine exact keyword precision with semantic vector recall"),
+                                        new edu.hcmute.careersim.simulation.dto
+                                                .ApplicationEvaluationContracts.QuizQuestionAnswer(
+                                                "q4",
+                                                "Describe your preferred RAG evaluation trade-off.",
+                                                List.of("Precision over recall", "Balanced F1"),
+                                                "Balanced F1"))));
 
         var eval =
                 adapter.evaluateRich(
@@ -263,8 +270,10 @@ class ApplicationEvaluationAiAdapterTest {
         assertThat(eval.quizSummary().quickFacts()).hasSize(2);
         assertThat(eval.quizSummary().knowledgeTotal()).isEqualTo(1);
         assertThat(eval.quizSummary().knowledgePassed()).isEqualTo(1);
-        assertThat(eval.quizSummary().knowledgeNotes()).hasSize(1);
-        assertThat(eval.quizSummary().knowledgeNotes().get(0).verdict()).isEqualTo("ALIGNED");
+        assertThat(eval.quizSummary().knowledgeNotes()).hasSize(2);
+        assertThat(eval.quizSummary().knowledgeNotes().get(0).verdict()).isEqualTo("CORRECT");
+        assertThat(eval.quizSummary().knowledgeNotes().get(1).verdict()).isEqualTo("HR_REVIEW");
+        assertThat(eval.quizSummary().knowledgeNotes().get(1).note()).contains("No answer key set");
     }
 
     @Test
@@ -339,5 +348,216 @@ class ApplicationEvaluationAiAdapterTest {
         assertThat(logged.get(0).referenceId()).isEqualTo("enrollment:99");
         assertThat(logged.get(0).enterpriseId()).isEqualTo(42L);
         assertThat(logged.get(0).provenance()).isEqualTo("FALLBACK");
+    }
+
+    @Test
+    void draftFeedbackIncorporatesPersistedRubricStrengthsGapsAndWorkTakeaway() {
+        var adapter =
+                new ApplicationEvaluationAiAdapter(
+                        objectMapper,
+                        RestClient.builder().baseUrl("https://example.invalid").build(),
+                        "disabled",
+                        "",
+                        "gemini-2.5-flash");
+        var eval =
+                new edu.hcmute.careersim.simulation.dto.ApplicationEvaluationContracts
+                        .ApplicationEvaluation(
+                        "88",
+                        85,
+                        new edu.hcmute.careersim.simulation.dto.ApplicationEvaluationContracts
+                                .CvMatchBreakdown(List.of("Java"), List.of()),
+                        List.of("Submitted backend API"),
+                        List.of(
+                                new edu.hcmute.careersim.simulation.dto
+                                        .ApplicationEvaluationContracts.RubricAssessmentItem(
+                                        "API Error Handling",
+                                        50,
+                                        "9/10",
+                                        "Used RFC7807 ProblemDetail",
+                                        null,
+                                        9,
+                                        "STRONG",
+                                        "Consistent HTTP status mapping"),
+                                new edu.hcmute.careersim.simulation.dto
+                                        .ApplicationEvaluationContracts.RubricAssessmentItem(
+                                        "Caching Strategy",
+                                        50,
+                                        "5/10",
+                                        null,
+                                        "Missing Redis TTL invalidation details",
+                                        5,
+                                        "PARTIAL",
+                                        null)),
+                        List.of("Walk through idempotency"),
+                        null,
+                        "PENDING",
+                        null,
+                        "AI",
+                        java.time.Instant.now(),
+                        "HIGH_FIT",
+                        "Strong backend candidate",
+                        "Strong transactional idempotency implementation",
+                        null,
+                        List.of(),
+                        List.of(),
+                        true,
+                        "cv.pdf",
+                        null,
+                        null);
+
+        String shortlistedDraft = adapter.draftFeedback("Backend Engineer", "SHORTLISTED", eval);
+        assertThat(shortlistedDraft)
+                .contains("invite you to an interview")
+                .contains("API Error Handling")
+                .contains("Consistent HTTP status mapping")
+                .contains("Strong transactional idempotency implementation")
+                .contains("Caching Strategy")
+                .contains("Missing Redis TTL invalidation details");
+
+        String rejectedDraft = adapter.draftFeedback("Backend Engineer", "NOT_SUITABLE", eval);
+        assertThat(rejectedDraft)
+                .contains("moving forward with other candidates")
+                .contains("API Error Handling")
+                .contains("Caching Strategy")
+                .contains("Missing Redis TTL invalidation details");
+    }
+
+    @Test
+    void nonAnswerWorkSamplesNeverMatchTaskTitlesAndScoreZeroToOneMissing() {
+        var adapter =
+                new ApplicationEvaluationAiAdapter(
+                        objectMapper,
+                        RestClient.builder().baseUrl("https://example.invalid").build(),
+                        "disabled",
+                        "",
+                        "gemini-2.5-flash");
+
+        String rubric =
+                """
+                [
+                  {"name":"Grounding & validation rigor","description":"Cite source snippets and prevent hallucination","weightPercent":60},
+                  {"name":"Schema & edge-case checks","description":"Validate payloads and abstention paths","weightPercent":40}
+                ]
+                """;
+        var workSample =
+                List.of(
+                        new edu.hcmute.careersim.simulation.dto.ApplicationEvaluationContracts
+                                .SubmittedTaskEvidence(
+                                "1",
+                                1,
+                                "Design grounding & schema validation guardrails",
+                                "PRACTICAL",
+                                List.of(
+                                        new edu.hcmute.careersim.simulation.dto
+                                                .ApplicationEvaluationContracts.DeliverableEvidence(
+                                                "Grounding & Validation Rigor Spec",
+                                                "TEXT",
+                                                "i dont know",
+                                                null,
+                                                null,
+                                                null,
+                                                null))),
+                        new edu.hcmute.careersim.simulation.dto.ApplicationEvaluationContracts
+                                .SubmittedTaskEvidence(
+                                "2",
+                                2,
+                                "Implement schema & edge-case benchmark checks",
+                                "PRACTICAL",
+                                List.of(
+                                        new edu.hcmute.careersim.simulation.dto
+                                                .ApplicationEvaluationContracts.DeliverableEvidence(
+                                                "Benchmark Design",
+                                                "TEXT",
+                                                "không biết",
+                                                null,
+                                                null,
+                                                null,
+                                                null))));
+
+        var eval =
+                adapter.evaluateRich(
+                        "95",
+                        "AI Engineer Intern",
+                        "RECRUITMENT",
+                        List.of("Python", "RAG", "LLM"),
+                        "Build grounded Python RAG APIs.",
+                        "",
+                        "Design grounding & schema validation guardrails (Spec): i dont know",
+                        rubric,
+                        List.of(),
+                        workSample,
+                        false,
+                        null,
+                        15L);
+
+        assertThat(eval.rubricWeightedScore()).isLessThanOrEqualTo(15);
+        assertThat(eval.fitSignal()).isEqualTo("NEEDS_REVIEW");
+        assertThat(eval.rubricAssessment())
+                .hasSize(2)
+                .allSatisfy(
+                        item -> {
+                            assertThat(item.scoreOutOf10()).isLessThanOrEqualTo(1);
+                            assertThat(item.rating()).isEqualTo("MISSING");
+                            assertThat(item.evidenceQuote()).isEqualTo("i dont know");
+                            assertThat(item.strengthNote())
+                                    .contains("No substantive technical evidence");
+                        });
+        assertThat(eval.cvMatchPercent()).isIn(null, 0);
+    }
+
+    @Test
+    void incorrectKeyedQuizGradeAndUnkeyedQuizNeverInflatesPassedCount() {
+        var adapter =
+                new ApplicationEvaluationAiAdapter(
+                        objectMapper,
+                        RestClient.builder().baseUrl("https://example.invalid").build(),
+                        "disabled",
+                        "",
+                        "gemini-2.5-flash");
+
+        var quizzes =
+                List.of(
+                        new edu.hcmute.careersim.simulation.dto.ApplicationEvaluationContracts
+                                .QuizAnswerEvidence(
+                                "Technical & HR Quiz",
+                                List.of(
+                                        new edu.hcmute.careersim.simulation.dto
+                                                .ApplicationEvaluationContracts.QuizQuestionAnswer(
+                                                "q1",
+                                                "Which PostgreSQL index fits pgvector similarity?",
+                                                List.of("HNSW / IVFFlat", "Bitmap-only"),
+                                                "Bitmap-only",
+                                                "HNSW / IVFFlat"),
+                                        new edu.hcmute.careersim.simulation.dto
+                                                .ApplicationEvaluationContracts.QuizQuestionAnswer(
+                                                "q2",
+                                                "Which architecture do you enjoy most and why?",
+                                                List.of("Microservices", "Modular Monolith"),
+                                                "Modular Monolith for fast iteration"))));
+
+        var eval =
+                adapter.evaluateRich(
+                        "96",
+                        "Backend Engineer",
+                        "RECRUITMENT",
+                        List.of("PostgreSQL"),
+                        "PostgreSQL performance engineering.",
+                        "PostgreSQL engineer",
+                        "Designed B-tree and HNSW indexing benchmarks with p95 under 20ms.",
+                        "[]",
+                        quizzes,
+                        List.of(),
+                        true,
+                        "cv.pdf",
+                        15L);
+
+        assertThat(eval.quizSummary().knowledgeTotal()).isEqualTo(1);
+        assertThat(eval.quizSummary().knowledgePassed()).isZero();
+        assertThat(eval.quizSummary().knowledgeNotes())
+                .extracting(
+                        edu.hcmute.careersim.simulation.dto.ApplicationEvaluationContracts
+                                        .QuizKnowledgeItem
+                                ::verdict)
+                .containsExactly("INCORRECT", "HR_REVIEW");
     }
 }

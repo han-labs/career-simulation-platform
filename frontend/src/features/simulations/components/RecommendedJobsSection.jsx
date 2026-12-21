@@ -6,8 +6,8 @@ import {
   BriefcaseBusiness,
   CheckCircle2,
   ChevronDown,
-  ChevronUp,
   Compass,
+  Info,
   Lightbulb,
   MapPin,
   RefreshCw,
@@ -17,6 +17,7 @@ import { Link } from 'react-router-dom'
 import { apiRequest } from '../../../shared/api/httpClient.js'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
 import Button from '../../../shared/ui/Button.jsx'
+import Dialog from '../../../shared/ui/Dialog.jsx'
 import {
   BREAKDOWN_FACTORS,
   formatRecommendationMeta,
@@ -36,8 +37,7 @@ export default function RecommendedJobsSection({
   const [collapsed, setCollapsed] = useState(false)
   const [refreshingAi, setRefreshingAi] = useState(false)
   const [aiError, setAiError] = useState('')
-  const [aiFallbackNote, setAiFallbackNote] = useState('')
-  const [expandedSlug, setExpandedSlug] = useState('')
+  const [modalSlug, setModalSlug] = useState('')
   const [reloadNonce, setReloadNonce] = useState(0)
   const [state, setState] = useState({ requestKey: '', status: 'idle', feed: null, errorMessage: '' })
 
@@ -52,7 +52,6 @@ export default function RecommendedJobsSection({
         if (!active) return
         setState({ requestKey, status: 'ready', feed: result, errorMessage: '' })
         setAiError('')
-        setAiFallbackNote('')
       })
       .catch(failure => {
         if (!active) return
@@ -84,13 +83,9 @@ export default function RecommendedJobsSection({
     if (refreshingAi) return
     setRefreshingAi(true)
     setAiError('')
-    setAiFallbackNote('')
     try {
       const result = await apiRequest(`/v2/me/recommendations?limit=${encodeURIComponent(limit)}&refreshAi=true`)
       setState({ requestKey, status: 'ready', feed: result, errorMessage: '' })
-      if (result?.provenance !== 'AI') {
-        setAiFallbackNote('AI coaching insights are unavailable right now (daily limit or AI settings inactive). Showing deterministic job matches.')
-      }
     } catch (failure) {
       setAiError(
         failure?.status === 429
@@ -103,15 +98,27 @@ export default function RecommendedJobsSection({
   }
 
   const items = Array.isArray(feed?.items) ? feed.items : []
-  const signalSummary = feed?.signalSummary ?? null
-  const provenanceAi = feed?.provenance === 'AI'
-  const topRiasecLabel = Array.isArray(signalSummary?.topRiasec)
-    ? signalSummary.topRiasec.filter(Boolean).join(' · ')
-    : (typeof signalSummary?.topRiasec === 'string' ? signalSummary.topRiasec.trim() : '')
+  const compactVertical = variant === 'compact-vertical' || variant === 'profile'
+  const horizontalLayout = variant === 'horizontal' || variant === 'catalog'
+  const selectedItem = modalSlug ? (items.find(item => (item.slug || String(item.scenarioId)) === modalSlug) ?? null) : null
+  const selectedMeta = selectedItem ? formatRecommendationMeta(selectedItem, t, locale) : null
+  const selectedTier = selectedItem ? getFitTierMeta(selectedItem.fitTier) : null
+  const selectedMatched = Array.isArray(selectedItem?.matchedSkills) ? selectedItem.matchedSkills : []
+  const selectedMissing = Array.isArray(selectedItem?.missingSkills) ? selectedItem.missingSkills : []
+  const selectedReasons = Array.isArray(selectedItem?.reasons) ? selectedItem.reasons : []
+  const selectedSummary = selectedItem ? (selectedItem.aiReason || selectedReasons[0] || '') : ''
+  const selectedBreakdown = selectedItem?.breakdown ?? null
+  const selectedBreakdownVals = selectedBreakdown ? BREAKDOWN_FACTORS.map(([key]) => selectedBreakdown[key]) : []
+  const selectedJobUrl = selectedItem ? `/simulations/${encodeURIComponent(selectedItem.slug)}` : ''
 
   return (
     <section
-      className={`reco-section ${variant === 'dashboard' ? 'reco-section--dashboard' : ''}`}
+      className={[
+        'reco-section',
+        variant === 'dashboard' ? 'reco-section--dashboard' : '',
+        compactVertical ? 'reco-section--compact-vertical' : '',
+        horizontalLayout ? 'reco-section--horizontal' : '',
+      ].filter(Boolean).join(' ')}
       aria-labelledby={headingId}
     >
       <div className="reco-section__header">
@@ -121,72 +128,41 @@ export default function RecommendedJobsSection({
           </span>
           <div className="reco-section__heading-copy">
             <h2 id={headingId}>{t('Recommended for you')}</h2>
-            <p className="reco-section__caption">
-              {t('Match scores reflect your profile skills, preferences, activity and optional quiz signals. You decide what to explore.')}
-            </p>
+            {!compactVertical && (
+              <p className="reco-section__caption">
+                {t('Match scores reflect your profile skills, preferences, activity and optional quiz signals. You decide what to explore.')}
+              </p>
+            )}
           </div>
         </div>
 
         <div className="reco-section__controls">
-          {feed && (
-            <span className={`reco-provenance ${provenanceAi ? 'reco-provenance--ai' : ''}`}>
-              <Sparkles size={12} aria-hidden="true" />
-              <span>{t(provenanceAi ? 'AI coaching insights' : 'Profile & skill match')}</span>
-            </span>
-          )}
-          <Button
+          <button
             type="button"
-            variant="secondary"
+            className="reco-icon-btn"
             disabled={loading || refreshingAi}
-            busy={refreshingAi}
-            icon={<RefreshCw size={14} />}
+            aria-busy={refreshingAi || undefined}
+            aria-label={t('Refresh AI recommendations')}
+            title={t('Refresh AI recommendations')}
             onClick={refreshWithAi}
           >
-            {t('AI Coaching Insights')}
-          </Button>
-          <Button
+            <RefreshCw size={15} className={refreshingAi ? 'reco-spin' : undefined} aria-hidden="true" />
+          </button>
+          <button
             type="button"
-            variant="ghost"
+            className="reco-icon-btn reco-collapse-btn"
             aria-expanded={!collapsed}
-            icon={collapsed ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
+            aria-label={t(collapsed ? 'Expand recommendations' : 'Collapse recommendations')}
+            title={t(collapsed ? 'Expand recommendations' : 'Collapse recommendations')}
             onClick={() => setCollapsed(prev => !prev)}
           >
-            {t(collapsed ? 'Show' : 'Collapse')}
-          </Button>
+            <ChevronDown size={17} className={`reco-chevron ${collapsed ? 'reco-chevron--collapsed' : ''}`} aria-hidden="true" />
+          </button>
         </div>
       </div>
 
       {!collapsed && (
         <>
-          {signalSummary && (
-            <div className="reco-signals" aria-label={t('Recommendation signals used')}>
-              {Number(signalSummary.profileSkillsCount ?? 0) > 0 && (
-                <span className="reco-signal-pill">
-                  {t('{count} profile skills').replace('{count}', String(signalSummary.profileSkillsCount))}
-                </span>
-              )}
-              {signalSummary.hasCv && (
-                <span className="reco-signal-pill">{t('CV uploaded')}</span>
-              )}
-              {signalSummary.hasQuiz && (
-                <span className="reco-signal-pill">
-                  {topRiasecLabel
-                    ? `${t('Career quiz')}: ${topRiasecLabel}`
-                    : t('Career quiz completed')}
-                </span>
-              )}
-              {signalSummary.hasMemory && (
-                <span className="reco-signal-pill">{t('Jobi preferences synced')}</span>
-              )}
-            </div>
-          )}
-
-          {aiFallbackNote && !error && (
-            <p className="reco-section__caption" role="status">
-              {t(aiFallbackNote)}
-            </p>
-          )}
-
           {error && (
             <div className="core-feedback core-feedback--error" role="alert">
               <AlertCircle size={18} aria-hidden="true" />
@@ -208,8 +184,12 @@ export default function RecommendedJobsSection({
               </p>
               <div className="reco-skeleton-grid" aria-hidden="true">
                 <div className="reco-skeleton-card" />
-                <div className="reco-skeleton-card" />
-                <div className="reco-skeleton-card" />
+                {!compactVertical && (
+                  <>
+                    <div className="reco-skeleton-card" />
+                    <div className="reco-skeleton-card" />
+                  </>
+                )}
               </div>
             </div>
           )}
@@ -240,20 +220,18 @@ export default function RecommendedJobsSection({
           {items.length > 0 && (
             <div className="reco-grid">
               {items.map(item => {
+                const itemKey = item.slug || String(item.scenarioId)
                 const score = normalizeScore(item.matchScore)
                 const tierMeta = getFitTierMeta(item.fitTier)
                 const meta = formatRecommendationMeta(item, t, locale)
                 const matched = Array.isArray(item.matchedSkills) ? item.matchedSkills : []
-                const missing = Array.isArray(item.missingSkills) ? item.missingSkills : []
                 const reasons = Array.isArray(item.reasons) ? item.reasons : []
                 const summaryReason = item.aiReason || reasons[0] || ''
-                const isExpanded = expandedSlug === item.slug
-                const breakdown = item.breakdown ?? null
-                const allBreakdownVals = breakdown ? BREAKDOWN_FACTORS.map(([key]) => breakdown[key]) : []
                 const jobUrl = `/simulations/${encodeURIComponent(item.slug)}`
+                const skillLimit = compactVertical ? 2 : 3
 
                 return (
-                  <article key={item.slug || item.scenarioId} className="reco-card">
+                  <article key={itemKey} className="reco-card">
                     <div className="reco-card__top">
                       <span className={`reco-badge reco-badge--${tierMeta.tone}`}>
                         {tierMeta.tone === 'strong' ? (
@@ -295,11 +273,11 @@ export default function RecommendedJobsSection({
 
                     {matched.length > 0 && (
                       <div className="reco-card__skills" aria-label={t('Matched skills')}>
-                        {matched.slice(0, 3).map(skill => (
+                        {matched.slice(0, skillLimit).map(skill => (
                           <span key={skill} className="reco-skill-chip">{skill}</span>
                         ))}
-                        {matched.length > 3 && (
-                          <span className="reco-signal-pill">+{matched.length - 3}</span>
+                        {matched.length > skillLimit && (
+                          <span className="reco-signal-pill">+{matched.length - skillLimit}</span>
                         )}
                       </div>
                     )}
@@ -308,7 +286,7 @@ export default function RecommendedJobsSection({
                       <p className="reco-card__reason">{summaryReason}</p>
                     )}
 
-                    {item.exploreTip && (
+                    {!compactVertical && item.exploreTip && (
                       <p className="reco-card__tip">
                         <Lightbulb size={13} aria-hidden="true" style={{ verticalAlign: '-2px', marginRight: 5 }} />
                         {item.exploreTip}
@@ -319,11 +297,11 @@ export default function RecommendedJobsSection({
                       <button
                         type="button"
                         className="reco-why-btn"
-                        aria-expanded={isExpanded}
-                        onClick={() => setExpandedSlug(current => (current === item.slug ? '' : item.slug))}
+                        aria-haspopup="dialog"
+                        onClick={() => setModalSlug(itemKey)}
                       >
+                        <Info size={14} aria-hidden="true" />
                         <span>{t('Why this job?')}</span>
-                        {isExpanded ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
                       </button>
 
                       <Link className="cs-button cs-button--secondary" to={jobUrl}>
@@ -331,74 +309,121 @@ export default function RecommendedJobsSection({
                         <ArrowRight size={14} aria-hidden="true" />
                       </Link>
                     </div>
-
-                    {isExpanded && (
-                      <div className="reco-breakdown">
-                        {matched.length > 0 && (
-                          <div className="reco-breakdown__group">
-                            <p className="reco-breakdown__group-title">{t('Matched skills')}</p>
-                            <div className="reco-card__skills">
-                              {matched.map(skill => (
-                                <span key={skill} className="reco-skill-chip">{skill}</span>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-
-                        {missing.length > 0 && (
-                          <div className="reco-breakdown__group">
-                            <p className="reco-breakdown__group-title">{t('Skills to build or prove')}</p>
-                            <div className="reco-card__skills">
-                              {missing.map(skill => (
-                                <span key={skill} className="reco-skill-chip reco-skill-chip--missing">{skill}</span>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-
-                        {reasons.length > 0 && (
-                          <div className="reco-breakdown__group">
-                            <p className="reco-breakdown__group-title">{t('Key match signals')}</p>
-                            <ul className="reco-reasons-list">
-                              {reasons.map((reason, idx) => (
-                                <li key={`${idx}_${reason}`}>{reason}</li>
-                              ))}
-                            </ul>
-                          </div>
-                        )}
-
-                        {breakdown && (
-                          <div className="reco-breakdown__group">
-                            <p className="reco-breakdown__group-title">{t('Score breakdown')}</p>
-                            <div className="reco-bars">
-                              {BREAKDOWN_FACTORS.map(([key, label]) => {
-                                const pct = normalizeBreakdownValue(breakdown[key], allBreakdownVals)
-                                return (
-                                  <div key={key} className="reco-bar-row">
-                                    <div className="reco-bar-label">
-                                      <span>{t(label)}</span>
-                                      <strong>{pct}%</strong>
-                                    </div>
-                                    <div className="reco-bar-track" aria-hidden="true">
-                                      <div
-                                        className={`reco-bar-fill ${pct >= 75 ? 'reco-bar-fill--strong' : ''}`}
-                                        style={{ width: `${pct}%` }}
-                                      />
-                                    </div>
-                                  </div>
-                                )
-                              })}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    )}
                   </article>
                 )
               })}
             </div>
           )}
         </>
+      )}
+
+      {selectedItem && selectedMeta && selectedTier && (
+        <Dialog
+          title={selectedMeta.title}
+          description={[selectedMeta.company, selectedMeta.location, selectedMeta.salary].filter(Boolean).join(' · ') || t('Match breakdown')}
+          closeLabel={t('Close')}
+          onRequestClose={() => setModalSlug('')}
+          className="reco-why-dialog"
+          wide
+          footer={(
+            <>
+              <Button type="button" variant="quiet" onClick={() => setModalSlug('')}>
+                {t('Close')}
+              </Button>
+              <Link className="cs-button cs-button--primary" to={selectedJobUrl} onClick={() => setModalSlug('')}>
+                <span>{t('View job')}</span>
+                <ArrowRight size={14} aria-hidden="true" />
+              </Link>
+            </>
+          )}
+        >
+          <div className="reco-breakdown">
+            <div className="reco-card__top">
+              <span className={`reco-badge reco-badge--${selectedTier.tone}`}>
+                {selectedTier.tone === 'strong' ? (
+                  <CheckCircle2 size={13} aria-hidden="true" />
+                ) : selectedTier.tone === 'good' ? (
+                  <Award size={13} aria-hidden="true" />
+                ) : (
+                  <Compass size={13} aria-hidden="true" />
+                )}
+                <span>{normalizeScore(selectedItem.matchScore)}% · {t(selectedTier.label)}</span>
+              </span>
+              {selectedItem.alreadyApplied && (
+                <span className="reco-applied-pill">{t('Applied')}</span>
+              )}
+            </div>
+
+            {selectedSummary && (
+              <p className="reco-card__reason">{selectedSummary}</p>
+            )}
+
+            {selectedItem.exploreTip && (
+              <p className="reco-card__tip">
+                <Lightbulb size={13} aria-hidden="true" style={{ verticalAlign: '-2px', marginRight: 5 }} />
+                {selectedItem.exploreTip}
+              </p>
+            )}
+
+            {selectedMatched.length > 0 && (
+              <div className="reco-breakdown__group">
+                <p className="reco-breakdown__group-title">{t('Matched skills')}</p>
+                <div className="reco-card__skills">
+                  {selectedMatched.map(skill => (
+                    <span key={skill} className="reco-skill-chip">{skill}</span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {selectedMissing.length > 0 && (
+              <div className="reco-breakdown__group">
+                <p className="reco-breakdown__group-title">{t('Skills to build or prove')}</p>
+                <div className="reco-card__skills">
+                  {selectedMissing.map(skill => (
+                    <span key={skill} className="reco-skill-chip reco-skill-chip--missing">{skill}</span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {selectedReasons.length > 0 && (
+              <div className="reco-breakdown__group">
+                <p className="reco-breakdown__group-title">{t('Key match signals')}</p>
+                <ul className="reco-reasons-list">
+                  {selectedReasons.map((reason, idx) => (
+                    <li key={`${idx}_${reason}`}>{reason}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {selectedBreakdown && (
+              <div className="reco-breakdown__group">
+                <p className="reco-breakdown__group-title">{t('Score breakdown')}</p>
+                <div className="reco-bars">
+                  {BREAKDOWN_FACTORS.map(([key, label]) => {
+                    const pct = normalizeBreakdownValue(selectedBreakdown[key], selectedBreakdownVals)
+                    return (
+                      <div key={key} className="reco-bar-row">
+                        <div className="reco-bar-label">
+                          <span>{t(label)}</span>
+                          <strong>{pct}%</strong>
+                        </div>
+                        <div className="reco-bar-track" aria-hidden="true">
+                          <div
+                            className={`reco-bar-fill ${pct >= 75 ? 'reco-bar-fill--strong' : ''}`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        </Dialog>
       )}
     </section>
   )

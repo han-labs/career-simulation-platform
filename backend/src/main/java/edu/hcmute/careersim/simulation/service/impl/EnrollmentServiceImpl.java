@@ -140,6 +140,7 @@ public class EnrollmentServiceImpl implements EnrollmentService, ParticipationEv
                         ErrorCode.CONFLICT,
                         "This job posting has passed its application deadline.");
             }
+            enforceClosedBookAttemptLimit(actor, v);
             Long resolvedCv = cvs.resolve(actor, requestedCv);
             int nextAttempt = dao.maxAttemptNumber(actor, version) + 1;
             boolean resubmittedAfterReview =
@@ -202,6 +203,7 @@ public class EnrollmentServiceImpl implements EnrollmentService, ParticipationEv
             throw new ApiException(
                     ErrorCode.CONFLICT, "This job posting has passed its application deadline.");
         }
+        enforceClosedBookAttemptLimit(actor, v);
         Long resolvedCv = cvs.resolve(actor, requestedCv);
         boolean hasContactSnapshot =
                 applicantName != null
@@ -317,11 +319,13 @@ public class EnrollmentServiceImpl implements EnrollmentService, ParticipationEv
                                                         ? t.workplaceContext()
                                                         : null,
                                                 accessible.contains(t.id())
-                                                        ? t.instructions()
+                                                        ? sanitizeTaskInstructions(
+                                                                t.taskType(), t.instructions())
                                                         : null,
                                                 t.required(),
                                                 accessible.contains(t.id())
-                                                        ? t.translations()
+                                                        ? sanitizeTaskTranslations(
+                                                                t.taskType(), t.translations())
                                                         : titleTranslations(t.translations()),
                                                 accessible.contains(t.id())
                                                         ? t.definitions()
@@ -351,6 +355,28 @@ public class EnrollmentServiceImpl implements EnrollmentService, ParticipationEv
                                                 t.taskType(),
                                                 null))
                         .toList();
+        EnrollmentDao.CompanyMetadata company = dao.companyMetadata(e.version());
+        String scenarioSlug =
+                company != null && company.scenarioSlug() != null
+                        ? company.scenarioSlug()
+                        : v.slug();
+        Metadata publicMeta = scenarios.publicMetadata(v.metadata());
+        Metadata effectiveMeta = publicMeta != null ? publicMeta : v.metadata();
+        ClosedBookPolicy closedBookPolicy =
+                effectiveMeta != null && Boolean.FALSE.equals(effectiveMeta.researchAllowed())
+                        ? ClosedBookPolicy.resolve(
+                                effectiveMeta.closedBookPolicy(),
+                                effectiveMeta.researchAllowed(),
+                                effectiveMeta.estimatedMinutes())
+                        : null;
+        Instant anchor = e.enrolled() != null ? e.enrolled() : e.started();
+        Instant deadlineAt =
+                closedBookPolicy != null
+                                && anchor != null
+                                && closedBookPolicy.timeLimitMinutes() != null
+                        ? anchor.plusSeconds(closedBookPolicy.timeLimitMinutes() * 60L)
+                        : null;
+        int interruptionCount = closedBookPolicy != null ? dao.countIntegrityEvents(id) : 0;
         return new Enrollment(
                 Long.toString(id),
                 v.id(),
@@ -360,7 +386,7 @@ public class EnrollmentServiceImpl implements EnrollmentService, ParticipationEv
                 e.started(),
                 e.completed(),
                 dao.completionId(id).orElse(null),
-                scenarios.publicMetadata(v.metadata()),
+                publicMeta,
                 tasks,
                 dao.required(e.version()),
                 dao.finalRequired(id, e.version()),
@@ -372,7 +398,33 @@ public class EnrollmentServiceImpl implements EnrollmentService, ParticipationEv
                 e.resubmittedAfterReview(),
                 e.applicantName(),
                 e.applicantEmail(),
-                e.applicantPhone());
+                e.applicantPhone(),
+                company == null ? null : company.enterpriseName(),
+                company == null ? null : company.enterpriseLogoUrl(),
+                scenarioSlug,
+                deadlineAt,
+                closedBookPolicy,
+                interruptionCount);
+    }
+
+    private void enforceClosedBookAttemptLimit(long actor, Version v) {
+        if (v == null
+                || v.metadata() == null
+                || !Boolean.FALSE.equals(v.metadata().researchAllowed())) {
+            return;
+        }
+        ClosedBookPolicy policy =
+                ClosedBookPolicy.resolve(
+                        v.metadata().closedBookPolicy(),
+                        v.metadata().researchAllowed(),
+                        v.metadata().estimatedMinutes());
+        int maxAttempts = policy != null && policy.maxAttempts() != null ? policy.maxAttempts() : 1;
+        int existingAttempts = dao.countScenarioAttempts(actor, CoreValues.id(v.scenarioId()));
+        if (existingAttempts >= maxAttempts) {
+            throw new ApiException(
+                    ErrorCode.CONFLICT,
+                    "This Closed-Book assessment allows at most " + maxAttempts + " attempt(s).");
+        }
     }
 
     @Transactional
@@ -440,6 +492,60 @@ public class EnrollmentServiceImpl implements EnrollmentService, ParticipationEv
                         : completions.read(actor, CoreValues.id(enrollment.completionId())));
     }
 
+    private static String sanitizeTaskInstructions(String taskType, String instructions) {
+        if (!"SCREENING_QUIZ".equals(taskType) || instructions == null || instructions.isBlank()) {
+            return instructions;
+        }
+        try {
+            var root = CoreValues.json(instructions);
+            if (!root.isArray()) {
+                return instructions;
+            }
+            var sanitized =
+                    com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.arrayNode();
+            for (var item : root) {
+                if (item.isObject()) {
+                    var copy = ((com.fasterxml.jackson.databind.node.ObjectNode) item).deepCopy();
+                    copy.remove(List.of("correctOption", "answerKey", "correctAnswer"));
+                    sanitized.add(copy);
+                } else {
+                    sanitized.add(item);
+                }
+            }
+            return CoreValues.write(sanitized);
+        } catch (RuntimeException ignored) {
+            return instructions;
+        }
+    }
+
+    private static com.fasterxml.jackson.databind.JsonNode sanitizeTaskTranslations(
+            String taskType, com.fasterxml.jackson.databind.JsonNode translations) {
+        if (!"SCREENING_QUIZ".equals(taskType)
+                || translations == null
+                || !translations.isObject()) {
+            return translations;
+        }
+        var copy = ((com.fasterxml.jackson.databind.node.ObjectNode) translations).deepCopy();
+        copy.fields()
+                .forEachRemaining(
+                        entry -> {
+                            if (entry.getValue().isObject()) {
+                                var langNode =
+                                        (com.fasterxml.jackson.databind.node.ObjectNode)
+                                                entry.getValue();
+                                if (langNode.hasNonNull("instructions")
+                                        && langNode.get("instructions").isTextual()) {
+                                    langNode.put(
+                                            "instructions",
+                                            sanitizeTaskInstructions(
+                                                    taskType,
+                                                    langNode.get("instructions").asText()));
+                                }
+                            }
+                        });
+        return copy;
+    }
+
     private com.fasterxml.jackson.databind.JsonNode titleTranslations(
             com.fasterxml.jackson.databind.JsonNode translations) {
         var safe = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
@@ -462,6 +568,15 @@ public class EnrollmentServiceImpl implements EnrollmentService, ParticipationEv
     public List<Enrollment> list(long actor, long after, int limit, Long scenarioVersionId) {
         ActorAccess.requireRole(actors.requireId(actor), "STUDENT");
         return dao.list(actor, after, Math.max(1, Math.min(limit, 100)), scenarioVersionId).stream()
+                .map(id -> read(actor, id))
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Enrollment> listRecent(long actor, int limit) {
+        ActorAccess.requireRole(actors.requireId(actor), "STUDENT");
+        return dao.listRecent(actor, Math.max(1, Math.min(limit, 50))).stream()
                 .map(id -> read(actor, id))
                 .toList();
     }

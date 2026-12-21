@@ -844,9 +844,13 @@ Remove fallback ⇢ Xóa model dự phòng
 Add fallback model ⇢ Thêm model dự phòng
 Jobs and how to apply ⇢ Việc làm và cách ứng tuyển
 Applicant activity ⇢ Hoạt động ứng viên
+Candidate profile ⇢ Hồ sơ ứng viên
+Job recommendations ⇢ Gợi ý việc làm
 Use the public quiz catalogue or the applicant’s own saved results. ⇢ Tra cứu trắc nghiệm công khai hoặc kết quả đã lưu của ứng viên.
 Read published Jobs, linked experiences and the public application workflow. ⇢ Xem việc làm đã đăng, bài khám phá đi kèm và quy trình ứng tuyển công khai.
 Read the applicant’s own experience progress and application timeline. Unavailable in Admin Preview. ⇢ Xem tiến độ bài khám phá và diễn biến hồ sơ của chính ứng viên. Không có trong Xem thử của quản trị viên.
+Read the signed-in candidate’s headline, skills, education and projects. ⇢ Đọc tiêu đề hồ sơ, kỹ năng, học vấn và dự án của ứng viên đang đăng nhập.
+Suggest personalized IT roles ranked by skills, preferences and quiz fit. ⇢ Đề xuất vị trí IT cá nhân hóa theo kỹ năng, sở thích và mức độ phù hợp từ trắc nghiệm.
 Choose up to three unique fallback models from the same provider. ⇢ Chọn tối đa ba model dự phòng khác nhau, cùng nhà cung cấp.
 Tried in order only for eligible failures, within the execution deadline. Refusals and authentication errors are not bypassed. ⇢ Thử theo thứ tự với lỗi phù hợp và trong giới hạn thời gian. Không bỏ qua từ chối an toàn hoặc lỗi xác thực.
 Requested model ⇢ Model yêu cầu
@@ -919,4 +923,15 @@ Daily AI usage quota reached. Try again later. ⇢ Đã đạt hạn mức sử 
 Enter text to synthesize. ⇢ Nhập nội dung cần đọc thành tiếng.
 Text-to-speech is disabled. ⇢ Tính năng đọc thành tiếng đang tắt.
 Could not test browser speech. ⇢ Không thể thử giọng nói trình duyệt.
+Newer version of Jobi (v{version}) is available. Start a new chat to use the latest update. ⇢ Đã có phiên bản Jobi mới (v{version}). Hãy bắt đầu cuộc trò chuyện mới để dùng bản cập nhật mới nhất.
+Newer version of Jobi is available. Start a new chat to use the latest update. ⇢ Đã có phiên bản Jobi mới. Hãy bắt đầu cuộc trò chuyện mới để dùng bản cập nhật mới nhất.
+Start new chat ⇢ Bắt đầu cuộc trò chuyện mới
+Quick actions ⇢ Thao tác nhanh
+Voice chat is not configured by the administrator yet. ⇢ Trò chuyện giọng nói chưa được quản trị viên cấu hình.
+Voice chat is currently disabled for this workspace. ⇢ Trò chuyện giọng nói hiện đang tạm tắt cho phân hệ này.
+Voice chat requires a compatible browser with microphone access. ⇢ Trò chuyện giọng nói cần trình duyệt hỗ trợ và cấp quyền micro.
+Voice input is unavailable in this browser ⇢ Nhập giọng nói không khả dụng trên trình duyệt này
+Voice input is currently disabled ⇢ Nhập giọng nói hiện đang bị tắt
+Voice input is not configured yet (Admin → Voice Settings) ⇢ Nhập giọng nói chưa được cấu hình (Quản trị → Cài đặt Giọng nói)
+Configure a Groq/OpenAI key in Voice Settings to enable voice in Preview ⇢ Cấu hình khóa Groq/OpenAI trong Cài đặt Giọng nói để bật micro khi xem trước
 `.trim().split('\n').map(line => line.split(' ⇢ ')))

@@ -5,12 +5,22 @@ import { useI18n } from '../../../shared/i18n/useI18n.js'
 import Button from '../../../shared/ui/Button.jsx'
 import Dialog from '../../../shared/ui/Dialog.jsx'
 import FeedbackPanel from '../../../shared/ui/FeedbackPanel.jsx'
+import { money, number } from './usageFormat.js'
+
+const OUTCOME_FILTERS = [
+  ['ALL', 'All outcomes'],
+  ['SUCCEEDED', 'Succeeded'],
+  ['FALLBACK', 'Fallback'],
+  ['FAILED', 'Failed'],
+  ['REFUSED', 'Refused'],
+]
 
 export default function AiRegionLogsDialog({ region, onClose }) {
   const { t, locale } = useI18n()
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [outcomeFilter, setOutcomeFilter] = useState('ALL')
   const [reloadTick, setReloadTick] = useState(0)
 
   const regionKey = region?.regionKey
@@ -19,7 +29,8 @@ export default function AiRegionLogsDialog({ region, onClose }) {
     if (!regionKey) return undefined
     const controller = new AbortController()
     let active = true
-    apiRequest(`/v2/admin/ai-regions/${encodeURIComponent(regionKey)}/logs?limit=25`, {
+    const outcomeParam = outcomeFilter && outcomeFilter !== 'ALL' ? `&outcome=${encodeURIComponent(outcomeFilter)}` : ''
+    apiRequest(`/v2/admin/ai-regions/${encodeURIComponent(regionKey)}/logs?limit=25${outcomeParam}`, {
       signal: controller.signal,
     })
       .then(data => {
@@ -38,7 +49,7 @@ export default function AiRegionLogsDialog({ region, onClose }) {
       active = false
       controller.abort()
     }
-  }, [regionKey, reloadTick, t])
+  }, [regionKey, outcomeFilter, reloadTick, t])
 
   const dateFmt = new Intl.DateTimeFormat(locale === 'vi' ? 'vi-VN' : 'en-GB', {
     dateStyle: 'short',
@@ -54,10 +65,57 @@ export default function AiRegionLogsDialog({ region, onClose }) {
       onRequestClose={onClose}
     >
       <div className="ai-region-modal-body">
+        <dl className="ai-region-stats ai-region-modal-kpis">
+          <div>
+            <dt>{t('Requests')}</dt>
+            <dd>{number(region?.requests ?? 0, locale)}</dd>
+          </div>
+          <div>
+            <dt>{t('Succeeded')}</dt>
+            <dd>{number(region?.succeeded ?? 0, locale)}</dd>
+          </div>
+          <div>
+            <dt>{t('Fallback')}</dt>
+            <dd>{number(region?.fallback ?? 0, locale)}</dd>
+          </div>
+          <div>
+            <dt>{t('Failed')}</dt>
+            <dd>{number(region?.failed ?? 0, locale)}</dd>
+          </div>
+          <div>
+            <dt>{t('Avg latency')}</dt>
+            <dd>{region?.avgLatencyMs != null ? `${number(region.avgLatencyMs, locale)} ms` : '—'}</dd>
+          </div>
+          <div>
+            <dt>{t('Estimated Cost')}</dt>
+            <dd>{region?.estimatedCostUsd == null ? '—' : money(region.estimatedCostUsd, locale, t)}</dd>
+          </div>
+        </dl>
         <div className="ai-region-modal-toolbar">
-          <span className="cs-caption">
-            {regionKey} · {region?.provider || 'SYSTEM_DEFAULT'}
-          </span>
+          <div className="ai-region-modal-meta">
+            <span className="cs-caption">
+              {regionKey} · {region?.provider || 'SYSTEM_DEFAULT'}
+            </span>
+            <div className="ai-region-filter-pills" role="group" aria-label={t('Outcome filter')}>
+              {OUTCOME_FILTERS.map(([val, label]) => (
+                <Button
+                  key={val}
+                  type="button"
+                  variant={outcomeFilter === val ? 'primary' : 'quiet'}
+                  aria-pressed={outcomeFilter === val}
+                  disabled={loading}
+                  onClick={() => {
+                    if (outcomeFilter === val) return
+                    setLoading(true)
+                    setError('')
+                    setOutcomeFilter(val)
+                  }}
+                >
+                  {t(label)}
+                </Button>
+              ))}
+            </div>
+          </div>
           <Button
             type="button"
             variant="quiet"

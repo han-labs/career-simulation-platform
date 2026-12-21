@@ -24,7 +24,7 @@ import org.springframework.stereotype.Component;
 /** Real outbound email transport supporting SMTP (Jakarta Mail) and Resend HTTP API. */
 @Component
 public class EnterpriseEmailSender {
-    private static final int TIMEOUT_MS = 5000;
+    static final int TIMEOUT_MS = 10_000;
 
     private final ObjectMapper mapper;
     private final String resendBaseUrl;
@@ -89,18 +89,9 @@ public class EnterpriseEmailSender {
             throw new IllegalStateException("SMTP host is not configured.");
         }
         try {
-            Properties props = new Properties();
-            props.put("mail.smtp.host", config.smtpHost().strip());
-            props.put("mail.smtp.port", Integer.toString(config.smtpPort()));
-            props.put("mail.smtp.connectiontimeout", Integer.toString(TIMEOUT_MS));
-            props.put("mail.smtp.timeout", Integer.toString(TIMEOUT_MS));
-            props.put("mail.smtp.writetimeout", Integer.toString(TIMEOUT_MS));
-            props.put("mail.smtp.starttls.enable", Boolean.toString(config.smtpTls()));
-            if (config.smtpPort() == 465) {
-                props.put("mail.smtp.ssl.enable", "true");
-            }
+            Properties props = buildSmtpProperties(config);
             boolean hasUser = config.smtpUsername() != null && !config.smtpUsername().isBlank();
-            props.put("mail.smtp.auth", Boolean.toString(hasUser));
+            String cleanPassword = normalizeSmtpPassword(password);
 
             Session session =
                     hasUser
@@ -111,8 +102,7 @@ public class EnterpriseEmailSender {
                                         protected PasswordAuthentication
                                                 getPasswordAuthentication() {
                                             return new PasswordAuthentication(
-                                                    config.smtpUsername().strip(),
-                                                    password == null ? "" : password);
+                                                    config.smtpUsername().strip(), cleanPassword);
                                         }
                                     })
                             : Session.getInstance(props);
@@ -133,6 +123,29 @@ public class EnterpriseEmailSender {
         } catch (Exception ex) {
             throw new IllegalStateException("SMTP delivery failed: " + ex.getMessage(), ex);
         }
+    }
+
+    static Properties buildSmtpProperties(ConfigRow config) {
+        Properties props = new Properties();
+        props.put("mail.smtp.host", config.smtpHost() == null ? "" : config.smtpHost().strip());
+        props.put("mail.smtp.port", Integer.toString(config.smtpPort()));
+        props.put("mail.smtp.connectiontimeout", Integer.toString(TIMEOUT_MS));
+        props.put("mail.smtp.timeout", Integer.toString(TIMEOUT_MS));
+        props.put("mail.smtp.writetimeout", Integer.toString(TIMEOUT_MS));
+        props.put("mail.smtp.starttls.enable", Boolean.toString(config.smtpTls()));
+        if (config.smtpPort() == 465) {
+            props.put("mail.smtp.ssl.enable", "true");
+        }
+        if (config.smtpTls() || config.smtpPort() == 587 || config.smtpPort() == 465) {
+            props.put("mail.smtp.ssl.protocols", "TLSv1.2 TLSv1.3");
+        }
+        boolean hasUser = config.smtpUsername() != null && !config.smtpUsername().isBlank();
+        props.put("mail.smtp.auth", Boolean.toString(hasUser));
+        return props;
+    }
+
+    static String normalizeSmtpPassword(String raw) {
+        return raw == null ? "" : raw.replaceAll("\\s+", "");
     }
 
     private void sendResend(

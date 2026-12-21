@@ -1,6 +1,8 @@
 package edu.hcmute.careersim.simulation.dao;
 
 import edu.hcmute.careersim.simulation.dto.RecruitmentContracts.*;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -19,6 +21,8 @@ public class RecruitmentDao {
             List<Long> completions, List<Long> invitations, Integer skipped, boolean expired) {}
 
     public record DeliveryRow(long student, long completion, String delivery) {}
+
+    public record UnifiedInviteItem(Received item, Long enrollmentId, Long legacyId) {}
 
     public Optional<CompletionOwner> completion(long id) {
         return jdbc
@@ -182,25 +186,33 @@ public class RecruitmentDao {
             """
             SELECT i.id::text, org.name, v.title, v.version_number, i.title, i.body,
                    CASE WHEN i.response_status='ACCEPTED' THEN i.next_step END AS next_step,
-                   i.response_status
+                   i.response_status,
+                   COALESCE(i.delivered_at, i.responded_at, i.created_at) AS sent_at,
+                   s.slug AS scenario_slug
             FROM public.recruitment_invitation i
             JOIN public.enterprise org ON org.id=i.enterprise_id
             JOIN public.simulation_completion c ON c.id=i.completion_id
             JOIN public.simulation_enrollment e ON e.id=c.enrollment_id
             JOIN public.scenario_version v ON v.id=e.scenario_version_id
+            JOIN public.scenario s ON s.id=v.scenario_id
             WHERE i.student_id=? AND i.delivery_status='DELIVERED'
             """;
     private static final RowMapper<Received> RECEIVED =
-            (r, n) ->
-                    new Received(
-                            r.getString(1),
-                            r.getString(2),
-                            r.getString(3),
-                            r.getInt(4),
-                            r.getString(5),
-                            r.getString(6),
-                            r.getString(7),
-                            r.getString(8));
+            (r, n) -> {
+                Timestamp sent = r.getTimestamp(9);
+                return new Received(
+                        r.getString(1),
+                        r.getString(2),
+                        r.getString(3),
+                        r.getInt(4),
+                        r.getString(5),
+                        r.getString(6),
+                        r.getString(7),
+                        r.getString(8),
+                        sent == null ? null : sent.toInstant(),
+                        "RECRUITMENT_INVITATION",
+                        r.getString(10));
+            };
 
     public List<Received> inbox(long student, long before, int limit) {
         return jdbc.query(
@@ -210,6 +222,181 @@ public class RecruitmentDao {
                 before,
                 before,
                 limit);
+    }
+
+    public List<UnifiedInviteItem> legacyInboxItems(long student) {
+        return jdbc.query(
+                """
+                SELECT i.id::text, org.name, v.title, v.version_number, i.title, i.body,
+                       CASE WHEN i.response_status='ACCEPTED' THEN i.next_step END AS next_step,
+                       i.response_status,
+                       COALESCE(i.delivered_at, i.responded_at, i.created_at) AS sent_at,
+                       s.slug AS scenario_slug,
+                       e.id AS enrollment_id,
+                       i.id AS legacy_id
+                FROM public.recruitment_invitation i
+                JOIN public.enterprise org ON org.id=i.enterprise_id
+                JOIN public.simulation_completion c ON c.id=i.completion_id
+                JOIN public.simulation_enrollment e ON e.id=c.enrollment_id
+                JOIN public.scenario_version v ON v.id=e.scenario_version_id
+                JOIN public.scenario s ON s.id=v.scenario_id
+                WHERE i.student_id=? AND i.delivery_status='DELIVERED'
+                ORDER BY COALESCE(i.delivered_at, i.responded_at, i.created_at) DESC, i.id DESC
+                LIMIT 200
+                """,
+                (r, n) -> {
+                    Timestamp sent = r.getTimestamp(9);
+                    return new UnifiedInviteItem(
+                            new Received(
+                                    r.getString(1),
+                                    r.getString(2),
+                                    r.getString(3),
+                                    r.getInt(4),
+                                    r.getString(5),
+                                    r.getString(6),
+                                    r.getString(7),
+                                    r.getString(8),
+                                    sent == null ? null : sent.toInstant(),
+                                    "RECRUITMENT_INVITATION",
+                                    r.getString(10)),
+                            r.getObject(11, Long.class),
+                            r.getObject(12, Long.class));
+                },
+                student);
+    }
+
+    public List<UnifiedInviteItem> applicationInviteInbox(long student) {
+        return unifiedInboxNotifications(student);
+    }
+
+    public List<UnifiedInviteItem> unifiedInboxNotifications(long student) {
+        return jdbc.query(
+                """
+                SELECT n.id,
+                       COALESCE(NULLIF(n.company_name, ''), ent.name, '') AS enterprise_name,
+                       COALESCE(NULLIF(n.job_title, ''), v.title, '') AS job_title,
+                       COALESCE(v.version_number, 1) AS version_number,
+                       n.title,
+                       n.body,
+                       n.created_at AS sent_at,
+                       s.slug AS scenario_slug,
+                       n.enrollment_id,
+                       n.kind
+                FROM public.candidate_notification n
+                LEFT JOIN public.simulation_enrollment e ON e.id = n.enrollment_id
+                LEFT JOIN public.scenario_version v ON v.id = e.scenario_version_id
+                LEFT JOIN public.scenario s ON s.id = v.scenario_id
+                LEFT JOIN public.enterprise ent ON ent.id = COALESCE(n.enterprise_id, s.enterprise_id)
+                WHERE n.student_id = ?
+                  AND n.kind IN ('APPLICATION_INVITE', 'APPLICATION_REJECT', 'APPLICATION_FEEDBACK', 'APPLICATION_REVIEW')
+                ORDER BY n.created_at DESC, n.id DESC
+                LIMIT 200
+                """,
+                (r, n) -> {
+                    Timestamp sent = r.getTimestamp(7);
+                    Instant sentAt = sent == null ? null : sent.toInstant();
+                    long notifId = r.getLong(1);
+                    String kind = r.getString(10);
+                    String mappedId;
+                    String responseStatus;
+                    String source;
+                    if ("APPLICATION_REJECT".equals(kind)) {
+                        mappedId = "app-reject-" + notifId;
+                        responseStatus = "NOT_SUITABLE";
+                        source = "APPLICATION_REJECT";
+                    } else if ("APPLICATION_FEEDBACK".equals(kind)
+                            || "APPLICATION_REVIEW".equals(kind)) {
+                        mappedId = "app-feedback-" + notifId;
+                        responseStatus = "FEEDBACK";
+                        source = kind;
+                    } else {
+                        mappedId = "app-invite-" + notifId;
+                        responseStatus = "INVITED";
+                        source = "APPLICATION_INVITE";
+                    }
+                    return new UnifiedInviteItem(
+                            new Received(
+                                    mappedId,
+                                    r.getString(2),
+                                    r.getString(3),
+                                    r.getInt(4),
+                                    r.getString(5),
+                                    r.getString(6),
+                                    null,
+                                    responseStatus,
+                                    sentAt,
+                                    source,
+                                    r.getString(8)),
+                            r.getObject(9, Long.class),
+                            null);
+                },
+                student);
+    }
+
+    public List<UnifiedInviteItem> evaluationFeedbackInbox(long student) {
+        return jdbc.query(
+                """
+                SELECT eval.id,
+                       COALESCE(ent.name, '') AS enterprise_name,
+                       COALESCE(v.title, '') AS job_title,
+                       COALESCE(v.version_number, 1) AS version_number,
+                       CASE
+                           WHEN eval.hr_decision = 'SHORTLISTED' THEN 'Application Update — Invited'
+                           WHEN eval.hr_decision = 'NOT_SUITABLE' THEN 'Application Update — Not Suitable'
+                           ELSE 'Employer Feedback'
+                       END AS title,
+                       COALESCE(NULLIF(btrim(eval.feedback_draft), ''), '') AS body,
+                       CASE
+                           WHEN eval.hr_decision = 'SHORTLISTED' THEN 'INVITED'
+                           WHEN eval.hr_decision = 'NOT_SUITABLE' THEN 'NOT_SUITABLE'
+                           ELSE 'FEEDBACK'
+                       END AS response_status,
+                       COALESCE(eval.feedback_sent_at, eval.updated_at) AS sent_at,
+                       s.slug AS scenario_slug,
+                       eval.enrollment_id
+                FROM public.application_ai_evaluation eval
+                JOIN public.simulation_enrollment e ON e.id = eval.enrollment_id
+                JOIN public.scenario_version v ON v.id = e.scenario_version_id
+                JOIN public.scenario s ON s.id = v.scenario_id
+                JOIN public.enterprise ent ON ent.id = s.enterprise_id
+                WHERE e.student_id = ?
+                  AND (
+                        eval.feedback_sent_at IS NOT NULL
+                     OR (
+                           eval.hr_decision IN ('SHORTLISTED', 'NOT_SUITABLE')
+                       AND NULLIF(btrim(COALESCE(eval.feedback_draft, '')), '') IS NOT NULL
+                     )
+                  )
+                  AND NOT EXISTS (
+                        SELECT 1
+                        FROM public.candidate_notification n
+                        WHERE n.enrollment_id = eval.enrollment_id
+                          AND n.student_id = e.student_id
+                          AND n.kind IN ('APPLICATION_INVITE', 'APPLICATION_REJECT', 'APPLICATION_FEEDBACK', 'APPLICATION_REVIEW')
+                  )
+                ORDER BY COALESCE(eval.feedback_sent_at, eval.updated_at) DESC, eval.id DESC
+                LIMIT 200
+                """,
+                (r, n) -> {
+                    Timestamp sent = r.getTimestamp(8);
+                    Instant sentAt = sent == null ? null : sent.toInstant();
+                    return new UnifiedInviteItem(
+                            new Received(
+                                    "eval-feedback-" + r.getLong(1),
+                                    r.getString(2),
+                                    r.getString(3),
+                                    r.getInt(4),
+                                    r.getString(5),
+                                    r.getString(6),
+                                    null,
+                                    r.getString(7),
+                                    sentAt,
+                                    "EVALUATION_FEEDBACK",
+                                    r.getString(9)),
+                            r.getObject(10, Long.class),
+                            null);
+                },
+                student);
     }
 
     public Optional<Received> received(long student, long id) {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { FileSearch, FileText, MailPlus, ShieldCheck, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, FileSearch, FileText, Info, MailPlus, ShieldAlert, ShieldCheck, XCircle } from 'lucide-react'
 import { apiRequest } from '../../shared/api/httpClient.js'
 import { command } from '../../shared/api/coreApi.js'
 import { useI18n } from '../../shared/i18n/useI18n.js'
@@ -24,6 +24,10 @@ const RUBRIC_RATING_LABELS = {
 }
 
 const QUIZ_VERDICT_LABELS = {
+  CORRECT: 'Correct',
+  INCORRECT: 'Incorrect',
+  HR_REVIEW: 'HR Info',
+  INFO_ONLY: 'HR Info',
   ALIGNED: 'Aligned',
   NEEDS_VERIFY: 'Needs verification',
   MISALIGNED: 'Misaligned',
@@ -86,12 +90,13 @@ export default function EvidenceEvaluationDrawer({
   onReject,
   onUpdated,
   integritySection,
+  onOpenEmailSettings,
 }) {
   const { t, locale } = useI18n()
   const activeRef = candidateRow?.reference || null
   const [evalState, setEvalState] = useState({ ref: null, data: null, error: '' })
   const [draftState, setDraftState] = useState({ ref: null, feedback: null, stage: null })
-  const [actionState, setActionState] = useState({ ref: null, error: '', notice: '' })
+  const [actionState, setActionState] = useState({ ref: null, error: '', notice: '', noticeKind: 'success' })
   const [compareOpen, setCompareOpen] = useState(false)
   const [sendEmail, setSendEmail] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -132,6 +137,7 @@ export default function EvidenceEvaluationDrawer({
     : (evaluation?.feedbackDraft || '')
   const error = (actionState.ref === activeRef && actionState.error) || (evalState.ref === activeRef ? evalState.error : '')
   const saveNotice = actionState.ref === activeRef ? actionState.notice : ''
+  const saveNoticeKind = actionState.ref === activeRef ? (actionState.noticeKind || 'success') : 'success'
 
   const cvHref = getCandidateCvHref(candidateRow)
   const attemptNum = evaluation?.attemptNumber || candidateRow.attemptNumber || 1
@@ -166,21 +172,51 @@ export default function EvidenceEvaluationDrawer({
   async function handleSaveFeedback() {
     if (!feedbackText.trim()) return
     setBusy(true)
-    setActionState({ ref: activeRef, error: '', notice: '' })
+    setActionState({ ref: activeRef, error: '', notice: '', noticeKind: 'success' })
     try {
       const updated = await command(
         `/v2/enterprise/applications/${encodeURIComponent(activeRef)}/feedback`,
         { feedbackText, hrDecision, sendEmail },
       )
       setEvalState({ ref: activeRef, data: updated, error: '' })
-      setActionState({
-        ref: activeRef,
-        error: '',
-        notice: sendEmail ? t('Feedback saved and queued for candidate.') : t('Feedback draft saved.'),
-      })
+      const deliveryStatus = updated?.emailDeliveryStatus
+      const deliveryError = updated?.emailDeliveryError
+      if (deliveryStatus === 'FAILED') {
+        setActionState({
+          ref: activeRef,
+          error: '',
+          noticeKind: 'warning',
+          notice: deliveryError
+            ? `${t('Feedback saved in-app, but email delivery failed:')} ${deliveryError}`
+            : t('Feedback saved in-app, but email delivery failed.'),
+        })
+      } else if (deliveryStatus === 'SENT') {
+        setActionState({
+          ref: activeRef,
+          error: '',
+          noticeKind: 'success',
+          notice: t('Feedback saved and email sent to candidate.'),
+        })
+      } else if (deliveryStatus === 'IN_APP_ONLY') {
+        setActionState({
+          ref: activeRef,
+          error: '',
+          noticeKind: 'info',
+          notice: sendEmail
+            ? t('Feedback saved in-app only (external email delivery is not configured).')
+            : t('Feedback saved in-app only.'),
+        })
+      } else {
+        setActionState({
+          ref: activeRef,
+          error: '',
+          noticeKind: 'success',
+          notice: sendEmail ? t('Feedback saved and queued for candidate.') : t('Feedback draft saved.'),
+        })
+      }
       onUpdated?.()
     } catch (failure) {
-      setActionState({ ref: activeRef, error: failure.message || t('Could not save feedback.'), notice: '' })
+      setActionState({ ref: activeRef, error: failure.message || t('Could not save feedback.'), notice: '', noticeKind: 'success' })
     } finally {
       setBusy(false)
     }
@@ -191,6 +227,14 @@ export default function EvidenceEvaluationDrawer({
         new Date(candidateRow.completedAt || candidateRow.appliedAt || candidateRow.enrolledAt),
       )
     : '—'
+  const integrityAlert = evaluation?.integrityAlert
+  const totalInt = Number(integrityAlert?.totalInterruptions) || 0
+  const maxInt = Number(integrityAlert?.maxInterruptions) || 3
+  const tabInt = Number(integrityAlert?.tabHiddenCount) || 0
+  const fsInt = Number(integrityAlert?.fullscreenExitCount) || 0
+  const attInt = Number(integrityAlert?.attemptNumber) || attemptNum || 1
+  const durInt = integrityAlert?.durationMinutes != null ? Number(integrityAlert.durationMinutes) : null
+  const showTopIntegrityBanner = Boolean(integrityAlert?.closedBook && (totalInt > 0 || integrityAlert?.flaggedHighRisk))
 
   return (
     <Dialog
@@ -202,14 +246,14 @@ export default function EvidenceEvaluationDrawer({
     >
       <div style={{ display: 'grid', gap: 16 }}>
         <div className="evidence-drawer-header">
-          <div className="evidence-drawer-toprow">
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+          <div className="evidence-drawer-toolbar">
+            <div className="evidence-drawer-meta-cluster">
               {resubmitted && (
                 <span className="evidence-attempt-badge">
                   {t('Re-applied')} #{attemptNum}
                 </span>
               )}
-              <span className="cs-caption">{t('Submitted')}: {submittedDate}</span>
+              <span className="cs-caption evidence-submitted-meta">{t('Submitted')}: {submittedDate}</span>
               {cvHref && (
                 <Button
                   type="button"
@@ -222,31 +266,58 @@ export default function EvidenceEvaluationDrawer({
               )}
             </div>
 
-            <select
-              aria-label={t('Application status')}
-              className="evidence-stage-select"
-              value={reviewStage}
-              onChange={e => handleStageChange(e.target.value)}
-            >
-              {STAGE_OPTIONS.map(([val, lbl]) => (
-                <option key={val} value={val}>{t(lbl)}</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="evidence-drawer-actions-row">
-            {(candidateRow.canInvite !== false) && (
-              <Button variant="primary" icon={<MailPlus size={16} />} onClick={() => onInvite(candidateRow, feedbackText)}>
-                {t('Invite to interview')}
-              </Button>
-            )}
-            {onReject && (
-              <Button icon={<XCircle size={16} />} onClick={() => onReject(candidateRow, feedbackText)}>
-                {t('Polite rejection')}
-              </Button>
-            )}
+            <div className="evidence-drawer-action-cluster">
+              <select
+                aria-label={t('Application status')}
+                className="evidence-stage-select"
+                value={reviewStage}
+                onChange={e => handleStageChange(e.target.value)}
+              >
+                {STAGE_OPTIONS.map(([val, lbl]) => (
+                  <option key={val} value={val}>{t(lbl)}</option>
+                ))}
+              </select>
+              {(candidateRow.canInvite !== false) && (
+                <Button variant="primary" icon={<MailPlus size={15} />} onClick={() => onInvite(candidateRow, feedbackText)}>
+                  {t('Invite to interview')}
+                </Button>
+              )}
+              {onReject && (
+                <Button icon={<XCircle size={15} />} onClick={() => onReject(candidateRow, feedbackText)}>
+                  {t('Polite rejection')}
+                </Button>
+              )}
+            </div>
           </div>
         </div>
+
+        {!loading && showTopIntegrityBanner && (
+          <div
+            role="alert"
+            className={`evidence-integrity-top-banner evidence-integrity-top-banner--${integrityAlert.flaggedHighRisk ? 'danger' : 'warning'}`}
+          >
+            {integrityAlert.flaggedHighRisk ? (
+              <ShieldAlert size={20} aria-hidden="true" />
+            ) : (
+              <AlertTriangle size={20} aria-hidden="true" />
+            )}
+            <div className="evidence-integrity-top-banner-body">
+              <strong>
+                {integrityAlert.flaggedHighRisk
+                  ? `${t('High-risk Closed-Book alert')}: ${totalInt} ${t('interruptions exceeded threshold')} (${t('max')} ${maxInt}) — ${t('review submission carefully in interview.')}`
+                  : `${t('Closed-Book integrity notice')}: ${totalInt} ${t('focus/screen interruption(s) recorded')} (${t('Tab/window')}: ${tabInt} · ${t('Fullscreen exit')}: ${fsInt}) · ${t('Attempt')} #${attInt}.`}
+              </strong>
+              {(integrityAlert.flaggedHighRisk || durInt != null) && (
+                <span className="evidence-integrity-top-banner-meta">
+                  {integrityAlert.flaggedHighRisk
+                    ? `${t('Tab/window')}: ${tabInt} · ${t('Fullscreen exit')}: ${fsInt} · ${t('Attempt')} #${attInt}`
+                    : ''}
+                  {durInt != null ? `${integrityAlert.flaggedHighRisk ? ' · ' : ''}${t('Duration')}: ${durInt} ${t('min')}` : ''}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
 
         {applicantNote && (
           <div className="evidence-applicant-note">
@@ -458,11 +529,15 @@ export default function EvidenceEvaluationDrawer({
             <div className="evidence-panel-head">
               <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
                 <h3>{t('3. Quick screening quiz')}</h3>
-                {evaluation?.quizSummary && evaluation.quizSummary.knowledgeTotal > 0 && (
-                  <span className="evidence-knowledge-badge">
-                    {t('Knowledge Check')}: {evaluation.quizSummary.knowledgePassed}/{evaluation.quizSummary.knowledgeTotal} {t('aligned')}
-                  </span>
-                )}
+                {evaluation?.quizSummary && evaluation.quizSummary.knowledgeTotal > 0 && (() => {
+                  const usesStrictKey = (evaluation.quizSummary.knowledgeNotes || [])
+                    .some(kn => ['CORRECT', 'INCORRECT'].includes(String(kn.verdict || '').toUpperCase()))
+                  return (
+                    <span className="evidence-knowledge-badge">
+                      {t('Knowledge Check')}: {evaluation.quizSummary.knowledgePassed}/{evaluation.quizSummary.knowledgeTotal} {t(usesStrictKey ? 'correct' : 'aligned')}
+                    </span>
+                  )
+                })()}
               </div>
               {onOpenWorkSample && candidateRow.hasExploreWork !== false && (
                 <Button type="button" variant="quiet" onClick={() => onOpenWorkSample(candidateRow)}>
@@ -538,7 +613,29 @@ export default function EvidenceEvaluationDrawer({
                 placeholder={t('Write constructive feedback directly for this candidate...')}
                 style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #cbd5e1' }}
               />
-              {saveNotice && <p role="status" style={{ color: '#15803d', margin: 0, fontSize: '0.85rem' }}>{saveNotice}</p>}
+              {saveNotice && (
+                <div role="status" className={`evidence-feedback-notice evidence-feedback-notice--${saveNoticeKind}`}>
+                  <div className="evidence-feedback-notice-body">
+                    {saveNoticeKind === 'warning' ? (
+                      <AlertTriangle size={16} aria-hidden="true" />
+                    ) : saveNoticeKind === 'info' ? (
+                      <Info size={16} aria-hidden="true" />
+                    ) : (
+                      <CheckCircle2 size={16} aria-hidden="true" />
+                    )}
+                    <span>{saveNotice}</span>
+                  </div>
+                  {saveNoticeKind === 'warning' && (
+                    onOpenEmailSettings ? (
+                      <Button type="button" variant="secondary" onClick={() => onOpenEmailSettings()}>
+                        {t('Open Email Settings')}
+                      </Button>
+                    ) : (
+                      <small>{t('Open Email Settings from the Applicants toolbar to verify SMTP or Resend.')}</small>
+                    )
+                  )}
+                </div>
+              )}
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
                 <Button type="button" busy={busy} disabled={!feedbackText.trim()} onClick={handleSaveFeedback}>
                   {t('Save & send feedback')}

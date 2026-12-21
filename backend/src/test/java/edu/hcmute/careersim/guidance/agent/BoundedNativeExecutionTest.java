@@ -267,4 +267,63 @@ class BoundedNativeExecutionTest {
             assertThat(reviewed.get()).isEqualTo(budget == 4 ? 1 : 0);
         }
     }
+
+    @Test
+    void prematureLiveAnswerCanTriggerOneFreshnessReconsiderationWithoutReplayingTools() {
+        var allowedFlags = new ArrayList<Boolean>();
+        var executedTools = new AtomicInteger();
+        var host =
+                new BoundedNativeExecution.Host() {
+                    public void checkpoint() {}
+
+                    public boolean reserveOutputRepair() {
+                        return true;
+                    }
+
+                    public Decision decide(boolean allowed, List<Exchange> history) {
+                        allowedFlags.add(allowed);
+                        if (allowedFlags.size() == 1) {
+                            return new Decision(
+                                    null,
+                                    List.of(),
+                                    CoreValues.tree(
+                                            Map.of("outcome", "ANSWER", "text", "Stale guess")));
+                        }
+                        if (allowed) {
+                            return new Decision(
+                                    null,
+                                    List.of(
+                                            new Call(
+                                                    "live1",
+                                                    "simulation.myEvidence",
+                                                    CoreValues.tree(Map.of()))),
+                                    null);
+                        }
+                        assertThat(history).hasSize(1);
+                        return new Decision(
+                                null,
+                                List.of(),
+                                CoreValues.tree(
+                                        Map.of("outcome", "ANSWER", "text", "Fresh live answer")));
+                    }
+
+                    public boolean reconsiderWithoutEvidence(Decision d) {
+                        return "ANSWER".equals(d.output().path("outcome").asText());
+                    }
+
+                    public JsonNode output(Decision d) {
+                        return d.output();
+                    }
+
+                    public List<JsonNode> tools(Decision d) {
+                        executedTools.incrementAndGet();
+                        return List.of(CoreValues.tree(Map.of("applications", List.of("Backend"))));
+                    }
+                };
+        JsonNode result = BoundedNativeExecution.execute(4, 4, true, host);
+        assertThat(result.path("outcome").asText()).isEqualTo("ANSWER");
+        assertThat(result.path("text").asText()).isEqualTo("Fresh live answer");
+        assertThat(allowedFlags).containsExactly(true, true, false);
+        assertThat(executedTools).hasValue(1);
+    }
 }

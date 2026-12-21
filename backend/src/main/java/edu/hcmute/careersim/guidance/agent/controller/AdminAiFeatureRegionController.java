@@ -6,6 +6,7 @@ import edu.hcmute.careersim.guidance.agent.service.AdminAiFeatureRegionService;
 import edu.hcmute.careersim.identity.access.ActorAccess;
 import jakarta.validation.Valid;
 import java.security.Principal;
+import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.bind.annotation.*;
@@ -20,17 +21,30 @@ public class AdminAiFeatureRegionController {
 
     @GetMapping
     public ApiResponse<RegionListResponse> listRegions(
-            Principal principal, @RequestParam(defaultValue = "7d") String range) {
-        return ApiResponse.success(service.listRegions(actors.admin(principal).id(), range));
+            Principal principal,
+            @RequestParam(defaultValue = "7d") String range,
+            @RequestParam(required = false) Instant from,
+            @RequestParam(required = false) Instant to) {
+        long adminId = actors.admin(principal).id();
+        RegionListResponse response =
+                (from == null && to == null)
+                        ? service.listRegions(adminId, range)
+                        : service.listRegions(adminId, range, from, to);
+        return ApiResponse.success(response);
     }
 
     @GetMapping("/{regionKey}/logs")
     public ApiResponse<RegionLogsResponse> regionLogs(
             Principal principal,
             @PathVariable String regionKey,
-            @RequestParam(defaultValue = "25") int limit) {
-        return ApiResponse.success(
-                service.regionLogs(actors.admin(principal).id(), regionKey, limit));
+            @RequestParam(defaultValue = "25") int limit,
+            @RequestParam(required = false) String outcome) {
+        long adminId = actors.admin(principal).id();
+        RegionLogsResponse response =
+                (outcome == null || outcome.isBlank())
+                        ? service.regionLogs(adminId, regionKey, limit)
+                        : service.regionLogs(adminId, regionKey, limit, outcome);
+        return ApiResponse.success(response);
     }
 
     @PutMapping("/{regionKey}/config")

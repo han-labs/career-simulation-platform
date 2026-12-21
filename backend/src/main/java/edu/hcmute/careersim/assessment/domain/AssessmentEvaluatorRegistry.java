@@ -137,4 +137,72 @@ public class AssessmentEvaluatorRegistry {
                         "limitationsCode",
                         "SELF_REPORTED_EXPLORATION_ONLY"));
     }
+
+    /** Formats a human-readable one-line summary from persisted assessment result JSON. */
+    public static String summarizeResult(String typeCode, JsonNode data) {
+        if (data == null || data.isNull() || data.isMissingNode() || !data.isObject()) {
+            return null;
+        }
+        var topDims = data.path("topDimensions");
+        if (topDims.isArray() && !topDims.isEmpty()) {
+            var codes = new ArrayList<String>();
+            topDims.forEach(
+                    node -> {
+                        String code = node.asText("").strip();
+                        if (!code.isEmpty()) codes.add(code);
+                    });
+            if (!codes.isEmpty()) {
+                return "Holland: " + String.join(" · ", codes);
+            }
+        }
+        var topCats = data.path("topCategories");
+        if (topCats.isArray() && !topCats.isEmpty()) {
+            var labels = new ArrayList<String>();
+            topCats.forEach(
+                    node -> {
+                        String formatted = formatCategoryLabel(node.asText(""));
+                        if (!formatted.isEmpty()) labels.add(formatted);
+                    });
+            if (!labels.isEmpty()) {
+                return "Top: " + String.join(" · ", labels);
+            }
+        }
+        String topCode = data.path("topCode").asText("").strip();
+        if (!topCode.isEmpty()) {
+            return "RIASEC".equalsIgnoreCase(typeCode) ? "Holland: " + topCode : "Top: " + topCode;
+        }
+        for (String group : List.of("dimensions", "categories")) {
+            var entries = data.path(group);
+            if (!entries.isArray() || entries.isEmpty()) continue;
+            String bestCode = null;
+            int bestScore = Integer.MIN_VALUE;
+            for (var item : entries) {
+                String code = item.path("code").asText("").strip();
+                int raw = item.path("raw").asInt(Integer.MIN_VALUE);
+                if (!code.isEmpty() && raw > bestScore) {
+                    bestScore = raw;
+                    bestCode = code;
+                }
+            }
+            if (bestCode != null) {
+                return "dimensions".equals(group)
+                        ? "Holland: " + bestCode
+                        : "Top: " + formatCategoryLabel(bestCode);
+            }
+        }
+        return null;
+    }
+
+    private static String formatCategoryLabel(String rawCode) {
+        if (rawCode == null || rawCode.isBlank()) return "";
+        String[] parts = rawCode.strip().split("[_\\s]+");
+        var out = new ArrayList<String>(parts.length);
+        for (String part : parts) {
+            if (part.isEmpty()) continue;
+            out.add(
+                    part.substring(0, 1).toUpperCase(Locale.ROOT)
+                            + part.substring(1).toLowerCase(Locale.ROOT));
+        }
+        return String.join(" ", out);
+    }
 }

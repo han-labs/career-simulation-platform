@@ -4,6 +4,7 @@ import { ArrowRight, Mail, Search, Settings, SlidersHorizontal } from 'lucide-re
 import { useAnalyticsRead } from './useAnalyticsRead.js'
 import { useI18n } from '../../shared/i18n/useI18n.js'
 import Button from '../../shared/ui/Button.jsx'
+import StatusStateView from '../../shared/ui/StatusStateView.jsx'
 import CandidateParticipants from './CandidateParticipants.jsx'
 import EmailSettingsDialog from './EmailSettingsDialog.jsx'
 import EmailTemplatesDialog from './EmailTemplatesDialog.jsx'
@@ -19,17 +20,30 @@ function ReadError({ error, refresh }) {
   const { t } = useI18n()
   if ([401, 403, 404].includes(error.status)) {
     return (
-      <div role="alert" className="cs-feedback cs-feedback--error">
-        <p>{t('You do not have permission to view these analytics.')}</p>
-        {error.status === 401 && <Link to="/account">{t('Sign in')}</Link>}
-      </div>
+      <StatusStateView
+        variant={error.status === 401 ? 'unauthorized' : 'forbidden'}
+        eyebrow={String(error.status)}
+        headingLevel={2}
+        alertScope="description"
+        compact
+        title={t(error.status === 401 ? 'Sign in required' : 'Access restricted')}
+        description={t('You do not have permission to view these analytics.')}
+        primaryAction={error.status === 401
+          ? { label: t('Sign in'), to: '/account' }
+          : { label: t('Back to home'), to: '/' }}
+      />
     )
   }
   return (
-    <div role="alert" className="cs-feedback cs-feedback--error">
-      <p>{t('Analytics could not be loaded. Please refresh the page or try again later.')}</p>
-      <Button onClick={refresh}>{t('Try again')}</Button>
-    </div>
+    <StatusStateView
+      variant="error"
+      headingLevel={2}
+      alertScope="description"
+      compact
+      title={t('Unable to load analytics')}
+      description={t('Analytics could not be loaded. Please refresh the page or try again later.')}
+      primaryAction={{ label: t('Try again'), onClick: refresh }}
+    />
   )
 }
 

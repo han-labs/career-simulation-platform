@@ -600,4 +600,235 @@ class StudentEvidenceToolsTest {
                                 edu.hcmute.careersim.common.exception.ErrorCode.FORBIDDEN));
         assertThat(tools.available(7, result)).isFalse();
     }
+
+    @Test
+    void unscopedEvidencePrioritizesApplicationsAndRecentEnrollmentsAheadOfParticipation() {
+        var metadata =
+                new Metadata(
+                        "Backend Simulation",
+                        "Backend Engineer",
+                        "BACKEND",
+                        "Recruitment",
+                        null,
+                        null,
+                        "INTERMEDIATE",
+                        15,
+                        null,
+                        null);
+        var recentEnrollment =
+                new Enrollment(
+                        "11",
+                        "12",
+                        "IN_PROGRESS",
+                        0,
+                        null,
+                        null,
+                        null,
+                        null,
+                        metadata,
+                        List.of(),
+                        1,
+                        1,
+                        "ORDERED_SELF_REVIEW",
+                        List.of(new TaskProgress("13", true, false, false)));
+        when(applications.applications(7, Long.MAX_VALUE))
+                .thenReturn(
+                        new edu.hcmute.careersim.simulation.dto.ApplicationTrackingContracts.Page(
+                                List.of(), null));
+        when(enrollments.listRecent(7, 5)).thenReturn(List.of(recentEnrollment));
+        when(evidence.readOwned(7, 20))
+                .thenReturn(
+                        List.of(
+                                new Participation(
+                                        "14",
+                                        "13",
+                                        "12",
+                                        "JAVA",
+                                        "Java",
+                                        java.time.Instant.EPOCH)));
+        when(evidence.completions(7)).thenReturn(List.of());
+
+        var result = tools.invoke(7, "simulation.myEvidence", CoreValues.tree(Map.of()));
+        assertThat(result).isNotEmpty();
+        assertThat(result.stream().map(DomainEvidence::referenceId).toList())
+                .containsSubsequence("OV:simulations", "AP:recent", "EN:11", "SE:14:0");
+        verify(enrollments).listRecent(7, 5);
+    }
+
+    @Test
+    void exploreSupportsCompanyFilterFuzzyTypoRecoveryJobDescriptionAndCatalogFallback() {
+        var meta1 =
+                new Metadata(
+                        "Backend Engineer Intern",
+                        "Backend Engineer",
+                        "BACKEND",
+                        "Build Spring Boot APIs",
+                        "Intro",
+                        "REST & PostgreSQL",
+                        "INTERMEDIATE",
+                        45,
+                        null,
+                        null,
+                        false,
+                        "INTERN",
+                        "HYBRID",
+                        "Ho Chi Minh City",
+                        8_000_000L,
+                        12_000_000L,
+                        "VND",
+                        false,
+                        null,
+                        "Requirements: Java 17, Spring Boot, PostgreSQL. Contact recruit@jobvibe.test.",
+                        "RECRUITMENT",
+                        List.of("Java", "Spring Boot", "PostgreSQL"));
+        var summary1 =
+                new Summary(
+                        "31",
+                        "jobvibe-backend-intern",
+                        "301",
+                        "9",
+                        "JobVibe Demo Company",
+                        "IT",
+                        meta1,
+                        null,
+                        List.of(),
+                        List.of("Java", "Spring Boot"));
+
+        var meta2 =
+                new Metadata(
+                        "QA Manual Intern",
+                        "QA Engineer",
+                        "QA",
+                        "Test web flows",
+                        "Intro",
+                        "Regression testing",
+                        "INTRODUCTORY",
+                        30,
+                        null,
+                        null);
+        var summary2 = new Summary("32", "other-qa-intern", "302", "10", "OtherCorp", meta2);
+
+        // 1) Company query filters accurately & returns sanitized jobDescription + researchAllowed
+        when(scenarios.search(argThat(q -> q != null && q.limit() == 40)))
+                .thenReturn(new CatalogPage(List.of(summary1, summary2), null));
+
+        var companyRes =
+                tools.invoke(
+                        7,
+                        "simulation.explore",
+                        CoreValues.tree(Map.of("company", "JobVide Demo Company")));
+        assertThat(companyRes).hasSize(1);
+        assertThat(companyRes.get(0).referenceId()).isEqualTo("SC:301");
+        assertThat(companyRes.get(0).data().path("company").asText())
+                .isEqualTo("JobVibe Demo Company");
+        assertThat(companyRes.get(0).data().path("researchAllowed").asBoolean()).isFalse();
+        assertThat(companyRes.get(0).data().path("jobDescription").asText())
+                .contains("Java 17", "Spring Boot", "[redacted]")
+                .doesNotContain("recruit@jobvibe.test");
+
+        // 2) Typo query returning 0 direct SQL matches recovers via fuzzy catalog pool
+        when(scenarios.search(
+                        argThat(
+                                q ->
+                                        q != null
+                                                && "JobVide Demo Company".equals(q.q())
+                                                && q.limit() == 8)))
+                .thenReturn(new CatalogPage(List.of(), null));
+        when(scenarios.search(argThat(q -> q != null && "".equals(q.q()) && q.limit() == 40)))
+                .thenReturn(new CatalogPage(List.of(summary1, summary2), null));
+
+        var fuzzyRes =
+                tools.invoke(
+                        7,
+                        "simulation.explore",
+                        CoreValues.tree(Map.of("query", "JobVide Demo Company")));
+        assertThat(fuzzyRes).hasSize(1);
+        assertThat(fuzzyRes.get(0).data().path("slug").asText())
+                .isEqualTo("jobvibe-backend-intern");
+
+        // 3) Completely unmatched search emits OPEN_CATALOG_DIRECTORY instead of empty dead-end
+        when(scenarios.search(
+                        argThat(
+                                q ->
+                                        q != null
+                                                && "BlockchainQuantumXYZ".equals(q.q())
+                                                && q.limit() == 8)))
+                .thenReturn(new CatalogPage(List.of(), null));
+        var fallbackRes =
+                tools.invoke(
+                        7,
+                        "simulation.explore",
+                        CoreValues.tree(Map.of("query", "BlockchainQuantumXYZ")));
+        assertThat(fallbackRes).hasSize(1);
+        assertThat(fallbackRes.get(0).referenceId()).isEqualTo("CD:open-jobs");
+        assertThat(fallbackRes.get(0).kind()).isEqualTo("OPEN_CATALOG_DIRECTORY");
+        assertThat(fallbackRes.get(0).data().path("openJobs").size()).isEqualTo(2);
+    }
+
+    @Test
+    void applicationsIncludeSanitizedHrFeedbackAndAssessmentsIncludeResultSummary() {
+        var entry =
+                new edu.hcmute.careersim.simulation.dto.ApplicationTrackingContracts.Entry(
+                        "90",
+                        "Backend API Intern",
+                        "JobVibe Demo Company",
+                        1,
+                        java.time.Instant.EPOCH,
+                        true,
+                        java.time.Instant.EPOCH,
+                        java.time.Instant.EPOCH,
+                        null,
+                        "backend-api-intern",
+                        "9",
+                        null,
+                        "HCMC",
+                        "HYBRID",
+                        null,
+                        null,
+                        "VND",
+                        false,
+                        "RECRUITMENT",
+                        null,
+                        false,
+                        "90",
+                        "SHORTLISTED",
+                        "Clean schema design; reach hr@private.test if needed.",
+                        1,
+                        false);
+        when(applications.applications(7, Long.MAX_VALUE))
+                .thenReturn(
+                        new edu.hcmute.careersim.simulation.dto.ApplicationTrackingContracts.Page(
+                                List.of(entry), null));
+
+        var appEv =
+                tools.invoke(
+                        7,
+                        "simulation.myEvidence",
+                        CoreValues.tree(Map.of("scope", "APPLICATIONS")));
+        assertThat(appEv).hasSize(1);
+        assertThat(appEv.get(0).data().path("recent").get(0).path("feedbackText").asText())
+                .contains("Clean schema design", "[redacted]")
+                .doesNotContain("hr@private.test");
+
+        var assessmentResult =
+                new edu.hcmute.careersim.assessment.dto.VersionedAssessmentContracts.Result(
+                        "77",
+                        "CAREER_INTEREST",
+                        "4",
+                        "riasec",
+                        "v1",
+                        CoreValues.tree(Map.of("topDimensions", List.of("I", "R", "A"))),
+                        java.time.Instant.EPOCH);
+        when(assessments.readOwned(7, null)).thenReturn(List.of(assessmentResult));
+
+        var assessEv =
+                tools.invoke(7, "assessment.lookup", CoreValues.tree(Map.of("scope", "PERSONAL")));
+        assertThat(assessEv)
+                .anySatisfy(
+                        ev -> {
+                            assertThat(ev.kind()).isEqualTo("ASSESSMENT_RESULT");
+                            assertThat(ev.data().path("resultSummary").asText())
+                                    .isEqualTo("Holland: I · R · A");
+                        });
+    }
 }

@@ -126,9 +126,11 @@ public class ScenarioReadDao {
             String searchable =
                     "concat_ws(' ', v.title, v.target_role, v.career_track, v.summary, e.name, "
                             + "COALESCE(v.location, ''), COALESCE(v.skills_json::text, ''), "
+                            + "COALESCE(v.job_description, ''), "
                             + "COALESCE(v.translations->'vi'->>'title', ''), "
                             + "COALESCE(v.translations->'vi'->>'targetRole', ''), "
                             + "COALESCE(v.translations->'vi'->>'summary', ''), "
+                            + "COALESCE(v.translations->'vi'->>'jobDescription', ''), "
                             + "COALESCE(v.translations->'vi'->>'careerTrack', ''), "
                             + "COALESCE(v.translations->'vi'->>'location', ''))";
             whereClause.append(" AND strpos(").append(pgFold(searchable)).append(",?)>0");

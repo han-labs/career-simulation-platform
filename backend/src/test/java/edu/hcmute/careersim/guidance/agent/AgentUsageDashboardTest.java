@@ -113,6 +113,26 @@ class AgentUsageDashboardTest {
             Instant at,
             boolean linked,
             String model) {
+        return row(
+                status,
+                costStatus,
+                cost,
+                latency,
+                at,
+                linked,
+                model,
+                "[{\"type\":\"ACTUAL_NATIVE_CALL\",\"name\":\"assessment.lookup\",\"status\":\"SUCCEEDED\",\"arguments\":\"PRIVATE_ARGUMENTS\"},{\"type\":\"ACTUAL_NATIVE_CALL\",\"name\":\"PRIVATE_UNKNOWN_TOOL\",\"status\":\"DENIED\"},{\"type\":\"SERVER_RETRIEVAL\",\"sources\":\"PRIVATE_PASSAGES\"}]");
+    }
+
+    UUID row(
+            String status,
+            String costStatus,
+            BigDecimal cost,
+            Long latency,
+            Instant at,
+            boolean linked,
+            String model,
+            String toolStepsJson) {
         UUID id = UUID.randomUUID();
         boolean pending = Set.of("ACCEPTED", "RUNNING").contains(status);
         jdbc.update(
@@ -147,7 +167,7 @@ class AgentUsageDashboardTest {
                 "FAILED".equals(status)
                         ? "TIMEOUT_OR_TRANSPORT"
                         : "REFUSED".equals(status) ? "EMPTY_EVIDENCE" : null,
-                "[{\"type\":\"ACTUAL_NATIVE_CALL\",\"name\":\"assessment.lookup\",\"status\":\"SUCCEEDED\",\"arguments\":\"PRIVATE_ARGUMENTS\"},{\"type\":\"ACTUAL_NATIVE_CALL\",\"name\":\"PRIVATE_UNKNOWN_TOOL\",\"status\":\"DENIED\"},{\"type\":\"SERVER_RETRIEVAL\",\"sources\":\"PRIVATE_PASSAGES\"}]",
+                toolStepsJson,
                 "{\"generation\":{\"calls\":[{\"secret\":\"PRIVATE_KEY\"}]},\"embeddingResources\":{\"private\":\"PRIVATE_RESOURCE\"}}");
         return id;
     }
@@ -327,7 +347,7 @@ class AgentUsageDashboardTest {
                         new Filter(TO, FROM, null, null, null, null, null, 20, null),
                         new Filter(
                                 FROM,
-                                FROM.plus(Duration.ofDays(366)).plusNanos(1),
+                                FROM.plus(Duration.ofDays(3660)).plusNanos(1),
                                 null,
                                 null,
                                 null,
@@ -341,10 +361,26 @@ class AgentUsageDashboardTest {
                         filter(null, "bad provider", null, null, 20, null),
                         filter(null, null, "' OR 1=1", null, 20, null),
                         filter(null, null, null, null, 20, "not-a-cursor"),
-                        filter(null, null, null, null, 20, "x".repeat(257)))) {
+                        filter(null, null, null, null, 20, "x".repeat(257)),
+                        new Filter(FROM, TO, null, null, null, null, null, 20, null, "bogus"))) {
             assertThatThrownBy(() -> service.dashboard(admin, f))
                     .isInstanceOf(edu.hcmute.careersim.common.exception.ApiException.class);
         }
+        assertThat(
+                        service.dashboard(
+                                        admin,
+                                        new Filter(
+                                                FROM,
+                                                FROM.plus(Duration.ofDays(180)),
+                                                null,
+                                                null,
+                                                null,
+                                                null,
+                                                null,
+                                                50,
+                                                null))
+                                .bucketUnit())
+                .isEqualTo("day");
         assertThat(
                         service.dashboard(
                                         admin,
@@ -359,7 +395,22 @@ class AgentUsageDashboardTest {
                                                 50,
                                                 null))
                                 .bucketUnit())
-                .isEqualTo("day");
+                .isEqualTo("month");
+        assertThat(
+                        service.dashboard(
+                                        admin,
+                                        new Filter(
+                                                FROM,
+                                                FROM.plus(Duration.ofDays(3660)),
+                                                null,
+                                                null,
+                                                null,
+                                                null,
+                                                null,
+                                                50,
+                                                null))
+                                .bucketUnit())
+                .isEqualTo("month");
         assertThat(
                         service.dashboard(
                                         admin,
@@ -375,6 +426,103 @@ class AgentUsageDashboardTest {
                                                 null))
                                 .bucketUnit())
                 .isEqualTo("hour");
+    }
+
+    @Test
+    void sortsByOldestLatencyCostWithCursorPaginationAndProjectsAllSixNativeTools() {
+        UUID e1 =
+                row(
+                        "SUCCEEDED",
+                        "ESTIMATED",
+                        new BigDecimal("0.0100"),
+                        500L,
+                        FROM.plusSeconds(10),
+                        true,
+                        "gemini/fixture",
+                        """
+                        [{"type":"ACTUAL_NATIVE_CALL","name":"profile.me","status":"SUCCEEDED"},
+                         {"type":"ACTUAL_NATIVE_CALL","name":"jobs.recommend","status":"SUCCEEDED"},
+                         {"type":"ACTUAL_NATIVE_CALL","name":"PRIVATE_UNLISTED_TOOL","status":"DENIED"}]
+                        """);
+        UUID e2 =
+                row(
+                        "SUCCEEDED",
+                        "ESTIMATED",
+                        new BigDecimal("0.5000"),
+                        100L,
+                        FROM.plusSeconds(20),
+                        true,
+                        "gemini/fixture");
+        UUID e3 =
+                row("FAILED", "UNKNOWN", null, null, FROM.plusSeconds(30), true, "gemini/fixture");
+
+        var oldestPage1 =
+                service.dashboard(
+                        admin,
+                        new Filter(FROM, TO, null, null, null, null, null, 2, null, "oldest"));
+        assertThat(oldestPage1.executions())
+                .extracting(Execution::id)
+                .containsExactly(e1.toString(), e2.toString());
+        assertThat(oldestPage1.executions().get(0).tools())
+                .containsExactly("UNKNOWN", "jobs.recommend", "profile.me");
+        var oldestPage2 =
+                service.dashboard(
+                        admin,
+                        new Filter(
+                                FROM,
+                                TO,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                2,
+                                oldestPage1.nextCursor(),
+                                "oldest"));
+        assertThat(oldestPage2.executions())
+                .extracting(Execution::id)
+                .containsExactly(e3.toString());
+
+        var byLatency =
+                service.dashboard(
+                        admin,
+                        new Filter(
+                                FROM, TO, null, null, null, null, null, 2, null, "latency_desc"));
+        assertThat(byLatency.executions())
+                .extracting(Execution::id)
+                .containsExactly(e1.toString(), e2.toString());
+        var byLatencyPage2 =
+                service.dashboard(
+                        admin,
+                        new Filter(
+                                FROM,
+                                TO,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                2,
+                                byLatency.nextCursor(),
+                                "latency_desc"));
+        assertThat(byLatencyPage2.executions())
+                .extracting(Execution::id)
+                .containsExactly(e3.toString());
+
+        var byCost =
+                service.dashboard(
+                        admin,
+                        new Filter(FROM, TO, null, null, null, null, null, 2, null, "cost_desc"));
+        assertThat(byCost.executions())
+                .extracting(Execution::id)
+                .containsExactly(e2.toString(), e1.toString());
+
+        @SuppressWarnings("unchecked")
+        var aggTools =
+                (List<Map<String, Object>>) service.query(admin, FROM, TO, null).get("nativeTools");
+        assertThat(aggTools)
+                .extracting(rowMap -> String.valueOf(rowMap.get("tool")))
+                .contains("profile.me", "jobs.recommend", "UNKNOWN");
     }
 
     String url() {

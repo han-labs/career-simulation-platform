@@ -22,6 +22,10 @@ public interface EnrollmentService {
 
     List<Enrollment> list(long actor, long after, int limit, Long scenarioVersionId);
 
+    default List<Enrollment> listRecent(long actor, int limit) {
+        return list(actor, 0, limit);
+    }
+
     edu.hcmute.careersim.simulation.dto.ScenarioContracts.OwnActivity activity(long actor);
 
     edu.hcmute.careersim.simulation.dto.ScenarioContracts.SubmissionSummary submissionSummary(

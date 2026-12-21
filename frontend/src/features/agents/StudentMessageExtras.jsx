@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BookmarkPlus, Check, Square, Volume2, X } from 'lucide-react'
+import { ArrowRight, BookmarkPlus, Check, Square, Volume2, X } from 'lucide-react'
 import { useI18n } from '../../shared/i18n/useI18n.js'
 import Button from '../../shared/ui/Button.jsx'
 import { saveAgentMemorySuggestion } from './ttsPlayer.js'
@@ -10,11 +10,17 @@ const MEMORY_FIELD_LABELS = {
   preferredLocation: 'Preferred location',
 }
 
+function isSafeInternalRoute(route) {
+  return typeof route === 'string' && /^\/(?![/\\])[^\s\\]*$/.test(route.trim())
+}
+
 export default function StudentMessageExtras({
   agentId,
   messageId,
   text,
   suggestions = [],
+  actionLinks = [],
+  onActionLink,
   ttsMode = 'DISABLED',
   ttsState = { id: null, status: 'idle', error: '' },
   onSpeak,
@@ -27,8 +33,13 @@ export default function StudentMessageExtras({
   const validSuggestions = Array.isArray(suggestions)
     ? suggestions.filter(item => item && item.field && item.value)
     : []
+  const validLinks = Array.isArray(actionLinks)
+    ? actionLinks
+        .filter(item => item && typeof item.label === 'string' && item.label.trim() && isSafeInternalRoute(item.route))
+        .slice(0, 3)
+    : []
 
-  if (!hasTts && validSuggestions.length === 0) return null
+  if (!hasTts && validSuggestions.length === 0 && validLinks.length === 0) return null
 
   const activeForThis = ttsState.id === messageId
   const speaking = activeForThis && (ttsState.status === 'playing' || ttsState.status === 'loading')
@@ -51,6 +62,22 @@ export default function StudentMessageExtras({
 
   return (
     <>
+      {validLinks.length > 0 && (
+        <div className="student-action-links" role="group" aria-label={t('Quick actions')}>
+          {validLinks.map((link, index) => (
+            <button
+              key={`${link.route}_${index}`}
+              type="button"
+              className="student-action-link-pill"
+              onClick={() => onActionLink?.(link.route.trim())}
+            >
+              <ArrowRight size={13} aria-hidden="true" />
+              <span>{t(link.label.trim())}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
       {hasTts && (
         <div className="student-bubble-tools">
           <Button

@@ -7,6 +7,36 @@ Last 24 hours ⇢ 24 giờ qua
 Last 7 days ⇢ 7 ngày qua
 Last 30 days ⇢ 30 ngày qua
 Last 366 days ⇢ 366 ngày qua
+24h ⇢ 24 giờ
+7d ⇢ 7 ngày
+30d ⇢ 30 ngày
+1Y ⇢ 1 năm
+All time ⇢ Tất cả
+Custom ⇢ Tùy chỉnh
+From ⇢ Từ ngày
+To ⇢ Đến ngày
+Apply ⇢ Áp dụng
+Select both start and end dates. ⇢ Chọn đủ ngày bắt đầu và ngày kết thúc.
+End date must be on or after start date. ⇢ Ngày kết thúc phải từ ngày bắt đầu trở đi.
+Custom date range cannot exceed 3660 days. ⇢ Khoảng ngày tùy chỉnh không vượt quá 3660 ngày.
+Export CSV ⇢ Xuất CSV
+Print report ⇢ In báo cáo
+Sort ⇢ Sắp xếp
+Newest first ⇢ Mới nhất trước
+Oldest first ⇢ Cũ nhất trước
+Highest latency ⇢ Độ trễ cao nhất
+Highest cost ⇢ Chi phí cao nhất
+Jobi Agent Execution Audit ⇢ Nhật ký thực thi Jobi Agent
+Token, model and outcome audit log for Jobi Agent conversations and Admin Preview. Operational metadata only. ⇢ Nhật ký kiểm toán token, mô hình và kết quả cho hội thoại Jobi Agent và Xem thử của quản trị viên. Chỉ gồm thông tin vận hành.
+Agent Platform execution audit (UTC) ⇢ Nhật ký thực thi nền tảng Agent (UTC)
+Request volume stacked bar chart ⇢ Biểu đồ cột chồng số lượng yêu cầu
+Hourly buckets, UTC. Hover or focus a bar for outcome details. ⇢ Nhóm theo giờ UTC. Rê chuột hoặc chọn cột để xem chi tiết kết quả.
+Monthly buckets, UTC. Hover or focus a bar for outcome details. ⇢ Nhóm theo tháng UTC. Rê chuột hoặc chọn cột để xem chi tiết kết quả.
+Daily buckets, UTC. Hover or focus a bar for outcome details. ⇢ Nhóm theo ngày UTC. Rê chuột hoặc chọn cột để xem chi tiết kết quả.
+Other / In progress ⇢ Khác / Đang xử lý
+Total ⇢ Tổng cộng
+Outcome proportion breakdown ⇢ Tỉ lệ các trạng thái kết quả
+Print or save as PDF for reporting and compliance review. ⇢ In hoặc lưu PDF để báo cáo và rà soát tuân thủ.
 Agent ⇢ Trợ lý
 All Agents ⇢ Tất cả trợ lý
 Provider ⇢ Nhà cung cấp
@@ -103,4 +133,19 @@ missing ⇢ thiếu
 Metric definitions ⇢ Định nghĩa chỉ số
 Native tools ⇢ Công cụ đã gọi
 No recorded estimate ⇢ Chưa có ước tính được ghi nhận
+Global reporting window ⇢ Khoảng thời gian báo cáo toàn hệ thống
+Platform-wide AI metrics (all 5 regions) ⇢ Chỉ số AI toàn nền tảng (tất cả 5 vùng)
+Combined volume, fallback resilience, tokens, and estimated USD cost across all AI subsystems. ⇢ Tổng hợp lưu lượng, lượt dự phòng, số token và chi phí USD ước tính trên toàn bộ phân hệ AI.
+Total AI requests ⇢ Tổng lượt gọi AI
+Succeeded / Fallback / Failed ⇢ Thành công / Dự phòng / Lỗi
+Total tokens ⇢ Tổng token
+Avg latency ⇢ Độ trễ TB
+regions ⇢ vùng
+Region breakdown ⇢ Chi tiết theo vùng
+Unknown enterprise ⇢ Doanh nghiệp chưa xác định
+Outcome filter ⇢ Lọc theo kết quả
+Fallback ⇢ Dự phòng
+succeeded ⇢ thành công
+fallback ⇢ dự phòng
+failed ⇢ lỗi
 `.trim().split('\n').map(line => line.split(' ⇢ ')))

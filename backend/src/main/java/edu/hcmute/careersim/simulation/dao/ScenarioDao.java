@@ -99,7 +99,7 @@ public class ScenarioDao {
                         m.difficulty(),
                         m.estimatedMinutes(),
                         CoreValues.write(m.translations()),
-                        CoreValues.write(m.provenance()),
+                        CoreValues.write(mergeClosedBookPolicyProvenance(m)),
                         !Boolean.FALSE.equals(m.researchAllowed()),
                         m.experienceLevel(),
                         m.workMode(),
@@ -148,6 +148,14 @@ public class ScenarioDao {
                                         + (lock ? " FOR UPDATE OF v" : ""),
                                 (r, n) -> {
                                     var deadlineTs = r.getTimestamp("version_application_deadline");
+                                    JsonNode provenanceNode =
+                                            CoreValues.json(r.getString("provenance"));
+                                    Boolean researchAllowed =
+                                            r.getBoolean("version_research_allowed");
+                                    int estMinutes = r.getInt("estimated_minutes");
+                                    ClosedBookPolicy closedBookPolicy =
+                                            ClosedBookPolicy.fromProvenance(
+                                                    provenanceNode, researchAllowed, estMinutes);
                                     return new Version(
                                             Long.toString(r.getLong("id")),
                                             Long.toString(r.getLong("scenario_id")),
@@ -166,10 +174,10 @@ public class ScenarioDao {
                                                     r.getString("introduction"),
                                                     r.getString("learning_objectives"),
                                                     r.getString("difficulty"),
-                                                    r.getInt("estimated_minutes"),
+                                                    estMinutes,
                                                     CoreValues.json(r.getString("translations")),
-                                                    CoreValues.json(r.getString("provenance")),
-                                                    r.getBoolean("version_research_allowed"),
+                                                    provenanceNode,
+                                                    researchAllowed,
                                                     r.getString("version_experience_level"),
                                                     r.getString("version_work_mode"),
                                                     r.getString("version_location"),
@@ -186,7 +194,8 @@ public class ScenarioDao {
                                                     r.getString("version_experience_mode"),
                                                     readList(
                                                             r.getString("version_skills_json"),
-                                                            String.class)),
+                                                            String.class),
+                                                    closedBookPolicy),
                                             List.of(),
                                             null,
                                             r.getString("slug"));
@@ -422,7 +431,7 @@ public class ScenarioDao {
                 m.difficulty(),
                 m.estimatedMinutes(),
                 CoreValues.write(m.translations()),
-                CoreValues.write(m.provenance()),
+                CoreValues.write(mergeClosedBookPolicyProvenance(m)),
                 m.researchAllowed(),
                 m.experienceLevel(),
                 m.workMode(),
@@ -850,6 +859,11 @@ public class ScenarioDao {
     }
 
     public Metadata publicMetadata(Metadata m) {
+        ClosedBookPolicy resolvedPolicy =
+                Boolean.FALSE.equals(m.researchAllowed())
+                        ? ClosedBookPolicy.resolve(
+                                m.closedBookPolicy(), m.researchAllowed(), m.estimatedMinutes())
+                        : null;
         return new Metadata(
                 m.title(),
                 m.targetRole(),
@@ -872,6 +886,24 @@ public class ScenarioDao {
                 m.applicationDeadline(),
                 m.jobDescription(),
                 m.experienceMode(),
-                m.skills());
+                m.skills(),
+                resolvedPolicy);
+    }
+
+    private static JsonNode mergeClosedBookPolicyProvenance(Metadata m) {
+        var root =
+                m.provenance() != null && m.provenance().isObject()
+                        ? ((com.fasterxml.jackson.databind.node.ObjectNode) m.provenance())
+                                .deepCopy()
+                        : com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
+        if (m.closedBookPolicy() != null) {
+            ClosedBookPolicy normalized =
+                    ClosedBookPolicy.resolve(
+                            m.closedBookPolicy(), Boolean.FALSE, m.estimatedMinutes());
+            root.set("closedBookPolicy", CoreValues.tree(normalized));
+        } else if (!Boolean.FALSE.equals(m.researchAllowed())) {
+            root.remove("closedBookPolicy");
+        }
+        return root;
     }
 }

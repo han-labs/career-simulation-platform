@@ -66,7 +66,31 @@ public final class VersionedAssessmentContracts {
             String assessmentVersionId,
             String status,
             Instant startedAt,
-            Instant submittedAt) {}
+            Instant submittedAt,
+            String attemptId,
+            String assessmentTitle,
+            Integer versionNumber,
+            String resultSummary) {
+        public AttemptSummary(
+                String id,
+                String assessmentTypeCode,
+                String assessmentVersionId,
+                String status,
+                Instant startedAt,
+                Instant submittedAt) {
+            this(
+                    id,
+                    assessmentTypeCode,
+                    assessmentVersionId,
+                    status,
+                    startedAt,
+                    submittedAt,
+                    id,
+                    null,
+                    null,
+                    null);
+        }
+    }
 
     public record Version(
             String id,

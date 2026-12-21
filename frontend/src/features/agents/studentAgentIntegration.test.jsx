@@ -59,9 +59,9 @@ it('renders unknown Admin metrics honestly and only requests the safe dashboard 
  const data = usageFixture(); data.summary.recordedEstimatedCostUsd = null
  apiRequest.mockResolvedValue(data)
  render(<I18nProvider><MemoryRouter><AgentUsagePage /></MemoryRouter></I18nProvider>)
- await screen.findByRole('heading', { name: 'Recent AI executions' })
+ await screen.findByRole('heading', { name: 'Jobi Agent Execution Audit' })
  expect(screen.getAllByText('Not available').length).toBeGreaterThan(0)
- expect(apiRequest.mock.calls[0][0]).toMatch(/^\/v2\/admin\/agent-usage\?view=dashboard&/)
+ expect(apiRequest.mock.calls.some(([p]) => /^\/v2\/admin\/agent-usage\?view=dashboard&/.test(String(p)))).toBe(true)
  expect(apiRequest.mock.calls.some(([p]) => p.includes('insight-reports') || p.includes('interactions'))).toBe(false)
 })
 it('Student Quick Actions preserves an editable account-scoped draft without auto-send', async()=>{

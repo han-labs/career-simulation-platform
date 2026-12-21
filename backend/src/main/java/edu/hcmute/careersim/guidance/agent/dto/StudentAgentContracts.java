@@ -32,7 +32,41 @@ public final class StudentAgentContracts {
             long contextEpoch,
             long revision,
             Instant startedAt,
-            String provider) {}
+            String provider,
+            Integer latestPublishedVersion,
+            boolean newerConfigAvailable) {
+        public Session(
+                String id,
+                String agentId,
+                String agentName,
+                String configurationId,
+                int configurationVersion,
+                String title,
+                String status,
+                String summaryStatus,
+                long nextSequence,
+                long contextEpoch,
+                long revision,
+                Instant startedAt,
+                String provider) {
+            this(
+                    id,
+                    agentId,
+                    agentName,
+                    configurationId,
+                    configurationVersion,
+                    title,
+                    status,
+                    summaryStatus,
+                    nextSequence,
+                    contextEpoch,
+                    revision,
+                    startedAt,
+                    provider,
+                    null,
+                    false);
+        }
+    }
 
     public record Interaction(
             String id,

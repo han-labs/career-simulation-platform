@@ -17,6 +17,7 @@ import edu.hcmute.careersim.guidance.agent.dao.AdminAiFeatureRegionDao.RegionSta
 import edu.hcmute.careersim.guidance.agent.dto.AdminAiRegionContracts.*;
 import edu.hcmute.careersim.guidance.agent.service.AdminAiFeatureRegionService;
 import edu.hcmute.careersim.identity.access.ActorAccess;
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -38,6 +39,7 @@ public class AdminAiFeatureRegionServiceImpl
         implements AdminAiFeatureRegionService, AiFeatureRegionAccess {
     private static final Logger log =
             LoggerFactory.getLogger(AdminAiFeatureRegionServiceImpl.class);
+    private static final Duration MAX_CUSTOM_WINDOW = Duration.ofDays(3660);
 
     private final AdminAiFeatureRegionDao dao;
     private final ActorAccess actors;
@@ -81,11 +83,36 @@ public class AdminAiFeatureRegionServiceImpl
     @Override
     @Transactional(readOnly = true)
     public RegionListResponse listRegions(long actor, String range) {
+        return listRegions(actor, range, null, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public RegionListResponse listRegions(long actor, String range, Instant from, Instant to) {
         requireAdmin(actor, false);
-        String normalizedRange = normalizeRange(range);
-        Instant since = sinceForRange(normalizedRange);
+        String effectiveRange;
+        Map<String, RegionStats> stats;
+        List<EnterpriseRegionUsage> enterpriseUsage;
+        if (from != null || to != null) {
+            if (from == null || to == null) {
+                CoreValues.invalid("Both from and to timestamps are required for custom range.");
+            }
+            if (!to.isAfter(from)) {
+                CoreValues.invalid("Custom range end timestamp must be after start timestamp.");
+            }
+            if (Duration.between(from, to).compareTo(MAX_CUSTOM_WINDOW) > 0) {
+                CoreValues.invalid("Custom range span must be at most 3660 days.");
+            }
+            effectiveRange = "custom";
+            stats = dao.aggregateStats(from, to);
+            enterpriseUsage = dao.aggregateEnterpriseUsage(from, to);
+        } else {
+            effectiveRange = normalizeRange(range);
+            Instant since = sinceForRange(effectiveRange);
+            stats = dao.aggregateStats(since);
+            enterpriseUsage = dao.aggregateEnterpriseUsage(since);
+        }
         List<ConfigRow> configs = dao.findAllConfigs();
-        Map<String, RegionStats> stats = dao.aggregateStats(since);
         List<RegionSummary> items =
                 configs.stream()
                         .map(
@@ -95,17 +122,24 @@ public class AdminAiFeatureRegionServiceImpl
                                                 stats.getOrDefault(
                                                         row.regionKey(), RegionStats.empty())))
                         .toList();
-        return new RegionListResponse(normalizedRange, items, dao.aggregateEnterpriseUsage(since));
+        GlobalRegionSummary summary = summarizeGlobal(items);
+        return new RegionListResponse(effectiveRange, items, enterpriseUsage, summary);
     }
 
     @Override
     @Transactional(readOnly = true)
     public RegionLogsResponse regionLogs(long actor, String regionKey, int limit) {
+        return regionLogs(actor, regionKey, limit, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public RegionLogsResponse regionLogs(long actor, String regionKey, int limit, String outcome) {
         requireAdmin(actor, false);
         ConfigRow row = requireRegion(regionKey);
         int boundedLimit = Math.max(1, Math.min(limit, 100));
         return new RegionLogsResponse(
-                row.regionKey(), dao.logsForRegion(row.regionKey(), boundedLimit));
+                row.regionKey(), dao.logsForRegion(row.regionKey(), boundedLimit, outcome));
     }
 
     @Override
@@ -341,6 +375,39 @@ public class AdminAiFeatureRegionServiceImpl
         }
     }
 
+    private static GlobalRegionSummary summarizeGlobal(List<RegionSummary> items) {
+        long totalRequests = 0L;
+        long succeeded = 0L;
+        long fallback = 0L;
+        long failed = 0L;
+        long weightedLatencySum = 0L;
+        long totalTokens = 0L;
+        BigDecimal estimatedCostUsd = BigDecimal.ZERO;
+        for (RegionSummary item : items) {
+            totalRequests += item.requests();
+            succeeded += item.succeeded();
+            fallback += item.fallback();
+            failed += item.failed();
+            weightedLatencySum += item.avgLatencyMs() * item.requests();
+            totalTokens += item.totalTokens();
+            if (item.estimatedCostUsd() != null) {
+                estimatedCostUsd = estimatedCostUsd.add(item.estimatedCostUsd());
+            }
+        }
+        long avgLatencyMs =
+                totalRequests == 0L
+                        ? 0L
+                        : Math.round((double) weightedLatencySum / (double) totalRequests);
+        return new GlobalRegionSummary(
+                totalRequests,
+                succeeded,
+                fallback,
+                failed,
+                avgLatencyMs,
+                totalTokens,
+                estimatedCostUsd);
+    }
+
     private static RegionSummary toSummary(ConfigRow row, RegionStats stats) {
         return new RegionSummary(
                 row.regionKey(),
@@ -359,15 +426,17 @@ public class AdminAiFeatureRegionServiceImpl
                 stats.failed(),
                 stats.avgLatencyMs(),
                 stats.lastUsedAt(),
-                row.updatedAt());
+                row.updatedAt(),
+                stats.totalTokens(),
+                stats.estimatedCostUsd() == null ? BigDecimal.ZERO : stats.estimatedCostUsd());
     }
 
     private static String normalizeRange(String raw) {
         String clean = raw == null ? "7d" : raw.trim().toLowerCase(Locale.ROOT);
         return switch (clean) {
-            case "24h", "7d", "30d", "366d" -> clean;
+            case "24h", "7d", "30d", "1y", "366d", "all" -> clean;
             default -> {
-                CoreValues.invalid("Unsupported range; expected 24h, 7d, 30d, or 366d.");
+                CoreValues.invalid("Unsupported range; expected 24h, 7d, 30d, 1y, 366d, or all.");
                 yield "7d";
             }
         };
@@ -378,7 +447,9 @@ public class AdminAiFeatureRegionServiceImpl
         return switch (range) {
             case "24h" -> now.minus(Duration.ofHours(24));
             case "30d" -> now.minus(Duration.ofDays(30));
+            case "1y" -> now.minus(Duration.ofDays(365));
             case "366d" -> now.minus(Duration.ofDays(366));
+            case "all" -> Instant.EPOCH;
             default -> now.minus(Duration.ofDays(7));
         };
     }

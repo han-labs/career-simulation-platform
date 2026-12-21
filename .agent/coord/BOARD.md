@@ -272,3 +272,101 @@
 | [TASK-14](tasks/TASK-14-frontend-agent-reco-ux.md) | DEV2 | DEV1 | `READY` | `frontend/**`, `.agent/coord/handoffs/TASK-14-dev2.md` |
 
 > **ZERO OVERLAP RULE:** DEV1 touches ONLY `backend/**` + the two new PowerShell hygiene scripts. DEV2 touches ONLY `frontend/**`. `V1–V54` are immutable!
+
+
+---
+
+## Wave 8 — Round 1 Pre-Defense Hardening & UX Polish (0 DB Migrations, `V1–V55` Frozen)
+
+- **Tasks:**
+  - `TASK-15` (DEV1 — `backend/**`): `.agent/coord/tasks/TASK-15-backend-round1-predefense-hardening.md`
+  - `TASK-16` (DEV2 — `frontend/**`): `.agent/coord/tasks/TASK-16-frontend-round1-predefense-ux.md`
+- **Locked Product Owner Decisions (2026-12-16):**
+  - **Agent Architecture (F1):** Standardize **4-Stage Bounded ReAct Engine** (`AgentIntentRouter` Live-Freshness Gate → Bounded Tool Loop with newest-first tools → Grounded Output/Citation Validator + Repair → Multi-Model Failover). Keep Port/Adapter clean for Phase 2 KLTN (`LangGraph` / `Spring AI`).
+  - **Closed-Book (CB-1):** Web Soft-Lockdown (`window.blur` → `TAB_HIDDEN`, block external paste / right-click / DevTools shortcuts in restricted workspace, pre-start commitment & visible interruption count; 0 migrations).
+  - **Pinned Agent Config (3a):** Notify candidate via gentle banner when a newer published version exists (`latestPublishedVersion`, `newerConfigAvailable`), preserving audit immutability.
+  - **Staging-First Deployment:** Merge & verify 100% on local Docker (`http://localhost:8080`) before syncing to `origin/main` & `https://jobvibe.cv`.
+
+### Locked Shared API Contracts (Wave 8 — Strictly Additive, Backward-Compatible)
+
+1. **`POST /v2/enterprise/applications/{enrollmentId}/feedback`:**
+   - When `sendEmail == true`, backend dispatches real email via `EnterpriseEmailDispatchAccess` and returns accurate `emailDeliveryStatus` (`SENT` | `FAILED` | `IN_APP_ONLY`) and `emailDeliveryError`.
+2. **`GET /v2/agent-sessions/{id}` & `GET /v2/agent-sessions` (`StudentAgentContracts.Session`):**
+   - Additive fields: `latestPublishedVersion` (`Integer`, nullable), `newerConfigAvailable` (`boolean`, default `false`).
+3. **`POST /v2/admin/jobi-voice/transcribe` (`ADMINISTRATOR`, `multipart/form-data`):**
+   - Parts/params: `audio` (`MultipartFile`), optional `provider`, `model`, `apiKey` (uses unsaved form input when `provider`+`model` supplied, else active saved voice connection).
+   - Response: `ApiResponse<{ text: string }>`.
+   - Candidate & Admin STT accept `audio/webm`, `video/webm`, `audio/mp4`, `audio/m4a`, `audio/ogg`, `audio/wav`, `audio/mpeg`.
+4. **`GET /v2/admin/ai-regions?range=...` (`AdminAiRegionContracts`):**
+   - `RegionSummary` additive fields: `totalTokens` (`long`), `estimatedCostUsd` (`BigDecimal`).
+   - `RegionListResponse` additive field: `summary` (`{ totalRequests, succeeded, fallback, failed, avgLatencyMs, totalTokens, estimatedCostUsd }`).
+   - `GET /v2/admin/ai-regions/{regionKey}/logs?limit=25&outcome=SUCCEEDED|FALLBACK|FAILED|REFUSED` (optional `outcome` filter).
+5. **`ApplicationEvaluationContracts.DeliverableEvidence`:**
+   - Additive field: `inspectionStatus` (`"TEXT_INLINE"` | `"EXTRACTED_TEXT"` | `"BINARY_MANUAL_REVIEW"` | `"URL_REFERENCE"`).
+
+
+---
+
+## Wave 8 Round 2 — Comprehensive UAT Polish & Bug Fixes (0 DB Migrations, `V1–V55` Frozen)
+
+- **Tasks:**
+  - `TASK-17` (DEV1 — `backend/**`): `.agent/coord/tasks/TASK-17-backend-round2-uat-fixes.md`
+  - `TASK-18` (DEV2 — `frontend/**`): `.agent/coord/tasks/TASK-18-frontend-round2-uat-polish.md`
+
+### Locked Shared API Contracts (Wave 8 Round 2 — Strictly Additive, Backward-Compatible)
+
+1. **Unified Student Recruitment Invitations (`GET /v2/student/invitations` — `RecruitmentContracts.Received`):**
+   - Additive optional fields: `sentAt` (`Instant`), `source` (`"RECRUITMENT_INVITATION"` | `"APPLICATION_INVITE"`), `scenarioSlug` (`String`, nullable).
+   - Unifies legacy `recruitment_invitation` rows AND `candidate_notification WHERE kind = 'APPLICATION_INVITE'` (ordered newest-first) so My Activity never contradicts Notifications.
+2. **Enrollment Company Metadata (`GET /v2/enrollments`):**
+   - Additive optional fields on enrollment response: `enterpriseName` (`String`), `enterpriseLogoUrl` (`String`, nullable), `scenarioSlug` (`String`, nullable).
+3. **Jobi Agent Clickable `actionLinks` (`STUDENT_CHAT` response JSON):**
+   - Additive optional field: `actionLinks: [{ "label": string, "route": string }]` (max 3 items).
+   - Strictly validated server-side against allowlist `^/(simulations(/[a-z0-9-]+)?|dashboard(\?tab=[a-z]+)?|profile(\?tab=[a-z]+)?|assessments(/[a-z0-9-]+)?|how-it-works)$` + deterministic server-side fallback enrichment from delivered tool evidence.
+4. **Voice Availability Reason (`GET /v2/admin/jobi-voice` & `GET /v2/agent-sessions/{id}/voice`):**
+   - Additive optional field on `JobiVoiceController.Availability`: `reason` (`null` | `"NOT_CONFIGURED"` | `"REGION_DISABLED"`).
+5. **Historical Quiz Results (`GET /v2/assessment-attempts/{id}/result`):**
+   - Confirmed accessible for ANY owned historical submitted attempt (not just latest) to power interactive Quiz History viewing.
+
+
+---
+
+## Wave 8 Round 3 — Versatile Jobi Agent, Trustworthy Rubric/Quiz Grading, Server-Anchored Closed-Book & Unified Employer Responses (0 DB Migrations, `V1–V55` Frozen)
+
+- **Tasks:**
+  - `TASK-19` (DEV1 — `backend/**`): `.agent/coord/tasks/TASK-19-backend-round3-agent-integrity-grading.md`
+  - `TASK-20` (DEV2 — `frontend/**`): `.agent/coord/tasks/TASK-20-frontend-round3-ux-closedbook-quiz.md`
+
+### Locked Shared API Contracts (Wave 8 Round 3 — Strictly Additive, Backward-Compatible)
+
+1. **Unified Employer Responses (`GET /v2/me/recruitment/invitations` & `/v2/student/invitations`):**
+   - Returns ALL employer responses: legacy `recruitment_invitation` + `candidate_notification` (`APPLICATION_INVITE`, `APPLICATION_REJECT`, `APPLICATION_FEEDBACK`) + HR evaluations with sent feedback.
+   - `responseStatus`: `"INVITED"` | `"NOT_SUITABLE"` | `"FEEDBACK"` | `"PENDING"` | `"ACCEPTED"` | `"DECLINED"`.
+2. **Closed-Book Policy (`ScenarioContracts.ClosedBookPolicy` stored in `scenario_version.provenance` JSONB — 0 migration):**
+   - `ClosedBookPolicy { Integer timeLimitMinutes, Integer maxInterruptions, Integer maxAttempts }` (defaults when `researchAllowed == false`: `45`, `3`, `1`).
+   - Additive fields on `ScenarioContracts.Enrollment`: `Instant deadlineAt`, `ClosedBookPolicy closedBookPolicy`, `int interruptionCount`.
+   - Additive field on `ScenarioContracts.Metadata` (authoring + read): `ClosedBookPolicy closedBookPolicy`.
+3. **HR Evaluation Top Integrity Alert (`ApplicationEvaluationContracts.ApplicationEvaluation`):**
+   - Additive record `IntegrityAlertSummary(boolean closedBook, int totalInterruptions, int tabHiddenCount, int fullscreenExitCount, int maxInterruptions, int attemptNumber, Integer durationMinutes, boolean flaggedHighRisk)` as field `integrityAlert`.
+4. **Screening Quiz Optional Answer Key (`quiz_json` JSONB — 0 migration):**
+   - Optional `correctOption` (`String`, nullable) persisted in `quiz_json` (HR authoring + evaluation ONLY; NEVER returned to students during attempt).
+   - `QuizKnowledgeItem.verdict`: `"CORRECT"` | `"INCORRECT"` | `"HR_REVIEW"` (removes false `ALIGNED` on >=10 char options).
+5. **Jobi Versatile Tools & Coreference (`StudentEvidenceTools` & `StudentAgentServiceImpl`):**
+   - `simulation.explore` accepts optional `company` filter, returns `jobDescription` (bounded ~1,600 chars) + salary/deadline, and applies typo-tolerant fuzzy + catalog-directory fallback on empty search.
+   - `simulation.myEvidence` (`APPLICATIONS`) includes sanitized `feedbackText` (<=400 chars when sent).
+   - `StudentAgentServiceImpl` passes `recentDiscussedEntitiesNotVerifiedEvidence` (`recentJobs`, `recentCompanies`) from recent session turns for natural follow-up resolution.
+
+---
+
+## Wave 8 — Round 4 Contracts (Locked 2026-12-21; 0 DB Migrations, `V1–V55` Frozen)
+
+- **Tasks:**
+  - `TASK-21` (DEV1 Backend): `.agent/coord/tasks/TASK-21-backend-round4-ai-usage-and-jobi-tone.md`
+  - `TASK-22` (DEV2 Frontend): `.agent/coord/tasks/TASK-22-frontend-round4-ui-mascot-tools-usage.md`
+- **API & UI Contracts:**
+  1. `GET /v2/admin/ai-regions`: `range` accepts `24h|7d|30d|1y|366d|all`; optional custom `from` & `to` ISO instants (both required if custom, `to > from`, max `3660d`, returns `range = "custom"`). Keep existing 2-arg service signature backward-compatible.
+  2. `GET /v2/admin/agent-usage?view=dashboard`: relax max span from `366d` to `3660d`; auto-select `bucketUnit` (`hour` `<= 48h`, `day` `<= 180d`, `month` `> 180d`); add optional `sort` (`newest|oldest|latency_desc|cost_desc`, invalid → `400`).
+  3. `AgentUsageDao.java`: expand native tool SQL allowlist to all 6 tools (`kb.search`, `assessment.lookup`, `simulation.explore`, `simulation.myEvidence`, `profile.me`, `jobs.recommend`).
+  4. `student-actions-v7.txt`: warm, natural, proactive multi-tool mentor tone while preserving grounding, privacy, anti-cheating, `actionLinks`, `memorySuggestions`, and verbatim `citations[]`.
+  5. Frontend: uniform `Jobs & applications` rows (`Submitted work` / `Bài đã nộp` + slim inline status chip on metadata line), compact scrollable `Recommended for you` (2–3 items) & smaller `Self-reported skills` pills on Overview, dead-center circular Notification Bell badge, cute round SVG `JobiMascot` (launcher + header + message mini-avatar) with sharp brand header & smooth open/close transitions, all 6 tools in compact 2-col grid in Admin Agent Studio, unified AI Usage Dashboard (remove duplicate bottom 4 KPIs, `24h|7d|30d|1Y|All time|Custom`, delete `View trend values`, colorful stacked trend chart + compact segmented `Outcome health` bar, `Jobi Agent Execution Audit` with `sort`, plus `Print report` `@media print` & safe `Export CSV`).
+

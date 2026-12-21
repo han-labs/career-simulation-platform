@@ -551,4 +551,26 @@ You must sign in and select or upload your CV in the Apply flow before starting 
 Position highlights ⇢ Điểm nhấn vị trí
 Experience ⇢ Kinh nghiệm
 Hiring format ⇢ Hình thức ứng tuyển
+Closed-Book policy ⇢ Cấu hình Đề kín
+Time limit (min) ⇢ Giới hạn thời gian (phút)
+Max interruptions before alert ⇢ Số lần gián đoạn tối đa trước khi cảnh báo
+Max attempts ⇢ Số lần làm bài tối đa
+Optional answer key: mark a correct option for knowledge checks, or leave blank for HR logistics questions. ⇢ Đáp án đúng (tùy chọn): đánh dấu phương án đúng cho câu hỏi kiến thức, hoặc để trống với câu hỏi thông tin HR.
+Mark correct answer (optional) ⇢ Đánh dấu đáp án đúng (tùy chọn)
+Answer key ⇢ Đáp án đúng
+Correct ⇢ Đúng
+Incorrect ⇢ Sai
+HR Info ⇢ Thông tin HR
+correct ⇢ đúng
+High-risk Closed-Book alert ⇢ Cảnh báo Đề kín mức rủi ro cao
+Closed-Book integrity notice ⇢ Lưu ý giám sát Đề kín
+interruptions exceeded threshold ⇢ lần gián đoạn đã vượt ngưỡng
+max ⇢ tối đa
+review submission carefully in interview. ⇢ hãy rà soát kỹ bài làm khi phỏng vấn.
+focus/screen interruption(s) recorded ⇢ lần rời màn hình/mất focus đã được ghi nhận
+Tab/window ⇢ Rời tab/cửa sổ
+Fullscreen exit ⇢ Thoát toàn màn hình
+Attempt ⇢ Lượt làm bài
+Duration ⇢ Thời lượng
+min ⇢ phút
 `.trim().split('\n').map(line => line.split(' ⇢ ')))

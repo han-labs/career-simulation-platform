@@ -141,4 +141,13 @@ export const profileMessages = {
   '5,945 employees (March 2026)': '5.945 nhân viên (tháng 3/2026)',
   'Hewlett Packard Enterprise provides hybrid cloud, networking, computing and storage technologies for organizations around the world.': 'Hewlett Packard Enterprise cung cấp công nghệ đám mây lai, mạng, điện toán và lưu trữ cho các tổ chức trên toàn thế giới.',
   'Datacom is a New Zealand technology services company working across Australia and New Zealand. Its services include software engineering, cloud infrastructure and cybersecurity.': 'Datacom là công ty dịch vụ công nghệ của New Zealand, hoạt động tại Úc và New Zealand trong các lĩnh vực kỹ thuật phần mềm, hạ tầng đám mây và an ninh mạng.',
+  'Jobs & applications': 'Công việc & hồ sơ ứng tuyển',
+  'Quizzes completed': 'Bài trắc nghiệm đã làm',
+  'Activity overview': 'Tổng quan hoạt động',
+  'Unable to load activity': 'Không thể tải hoạt động',
+  'Your activity could not be loaded.': 'Không tải được dữ liệu hoạt động của bạn.',
+  'CV only': 'Chỉ nộp CV',
+  'tasks': 'nhiệm vụ',
+  'Pagination': 'Phân trang',
+  'This candidate profile may be private or no longer available.': 'Hồ sơ ứng viên này có thể đang ở chế độ riêng tư hoặc không còn tồn tại.',
 }

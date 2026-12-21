@@ -2,6 +2,7 @@ import { ArrowRight, Compass, Sparkles } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
 import { riasecDescriptions } from '../data/mockQuestions.js'
+import { buildQuizNarrative } from '../data/quizInterpretations.js'
 
 const dimensionOrder = ['R', 'I', 'A', 'S', 'E', 'C']
 
@@ -120,8 +121,8 @@ function RiasecRadarChart({ orderedScores, t }) {
   )
 }
 
-function AssessmentResult({ result, onRestart, titleAs: Title = 'h1', disabled = false }) {
-  const { t } = useI18n()
+function AssessmentResult({ result, onRestart, onBrowseAll = null, titleAs: Title = 'h1', disabled = false }) {
+  const { t, locale } = useI18n()
   const scores = Array.isArray(result?.scores) ? result.scores : []
   // Legacy questionnaires have seven items per dimension; v2 supplies pinned ranges.
   const validScores = scores.map(s => ({ ...s, min: s.min ?? 7, max: s.max ?? 35 })).filter(
@@ -151,6 +152,11 @@ function AssessmentResult({ result, onRestart, titleAs: Title = 'h1', disabled =
   const explorationDirections = [...new Set(
     strongestDimensions.flatMap(({ dimension }) => riasecDescriptions[dimension].directions),
   )]
+  const narrative = buildQuizNarrative({
+    assessmentTypeCode: 'RIASEC',
+    scores: orderedScores,
+    resultData: { topDimensions: strongestDimensions.map(d => d.dimension) },
+  }, locale)
 
   return (
     <section className="assessment-result assessment-result--enhanced" aria-labelledby="assessment-result-title">
@@ -177,6 +183,18 @@ function AssessmentResult({ result, onRestart, titleAs: Title = 'h1', disabled =
         <p className="assessment-result__interpretation">
           {strongestDimensions.map(({ dimension }) => t(riasecDescriptions[dimension].description)).join(' ')}
         </p>
+
+        {narrative && (
+          <div className="assessment-narrative-panel">
+            <h3>{narrative.headline}</h3>
+            <p>{narrative.narrative}</p>
+            <p className="assessment-narrative-strengths">{narrative.strengthsNote}</p>
+            <p className="assessment-narrative-next">
+              <Sparkles size={15} aria-hidden="true" />
+              <span>{narrative.nextStep}</span>
+            </p>
+          </div>
+        )}
 
         <h2>
           <Compass size={18} aria-hidden="true" />
@@ -243,6 +261,9 @@ function AssessmentResult({ result, onRestart, titleAs: Title = 'h1', disabled =
       </div>
 
       <div className="assessment-result__actions">
+        {onBrowseAll && (
+          <button className="button button--secondary" type="button" disabled={disabled} onClick={onBrowseAll}>{t('All quizzes')}</button>
+        )}
         <button className="button button--primary" type="button" disabled={disabled} onClick={onRestart}>{t('Retake assessment')}</button>
       </div>
     </section>

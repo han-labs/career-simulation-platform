@@ -15,23 +15,28 @@ import org.springframework.stereotype.Repository;
 public class AgentSessionDao {
     private final JdbcTemplate jdbc;
     private static final String SELECT =
-            "SELECT s.*,COALESCE(c.experience_config->>'name',a.name) AS agent_name,c.version_number,CASE WHEN split_part(c.model_key,'/',1) IN ('gemini','openai') THEN split_part(c.model_key,'/',1) END AS provider FROM public.agent_session s JOIN public.agent a ON a.id=s.agent_id JOIN public.agent_configuration c ON c.id=s.configuration_id";
+            "SELECT s.*,COALESCE(c.experience_config->>'name',a.name) AS agent_name,c.version_number,CASE WHEN split_part(c.model_key,'/',1) IN ('gemini','openai','groq') THEN split_part(c.model_key,'/',1) END AS provider,pub.version_number AS latest_published_version,(a.published_configuration_id IS NOT NULL AND a.published_configuration_id<>s.configuration_id) AS newer_config_available FROM public.agent_session s JOIN public.agent a ON a.id=s.agent_id JOIN public.agent_configuration c ON c.id=s.configuration_id LEFT JOIN public.agent_configuration pub ON pub.id=a.published_configuration_id";
     private final RowMapper<Session> map =
-            (r, n) ->
-                    new Session(
-                            r.getString("id"),
-                            r.getString("agent_id"),
-                            r.getString("agent_name"),
-                            r.getString("configuration_id"),
-                            r.getInt("version_number"),
-                            r.getString("title"),
-                            r.getString("status"),
-                            r.getString("summary_status"),
-                            r.getLong("next_sequence"),
-                            r.getLong("context_epoch"),
-                            r.getLong("row_version"),
-                            r.getTimestamp("started_at").toInstant(),
-                            r.getString("provider"));
+            (r, n) -> {
+                Object latestObj = r.getObject("latest_published_version");
+                Integer latestVer = latestObj == null ? null : ((Number) latestObj).intValue();
+                return new Session(
+                        r.getString("id"),
+                        r.getString("agent_id"),
+                        r.getString("agent_name"),
+                        r.getString("configuration_id"),
+                        r.getInt("version_number"),
+                        r.getString("title"),
+                        r.getString("status"),
+                        r.getString("summary_status"),
+                        r.getLong("next_sequence"),
+                        r.getLong("context_epoch"),
+                        r.getLong("row_version"),
+                        r.getTimestamp("started_at").toInstant(),
+                        r.getString("provider"),
+                        latestVer,
+                        r.getBoolean("newer_config_available"));
+            };
 
     public List<Session> list(
             long owner, UUID agent, java.time.Instant before, UUID beforeId, int limit) {

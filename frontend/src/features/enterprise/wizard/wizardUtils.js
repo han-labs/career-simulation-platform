@@ -130,6 +130,12 @@ export function extractSuggestedSkillsFromText(jobDescription, targetRole, caree
   return found
 }
 
+function clampPolicyInt(value, min, max, fallback) {
+  const num = Number(value)
+  if (!Number.isFinite(num)) return fallback
+  return Math.max(min, Math.min(max, Math.round(num)))
+}
+
 export function createBlankWizardState() {
   return {
     includeExperience: true,
@@ -146,6 +152,9 @@ export function createBlankWizardState() {
     salaryNegotiable: false,
     applicationDeadline: '',
     researchAllowed: true,
+    closedBookTimeLimitMinutes: 45,
+    closedBookMaxInterruptions: 3,
+    closedBookMaxAttempts: 1,
     jobDescription: '',
     skills: [],
     sampleContext: '',
@@ -401,18 +410,32 @@ export function buildScenarioDraftPayload(state, userId, { resetTaskIds = false 
     if (q.required) screeningRequired.push(key)
   })
 
+  const normalizedScreeningQuestions = (state.screeningQuestions || []).map((q, idx) => {
+    const type = q.type || 'TEXT'
+    const options = type === 'SINGLE_CHOICE' ? (q.options || []) : []
+    const hasKey = type === 'SINGLE_CHOICE' && typeof q.correctOption === 'string' && options.includes(q.correctOption)
+    return {
+      id: q.id || `q${idx + 1}`,
+      question: q.question || '',
+      type,
+      options,
+      required: q.required !== false,
+      ...(hasKey ? { correctOption: q.correctOption } : {}),
+    }
+  })
+
   const tasks = !state.includeExperience
     ? []
     : [
         ...practicalTasks,
-        ...(state.screeningQuestions?.length
+        ...(normalizedScreeningQuestions.length
           ? [
               {
                 id: null,
                 position: practicalTasks.length + 1,
                 title: 'Quick screening quiz for HR',
-                workplaceContext: 'Non-graded logistics and availability questions for the recruitment team.',
-                instructions: JSON.stringify(state.screeningQuestions),
+                workplaceContext: 'Logistics, availability, and optional screening questions for the recruitment team.',
+                instructions: JSON.stringify(normalizedScreeningQuestions),
                 required: true,
                 taskType: 'SCREENING_QUIZ',
                 rubric: null,
@@ -467,6 +490,13 @@ export function buildScenarioDraftPayload(state, userId, { resetTaskIds = false 
         notes: 'Recruitment job experience',
       },
       researchAllowed: Boolean(state.researchAllowed),
+      closedBookPolicy: state.researchAllowed === false
+        ? {
+            timeLimitMinutes: clampPolicyInt(state.closedBookTimeLimitMinutes, 5, 240, 45),
+            maxInterruptions: clampPolicyInt(state.closedBookMaxInterruptions, 1, 20, 3),
+            maxAttempts: clampPolicyInt(state.closedBookMaxAttempts, 1, 5, 1),
+          }
+        : null,
       experienceLevel: state.experienceLevel || null,
       workMode: state.workMode || null,
       location: state.location?.trim() || null,
@@ -514,6 +544,7 @@ export function versionToWizardState(version) {
       // Keep default screening questions when stored instructions are plain text.
     }
   }
+  const cbPolicy = m.closedBookPolicy || m.provenance?.closedBookPolicy || null
   return {
     ...base,
     includeExperience: m.experienceMode !== 'CV_ONLY',
@@ -530,6 +561,9 @@ export function versionToWizardState(version) {
     salaryNegotiable: Boolean(m.salaryNegotiable),
     applicationDeadline: m.applicationDeadline ? String(m.applicationDeadline).slice(0, 10) : '',
     researchAllowed: m.researchAllowed !== false,
+    closedBookTimeLimitMinutes: cbPolicy?.timeLimitMinutes ?? 45,
+    closedBookMaxInterruptions: cbPolicy?.maxInterruptions ?? 3,
+    closedBookMaxAttempts: cbPolicy?.maxAttempts ?? 1,
     jobDescription: m.jobDescription || '',
     skills: normalizeSkills(m.skills || []),
     experienceTitle: m.title || '',

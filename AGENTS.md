@@ -10,6 +10,8 @@ Before making changes, read these files in order:
 
 Then follow the current [requirements index](docs/requirements/README.md) and the
 official [team assignments](docs/TEAM_ASSIGNMENTS.md) for the selected UC.
+Use [JobVibe lessons learned](.agent/lessons-learned.md) (single centralized log)
+to avoid recurring runtime, deployment, migration, and verification issues.
 
 Source authority has distinct purposes: the current report/CORRECTED handoff owns
 the **10 selected US / 16 UC catalogue**; frozen Baseline v1 + DR1–DR2 own approved

@@ -5,7 +5,7 @@ import { apiRequest } from '../../../shared/api/httpClient.js'
 import { localized } from '../../../shared/api/coreApi.js'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
 import Button from '../../../shared/ui/Button.jsx'
-import RecruitmentConsent from '../../enterprise/RecruitmentConsent.jsx'
+import StatusStateView from '../../../shared/ui/StatusStateView.jsx'
 import SubmissionSummaryModal from '../components/SubmissionSummaryModal.jsx'
 
 export default function CoreSimulationResultsPage() {
@@ -66,34 +66,38 @@ export default function CoreSimulationResultsPage() {
   })()
 
   return (
-    <main className="feature-page section-shell core-flow core-completion-page">
+    <main className="cs-ui feature-page section-shell core-flow core-completion-page">
       <Link className="back-link" to="/simulations">{t('Browse more jobs')}</Link>
 
       {status === 'loading' && <p role="status">{t('Loading completion status…')}</p>}
 
       {status === 'error' && (
-        <>
-          <p role="alert">{t('Completion details could not be loaded. Please try again.')}</p>
-          {enrollmentId && (
-            <button
-              className="button button--secondary"
-              type="button"
-              onClick={() => {
-                setState({ status: 'loading', enrollment: null, scenario: null, results: null })
-                setRetry(value => value + 1)
-              }}
-            >
-              {t('Retry results')}
-            </button>
-          )}
-        </>
+        <StatusStateView
+          compact
+          variant="error"
+          title={t('Completion unavailable')}
+          description={t('Completion details could not be loaded. Please try again.')}
+          primaryAction={enrollmentId ? {
+            label: t('Retry results'),
+            onClick: () => {
+              setState({ status: 'loading', enrollment: null, scenario: null, results: null })
+              setRetry(value => value + 1)
+            },
+          } : { label: t('Browse more jobs'), to: '/simulations' }}
+          secondaryAction={enrollmentId ? { label: t('Browse more jobs'), to: '/simulations' } : undefined}
+        />
       )}
 
       {status === 'denied' && (
-        <>
-          <p role="alert">{t('You do not have permission to view this completion record.')}</p>
-          <Link to="/dashboard">{t('Return to my job experience history')}</Link>
-        </>
+        <StatusStateView
+          compact
+          variant="forbidden"
+          eyebrow="403"
+          title={t('Access restricted')}
+          description={t('You do not have permission to view this completion record.')}
+          primaryAction={{ label: t('Return to my job experience history'), to: '/dashboard' }}
+          secondaryAction={{ label: t('Browse more jobs'), to: '/simulations' }}
+        />
       )}
 
       {status === 'ready' && (
@@ -183,18 +187,6 @@ export default function CoreSimulationResultsPage() {
               {t('Browse more jobs')}
             </Link>
           </div>
-
-          {(completion?.id) && (
-            <details className="core-sharing-disclosure">
-              <summary>{t('Manage data sharing preferences')}</summary>
-              <div className="core-sharing-disclosure-body">
-                <p className="cs-caption">
-                  {t('By submitting your application, you authorized the employer to review your submission. Expand below only if you need to adjust individual permissions.')}
-                </p>
-                <RecruitmentConsent key={completion.id} completionId={completion.id} />
-              </div>
-            </details>
-          )}
 
           {summaryOpen && (
             <SubmissionSummaryModal

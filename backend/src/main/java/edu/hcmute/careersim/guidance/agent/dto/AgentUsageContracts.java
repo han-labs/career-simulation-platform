@@ -18,9 +18,27 @@ public final class AgentUsageContracts {
             String outcome,
             String mode,
             int limit,
-            String cursor) {}
+            String cursor,
+            String sort) {
+        public Filter(
+                Instant from,
+                Instant to,
+                UUID agent,
+                String provider,
+                String model,
+                String outcome,
+                String mode,
+                int limit,
+                String cursor) {
+            this(from, to, agent, provider, model, outcome, mode, limit, cursor, "newest");
+        }
+    }
 
-    public record Position(Instant startedAt, UUID id) {}
+    public record Position(Instant startedAt, UUID id, Long sortLatency, BigDecimal sortCost) {
+        public Position(Instant startedAt, UUID id) {
+            this(startedAt, id, null, null);
+        }
+    }
 
     public record Summary(
             long requests,

@@ -268,6 +268,59 @@ public final class ScenarioContracts {
             @Size(max = 120) String modelName,
             Instant generatedAt) {}
 
+    public record ClosedBookPolicy(
+            @Min(5) @Max(240) Integer timeLimitMinutes,
+            @Min(1) @Max(20) Integer maxInterruptions,
+            @Min(1) @Max(5) Integer maxAttempts) {
+        public static ClosedBookPolicy resolve(
+                ClosedBookPolicy policy, Boolean researchAllowed, int estimatedMinutes) {
+            if (!Boolean.FALSE.equals(researchAllowed)) {
+                return null;
+            }
+            int defaultTime =
+                    estimatedMinutes > 0 ? Math.max(5, Math.min(240, estimatedMinutes)) : 45;
+            int tl =
+                    policy != null && policy.timeLimitMinutes() != null
+                            ? Math.max(5, Math.min(240, policy.timeLimitMinutes()))
+                            : defaultTime;
+            int mi =
+                    policy != null && policy.maxInterruptions() != null
+                            ? Math.max(1, Math.min(20, policy.maxInterruptions()))
+                            : 3;
+            int ma =
+                    policy != null && policy.maxAttempts() != null
+                            ? Math.max(1, Math.min(5, policy.maxAttempts()))
+                            : 1;
+            return new ClosedBookPolicy(tl, mi, ma);
+        }
+
+        public static ClosedBookPolicy fromProvenance(
+                JsonNode provenance, Boolean researchAllowed, int estimatedMinutes) {
+            if (!Boolean.FALSE.equals(researchAllowed)) {
+                return null;
+            }
+            if (provenance != null
+                    && provenance.isObject()
+                    && provenance.path("closedBookPolicy").isObject()) {
+                JsonNode p = provenance.path("closedBookPolicy");
+                Integer tl =
+                        p.hasNonNull("timeLimitMinutes") && p.path("timeLimitMinutes").isNumber()
+                                ? p.path("timeLimitMinutes").asInt()
+                                : null;
+                Integer mi =
+                        p.hasNonNull("maxInterruptions") && p.path("maxInterruptions").isNumber()
+                                ? p.path("maxInterruptions").asInt()
+                                : null;
+                Integer ma =
+                        p.hasNonNull("maxAttempts") && p.path("maxAttempts").isNumber()
+                                ? p.path("maxAttempts").asInt()
+                                : null;
+                return resolve(new ClosedBookPolicy(tl, mi, ma), researchAllowed, estimatedMinutes);
+            }
+            return resolve(null, researchAllowed, estimatedMinutes);
+        }
+    }
+
     public record Metadata(
             @NotBlank @Size(max = 180) String title,
             @NotBlank @Size(max = 120) String targetRole,
@@ -290,9 +343,59 @@ public final class ScenarioContracts {
             Instant applicationDeadline,
             String jobDescription,
             @Pattern(regexp = "EXPLORATION|RECRUITMENT|CV_ONLY") String experienceMode,
-            @Size(max = 30) List<@NotBlank @Size(max = 60) String> skills) {
+            @Size(max = 30) List<@NotBlank @Size(max = 60) String> skills,
+            @Valid ClosedBookPolicy closedBookPolicy) {
         public Metadata {
             skills = skills == null ? List.of() : List.copyOf(skills);
+        }
+
+        public Metadata(
+                String title,
+                String targetRole,
+                String careerTrack,
+                String summary,
+                String introduction,
+                String learningObjectives,
+                String difficulty,
+                int estimatedMinutes,
+                JsonNode translations,
+                JsonNode provenance,
+                Boolean researchAllowed,
+                String experienceLevel,
+                String workMode,
+                String location,
+                Long salaryMin,
+                Long salaryMax,
+                String salaryCurrency,
+                Boolean salaryNegotiable,
+                Instant applicationDeadline,
+                String jobDescription,
+                String experienceMode,
+                List<String> skills) {
+            this(
+                    title,
+                    targetRole,
+                    careerTrack,
+                    summary,
+                    introduction,
+                    learningObjectives,
+                    difficulty,
+                    estimatedMinutes,
+                    translations,
+                    provenance,
+                    researchAllowed,
+                    experienceLevel,
+                    workMode,
+                    location,
+                    salaryMin,
+                    salaryMax,
+                    salaryCurrency,
+                    salaryNegotiable,
+                    applicationDeadline,
+                    jobDescription,
+                    experienceMode,
+                    skills,
+                    null);
         }
 
         public Metadata(
@@ -890,7 +993,64 @@ public final class ScenarioContracts {
             boolean resubmittedAfterReview,
             String applicantName,
             String applicantEmail,
-            String applicantPhone) {
+            String applicantPhone,
+            String enterpriseName,
+            String enterpriseLogoUrl,
+            String scenarioSlug,
+            Instant deadlineAt,
+            ClosedBookPolicy closedBookPolicy,
+            int interruptionCount) {
+        public Enrollment(
+                String id,
+                String scenarioVersionId,
+                String status,
+                long revision,
+                Instant enrolledAt,
+                Instant startedAt,
+                Instant completedAt,
+                String completionId,
+                Metadata metadata,
+                List<Task> tasks,
+                int requiredTasks,
+                int finalRequiredTasks,
+                String progressionMode,
+                List<TaskProgress> progression,
+                int attemptNumber,
+                boolean resubmittedAfterReview,
+                String applicantName,
+                String applicantEmail,
+                String applicantPhone,
+                String enterpriseName,
+                String enterpriseLogoUrl,
+                String scenarioSlug) {
+            this(
+                    id,
+                    scenarioVersionId,
+                    status,
+                    revision,
+                    enrolledAt,
+                    startedAt,
+                    completedAt,
+                    completionId,
+                    metadata,
+                    tasks,
+                    requiredTasks,
+                    finalRequiredTasks,
+                    progressionMode,
+                    progression,
+                    attemptNumber,
+                    resubmittedAfterReview,
+                    applicantName,
+                    applicantEmail,
+                    applicantPhone,
+                    enterpriseName,
+                    enterpriseLogoUrl,
+                    scenarioSlug,
+                    null,
+                    null,
+                    0);
+        }
+
         public Enrollment(
                 String id,
                 String scenarioVersionId,
@@ -923,6 +1083,54 @@ public final class ScenarioContracts {
                     progression,
                     1,
                     false,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null);
+        }
+
+        public Enrollment(
+                String id,
+                String scenarioVersionId,
+                String status,
+                long revision,
+                Instant enrolledAt,
+                Instant startedAt,
+                Instant completedAt,
+                String completionId,
+                Metadata metadata,
+                List<Task> tasks,
+                int requiredTasks,
+                int finalRequiredTasks,
+                String progressionMode,
+                List<TaskProgress> progression,
+                int attemptNumber,
+                boolean resubmittedAfterReview,
+                String applicantName,
+                String applicantEmail,
+                String applicantPhone) {
+            this(
+                    id,
+                    scenarioVersionId,
+                    status,
+                    revision,
+                    enrolledAt,
+                    startedAt,
+                    completedAt,
+                    completionId,
+                    metadata,
+                    tasks,
+                    requiredTasks,
+                    finalRequiredTasks,
+                    progressionMode,
+                    progression,
+                    attemptNumber,
+                    resubmittedAfterReview,
+                    applicantName,
+                    applicantEmail,
+                    applicantPhone,
                     null,
                     null,
                     null);

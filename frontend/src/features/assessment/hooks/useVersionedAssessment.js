@@ -129,9 +129,16 @@ export function useVersionedAssessment(assessmentType, requestedAttemptId = null
       try {
         const saved = await assessmentApi.save(attempt, items, final)
         if (!live.current) return
-        if (final) { setResult(saved); setAttempt({ ...attempt, status: 'SUBMITTED' }) }
-        else { setAttempt(saved); persist(draftKey(owner, 'assessment', attempt.id), { revision: saved.revision, answers }) }
-        setNotice('Saved on the server.'); await refreshHistory()
+        if (final) {
+          setResult(saved)
+          setAttempt({ ...attempt, status: 'SUBMITTED' })
+          setNotice('')
+        } else {
+          setAttempt(saved)
+          persist(draftKey(owner, 'assessment', attempt.id), { revision: saved.revision, answers })
+          setNotice('Saved on the server.')
+        }
+        await refreshHistory()
       } catch (e) {
         if (e.status === 404) { setAttempt(null); setResult(null); setSelected(''); setError(unavailable) }
         else {

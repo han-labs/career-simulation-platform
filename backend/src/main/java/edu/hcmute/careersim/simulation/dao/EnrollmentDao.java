@@ -3,10 +3,13 @@ package edu.hcmute.careersim.simulation.dao;
 import com.fasterxml.jackson.databind.JsonNode;
 import edu.hcmute.careersim.common.exception.NotFoundException;
 import edu.hcmute.careersim.common.value.CoreValues;
+import edu.hcmute.careersim.simulation.domain.SubstantiveSubmissionPolicy;
+import edu.hcmute.careersim.simulation.domain.SubstantiveSubmissionPolicy.DeliverableEvidenceItem;
 import edu.hcmute.careersim.simulation.dto.ScenarioContracts.*;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.*;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -110,6 +113,62 @@ public class EnrollmentDao {
             String hash,
             Instant submitted) {}
 
+    public record CompanyMetadata(
+            String enterpriseName, String enterpriseLogoUrl, String scenarioSlug) {}
+
+    public CompanyMetadata companyMetadata(long versionId) {
+        boolean hasCompanyProfile =
+                jdbc.queryForObject("SELECT to_regclass('public.company_profile')", String.class)
+                        != null;
+        if (!hasCompanyProfile) {
+            return jdbc
+                    .query(
+                            """
+                            SELECT ent.name AS enterprise_name,
+                                   to_jsonb(v)->>'company_logo_url' AS enterprise_logo_url,
+                                   s.slug AS scenario_slug
+                            FROM public.scenario_version v
+                            JOIN public.scenario s ON s.id = v.scenario_id
+                            JOIN public.enterprise ent ON ent.id = s.enterprise_id
+                            WHERE v.id = ?
+                            """,
+                            (r, n) ->
+                                    new CompanyMetadata(
+                                            r.getString("enterprise_name"),
+                                            r.getString("enterprise_logo_url"),
+                                            r.getString("scenario_slug")),
+                            versionId)
+                    .stream()
+                    .findFirst()
+                    .orElse(null);
+        }
+        return jdbc
+                .query(
+                        """
+                        SELECT ent.name AS enterprise_name,
+                               CASE
+                                   WHEN cp.logo_id IS NOT NULL
+                                       THEN '/api/v2/public/company-profiles/' || ent.id::text || '/media/logo'
+                                   ELSE to_jsonb(v)->>'company_logo_url'
+                               END AS enterprise_logo_url,
+                               s.slug AS scenario_slug
+                        FROM public.scenario_version v
+                        JOIN public.scenario s ON s.id = v.scenario_id
+                        JOIN public.enterprise ent ON ent.id = s.enterprise_id
+                        LEFT JOIN public.company_profile cp ON cp.enterprise_id = ent.id
+                        WHERE v.id = ?
+                        """,
+                        (r, n) ->
+                                new CompanyMetadata(
+                                        r.getString("enterprise_name"),
+                                        r.getString("enterprise_logo_url"),
+                                        r.getString("scenario_slug")),
+                        versionId)
+                .stream()
+                .findFirst()
+                .orElse(null);
+    }
+
     public Row owned(long actor, long id, boolean lock) {
         return jdbc
                 .query(
@@ -172,6 +231,30 @@ public class EnrollmentDao {
                         version)
                 .stream()
                 .findFirst();
+    }
+
+    public int countIntegrityEvents(long enrollmentId) {
+        Integer count =
+                jdbc.queryForObject(
+                        "SELECT count(*) FROM public.simulation_integrity_event WHERE enrollment_id=?",
+                        Integer.class,
+                        enrollmentId);
+        return count == null ? 0 : count;
+    }
+
+    public int countScenarioAttempts(long studentId, long scenarioId) {
+        Integer count =
+                jdbc.queryForObject(
+                        """
+                        SELECT count(*)
+                        FROM public.simulation_enrollment e
+                        JOIN public.scenario_version v ON v.id = e.scenario_version_id
+                        WHERE e.student_id = ? AND v.scenario_id = ?
+                        """,
+                        Integer.class,
+                        studentId,
+                        scenarioId);
+        return count == null ? 0 : count;
     }
 
     public int maxAttemptNumber(long owner, long version) {
@@ -312,6 +395,21 @@ public class EnrollmentDao {
                 .findFirst();
     }
 
+    public List<Long> listRecent(long owner, int limit) {
+        return jdbc.query(
+                """
+                SELECT e.id FROM public.simulation_enrollment e
+                JOIN public.scenario_version v ON v.id=e.scenario_version_id
+                JOIN public.scenario c ON c.id=v.scenario_id
+                WHERE e.student_id=? AND c.availability_status<>'SUSPENDED'
+                ORDER BY COALESCE(e.completed_at, e.started_at, e.enrolled_at) DESC, e.id DESC
+                LIMIT ?
+                """,
+                (r, n) -> r.getLong(1),
+                owner,
+                Math.max(1, Math.min(limit, 50)));
+    }
+
     public List<Long> list(long owner, long after, int limit) {
         return list(owner, after, limit, null);
     }
@@ -332,6 +430,20 @@ public class EnrollmentDao {
                     scenarioVersionId,
                     after,
                     after,
+                    limit);
+        }
+        if (after <= 0) {
+            return jdbc.query(
+                    """
+                    SELECT e.id FROM public.simulation_enrollment e
+                    JOIN public.scenario_version v ON v.id=e.scenario_version_id
+                    JOIN public.scenario c ON c.id=v.scenario_id
+                    WHERE e.student_id=? AND c.availability_status<>'SUSPENDED'
+                    ORDER BY COALESCE(e.completed_at, e.started_at, e.enrolled_at) DESC, e.id DESC
+                    LIMIT ?
+                    """,
+                    (r, n) -> r.getLong(1),
+                    owner,
                     limit);
         }
         return jdbc.query(
@@ -740,24 +852,289 @@ public class EnrollmentDao {
     }
 
     public List<String> practicedSkills(long enrollment) {
-        return jdbc.query(
-                "SELECT DISTINCT ts.skill_name_snapshot FROM public.task_submission s JOIN public.task_skill ts ON ts.task_id=s.task_id WHERE s.enrollment_id=? AND s.status='FINAL' ORDER BY ts.skill_name_snapshot",
-                (r, n) -> r.getString(1),
-                enrollment);
+        List<SkillCandidateRow> candidates =
+                loadSkillCandidates("e.id = ?", Integer.MAX_VALUE, enrollment);
+        if (candidates.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, List<DeliverableEvidenceItem>> deliverables =
+                loadDeliverablesBySubmission(
+                        candidates.stream()
+                                .map(SkillCandidateRow::submissionId)
+                                .distinct()
+                                .toList());
+        return filterEligiblePracticedSkillNames(candidates, deliverables);
     }
 
     public List<Participation> participation(long owner, int limit) {
+        int safeLimit = Math.max(1, Math.min(limit, 100));
+        int fetchLimit = Math.min(Math.max(safeLimit * 6, 300), 600);
+        List<SkillCandidateRow> candidates =
+                loadSkillCandidates("e.student_id = ?", fetchLimit, owner);
+        if (candidates.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, List<DeliverableEvidenceItem>> deliverables =
+                loadDeliverablesBySubmission(
+                        candidates.stream()
+                                .map(SkillCandidateRow::submissionId)
+                                .distinct()
+                                .toList());
+        return filterEligibleParticipation(candidates, deliverables, safeLimit);
+    }
+
+    record SkillCandidateRow(
+            long submissionId,
+            long taskId,
+            long versionId,
+            long scenarioId,
+            long enrollmentId,
+            String skillCode,
+            String skillNameSnapshot,
+            Instant submittedAt,
+            String taskTitle,
+            String taskInstructions,
+            String taskType,
+            boolean researchAllowed,
+            int estimatedMinutes,
+            String provenanceJson,
+            String hrDecision,
+            Integer rubricWeightedScore,
+            int interruptionCount) {}
+
+    static List<String> filterEligiblePracticedSkillNames(
+            List<SkillCandidateRow> candidates,
+            Map<Long, List<DeliverableEvidenceItem>> deliverablesBySubmission) {
+        if (candidates == null || candidates.isEmpty()) {
+            return List.of();
+        }
+        Set<String> names = new TreeSet<>();
+        for (SkillCandidateRow row : candidates) {
+            if (!passesAllSubmissionGates(row, deliverablesBySubmission)) {
+                continue;
+            }
+            if (row.skillNameSnapshot() != null && !row.skillNameSnapshot().isBlank()) {
+                names.add(row.skillNameSnapshot());
+            }
+        }
+        return List.copyOf(names);
+    }
+
+    static List<Participation> filterEligibleParticipation(
+            List<SkillCandidateRow> candidates,
+            Map<Long, List<DeliverableEvidenceItem>> deliverablesBySubmission,
+            int limit) {
+        if (candidates == null || candidates.isEmpty() || limit <= 0) {
+            return List.of();
+        }
+        List<Participation> results = new ArrayList<>();
+        Set<String> seenScenarioSkill = new HashSet<>();
+        for (SkillCandidateRow row : candidates) {
+            if (!passesAllSubmissionGates(row, deliverablesBySubmission)) {
+                continue;
+            }
+            String dedupKey = row.scenarioId() + "::" + row.skillCode();
+            if (!seenScenarioSkill.add(dedupKey)) {
+                continue;
+            }
+            results.add(
+                    new Participation(
+                            Long.toString(row.submissionId()),
+                            Long.toString(row.taskId()),
+                            Long.toString(row.versionId()),
+                            row.skillCode(),
+                            row.skillNameSnapshot(),
+                            row.submittedAt()));
+            if (results.size() >= limit) {
+                break;
+            }
+        }
+        return List.copyOf(results);
+    }
+
+    private static boolean passesAllSubmissionGates(
+            SkillCandidateRow row,
+            Map<Long, List<DeliverableEvidenceItem>> deliverablesBySubmission) {
+        boolean closedBook = !row.researchAllowed();
+        int maxInterruptions =
+                resolveMaxInterruptions(row.provenanceJson(), closedBook, row.estimatedMinutes());
+        if (!SubstantiveSubmissionPolicy.passesEvaluationAndIntegrityGate(
+                closedBook,
+                row.interruptionCount(),
+                maxInterruptions,
+                row.hrDecision(),
+                row.rubricWeightedScore())) {
+            return false;
+        }
+        List<DeliverableEvidenceItem> deliverables =
+                deliverablesBySubmission == null
+                        ? List.of()
+                        : deliverablesBySubmission.getOrDefault(row.submissionId(), List.of());
+        return SubstantiveSubmissionPolicy.isTaskSubmissionSubstantive(
+                row.taskType(), row.taskTitle(), row.taskInstructions(), deliverables);
+    }
+
+    private static int resolveMaxInterruptions(
+            String provenanceJson, boolean closedBook, int estimatedMinutes) {
+        if (!closedBook) {
+            return 3;
+        }
+        try {
+            JsonNode prov =
+                    provenanceJson == null || provenanceJson.isBlank()
+                            ? null
+                            : CoreValues.json(provenanceJson);
+            ClosedBookPolicy policy =
+                    ClosedBookPolicy.fromProvenance(prov, false, estimatedMinutes);
+            return policy != null && policy.maxInterruptions() != null
+                    ? policy.maxInterruptions()
+                    : 3;
+        } catch (RuntimeException invalid) {
+            return 3;
+        }
+    }
+
+    private List<SkillCandidateRow> loadSkillCandidates(
+            String ownerFilterSql, int fetchLimit, long filterId) {
+        boolean hasTaskPolicy = tableExists("public.task_learning_policy");
+        boolean hasEval = tableExists("public.application_ai_evaluation");
+        boolean hasIntegrity = tableExists("public.simulation_integrity_event");
+
+        String taskTypeExpr =
+                hasTaskPolicy ? "COALESCE(tlp.task_type, 'PRACTICAL')" : "'PRACTICAL'";
+        String hrDecisionExpr = hasEval ? "eval.hr_decision" : "NULL::text";
+        String rubricScoreExpr =
+                hasEval
+                        ? "CASE WHEN (to_jsonb(eval)->'evaluation_details_json'->>'rubricWeightedScore') ~ '^-?\\d+$' THEN (to_jsonb(eval)->'evaluation_details_json'->>'rubricWeightedScore')::int ELSE NULL END"
+                        : "NULL::int";
+        String interruptionExpr =
+                hasIntegrity
+                        ? "COALESCE((SELECT count(*) FROM public.simulation_integrity_event sie WHERE sie.enrollment_id = e.id), 0)::int"
+                        : "0";
+        String taskPolicyJoin =
+                hasTaskPolicy
+                        ? " LEFT JOIN public.task_learning_policy tlp ON tlp.task_id = t.id "
+                        : "";
+        String evalJoin =
+                hasEval
+                        ? " LEFT JOIN public.application_ai_evaluation eval ON eval.enrollment_id = e.id "
+                        : "";
+
+        String sql =
+                """
+                SELECT s.id AS submission_id,
+                       s.task_id,
+                       s.scenario_version_id,
+                       v.scenario_id,
+                       e.id AS enrollment_id,
+                       k.code AS skill_code,
+                       ts.skill_name_snapshot,
+                       s.submitted_at,
+                       t.title AS task_title,
+                       t.instructions AS task_instructions,
+                """
+                        + taskTypeExpr
+                        + """
+                       AS task_type,
+                       COALESCE((to_jsonb(v)->>'research_allowed')::boolean, true) AS research_allowed,
+                       COALESCE(v.estimated_minutes, 45) AS estimated_minutes,
+                       COALESCE((to_jsonb(v)->'provenance')::text, '{}') AS provenance_json,
+                """
+                        + hrDecisionExpr
+                        + " AS hr_decision,\n"
+                        + rubricScoreExpr
+                        + " AS rubric_weighted_score,\n"
+                        + interruptionExpr
+                        + " AS interruption_count\n"
+                        + """
+                FROM public.task_submission s
+                JOIN public.simulation_enrollment e ON e.id = s.enrollment_id
+                JOIN public.scenario_version v ON v.id = s.scenario_version_id
+                JOIN public.scenario c ON c.id = v.scenario_id
+                JOIN public.simulation_task t ON t.id = s.task_id
+                JOIN public.task_skill ts ON ts.task_id = s.task_id
+                JOIN public.career_skill k ON k.id = ts.skill_id
+                """
+                        + taskPolicyJoin
+                        + evalJoin
+                        + "WHERE "
+                        + ownerFilterSql
+                        + " AND s.status = 'FINAL' AND c.availability_status <> 'SUSPENDED'\n"
+                        + "ORDER BY s.submitted_at DESC, s.id DESC, ts.skill_id ASC\n"
+                        + (fetchLimit < Integer.MAX_VALUE ? "LIMIT ?" : "");
+
+        Object[] params =
+                fetchLimit < Integer.MAX_VALUE
+                        ? new Object[] {filterId, fetchLimit}
+                        : new Object[] {filterId};
+
         return jdbc.query(
-                "SELECT s.id::text,s.task_id::text,s.scenario_version_id::text,k.code,ts.skill_name_snapshot,s.submitted_at FROM public.task_submission s JOIN public.simulation_enrollment e ON e.id=s.enrollment_id JOIN public.task_skill ts ON ts.task_id=s.task_id JOIN public.career_skill k ON k.id=ts.skill_id WHERE e.student_id=? AND s.status='FINAL' AND EXISTS(SELECT 1 FROM public.scenario_version v JOIN public.scenario c ON c.id=v.scenario_id WHERE v.id=s.scenario_version_id AND c.availability_status<>'SUSPENDED') ORDER BY s.submitted_at DESC,s.id,ts.skill_id LIMIT ?",
-                (r, n) ->
-                        new Participation(
-                                r.getString(1),
-                                r.getString(2),
-                                r.getString(3),
-                                r.getString(4),
-                                r.getString(5),
-                                r.getTimestamp(6).toInstant()),
-                owner,
-                limit);
+                sql,
+                (r, n) -> {
+                    Timestamp tsAt = r.getTimestamp("submitted_at");
+                    return new SkillCandidateRow(
+                            r.getLong("submission_id"),
+                            r.getLong("task_id"),
+                            r.getLong("scenario_version_id"),
+                            r.getLong("scenario_id"),
+                            r.getLong("enrollment_id"),
+                            r.getString("skill_code"),
+                            r.getString("skill_name_snapshot"),
+                            tsAt == null ? Instant.EPOCH : tsAt.toInstant(),
+                            r.getString("task_title"),
+                            r.getString("task_instructions"),
+                            r.getString("task_type"),
+                            r.getBoolean("research_allowed"),
+                            r.getInt("estimated_minutes"),
+                            r.getString("provenance_json"),
+                            r.getString("hr_decision"),
+                            r.getObject("rubric_weighted_score", Integer.class),
+                            r.getInt("interruption_count"));
+                },
+                params);
+    }
+
+    private Map<Long, List<DeliverableEvidenceItem>> loadDeliverablesBySubmission(
+            List<Long> submissionIds) {
+        if (submissionIds == null || submissionIds.isEmpty()) {
+            return Map.of();
+        }
+        String pgIds =
+                submissionIds.stream()
+                        .map(String::valueOf)
+                        .collect(Collectors.joining(",", "{", "}"));
+        Map<Long, List<DeliverableEvidenceItem>> grouped = new HashMap<>();
+        jdbc.query(
+                """
+                SELECT sd.submission_id,
+                       COALESCE(d.format, 'TEXT') AS format,
+                       sd.content_text,
+                       sd.content_url,
+                       sd.file_asset_id::text AS file_asset_id,
+                       sd.content_json::text AS content_json
+                FROM public.submitted_deliverable sd
+                LEFT JOIN public.task_deliverable_definition d ON d.id = sd.definition_id
+                WHERE sd.submission_id = ANY(?::bigint[])
+                ORDER BY sd.submission_id ASC, sd.definition_id ASC
+                """,
+                r -> {
+                    long subId = r.getLong("submission_id");
+                    grouped.computeIfAbsent(subId, k -> new ArrayList<>())
+                            .add(
+                                    new DeliverableEvidenceItem(
+                                            r.getString("format"),
+                                            r.getString("content_text"),
+                                            r.getString("content_url"),
+                                            r.getString("file_asset_id"),
+                                            r.getString("content_json")));
+                },
+                pgIds);
+        return grouped;
+    }
+
+    private boolean tableExists(String regclassName) {
+        return Boolean.TRUE.equals(
+                jdbc.queryForObject(
+                        "SELECT to_regclass(?) IS NOT NULL", Boolean.class, regclassName));
     }
 }

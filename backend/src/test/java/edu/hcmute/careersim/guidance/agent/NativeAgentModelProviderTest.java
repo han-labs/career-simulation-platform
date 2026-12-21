@@ -80,6 +80,7 @@ class NativeAgentModelProviderTest {
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         var request = new AtomicReference<String>();
         var authorization = new AtomicReference<String>();
+        var userAgent = new AtomicReference<String>();
         var status = new AtomicInteger(200);
         server.createContext(
                 "/chat/completions",
@@ -89,6 +90,7 @@ class NativeAgentModelProviderTest {
                                     exchange.getRequestBody().readAllBytes(),
                                     java.nio.charset.StandardCharsets.UTF_8));
                     authorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
+                    userAgent.set(exchange.getRequestHeaders().getFirst("User-Agent"));
                     var payload =
                             status.get() == 200
                                     ? "{\"choices\":[{\"message\":{\"content\":\"OK\"}}]}"
@@ -116,12 +118,35 @@ class NativeAgentModelProviderTest {
                             base);
             adapter.testModel("openai/probe-fixture", null, null, null);
             assertThat(authorization.get()).isEqualTo("Bearer synthetic-credential");
+            assertThat(userAgent.get()).isEqualTo("JobVibe-AI/1.0");
             var sent = json.readTree(request.get());
             assertThat(sent.path("model").asText()).isEqualTo("probe-fixture");
+            assertThat(sent.has("max_completion_tokens")).isTrue();
             assertThat(sent.at("/messages/0/content").asText())
                     .isEqualTo("Reply with the word OK.");
             assertThat(sent.has("tools")).isFalse();
             assertThat(request.get()).doesNotContain("synthetic-credential");
+
+            var groqAdapter =
+                    new NativeAgentModelProvider(
+                            json,
+                            RestClient.builder(),
+                            "groq",
+                            "",
+                            "",
+                            "synthetic-groq-key",
+                            "unused",
+                            "unused",
+                            "llama-3.3-70b-versatile",
+                            base,
+                            base,
+                            base,
+                            null);
+            groqAdapter.testModel("groq/llama-3.3-70b-versatile", null, null, null);
+            assertThat(userAgent.get()).isEqualTo("JobVibe-AI/1.0");
+            var groqSent = json.readTree(request.get());
+            assertThat(groqSent.has("max_tokens")).isTrue();
+            assertThat(groqSent.has("max_completion_tokens")).isFalse();
             status.set(401);
             assertThatThrownBy(() -> adapter.testModel("openai/probe-fixture", null, null, null))
                     .isInstanceOfSatisfying(
