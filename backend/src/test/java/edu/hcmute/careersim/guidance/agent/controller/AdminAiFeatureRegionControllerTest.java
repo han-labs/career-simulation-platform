@@ -221,4 +221,39 @@ class AdminAiFeatureRegionControllerTest {
                 .andExpect(jsonPath("$.data.ok").value(true))
                 .andExpect(jsonPath("$.data.provider").value("GEMINI"));
     }
+
+    @Test
+    void adminReadsAllTimeOneYearAndCustomRangeRegions() throws Exception {
+        when(actors.admin(any()))
+                .thenReturn(
+                        new ActorAccess.Actor(1L, "admin@jobvibe.test", "Admin", "ADMIN", 0, 0));
+
+        when(service.listRegions(1L, "all"))
+                .thenReturn(new RegionListResponse("all", List.of(), List.of()));
+        when(service.listRegions(1L, "1y"))
+                .thenReturn(new RegionListResponse("1y", List.of(), List.of()));
+        Instant from = Instant.parse("2025-01-01T00:00:00Z");
+        Instant to = Instant.parse("2026-06-01T00:00:00Z");
+        when(service.listRegions(1L, "7d", from, to))
+                .thenReturn(new RegionListResponse("custom", List.of(), List.of()));
+
+        mockMvc.perform(
+                        get("/v2/admin/ai-regions?range=all")
+                                .with(user("admin@jobvibe.test").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.range").value("all"));
+
+        mockMvc.perform(
+                        get("/v2/admin/ai-regions?range=1y")
+                                .with(user("admin@jobvibe.test").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.range").value("1y"));
+
+        mockMvc.perform(
+                        get("/v2/admin/ai-regions?from=2025-01-01T00:00:00Z&to=2026-06-01T00:00:00Z")
+                                .with(user("admin@jobvibe.test").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.range").value("custom"));
+        verify(service).listRegions(1L, "7d", from, to);
+    }
 }

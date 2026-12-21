@@ -211,7 +211,12 @@ public class AdminAiFeatureRegionDao {
     }
 
     public List<EnterpriseRegionUsage> aggregateEnterpriseUsage(Instant since) {
-        Timestamp sinceTs = Timestamp.from(since);
+        return aggregateEnterpriseUsage(since, null);
+    }
+
+    public List<EnterpriseRegionUsage> aggregateEnterpriseUsage(Instant since, Instant until) {
+        List<Object> params = new ArrayList<>(2);
+        String timeClause = buildTimeClause("u.created_at", since, until, params);
         return jdbc.query(
                 """
                 SELECT u.enterprise_id::text AS enterprise_id,
@@ -224,10 +229,11 @@ public class AdminAiFeatureRegionDao {
                        COALESCE(sum(COALESCE(u.estimated_cost_usd, 0)), 0)::numeric(12,6) AS estimated_cost_usd
                 FROM public.ai_feature_usage_log u
                 JOIN public.enterprise e ON e.id = u.enterprise_id
-                WHERE u.enterprise_id IS NOT NULL AND u.created_at >= ?
+                WHERE u.enterprise_id IS NOT NULL AND %s
                 GROUP BY u.enterprise_id, e.name, u.region_key
                 ORDER BY total_requests DESC, e.name ASC, u.region_key ASC
-                """,
+                """
+                        .formatted(timeClause),
                 (rs, n) -> {
                     BigDecimal cost = rs.getBigDecimal("estimated_cost_usd");
                     return new EnterpriseRegionUsage(
@@ -240,13 +246,18 @@ public class AdminAiFeatureRegionDao {
                             rs.getLong("total_tokens"),
                             cost == null ? BigDecimal.ZERO : cost);
                 },
-                sinceTs);
+                params.toArray());
     }
 
     public Map<String, RegionStats> aggregateStats(Instant since) {
-        Timestamp sinceTs = Timestamp.from(since);
+        return aggregateStats(since, null);
+    }
+
+    public Map<String, RegionStats> aggregateStats(Instant since, Instant until) {
         Map<String, RegionStats> stats = new HashMap<>();
 
+        List<Object> logParams = new ArrayList<>(2);
+        String logRange = buildTimeClause("created_at", since, until, logParams);
         jdbc.query(
                 """
                 SELECT region_key,
@@ -259,9 +270,10 @@ public class AdminAiFeatureRegionDao {
                        COALESCE(sum(COALESCE(prompt_tokens, 0) + COALESCE(completion_tokens, 0)), 0)::bigint AS total_tokens,
                        COALESCE(sum(estimated_cost_usd), 0)::numeric(12,6) AS estimated_cost_usd
                 FROM public.ai_feature_usage_log
-                WHERE created_at >= ?
+                WHERE %s
                 GROUP BY region_key
-                """,
+                """
+                        .formatted(logRange),
                 rs -> {
                     Timestamp last = rs.getTimestamp("last_used_at");
                     BigDecimal cost = rs.getBigDecimal("estimated_cost_usd");
@@ -277,8 +289,10 @@ public class AdminAiFeatureRegionDao {
                                     rs.getLong("total_tokens"),
                                     cost == null ? BigDecimal.ZERO : cost));
                 },
-                sinceTs);
+                logParams.toArray());
 
+        List<Object> agentParams = new ArrayList<>(2);
+        String agentRange = buildTimeClause("started_at", since, until, agentParams);
         RegionStats agentExecStats =
                 jdbc.queryForObject(
                         """
@@ -290,8 +304,9 @@ public class AdminAiFeatureRegionDao {
                                COALESCE(sum(COALESCE(input_tokens, 0) + COALESCE(output_tokens, 0)), 0)::bigint AS total_tokens,
                                COALESCE(sum(estimated_cost), 0)::numeric(12,6) AS estimated_cost_usd
                         FROM public.agent_execution
-                        WHERE started_at >= ?
-                        """,
+                        WHERE %s
+                        """
+                                .formatted(agentRange),
                         (rs, n) -> {
                             Timestamp last = rs.getTimestamp("last_used_at");
                             BigDecimal cost = rs.getBigDecimal("estimated_cost_usd");
@@ -305,7 +320,7 @@ public class AdminAiFeatureRegionDao {
                                     rs.getLong("total_tokens"),
                                     cost == null ? BigDecimal.ZERO : cost);
                         },
-                        sinceTs);
+                        agentParams.toArray());
         if (agentExecStats != null) {
             stats.put(
                     AiRegionKey.JOBI_AGENT,
@@ -316,6 +331,8 @@ public class AdminAiFeatureRegionDao {
         RegionStats hrLogStats =
                 stats.getOrDefault(AiRegionKey.HR_FIT_EVALUATION, RegionStats.empty());
         if (hrLogStats.requests() == 0L) {
+            List<Object> hrParams = new ArrayList<>(2);
+            String hrRange = buildTimeClause("updated_at", since, until, hrParams);
             RegionStats hrHistorical =
                     jdbc.queryForObject(
                             """
@@ -324,8 +341,9 @@ public class AdminAiFeatureRegionDao {
                                    count(*) FILTER (WHERE provenance = 'FALLBACK') AS fallback,
                                    max(updated_at) AS last_used_at
                             FROM public.application_ai_evaluation
-                            WHERE updated_at >= ?
-                            """,
+                            WHERE %s
+                            """
+                                    .formatted(hrRange),
                             (rs, n) -> {
                                 Timestamp last = rs.getTimestamp("last_used_at");
                                 return new RegionStats(
@@ -336,12 +354,14 @@ public class AdminAiFeatureRegionDao {
                                         0L,
                                         last == null ? null : last.toInstant());
                             },
-                            sinceTs);
+                            hrParams.toArray());
             if (hrHistorical != null && hrHistorical.requests() > 0L) {
                 stats.put(AiRegionKey.HR_FIT_EVALUATION, hrHistorical);
             }
         }
 
+        List<Object> guidanceParams = new ArrayList<>(2);
+        String guidanceRange = buildTimeClause("created_at", since, until, guidanceParams);
         RegionStats guidanceLegacy =
                 jdbc.queryForObject(
                         """
@@ -352,8 +372,9 @@ public class AdminAiFeatureRegionDao {
                                COALESCE(round(avg(NULLIF(to_jsonb(g)->>'generation_ms', '')::integer))::bigint, 0) AS avg_latency,
                                max(created_at) AS last_used_at
                         FROM public.guidance_reports g
-                        WHERE created_at >= ?
-                        """,
+                        WHERE %s
+                        """
+                                .formatted(guidanceRange),
                         (rs, n) -> {
                             Timestamp last = rs.getTimestamp("last_used_at");
                             return new RegionStats(
@@ -364,7 +385,7 @@ public class AdminAiFeatureRegionDao {
                                     rs.getLong("avg_latency"),
                                     last == null ? null : last.toInstant());
                         },
-                        sinceTs);
+                        guidanceParams.toArray());
         if (guidanceLegacy != null && guidanceLegacy.requests() > 0L) {
             stats.put(
                     AiRegionKey.CAREER_GUIDANCE,
@@ -373,6 +394,20 @@ public class AdminAiFeatureRegionDao {
         }
 
         return stats;
+    }
+
+    private static String buildTimeClause(
+            String column, Instant since, Instant until, List<Object> params) {
+        List<String> parts = new ArrayList<>(2);
+        if (since != null) {
+            parts.add(column + " >= ?");
+            params.add(Timestamp.from(since));
+        }
+        if (until != null) {
+            parts.add(column + " < ?");
+            params.add(Timestamp.from(until));
+        }
+        return parts.isEmpty() ? "1=1" : String.join(" AND ", parts);
     }
 
     public List<RegionLogEntry> logsForRegion(String regionKey, int limit) {

@@ -27,12 +27,14 @@ public class AgentUsageController {
             @RequestParam(required = false) String outcome,
             @RequestParam(required = false) String mode,
             @RequestParam(defaultValue = "20") int limit,
-            @RequestParam(required = false) String cursor) {
+            @RequestParam(required = false) String cursor,
+            @RequestParam(required = false) String sort) {
         return ApiResponse.success(
                 usage.dashboard(
                         actors.admin(p).id(),
                         new edu.hcmute.careersim.guidance.agent.dto.AgentUsageContracts.Filter(
-                                from, to, agent, provider, model, outcome, mode, limit, cursor)));
+                                from, to, agent, provider, model, outcome, mode, limit, cursor,
+                                sort)));
     }
 
     @GetMapping(value = "/v2/admin/agent-usage", params = "!view")

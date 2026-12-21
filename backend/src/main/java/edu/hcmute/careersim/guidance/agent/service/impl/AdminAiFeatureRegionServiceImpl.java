@@ -39,6 +39,7 @@ public class AdminAiFeatureRegionServiceImpl
         implements AdminAiFeatureRegionService, AiFeatureRegionAccess {
     private static final Logger log =
             LoggerFactory.getLogger(AdminAiFeatureRegionServiceImpl.class);
+    private static final Duration MAX_CUSTOM_WINDOW = Duration.ofDays(3660);
 
     private final AdminAiFeatureRegionDao dao;
     private final ActorAccess actors;
@@ -82,11 +83,36 @@ public class AdminAiFeatureRegionServiceImpl
     @Override
     @Transactional(readOnly = true)
     public RegionListResponse listRegions(long actor, String range) {
+        return listRegions(actor, range, null, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public RegionListResponse listRegions(long actor, String range, Instant from, Instant to) {
         requireAdmin(actor, false);
-        String normalizedRange = normalizeRange(range);
-        Instant since = sinceForRange(normalizedRange);
+        String effectiveRange;
+        Map<String, RegionStats> stats;
+        List<EnterpriseRegionUsage> enterpriseUsage;
+        if (from != null || to != null) {
+            if (from == null || to == null) {
+                CoreValues.invalid("Both from and to timestamps are required for custom range.");
+            }
+            if (!to.isAfter(from)) {
+                CoreValues.invalid("Custom range end timestamp must be after start timestamp.");
+            }
+            if (Duration.between(from, to).compareTo(MAX_CUSTOM_WINDOW) > 0) {
+                CoreValues.invalid("Custom range span must be at most 3660 days.");
+            }
+            effectiveRange = "custom";
+            stats = dao.aggregateStats(from, to);
+            enterpriseUsage = dao.aggregateEnterpriseUsage(from, to);
+        } else {
+            effectiveRange = normalizeRange(range);
+            Instant since = sinceForRange(effectiveRange);
+            stats = dao.aggregateStats(since);
+            enterpriseUsage = dao.aggregateEnterpriseUsage(since);
+        }
         List<ConfigRow> configs = dao.findAllConfigs();
-        Map<String, RegionStats> stats = dao.aggregateStats(since);
         List<RegionSummary> items =
                 configs.stream()
                         .map(
@@ -97,8 +123,7 @@ public class AdminAiFeatureRegionServiceImpl
                                                         row.regionKey(), RegionStats.empty())))
                         .toList();
         GlobalRegionSummary summary = summarizeGlobal(items);
-        return new RegionListResponse(
-                normalizedRange, items, dao.aggregateEnterpriseUsage(since), summary);
+        return new RegionListResponse(effectiveRange, items, enterpriseUsage, summary);
     }
 
     @Override
@@ -409,9 +434,9 @@ public class AdminAiFeatureRegionServiceImpl
     private static String normalizeRange(String raw) {
         String clean = raw == null ? "7d" : raw.trim().toLowerCase(Locale.ROOT);
         return switch (clean) {
-            case "24h", "7d", "30d", "366d" -> clean;
+            case "24h", "7d", "30d", "1y", "366d", "all" -> clean;
             default -> {
-                CoreValues.invalid("Unsupported range; expected 24h, 7d, 30d, or 366d.");
+                CoreValues.invalid("Unsupported range; expected 24h, 7d, 30d, 1y, 366d, or all.");
                 yield "7d";
             }
         };
@@ -422,7 +447,9 @@ public class AdminAiFeatureRegionServiceImpl
         return switch (range) {
             case "24h" -> now.minus(Duration.ofHours(24));
             case "30d" -> now.minus(Duration.ofDays(30));
+            case "1y" -> now.minus(Duration.ofDays(365));
             case "366d" -> now.minus(Duration.ofDays(366));
+            case "all" -> Instant.EPOCH;
             default -> now.minus(Duration.ofDays(7));
         };
     }

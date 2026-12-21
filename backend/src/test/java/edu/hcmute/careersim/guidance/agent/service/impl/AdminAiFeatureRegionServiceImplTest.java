@@ -17,11 +17,15 @@ import edu.hcmute.careersim.guidance.agent.dto.AdminAiRegionContracts.RegionLogE
 import edu.hcmute.careersim.identity.access.ActorAccess;
 import edu.hcmute.careersim.identity.access.ActorAccess.Actor;
 import java.math.BigDecimal;
+import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.web.client.RestClient;
 
 class AdminAiFeatureRegionServiceImplTest {
@@ -156,5 +160,93 @@ class AdminAiFeatureRegionServiceImplTest {
                         ApiException.class,
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.DOMAIN_VALIDATION));
         verifyNoInteractions(jdbc);
+    }
+
+    @Test
+    void listRegionsSupportsAllOneYearAndCustomFromToWhileRejectingInvalidBounds() {
+        AdminAiFeatureRegionDao dao = mock(AdminAiFeatureRegionDao.class);
+        ActorAccess actors = mock(ActorAccess.class);
+        when(actors.requireId(1L))
+                .thenReturn(new Actor(1L, "admin@jobvibe.test", "Admin", "ADMIN", 0, 0));
+        when(dao.findAllConfigs()).thenReturn(List.of());
+        when(dao.aggregateStats(any())).thenReturn(Map.of());
+        when(dao.aggregateStats(any(), any())).thenReturn(Map.of());
+        when(dao.aggregateEnterpriseUsage(any())).thenReturn(List.of());
+        when(dao.aggregateEnterpriseUsage(any(), any())).thenReturn(List.of());
+
+        var service =
+                new AdminAiFeatureRegionServiceImpl(
+                        dao,
+                        actors,
+                        new SecretCipher("", "", "test-key-2026", false),
+                        RestClient.builder(),
+                        "",
+                        "",
+                        "");
+
+        assertThat(service.listRegions(1L, "1y").range()).isEqualTo("1y");
+        assertThat(service.listRegions(1L, "366d").range()).isEqualTo("366d");
+        assertThat(service.listRegions(1L, "all").range()).isEqualTo("all");
+        verify(dao).aggregateStats(Instant.EPOCH);
+        verify(dao).aggregateEnterpriseUsage(Instant.EPOCH);
+
+        Instant from = Instant.parse("2025-01-01T00:00:00Z");
+        Instant to = Instant.parse("2026-06-01T00:00:00Z");
+        RegionListResponse custom = service.listRegions(1L, "7d", from, to);
+        assertThat(custom.range()).isEqualTo("custom");
+        verify(dao).aggregateStats(from, to);
+        verify(dao).aggregateEnterpriseUsage(from, to);
+
+        for (Runnable invalid :
+                List.<Runnable>of(
+                        () -> service.listRegions(1L, "99d"),
+                        () -> service.listRegions(1L, "7d", from, null),
+                        () -> service.listRegions(1L, "7d", null, to),
+                        () -> service.listRegions(1L, "7d", from, from),
+                        () -> service.listRegions(1L, "7d", to, from),
+                        () ->
+                                service.listRegions(
+                                        1L,
+                                        "7d",
+                                        from,
+                                        from.plus(Duration.ofDays(3660)).plusSeconds(1)))) {
+            assertThatThrownBy(invalid::run)
+                    .isInstanceOfSatisfying(
+                            ApiException.class,
+                            ex ->
+                                    assertThat(ex.getErrorCode())
+                                            .isEqualTo(ErrorCode.DOMAIN_VALIDATION));
+        }
+
+        // Verify DAO binds both half-open bounds [from, to) across stats and enterprise queries
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        List<String> capturedSql = new ArrayList<>();
+        when(jdbc.query(
+                        anyString(),
+                        any(org.springframework.jdbc.core.RowMapper.class),
+                        any(Object[].class)))
+                .thenAnswer(
+                        inv -> {
+                            capturedSql.add(inv.getArgument(0));
+                            return List.of();
+                        });
+        when(jdbc.queryForObject(anyString(), any(RowMapper.class), any(Object[].class)))
+                .thenAnswer(
+                        inv -> {
+                            capturedSql.add(inv.getArgument(0));
+                            return RegionStats.empty();
+                        });
+        AdminAiFeatureRegionDao realDao = new AdminAiFeatureRegionDao(jdbc);
+        realDao.aggregateEnterpriseUsage(from, to);
+        realDao.aggregateStats(from, to);
+        verify(jdbc)
+                .query(
+                        argThat((String s) -> s.contains("u.created_at >= ? AND u.created_at < ?")),
+                        any(RowMapper.class),
+                        eq(Timestamp.from(from)),
+                        eq(Timestamp.from(to)));
+        assertThat(capturedSql)
+                .anySatisfy(s -> assertThat(s).contains("started_at >= ? AND started_at < ?"))
+                .anySatisfy(s -> assertThat(s).contains("updated_at >= ? AND updated_at < ?"));
     }
 }
