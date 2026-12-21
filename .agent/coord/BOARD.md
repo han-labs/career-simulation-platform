@@ -370,3 +370,19 @@
   4. `student-actions-v7.txt`: warm, natural, proactive multi-tool mentor tone while preserving grounding, privacy, anti-cheating, `actionLinks`, `memorySuggestions`, and verbatim `citations[]`.
   5. Frontend: uniform `Jobs & applications` rows (`Submitted work` / `Bài đã nộp` + slim inline status chip on metadata line), compact scrollable `Recommended for you` (2–3 items) & smaller `Self-reported skills` pills on Overview, dead-center circular Notification Bell badge, cute round SVG `JobiMascot` (launcher + header + message mini-avatar) with sharp brand header & smooth open/close transitions, all 6 tools in compact 2-col grid in Admin Agent Studio, unified AI Usage Dashboard (remove duplicate bottom 4 KPIs, `24h|7d|30d|1Y|All time|Custom`, delete `View trend values`, colorful stacked trend chart + compact segmented `Outcome health` bar, `Jobi Agent Execution Audit` with `sort`, plus `Print report` `@media print` & safe `Export CSV`).
 
+---
+
+## Wave 8 — Gói B Contracts (Locked 2026-12-21; Branch `feature/wave8-pack-b-kanban-talent-discovery`; PR → CI Green → Merge; 0 DB Migrations, `V1–V55` Frozen)
+
+- **PO-Approved Scope:** `#A` Compact HR Pipeline Kanban + `#C` Spacious 2-Mode Opt-in Talent Discovery & Public Profile Shared CVs upgrade. (`#B` Funnel/SLA explicitly deferred by PO.)
+- **Tasks:**
+  - `TASK-23` (DEV1 Backend): `.agent/coord/tasks/TASK-23-backend-pack-b-talent-discovery.md`
+  - `TASK-24` (DEV2 Frontend): `.agent/coord/tasks/TASK-24-frontend-pack-b-kanban-talent-discovery.md`
+- **API & UI Contracts:**
+  1. `GET /v2/public/candidate-profiles/{key}/cvs/{id}?inline=true|false`: additive `inline` query param (`defaultValue = "false"`).
+  2. `GET /v2/enterprise/talent-discovery`: active `ENTERPRISE` only; strictly opt-in (`cp.public_key IS NOT NULL`, `u.active = true`, `u.role = 'STUDENT'`, ZERO private PII); supports Mode 1 Free Discovery (`q`, `skill`, `educationLevel`, `hasCv`, `hasPracticedSkills`, `sort=relevance|match_desc|practiced_desc|recent|name_asc`, `page`, `size`) and Mode 2 JD Match (`scenarioId` owned by enterprise → deterministic explainable `matchPercent`, `fitTier`, `matchedSkills`, `missingSkills`, `reasons`).
+  3. `POST /v2/enterprise/talent-discovery/{publicKey}/invite`: active `ENTERPRISE` only; sends `APPLICATION_INVITE` in-app notification for enterprise-owned published `scenarioId` + optional `message` (`<=500` chars); deduplicates within 7 days (`409 CONFLICT`); zero private PII exposed.
+  4. Frontend `#A`: compact `Table | Kanban` segmented icon toggle on `CandidateParticipants` (default `Table`, 4 columns: Submitted / Reviewing / Reviewed & Not Suitable / Invited).
+  5. Frontend `#C`: `Applicants & Pipeline | Talent Discovery` sub-tabs inside *Candidates & evaluation* (no new sidebar item), spacious 2-mode Talent Discovery (`Browse candidates` + `Match to a Job Post`), and `/profiles/:key` `Shared CVs` promoted directly above `Self-reported skills` with compact icon-only Preview (`Eye`) & Download (`Download`) buttons.
+
+

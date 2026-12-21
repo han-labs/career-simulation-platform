@@ -4,7 +4,7 @@
 
 | Role | Model | Conversation ID | Branch | Worktree |
 |---|---|---|---|---|
-| **Coordinator** | Gemini 4 Neon (High) | `65251c69-3dfe-424e-b594-41455585e437` | `jobvibe_refactor_plan` | `C:/Users/huynh/.gemini/antigravity/worktrees/career-simulation-platform/jobvibe_refactor_plan` |
+| **Coordinator** | Gemini 4 Neon (High) | `65251c69-3dfe-424e-b594-41455585e437` | `feature/wave8-pack-b-kanban-talent-discovery` | `C:/Users/huynh/.gemini/antigravity/worktrees/career-simulation-platform/jobvibe_refactor_plan` |
 | **DEV1** | Hydrogen XHigh | `b4db6a6c-7e11-4023-9db3-a55516af2c07` | `jobvibe_dev1_initialization` | `C:/Users/huynh/.gemini/antigravity/worktrees/career-simulation-platform/jobvibe_dev1_initialization` |
 | **DEV2** | Hydrogen XHigh | `5bea377b-3036-4fb5-94e9-0e99b48c5218` | `dev2_initialization_ready` | `C:/Users/huynh/.gemini/antigravity/worktrees/career-simulation-platform/dev2_initialization_ready` |
 
