@@ -113,6 +113,26 @@ class AgentUsageDashboardTest {
             Instant at,
             boolean linked,
             String model) {
+        return row(
+                status,
+                costStatus,
+                cost,
+                latency,
+                at,
+                linked,
+                model,
+                "[{\"type\":\"ACTUAL_NATIVE_CALL\",\"name\":\"assessment.lookup\",\"status\":\"SUCCEEDED\",\"arguments\":\"PRIVATE_ARGUMENTS\"},{\"type\":\"ACTUAL_NATIVE_CALL\",\"name\":\"PRIVATE_UNKNOWN_TOOL\",\"status\":\"DENIED\"},{\"type\":\"SERVER_RETRIEVAL\",\"sources\":\"PRIVATE_PASSAGES\"}]");
+    }
+
+    UUID row(
+            String status,
+            String costStatus,
+            BigDecimal cost,
+            Long latency,
+            Instant at,
+            boolean linked,
+            String model,
+            String toolStepsJson) {
         UUID id = UUID.randomUUID();
         boolean pending = Set.of("ACCEPTED", "RUNNING").contains(status);
         jdbc.update(
@@ -147,7 +167,7 @@ class AgentUsageDashboardTest {
                 "FAILED".equals(status)
                         ? "TIMEOUT_OR_TRANSPORT"
                         : "REFUSED".equals(status) ? "EMPTY_EVIDENCE" : null,
-                "[{\"type\":\"ACTUAL_NATIVE_CALL\",\"name\":\"assessment.lookup\",\"status\":\"SUCCEEDED\",\"arguments\":\"PRIVATE_ARGUMENTS\"},{\"type\":\"ACTUAL_NATIVE_CALL\",\"name\":\"PRIVATE_UNKNOWN_TOOL\",\"status\":\"DENIED\"},{\"type\":\"SERVER_RETRIEVAL\",\"sources\":\"PRIVATE_PASSAGES\"}]",
+                toolStepsJson,
                 "{\"generation\":{\"calls\":[{\"secret\":\"PRIVATE_KEY\"}]},\"embeddingResources\":{\"private\":\"PRIVATE_RESOURCE\"}}");
         return id;
     }
@@ -418,7 +438,12 @@ class AgentUsageDashboardTest {
                         500L,
                         FROM.plusSeconds(10),
                         true,
-                        "gemini/fixture");
+                        "gemini/fixture",
+                        """
+                        [{"type":"ACTUAL_NATIVE_CALL","name":"profile.me","status":"SUCCEEDED"},
+                         {"type":"ACTUAL_NATIVE_CALL","name":"jobs.recommend","status":"SUCCEEDED"},
+                         {"type":"ACTUAL_NATIVE_CALL","name":"PRIVATE_UNLISTED_TOOL","status":"DENIED"}]
+                        """);
         UUID e2 =
                 row(
                         "SUCCEEDED",
@@ -430,14 +455,6 @@ class AgentUsageDashboardTest {
                         "gemini/fixture");
         UUID e3 =
                 row("FAILED", "UNKNOWN", null, null, FROM.plusSeconds(30), true, "gemini/fixture");
-        jdbc.update(
-                "UPDATE agent_execution SET tool_steps_and_sources=?::jsonb WHERE id=?",
-                """
-                [{"type":"ACTUAL_NATIVE_CALL","name":"profile.me","status":"SUCCEEDED"},
-                 {"type":"ACTUAL_NATIVE_CALL","name":"jobs.recommend","status":"SUCCEEDED"},
-                 {"type":"ACTUAL_NATIVE_CALL","name":"PRIVATE_UNLISTED_TOOL","status":"DENIED"}]
-                """,
-                e1);
 
         var oldestPage1 =
                 service.dashboard(
