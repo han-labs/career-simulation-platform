@@ -355,3 +355,18 @@
    - `simulation.explore` accepts optional `company` filter, returns `jobDescription` (bounded ~1,600 chars) + salary/deadline, and applies typo-tolerant fuzzy + catalog-directory fallback on empty search.
    - `simulation.myEvidence` (`APPLICATIONS`) includes sanitized `feedbackText` (<=400 chars when sent).
    - `StudentAgentServiceImpl` passes `recentDiscussedEntitiesNotVerifiedEvidence` (`recentJobs`, `recentCompanies`) from recent session turns for natural follow-up resolution.
+
+---
+
+## Wave 8 — Round 4 Contracts (Locked 2026-12-21; 0 DB Migrations, `V1–V55` Frozen)
+
+- **Tasks:**
+  - `TASK-21` (DEV1 Backend): `.agent/coord/tasks/TASK-21-backend-round4-ai-usage-and-jobi-tone.md`
+  - `TASK-22` (DEV2 Frontend): `.agent/coord/tasks/TASK-22-frontend-round4-ui-mascot-tools-usage.md`
+- **API & UI Contracts:**
+  1. `GET /v2/admin/ai-regions`: `range` accepts `24h|7d|30d|1y|366d|all`; optional custom `from` & `to` ISO instants (both required if custom, `to > from`, max `3660d`, returns `range = "custom"`). Keep existing 2-arg service signature backward-compatible.
+  2. `GET /v2/admin/agent-usage?view=dashboard`: relax max span from `366d` to `3660d`; auto-select `bucketUnit` (`hour` `<= 48h`, `day` `<= 180d`, `month` `> 180d`); add optional `sort` (`newest|oldest|latency_desc|cost_desc`, invalid → `400`).
+  3. `AgentUsageDao.java`: expand native tool SQL allowlist to all 6 tools (`kb.search`, `assessment.lookup`, `simulation.explore`, `simulation.myEvidence`, `profile.me`, `jobs.recommend`).
+  4. `student-actions-v7.txt`: warm, natural, proactive multi-tool mentor tone while preserving grounding, privacy, anti-cheating, `actionLinks`, `memorySuggestions`, and verbatim `citations[]`.
+  5. Frontend: uniform `Jobs & applications` rows (`Submitted work` / `Bài đã nộp` + slim inline status chip on metadata line), compact scrollable `Recommended for you` (2–3 items) & smaller `Self-reported skills` pills on Overview, dead-center circular Notification Bell badge, cute round SVG `JobiMascot` (launcher + header + message mini-avatar) with sharp brand header & smooth open/close transitions, all 6 tools in compact 2-col grid in Admin Agent Studio, unified AI Usage Dashboard (remove duplicate bottom 4 KPIs, `24h|7d|30d|1Y|All time|Custom`, delete `View trend values`, colorful stacked trend chart + compact segmented `Outcome health` bar, `Jobi Agent Execution Audit` with `sort`, plus `Print report` `@media print` & safe `Export CSV`).
+
