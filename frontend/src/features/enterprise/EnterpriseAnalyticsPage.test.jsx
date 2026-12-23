@@ -189,8 +189,9 @@ it('opens an owned job and keeps CV, WorkSample, 3-pillar Fit analysis, and Deci
     appliedAt: '2026-10-12T12:00:00Z', enrolledAt: '2026-10-11T12:00:00Z', completedAt: '2026-10-12T12:00:00Z',
     finalizedTasks: 2, requiredTasks: 2, cvSubmissionId: '16', completionReference: '88', canInvite: true,
     researchAllowed: false, cvMatchPercent: 84, fitSignal: 'HIGH_FIT',
+    invitation: { deliveryStatus: 'PENDING', responseStatus: 'PENDING' },
   }
-  const hidden = { ...row, reference: '25', displayName: null, applicantName: null, applicantEmail: null, applicantPhone: null, hasCv: false, cvSubmissionId: null, canInvite: false }
+  const hidden = { ...row, reference: '25', displayName: null, applicantName: null, applicantEmail: null, applicantPhone: null, hasCv: false, cvSubmissionId: null, canInvite: false, invitation: null }
   const defaultRead = apiRequest.getMockImplementation()
   apiRequest.mockImplementation((url, options = {}) => {
     if (url === path + '/participants/24/integrity-events?scenarioId=4') return Promise.resolve([
@@ -199,7 +200,10 @@ it('opens an owned job and keeps CV, WorkSample, 3-pillar Fit analysis, and Deci
     if (url.includes('/participants?')) return Promise.resolve({
       items: url.includes('sort=NAME') ? [hidden] : [row, hidden], hasNext: false, totalCount: 2,
     })
-    if (url.includes('?scenarioId=4')) return Promise.resolve(result)
+    if (url.includes('?scenarioId=4')) return Promise.resolve({
+      ...result,
+      programs: [{ scenarioId: '4', title: 'Example Program', targetRole: 'Backend Intern', careerTrack: 'Backend' }],
+    })
     if (url === '/v2/enterprise/applications/24/evaluation') return Promise.resolve({
       hrDecision: 'PENDING', cvMatchPercent: 84, fitSignal: 'HIGH_FIT', provenance: 'FALLBACK',
       originalWorkSample: [{ taskId: '10', position: 1, taskTitle: 'Webhook Handler', taskType: 'PRACTICAL', deliverables: [{ definitionName: 'Design', format: 'TEXT', contentText: 'Idempotent key check' }] }],
@@ -229,7 +233,10 @@ it('opens an owned job and keeps CV, WorkSample, 3-pillar Fit analysis, and Deci
     <Route path="/enterprise/analytics/:scenarioId" element={<EnterpriseAnalyticsPage />} />
   </Routes></I18nProvider></MemoryRouter>)
   fireEvent.click(await screen.findByRole('link', { name: 'Example Program' }))
+  expect(await screen.findByRole('heading', { name: 'Example Program' })).toBeTruthy()
+  expect(screen.getByText('Example Enterprise · Backend Intern · Backend')).toBeTruthy()
   const shared = await screen.findByRole('row', { name: /Shared Candidate/ })
+  expect(within(shared).queryByText(/Waiting for delivery/)).toBeNull()
   fireEvent.click(within(shared).getByRole('button', { name: /View CV/ }))
   const cvDialog = await screen.findByRole('dialog', { name: /Candidate CV · Shared Candidate/ })
   expect(cvDialog.querySelector('iframe').getAttribute('src')).toBe('/api/v2/enterprise/applications/24/cv?inline=true')

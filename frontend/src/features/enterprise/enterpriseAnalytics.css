@@ -8,6 +8,15 @@
   padding: 0 0 36px;
 }
 .enterprise-analytics .analytics-header { margin: 0 0 4px; }
+.analytics-header-copy { min-width: 0; }
+.analytics-header-kicker {
+  margin: 0 0 3px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: #0369a1;
+}
 .enterprise-shell-content .enterprise-analytics.browse-page .analytics-header.browse-heading h1,
 .enterprise-analytics.section-shell .analytics-header h1 {
   margin: 0 0 4px;

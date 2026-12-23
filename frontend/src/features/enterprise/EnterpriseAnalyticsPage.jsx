@@ -246,18 +246,23 @@ function Analytics({ member, scenarioId }) {
     result.refresh()
   }
 
+  const prominentJobTitle = scenarioId
+    ? (program?.title || program?.targetRole || t('Job applicants'))
+    : t('Candidates & evaluation')
+  const roleIfDistinct = scenarioId && program?.targetRole && program.targetRole !== prominentJobTitle
+    ? program.targetRole
+    : ''
+  const subtitleParts = scenarioId
+    ? [member.name, roleIfDistinct, program?.careerTrack]
+    : [member.name, program?.targetRole || program?.title, program?.careerTrack]
+
   return (
     <>
       <header className="analytics-header browse-heading analytics-header--row">
-        <div>
-          <h1>{t('Candidates & evaluation')}</h1>
-          <p>
-            {[
-              member.name,
-              program?.targetRole || program?.title,
-              program?.careerTrack,
-            ].filter(Boolean).join(' · ')}
-          </p>
+        <div className="analytics-header-copy">
+          {scenarioId && <p className="analytics-header-kicker">{t('Candidates & evaluation')}</p>}
+          <h1>{prominentJobTitle}</h1>
+          <p>{subtitleParts.filter(Boolean).join(' · ')}</p>
         </div>
         {!scenarioId && (
           <div className="analytics-header-actions">
@@ -305,7 +310,11 @@ function Analytics({ member, scenarioId }) {
       )}
 
       {!scenarioId && activeWorkspace === 'talent' ? (
-        <TalentDiscoveryView programs={programs} companyName={member.name || ''} />
+        <TalentDiscoveryView
+          programs={programs}
+          companyName={member.name || ''}
+          enterpriseId={member.enterpriseId || ''}
+        />
       ) : (
       <>
       <section className="cs-surface analytics-summary" aria-label={t(scenarioId ? 'Job summary' : 'Participation summary')}>

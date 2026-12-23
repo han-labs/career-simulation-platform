@@ -9,7 +9,7 @@ import WorkSampleModal from './WorkSampleModal.jsx'
 import DecisionEmailDialog from './DecisionEmailDialog.jsx'
 import EmailSettingsDialog from './EmailSettingsDialog.jsx'
 import EmailTemplatesDialog from './EmailTemplatesDialog.jsx'
-import { deliveryLabels, getCandidateCvHref, responseLabels } from './recruitmentApi.js'
+import { getCandidateCvHref } from './recruitmentApi.js'
 
 const ORDERS = {
   OLDEST: 'Oldest enrollments',
@@ -160,7 +160,6 @@ export default function CandidateParticipants({ path, query, isCvOnlyJob = false
   const selectedRows = rows.filter(row => selectedIds.includes(row.reference))
 
   const candidateLabel = row => row.applicantName || row.displayName || `${t('Candidate')} · #${row.reference}`
-  const inviteStatus = row => t(deliveryLabels[row.invitation.deliveryStatus]) + ' · ' + t(responseLabels[row.invitation.responseStatus])
 
   function navigate(nextPage, nextSort, nextSize = pageSize) {
     setSelected(null)
@@ -543,7 +542,6 @@ export default function CandidateParticipants({ path, query, isCvOnlyJob = false
                             </Button>
                           )}
                         </div>
-                        {row.invitation && <p className="cs-caption">{inviteStatus(row)}</p>}
                       </td>
                     </tr>
                   )
