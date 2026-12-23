@@ -1,7 +1,7 @@
 import { FolderOpen, GraduationCap, Sparkles, UserRound } from 'lucide-react'
 import { useI18n } from '../../shared/i18n/useI18n.js'
 
-export default function CandidateSummary({ about, education, skills, projects, signedIn, beforeSkills = null, afterSkills = null }) {
+export default function CandidateSummary({ about, education, skills, projects, signedIn, beforeSkills = null, afterSkills = null, afterProjects = null }) {
   const { t } = useI18n()
   const study = [education.educationLevel, education.major].filter(Boolean).join(' · ')
   const school = education.schoolName || study
@@ -55,6 +55,7 @@ export default function CandidateSummary({ about, education, skills, projects, s
             )}
           </section>
         )}
+        {afterProjects}
       </div>
 
       {(beforeSkills || skills.length > 0 || signedIn || afterSkills) && (

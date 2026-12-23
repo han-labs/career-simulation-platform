@@ -130,4 +130,8 @@ export const enterpriseAnalyticsMessages = {
   'Candidate saved to shortlist.': 'Đã lưu ứng viên vào danh sách ngắn.',
   'Removed from saved candidates.': 'Đã bỏ ứng viên khỏi danh sách đã lưu.',
   'Copy the profile link from the browser address bar.': 'Hãy sao chép liên kết hồ sơ từ thanh địa chỉ trình duyệt.',
+  'Job Explore badge': 'Huy hiệu Job Explore',
+  'Optional supplementary signal: candidates who also completed Job Explore & shared activity': 'Tín hiệu bổ trợ tùy chọn: ứng viên đã hoàn thành Job Explore và bật hiển thị hoạt động',
+  'Top skills': 'Kỹ năng nổi bật',
+  'projects': 'dự án',
 }

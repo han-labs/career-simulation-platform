@@ -240,12 +240,16 @@ it('#C Talent Discovery Round 2: compact cards, Verified Job Explore, Searchable
         graduationYear: '2026',
         location: 'Ho Chi Minh City',
         hasAvatar: false,
-        skills: ['Java', 'Spring Boot', 'Docker', 'PostgreSQL', 'Redis', 'Kubernetes'],
+        skills: ['Java', 'Spring Boot', 'Docker', 'PostgreSQL', 'Redis', 'Kubernetes', 'TypeScript'],
         practicedSkills: ['Java', 'SQL'],
         completedExperienceCount: 2,
         completedQuizTypes: ['RIASEC'],
         projectCount: 2,
         sharedCvs: [{ id: '81', title: 'Backend CV.pdf' }],
+        links: [
+          { label: 'GitHub', url: 'https://github.com/an-nguyen', platform: 'github' },
+          { label: 'Unsafe', url: 'javascript:alert(1)', platform: 'other' },
+        ],
         invitedForSelectedJob: false,
         match: null,
       },
@@ -342,7 +346,13 @@ it('#C Talent Discovery Round 2: compact cards, Verified Job Explore, Searchable
   expect(screen.getByText('+1')).toBeTruthy()
   expect(screen.getByText(/1 CV/)).toBeTruthy()
   expect(screen.getByText('2 practiced skills')).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Verified Job Explore' }).getAttribute('title')).toContain('Job Explore')
+  expect(screen.getByText(/2 projects/)).toBeTruthy()
+  const exploreToggle = screen.getByRole('button', { name: 'Job Explore badge' })
+  expect(exploreToggle.getAttribute('title')).toContain('Optional supplementary signal')
+  const miniGhLink = screen.getByRole('link', { name: 'An Nguyen · GitHub' })
+  expect(miniGhLink.getAttribute('href')).toBe('https://github.com/an-nguyen')
+  expect(miniGhLink.getAttribute('rel')).toContain('noopener')
+  expect(screen.queryByRole('link', { name: /Unsafe/ })).toBeNull()
   const profileLink = screen.getByRole('link', { name: 'View profile' })
   expect(profileLink.getAttribute('href')).toBe('/profiles/pub-an-1')
   expect(profileLink.getAttribute('target')).toBe('_blank')
@@ -364,6 +374,9 @@ it('#C Talent Discovery Round 2: compact cards, Verified Job Explore, Searchable
   expect(await screen.findByText('88% Match')).toBeTruthy()
   expect(screen.getByText('Strong match')).toBeTruthy()
   expect(screen.getByText('Skills 48/65 · Role 15/20 · Readiness 15/15')).toBeTruthy()
+  const card = screen.getAllByRole('article')[0]
+  expect(within(card).getByText('Top skills:')).toBeTruthy()
+  expect(within(card).getByText('Spring Boot')).toBeTruthy()
 
   const pickerBtn = screen.getByRole('combobox', { name: /Select Job Post/ })
   fireEvent.click(pickerBtn)
@@ -378,7 +391,6 @@ it('#C Talent Discovery Round 2: compact cards, Verified Job Explore, Searchable
   fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Filter open jobs' }), { key: 'Escape' })
 
   // Open Invite modal from card -> template auto-interpolated, check 409 conflict display, then retry -> 200 success and card flips to Invited
-  const card = screen.getAllByRole('article')[0]
   fireEvent.click(within(card).getByRole('button', { name: 'Invite' }))
   const dialog = await screen.findByRole('dialog', { name: 'Invite candidate to apply' })
   const textarea = await within(dialog).findByLabelText('Message to candidate')
