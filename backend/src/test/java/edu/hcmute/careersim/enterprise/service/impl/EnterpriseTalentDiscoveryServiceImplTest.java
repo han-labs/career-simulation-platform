@@ -17,6 +17,7 @@ import edu.hcmute.careersim.enterprise.dao.EnterpriseTalentDiscoveryDao.OptInTar
 import edu.hcmute.careersim.enterprise.dao.EnterpriseTalentDiscoveryDao.ScenarioSummaryRow;
 import edu.hcmute.careersim.enterprise.dto.EnterpriseTalentDiscoveryContracts.*;
 import edu.hcmute.careersim.identity.access.ProfileActivityAccess;
+import edu.hcmute.careersim.identity.dto.CandidateProfileContracts.ProfileLink;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -748,5 +749,155 @@ class EnterpriseTalentDiscoveryServiceImplTest {
                 .isInstanceOfSatisfying(
                         ApiException.class,
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.DOMAIN_VALIDATION));
+    }
+
+    @Test
+    void primaryProfileSkillsAndDefaultCvDriveMatchingWhilePracticedSkillsActAsBonus() {
+        UUID cvOnlyKey = UUID.fromString("99999999-9999-9999-9999-999999999999");
+        UUID cvPlusBadgeKey = UUID.fromString("abababab-abab-abab-abab-abababababab");
+
+        List<ProfileLink> links =
+                List.of(new ProfileLink("GitHub", "https://github.com/cvcandidate", "github"));
+        OptInCandidateRow cvPrimaryCandidate =
+                new OptInCandidateRow(
+                        401L,
+                        cvOnlyKey,
+                        "Khoa Profile & CV",
+                        "Backend Java Developer",
+                        "Clean backend engineer",
+                        "HCMUTE",
+                        "Bachelor",
+                        "Software Engineering",
+                        2026,
+                        "Ho Chi Minh City",
+                        false,
+                        List.of("Java"),
+                        List.of("Banking API"),
+                        1,
+                        false,
+                        false,
+                        Instant.now(),
+                        List.of(new SharedCvRef("71", "Khoa_CV.pdf")),
+                        links,
+                        "Experience: Built Spring Boot REST services, Kubernetes k8s clusters, PostgreSQL.");
+
+        OptInCandidateRow cvWithExploreBonus =
+                new OptInCandidateRow(
+                        402L,
+                        cvPlusBadgeKey,
+                        "Ngoc CV & Explore",
+                        "Backend Java Developer",
+                        "Clean backend engineer",
+                        "HCMUTE",
+                        "Bachelor",
+                        "Software Engineering",
+                        2026,
+                        "Ho Chi Minh City",
+                        false,
+                        List.of("Java", "Spring Boot"),
+                        List.of("Order API"),
+                        1,
+                        true,
+                        false,
+                        Instant.now(),
+                        List.of(new SharedCvRef("72", "Ngoc_CV.pdf")),
+                        List.of(),
+                        "Built Kubernetes clusters and PostgreSQL schemas.");
+
+        ScenarioSummaryRow backendJob =
+                new ScenarioSummaryRow(
+                        90L,
+                        ENTERPRISE_ID,
+                        "AVAILABLE",
+                        "PUBLISHED",
+                        "java-k8s-backend",
+                        "Java & Kubernetes Backend",
+                        "Backend Developer",
+                        "BACKEND",
+                        "Build Spring Boot services.",
+                        List.of("Java", "Spring Boot", "Kubernetes"),
+                        List.of(),
+                        Instant.now().plusSeconds(86_400));
+
+        when(dao.findOwnedScenario(90L)).thenReturn(Optional.of(backendJob));
+        when(dao.findRecentlyInvitedStudentIds(ENTERPRISE_ID, "Java & Kubernetes Backend"))
+                .thenReturn(Set.of());
+        when(dao.findOptInCandidates()).thenReturn(List.of(cvPrimaryCandidate, cvWithExploreBonus));
+        when(activity.practicedSkills(402L)).thenReturn(List.of("Spring Boot"));
+        when(activity.completedExperiences(402L)).thenReturn(List.of("Backend Sim"));
+
+        // Skill filter & keyword search find CV-only candidate without practicedSkills; Java STILL
+        // rejects JavaScript
+        assertThat(
+                        service.discover(
+                                        ACTOR_ID,
+                                        null,
+                                        "Kubernetes",
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        "relevance",
+                                        0,
+                                        12)
+                                .items())
+                .hasSize(2);
+        assertThat(
+                        service.discover(
+                                        ACTOR_ID,
+                                        "k8s",
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        "relevance",
+                                        0,
+                                        12)
+                                .items())
+                .hasSize(2);
+        assertThat(
+                        service.discover(
+                                        ACTOR_ID,
+                                        "javascript",
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        "relevance",
+                                        0,
+                                        12)
+                                .items())
+                .isEmpty();
+
+        DiscoveryResponse matched =
+                service.discover(ACTOR_ID, null, null, null, null, null, "90", "match_desc", 0, 12);
+        CandidateCard bonusCard =
+                matched.items().stream()
+                        .filter(c -> c.publicKey().equals(cvPlusBadgeKey.toString()))
+                        .findFirst()
+                        .orElseThrow();
+        CandidateCard primaryOnlyCard =
+                matched.items().stream()
+                        .filter(c -> c.publicKey().equals(cvOnlyKey.toString()))
+                        .findFirst()
+                        .orElseThrow();
+
+        // Candidate with Profile + Shared CV (0 Job Explore) STILL matches all 3 skills & hits
+        // STRONG_MATCH
+        assertThat(primaryOnlyCard.links()).isEqualTo(links);
+        assertThat(primaryOnlyCard.match().matchedSkills())
+                .containsExactly("Java", "Spring Boot", "Kubernetes");
+        assertThat(primaryOnlyCard.match().breakdown().skillScore()).isEqualTo(60);
+        assertThat(primaryOnlyCard.match().breakdown().readinessScore()).isEqualTo(10);
+        assertThat(primaryOnlyCard.match().fitTier()).isEqualTo("STRONG_MATCH");
+        assertThat(String.join(" ", primaryOnlyCard.match().reasons())).contains("shared CV");
+
+        // Supplementary Job Explore badge adds +2.5/+5 skill bonus & +5 readiness bonus on top
+        assertThat(bonusCard.match().breakdown().skillScore()).isGreaterThan(60);
+        assertThat(bonusCard.match().breakdown().readinessScore()).isEqualTo(15);
+        assertThat(bonusCard.match().matchPercent())
+                .isGreaterThan(primaryOnlyCard.match().matchPercent());
     }
 }

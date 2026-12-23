@@ -1,5 +1,6 @@
 package edu.hcmute.careersim.enterprise.dto;
 
+import edu.hcmute.careersim.identity.dto.CandidateProfileContracts.ProfileLink;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
@@ -68,7 +69,47 @@ public final class EnterpriseTalentDiscoveryContracts {
             int projectCount,
             List<SharedCvRef> sharedCvs,
             boolean invitedForSelectedJob,
-            MatchSummary match) {}
+            MatchSummary match,
+            List<ProfileLink> links) {
+        public CandidateCard(
+                String publicKey,
+                String displayName,
+                String headline,
+                String schoolName,
+                String educationLevel,
+                String major,
+                Integer graduationYear,
+                String location,
+                boolean hasAvatar,
+                List<String> skills,
+                List<String> practicedSkills,
+                int completedExperienceCount,
+                List<String> completedQuizTypes,
+                int projectCount,
+                List<SharedCvRef> sharedCvs,
+                boolean invitedForSelectedJob,
+                MatchSummary match) {
+            this(
+                    publicKey,
+                    displayName,
+                    headline,
+                    schoolName,
+                    educationLevel,
+                    major,
+                    graduationYear,
+                    location,
+                    hasAvatar,
+                    skills,
+                    practicedSkills,
+                    completedExperienceCount,
+                    completedQuizTypes,
+                    projectCount,
+                    sharedCvs,
+                    invitedForSelectedJob,
+                    match,
+                    List.of());
+        }
+    }
 
     public record DiscoveryResponse(
             String mode,

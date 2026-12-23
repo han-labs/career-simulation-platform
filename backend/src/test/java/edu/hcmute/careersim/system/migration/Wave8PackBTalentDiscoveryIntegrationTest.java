@@ -7,7 +7,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.hcmute.careersim.common.value.CoreValues;
 import edu.hcmute.careersim.identity.dto.CandidateProfileContracts.CvEdit;
 import edu.hcmute.careersim.identity.dto.CandidateProfileContracts.Edit;
+import edu.hcmute.careersim.identity.dto.CandidateProfileContracts.ProfileLink;
 import edu.hcmute.careersim.identity.dto.CandidateProfileContracts.Project;
+import edu.hcmute.careersim.identity.dto.CandidateProfileContracts.Section;
 import edu.hcmute.careersim.identity.dto.IdentityContracts;
 import edu.hcmute.careersim.identity.dto.IdentityContracts.Profile;
 import edu.hcmute.careersim.identity.service.CandidateProfileService;
@@ -572,6 +574,370 @@ class Wave8PackBTalentDiscoveryIntegrationTest {
                 .startsWith("attachment;");
         assertThat(explicitFalseResp.headers().firstValue("X-Frame-Options").orElse(""))
                 .isEqualTo("DENY");
+
+        // 6) ProfileLinks HTTP validation (422 on javascript:) + extra_sections isolation + null
+        // preservation + QuizHighlights privacy toggle on PG17
+        seedCompletedRiasecAttempt(publicStudent, "[\"I\",\"R\",\"A\"]");
+        var ownerBefore =
+                json.readTree(send(pubStudentHttp, "GET", "/v2/me/candidate-profile", null).body())
+                        .path("data");
+        long profRev = ownerBefore.path("details").path("revision").asLong();
+        long eduRev = ownerBefore.path("education").path("revision").asLong();
+        Map<String, String> revHeaders =
+                Map.of(
+                        "If-Match",
+                        Long.toString(profRev),
+                        "X-Education-Revision",
+                        Long.toString(eduRev));
+
+        var badLinkEdit =
+                new Edit(
+                        "Public Talent Star",
+                        "Java & Spring Boot Backend Intern",
+                        "Passionate about backend APIs",
+                        List.of("Java", "PostgreSQL"),
+                        List.of(new Project("Order Service", "Built REST APIs with Spring Boot")),
+                        new Profile(
+                                "HCMUTE",
+                                "University",
+                                (short) 2027,
+                                "Software Engineering",
+                                null,
+                                CoreValues.tree(List.of("Backend"))),
+                        null,
+                        null,
+                        true,
+                        true,
+                        true,
+                        "Ho Chi Minh City",
+                        "public-private-email@jobvibe.test",
+                        false,
+                        List.of(new Section("Achievements", "Dean List 2026")),
+                        "0901112233",
+                        List.of(new ProfileLink("Bad", "javascript:alert(1)", "website")));
+        assertThat(
+                        send(
+                                        pubStudentHttp,
+                                        "PUT",
+                                        "/v2/me/candidate-profile",
+                                        badLinkEdit,
+                                        revHeaders)
+                                .statusCode())
+                .isEqualTo(422);
+
+        var goodLinkEdit =
+                new Edit(
+                        "Public Talent Star",
+                        "Java & Spring Boot Backend Intern",
+                        "Passionate about backend APIs",
+                        List.of("Java", "PostgreSQL"),
+                        List.of(new Project("Order Service", "Built REST APIs with Spring Boot")),
+                        new Profile(
+                                "HCMUTE",
+                                "University",
+                                (short) 2027,
+                                "Software Engineering",
+                                null,
+                                CoreValues.tree(List.of("Backend"))),
+                        null,
+                        null,
+                        true,
+                        true,
+                        true,
+                        "Ho Chi Minh City",
+                        "public-private-email@jobvibe.test",
+                        false,
+                        List.of(new Section("Achievements", "Dean List 2026")),
+                        "0901112233",
+                        List.of(
+                                new ProfileLink(
+                                        "GitHub", "https://github.com/talentstar", "GitHub"),
+                                new ProfileLink(
+                                        "Portfolio", "https://talentstar.dev", "portfolio")));
+        var updatedProfileResp =
+                send(pubStudentHttp, "PUT", "/v2/me/candidate-profile", goodLinkEdit, revHeaders);
+        assertThat(updatedProfileResp.statusCode()).as(updatedProfileResp.body()).isEqualTo(200);
+        JsonNode updatedDetails =
+                json.readTree(updatedProfileResp.body()).path("data").path("details");
+        assertThat(updatedDetails.path("links")).hasSize(2);
+        assertThat(updatedDetails.path("links").get(0).path("platform").asText())
+                .isEqualTo("github");
+        assertThat(updatedDetails.path("extraSections")).hasSize(1);
+        assertThat(updatedDetails.path("extraSections").toString()).doesNotContain("PROFILE_LINKS");
+
+        // Legacy Edit with links=null preserves stored links!
+        long revAfterLinks = updatedDetails.path("revision").asLong();
+        long eduRevAfterLinks =
+                json.readTree(updatedProfileResp.body())
+                        .path("data")
+                        .path("education")
+                        .path("revision")
+                        .asLong();
+        var preserveEdit =
+                new Edit(
+                        "Public Talent Star",
+                        "Java & Spring Boot Backend Intern",
+                        "Passionate about backend APIs",
+                        List.of("Java", "PostgreSQL"),
+                        List.of(new Project("Order Service", "Built REST APIs with Spring Boot")),
+                        new Profile(
+                                "HCMUTE",
+                                "University",
+                                (short) 2027,
+                                "Software Engineering",
+                                null,
+                                CoreValues.tree(List.of("Backend"))),
+                        null,
+                        null,
+                        true,
+                        true,
+                        true,
+                        "Ho Chi Minh City",
+                        "public-private-email@jobvibe.test",
+                        false,
+                        null,
+                        "0901112233");
+        var preservedResp =
+                send(
+                        pubStudentHttp,
+                        "PUT",
+                        "/v2/me/candidate-profile",
+                        preserveEdit,
+                        Map.of(
+                                "If-Match",
+                                Long.toString(revAfterLinks),
+                                "X-Education-Revision",
+                                Long.toString(eduRevAfterLinks)));
+        assertThat(preservedResp.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(preservedResp.body()).path("data").path("details").path("links"))
+                .hasSize(2);
+
+        // Public profile returns links (without PROFILE_LINKS in extraSections) AND real
+        // quizHighlights
+        var publicShown =
+                json.readTree(
+                                send(
+                                                guest,
+                                                "GET",
+                                                "/v2/public/candidate-profiles/" + publicKey1,
+                                                null)
+                                        .body())
+                        .path("data");
+        assertThat(publicShown.path("links")).hasSize(2);
+        assertThat(publicShown.path("extraSections")).hasSize(1);
+        assertThat(publicShown.path("extraSections").toString()).doesNotContain("PROFILE_LINKS");
+        assertThat(publicShown.path("quizHighlights")).hasSize(1);
+        assertThat(publicShown.path("quizHighlights").get(0).path("typeCode").asText())
+                .isEqualTo("RIASEC");
+        assertThat(publicShown.path("quizHighlights").get(0).path("headline").asText())
+                .isEqualTo("I · R · A");
+        assertThat(publicShown.path("quizHighlights").get(0).path("summary").asText())
+                .contains("Investigative");
+
+        // Turning showQuizzes=false hides quizHighlights on public profile
+        long revHideQuiz =
+                json.readTree(preservedResp.body())
+                        .path("data")
+                        .path("details")
+                        .path("revision")
+                        .asLong();
+        long eduRevHideQuiz =
+                json.readTree(preservedResp.body())
+                        .path("data")
+                        .path("education")
+                        .path("revision")
+                        .asLong();
+        var hideQuizEdit =
+                new Edit(
+                        "Public Talent Star",
+                        "Java & Spring Boot Backend Intern",
+                        "Passionate about backend APIs",
+                        List.of("Java", "PostgreSQL"),
+                        List.of(new Project("Order Service", "Built REST APIs with Spring Boot")),
+                        new Profile(
+                                "HCMUTE",
+                                "University",
+                                (short) 2027,
+                                "Software Engineering",
+                                null,
+                                CoreValues.tree(List.of("Backend"))),
+                        null,
+                        null,
+                        true,
+                        true,
+                        false,
+                        "Ho Chi Minh City",
+                        "public-private-email@jobvibe.test",
+                        false,
+                        null,
+                        "0901112233");
+        assertThat(
+                        send(
+                                        pubStudentHttp,
+                                        "PUT",
+                                        "/v2/me/candidate-profile",
+                                        hideQuizEdit,
+                                        Map.of(
+                                                "If-Match",
+                                                Long.toString(revHideQuiz),
+                                                "X-Education-Revision",
+                                                Long.toString(eduRevHideQuiz)))
+                                .statusCode())
+                .isEqualTo(200);
+        var publicHiddenQuiz =
+                json.readTree(
+                                send(
+                                                guest,
+                                                "GET",
+                                                "/v2/public/candidate-profiles/" + publicKey1,
+                                                null)
+                                        .body())
+                        .path("data");
+        assertThat(publicHiddenQuiz.path("quizHighlights").size()).isZero();
+
+        // 7) Profile + Default/Visible Shared CV PDF text as primary matching basis (0 Job Explore)
+        var cvOnlyAcc =
+                identity.register(
+                        new IdentityContracts.Registration(
+                                "cvonly-packb@jobvibe.test",
+                                pass,
+                                "Khoa CV Primary",
+                                "STUDENT",
+                                null));
+        long cvOnlyStudent = Long.parseLong(cvOnlyAcc.id());
+        HttpClient cvOnlyHttp = login("cvonly-packb@jobvibe.test", pass);
+        String cvOnlyFileId =
+                uploadPdf(
+                        cvOnlyHttp,
+                        "khoa_backend_cv.pdf",
+                        buildPdf("Built Spring Boot Kubernetes and Docker microservices in Java."));
+        var cv0 = profiles.mine(cvOnlyStudent);
+        var cvUpdated =
+                profiles.update(
+                        cvOnlyStudent,
+                        cv0.details().revision(),
+                        cv0.education().path("revision").asLong(0L),
+                        new Edit(
+                                "Khoa CV Primary",
+                                "Backend Java Developer",
+                                "Java APIs",
+                                List.of("Java"),
+                                List.of(),
+                                new Profile(
+                                        "HCMUTE",
+                                        "Bachelor",
+                                        (short) 2026,
+                                        "Software Engineering",
+                                        null,
+                                        CoreValues.tree(List.of())),
+                                null,
+                                null,
+                                true,
+                                false,
+                                false));
+        UUID cvOnlyKey = cvUpdated.details().publicKey();
+        profiles.addCv(
+                cvOnlyStudent, new CvEdit("Khoa_Backend_2026.pdf", cvOnlyFileId, true, true));
+
+        // Skill filter & synonym search find cvOnlyStudent from PDF CV bytes even with 0
+        // practicedSkills!
+        var k8sFilterResp =
+                send(hrAHttp, "GET", "/v2/enterprise/talent-discovery?skill=Kubernetes", null);
+        assertThat(k8sFilterResp.statusCode()).isEqualTo(200);
+        JsonNode k8sItems = json.readTree(k8sFilterResp.body()).path("data").path("items");
+        assertThat(k8sItems).hasSize(1);
+        assertThat(k8sItems.get(0).path("publicKey").asText()).isEqualTo(cvOnlyKey.toString());
+
+        var jdWithCvResp =
+                send(
+                        hrAHttp,
+                        "GET",
+                        "/v2/enterprise/talent-discovery?scenarioId=" + openScenarioA,
+                        null);
+        assertThat(jdWithCvResp.statusCode()).isEqualTo(200);
+        JsonNode jdItems = json.readTree(jdWithCvResp.body()).path("data").path("items");
+        JsonNode khoaCard = findCard(jdItems, cvOnlyKey.toString());
+        assertThat(khoaCard.path("match").path("matchedSkills").toString())
+                .contains("Java", "Spring Boot");
+        assertThat(khoaCard.path("match").path("breakdown").path("readinessScore").asInt())
+                .isEqualTo(10);
+        JsonNode starJdCard = findCard(jdItems, publicKey1.toString());
+        assertThat(starJdCard.path("links")).hasSize(2);
+        assertThat(starJdCard.path("links").get(0).path("url").asText())
+                .isEqualTo("https://github.com/talentstar");
+    }
+
+    private void seedCompletedRiasecAttempt(long studentId, String topDimensionsJson) {
+        Long versionId =
+                jdbc
+                        .query(
+                                """
+                                SELECT v.id
+                                FROM public.assessment_type t
+                                JOIN public.assessment_version v ON v.id = t.active_version_id
+                                WHERE t.code = 'RIASEC'
+                                LIMIT 1
+                                """,
+                                (r, n) -> r.getLong(1))
+                        .stream()
+                        .findFirst()
+                        .orElseGet(
+                                () -> {
+                                    Long typeId =
+                                            jdbc
+                                                    .query(
+                                                            "SELECT id FROM public.assessment_type WHERE code = 'RIASEC'",
+                                                            (r, n) -> r.getLong(1))
+                                                    .stream()
+                                                    .findFirst()
+                                                    .orElseGet(
+                                                            () ->
+                                                                    jdbc.queryForObject(
+                                                                            "INSERT INTO public.assessment_type(code, name, status) VALUES ('RIASEC', 'RIASEC', 'ACTIVE') RETURNING id",
+                                                                            Long.class));
+                                    long vid =
+                                            jdbc.queryForObject(
+                                                    """
+                                                    INSERT INTO public.assessment_version(
+                                                        assessment_type_id, version_number, status, evaluator_key,
+                                                        evaluator_version, scoring_config, content_hash, published_at
+                                                    ) VALUES (?, 1, 'DRAFT', 'riasec-sum', '1', '{}'::jsonb, ?, NULL)
+                                                    RETURNING id
+                                                    """,
+                                                    Long.class,
+                                                    typeId,
+                                                    "c".repeat(64));
+                                    jdbc.update(
+                                            "UPDATE public.assessment_version SET status = 'PUBLISHED', published_at = CURRENT_TIMESTAMP WHERE id = ?",
+                                            vid);
+                                    jdbc.update(
+                                            "UPDATE public.assessment_type SET active_version_id = ? WHERE id = ?",
+                                            vid,
+                                            typeId);
+                                    return vid;
+                                });
+        long attemptId =
+                jdbc.queryForObject(
+                        """
+                        INSERT INTO public.assessment_attempt(
+                            student_id, assessment_version_id, status, start_request_id, submitted_at, final_payload_hash
+                        ) VALUES (?, ?, 'SUBMITTED', ?, CURRENT_TIMESTAMP, ?)
+                        RETURNING id
+                        """,
+                        Long.class,
+                        studentId,
+                        versionId,
+                        UUID.randomUUID(),
+                        "d".repeat(64));
+        jdbc.update(
+                """
+                INSERT INTO public.assessment_result(
+                    attempt_id, result_data, evaluator_key, evaluator_version, input_hash
+                ) VALUES (?, (?::jsonb), 'riasec-sum', '1', ?)
+                """,
+                attemptId,
+                "{\"topDimensions\":" + topDimensionsJson + "}",
+                "e".repeat(64));
     }
 
     private String baseUrl() {
@@ -815,6 +1181,16 @@ class Wave8PackBTalentDiscoveryIntegrationTest {
 
     private HttpResponse<String> send(HttpClient http, String method, String path, Object body)
             throws Exception {
+        return send(http, method, path, body, Map.of());
+    }
+
+    private HttpResponse<String> send(
+            HttpClient http,
+            String method,
+            String path,
+            Object body,
+            Map<String, String> extraHeaders)
+            throws Exception {
         String payload = body == null ? null : json.writeValueAsString(body);
         var builder =
                 HttpRequest.newBuilder()
@@ -824,6 +1200,9 @@ class Wave8PackBTalentDiscoveryIntegrationTest {
         if (!"GET".equalsIgnoreCase(method)) {
             String[] csrf = fetchCsrf(http);
             builder.header(csrf[0], csrf[1]);
+        }
+        if (extraHeaders != null) {
+            extraHeaders.forEach(builder::header);
         }
         if (payload != null) {
             builder.header("Content-Type", "application/json");

@@ -130,11 +130,12 @@ public class EnterpriseTalentDiscoveryServiceImpl implements EnterpriseTalentDis
                     row.about(),
                     row.skills(),
                     practicedSkills,
-                    row.projectTexts())) {
+                    row.projectTexts(),
+                    row.defaultSharedCvText())) {
                 continue;
             }
             if (!TalentDiscoveryMatcher.matchesSkill(
-                    normalizedSkill, row.skills(), practicedSkills)) {
+                    normalizedSkill, row.skills(), practicedSkills, row.defaultSharedCvText())) {
                 continue;
             }
             if (!TalentDiscoveryMatcher.matchesEducationLevel(
@@ -161,7 +162,8 @@ public class EnterpriseTalentDiscoveryServiceImpl implements EnterpriseTalentDis
                                     row.headline(),
                                     row.major(),
                                     row.educationLevel(),
-                                    row.projectTexts());
+                                    row.projectTexts(),
+                                    row.defaultSharedCvText());
 
             int baseRelevance =
                     TalentDiscoveryMatcher.baseRelevanceScore(
@@ -190,7 +192,8 @@ public class EnterpriseTalentDiscoveryServiceImpl implements EnterpriseTalentDis
                             row.projectCount(),
                             row.sharedCvs(),
                             selectedJob != null && invitedStudentIds.contains(row.studentId()),
-                            match);
+                            match,
+                            row.links() == null ? List.of() : row.links());
             matched.add(new ScoredCandidate(card, baseRelevance, row.updatedAt()));
         }
 

@@ -200,6 +200,30 @@ public final class TalentDiscoveryMatcher {
             List<String> skills,
             List<String> practicedSkills,
             List<String> projectTexts) {
+        return matchesQuery(
+                rawQuery,
+                displayName,
+                headline,
+                schoolName,
+                major,
+                about,
+                skills,
+                practicedSkills,
+                projectTexts,
+                "");
+    }
+
+    public static boolean matchesQuery(
+            String rawQuery,
+            String displayName,
+            String headline,
+            String schoolName,
+            String major,
+            String about,
+            List<String> skills,
+            List<String> practicedSkills,
+            List<String> projectTexts,
+            String defaultSharedCvText) {
         String needle = foldText(rawQuery);
         if (needle.isEmpty()) {
             return true;
@@ -217,11 +241,15 @@ public final class TalentDiscoveryMatcher {
         for (String skill : safeList(skills)) {
             haystack.append(' ').append(foldText(skill));
         }
-        for (String practiced : safeList(practicedSkills)) {
-            haystack.append(' ').append(foldText(practiced));
-        }
         for (String project : safeList(projectTexts)) {
             haystack.append(' ').append(foldText(project));
+        }
+        String foldedCv = foldText(defaultSharedCvText);
+        if (!foldedCv.isEmpty()) {
+            haystack.append(' ').append(foldedCv);
+        }
+        for (String practiced : safeList(practicedSkills)) {
+            haystack.append(' ').append(foldText(practiced));
         }
         String full = haystack.toString();
         if (matchesQueryTermOrSynonym(full, needle)) {
@@ -246,8 +274,25 @@ public final class TalentDiscoveryMatcher {
 
     public static boolean matchesSkill(
             String targetSkill, List<String> skills, List<String> practicedSkills) {
+        return matchesSkill(targetSkill, skills, practicedSkills, "");
+    }
+
+    public static boolean matchesSkill(
+            String targetSkill,
+            List<String> skills,
+            List<String> practicedSkills,
+            String defaultSharedCvText) {
         String needle = foldText(targetSkill);
         if (needle.isEmpty()) {
+            return true;
+        }
+        for (String skill : safeList(skills)) {
+            if (skillsMatch(needle, foldText(skill))) {
+                return true;
+            }
+        }
+        String foldedCv = foldText(defaultSharedCvText);
+        if (!foldedCv.isEmpty() && cvContainsSkill(foldedCv, needle)) {
             return true;
         }
         for (String skill : safeList(practicedSkills)) {
@@ -255,12 +300,11 @@ public final class TalentDiscoveryMatcher {
                 return true;
             }
         }
-        for (String skill : safeList(skills)) {
-            if (skillsMatch(needle, foldText(skill))) {
-                return true;
-            }
-        }
         return false;
+    }
+
+    private static boolean cvContainsSkill(String foldedCv, String foldedSkill) {
+        return matchesQueryTermOrSynonym(foldedCv, foldedSkill);
     }
 
     public static boolean matchesEducationLevel(String filterLevel, String candidateLevel) {
@@ -283,12 +327,12 @@ public final class TalentDiscoveryMatcher {
             int projectCount,
             String headline) {
         int score = 0;
-        if (sharedCvCount > 0) score += 20;
-        score += Math.min(35, practicedCount * 7);
-        score += Math.min(15, completedExperiences * 5);
-        score += Math.min(20, skillCount * 3);
-        score += Math.min(6, projectCount * 2);
-        if (!safe(headline).isBlank()) score += 4;
+        if (sharedCvCount > 0) score += 25;
+        score += Math.min(28, skillCount * 4);
+        score += Math.min(9, projectCount * 3);
+        score += Math.min(20, practicedCount * 4);
+        score += Math.min(12, completedExperiences * 4);
+        if (!safe(headline).isBlank()) score += 6;
         return Math.min(100, score);
     }
 
@@ -302,22 +346,52 @@ public final class TalentDiscoveryMatcher {
             String major,
             String educationLevel,
             List<String> projectTexts) {
+        return evaluateMatch(
+                job,
+                selfReportedSkills,
+                practicedSkills,
+                completedExperienceCount,
+                sharedCvs,
+                headline,
+                major,
+                educationLevel,
+                projectTexts,
+                "");
+    }
+
+    public static MatchSummary evaluateMatch(
+            SelectedJob job,
+            List<String> selfReportedSkills,
+            List<String> practicedSkills,
+            int completedExperienceCount,
+            List<SharedCvRef> sharedCvs,
+            String headline,
+            String major,
+            String educationLevel,
+            List<String> projectTexts,
+            String defaultSharedCvText) {
         List<String> required = safeList(job.requiredSkills());
         List<String> practiced = safeList(practicedSkills);
         List<String> selfReported = safeList(selfReportedSkills);
+        String foldedCv = foldText(defaultSharedCvText);
 
         List<String> matched = new ArrayList<>();
         List<String> missing = new ArrayList<>();
         int verifiedMatches = 0;
+        int cvExtractedMatches = 0;
 
         for (String req : required) {
             String reqFolded = foldText(req);
-            boolean hitPracticed =
-                    practiced.stream().anyMatch(p -> skillsMatch(reqFolded, foldText(p)));
             boolean hitSelf =
                     selfReported.stream().anyMatch(s -> skillsMatch(reqFolded, foldText(s)));
-            if (hitPracticed || hitSelf) {
+            boolean hitCv = !foldedCv.isEmpty() && cvContainsSkill(foldedCv, reqFolded);
+            boolean hitPracticed =
+                    practiced.stream().anyMatch(p -> skillsMatch(reqFolded, foldText(p)));
+            if (hitSelf || hitCv || hitPracticed) {
                 matched.add(req);
+                if (!hitSelf && hitCv) {
+                    cvExtractedMatches++;
+                }
                 if (hitPracticed) {
                     verifiedMatches++;
                 }
@@ -355,8 +429,8 @@ public final class TalentDiscoveryMatcher {
                                     20.0,
                                     ((double) roleOverlap / Math.min(3, jobTokens.size())) * 20.0);
             double readinessPoints =
-                    (!safeList(sharedCvs).isEmpty() ? 8.0 : 0.0)
-                            + ((completedExperienceCount > 0 || !practiced.isEmpty()) ? 7.0 : 0.0);
+                    (!safeList(sharedCvs).isEmpty() ? 10.0 : 0.0)
+                            + ((completedExperienceCount > 0 || !practiced.isEmpty()) ? 5.0 : 0.0);
             skillMax = 65;
             contextMax = 20;
             readinessMax = 15;
@@ -372,7 +446,9 @@ public final class TalentDiscoveryMatcher {
                                     ((double) roleOverlap / Math.min(3, jobTokens.size())) * 55.0);
             double readinessPoints =
                     (!safeList(sharedCvs).isEmpty() ? 25.0 : 0.0)
-                            + Math.min(20.0, practiced.size() * 5.0 + selfReported.size() * 2.0);
+                            + Math.min(15.0, selfReported.size() * 3.0)
+                            + Math.min(
+                                    5.0, practiced.size() * 2.5 + completedExperienceCount * 2.5);
             skillMax = 0;
             contextMax = 55;
             readinessMax = 45;
@@ -410,12 +486,16 @@ public final class TalentDiscoveryMatcher {
                                     + String.join(", ", matched.stream().limit(4).toList())
                                     + (matched.size() > 4 ? ", …" : "")
                                     + ").";
+            if (cvExtractedMatches > 0) {
+                summary += " Includes " + cvExtractedMatches + " skill(s) found in shared CV.";
+            }
             if (verifiedMatches > 0) {
-                summary += " Includes " + verifiedMatches + " verified Job Explore skill(s).";
+                summary +=
+                        " Plus " + verifiedMatches + " supplementary Job Explore badge skill(s).";
             }
             reasons.add(summary);
-        } else if (!selfReported.isEmpty() || !practiced.isEmpty()) {
-            reasons.add("Public profile lists relevant technical skills.");
+        } else if (!selfReported.isEmpty() || !foldedCv.isEmpty() || !practiced.isEmpty()) {
+            reasons.add("Public profile and shared CV show relevant technical readiness.");
         }
         if (roleOverlap > 0) {
             reasons.add("Profile headline/major/projects align with " + job.targetRole() + ".");
