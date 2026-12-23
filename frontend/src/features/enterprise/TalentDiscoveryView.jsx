@@ -4,7 +4,6 @@ import {
   Bookmark,
   BriefcaseBusiness,
   Check,
-  Compass,
   ExternalLink,
   FileText,
   GraduationCap,
@@ -23,6 +22,8 @@ import { useI18n } from '../../shared/i18n/useI18n.js'
 import Button from '../../shared/ui/Button.jsx'
 import Dialog from '../../shared/ui/Dialog.jsx'
 import FeedbackPanel from '../../shared/ui/FeedbackPanel.jsx'
+import { ProfileLinkIcon } from '../profiles/ProfileLinksCard.jsx'
+import { safeExternalHref } from '../profiles/profileApi.js'
 import SearchableJobPicker from './SearchableJobPicker.jsx'
 import { isOpenUnexpiredJob } from './recruitmentApi.js'
 import {
@@ -512,11 +513,11 @@ export default function TalentDiscoveryView({ programs = [], companyName = '', e
               type="button"
               className={`talent-toggle-pill${hasPracticedSkills ? ' is-active' : ''}`}
               aria-pressed={hasPracticedSkills}
-              title={t('Candidates who completed Job Explore tasks & enabled public activity')}
+              title={t('Optional supplementary signal: candidates who also completed Job Explore & shared activity')}
               onClick={() => { setHasPracticedSkills(v => !v); setPage(0) }}
             >
               <Award size={14} aria-hidden="true" />
-              <span>{t('Verified Job Explore')}</span>
+              <span>{t('Job Explore badge')}</span>
             </button>
           </div>
 
@@ -676,8 +677,28 @@ export default function TalentDiscoveryView({ programs = [], companyName = '', e
               const breakdownLine = match ? formatBreakdown(match.breakdown, t) : ''
               const isInvited = mode === 'jd' && (c.invitedForSelectedJob || sessionInvited.has(`${c.publicKey}:${effectiveJobId}`))
               const isSaved = savedSet.has(c.publicKey)
-              const displaySkills = Array.isArray(c.skills) ? c.skills.slice(0, 5) : []
+              const displaySkills = Array.isArray(c.skills) ? c.skills.slice(0, 6) : []
               const extraSkillsCount = Math.max(0, (c.skills?.length ?? 0) - displaySkills.length)
+              const matchedSet = new Set(
+                (match?.matchedSkills || []).map(sk => String(sk || '').trim().toLocaleLowerCase()),
+              )
+              const lowMatchTopSkills = match && (match.matchedSkills?.length ?? 0) < 3 && Array.isArray(c.skills)
+                ? (() => {
+                    const distinct = c.skills.filter(
+                      sk => !matchedSet.has(String(sk || '').trim().toLocaleLowerCase()),
+                    )
+                    return (distinct.length ? distinct : c.skills).slice(0, 4)
+                  })()
+                : []
+              const freeContextLine = [
+                c.major && !eduLine.includes(c.major) ? c.major : '',
+                c.projectCount > 0 ? `${number.format(c.projectCount)} ${t('projects')}` : '',
+                c.completedQuizTypes?.length > 0 ? c.completedQuizTypes.slice(0, 2).join(' · ') : '',
+              ].filter(Boolean).join(' · ')
+              const safeCardLinks = (Array.isArray(c.links) ? c.links : [])
+                .map(lnk => ({ ...lnk, href: safeExternalHref(lnk?.url) }))
+                .filter(lnk => Boolean(lnk.href))
+                .slice(0, 3)
 
               return (
                 <article key={c.publicKey} className="cs-surface talent-card">
@@ -739,6 +760,16 @@ export default function TalentDiscoveryView({ programs = [], companyName = '', e
                           </div>
                         </div>
                       )}
+                      {lowMatchTopSkills.length > 0 && (
+                        <div className="talent-skill-group">
+                          <span className="talent-skill-group-label">{t('Top skills')}:</span>
+                          <div className="talent-chip-list">
+                            {lowMatchTopSkills.map(sk => (
+                              <span key={sk} className="talent-chip talent-chip--skill">{sk}</span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                       {match.missingSkills?.length > 0 && (
                         <div className="talent-skill-group">
                           <span className="talent-skill-group-label">{t('Skills to probe')}:</span>
@@ -757,6 +788,9 @@ export default function TalentDiscoveryView({ programs = [], companyName = '', e
                     </div>
                   ) : (
                     <div className="talent-free-body">
+                      {freeContextLine && (
+                        <p className="talent-context-snippet" title={freeContextLine}>{freeContextLine}</p>
+                      )}
                       {displaySkills.length > 0 && (
                         <div className="talent-chip-list">
                           {displaySkills.map(sk => (
@@ -770,32 +804,42 @@ export default function TalentDiscoveryView({ programs = [], companyName = '', e
                     </div>
                   )}
 
-                  <div className="talent-evidence-strip">
-                    {(c.practicedSkills?.length > 0 || c.completedExperienceCount > 0) && (
-                      <span className="talent-signal-pill talent-signal-pill--verified">
-                        <Sparkles size={12} aria-hidden="true" />
-                        <span>
-                          {c.practicedSkills?.length
-                            ? `${number.format(c.practicedSkills.length)} ${t('practiced skills')}`
-                            : `${number.format(c.completedExperienceCount)} ${t('Verified Job Explore')}`}
-                        </span>
-                      </span>
-                    )}
-                    {c.sharedCvs?.length > 0 && (
-                      <span className="talent-signal-pill talent-signal-pill--cv">
-                        <FileText size={12} aria-hidden="true" />
-                        <span>{number.format(c.sharedCvs.length)} CV</span>
-                      </span>
-                    )}
-                    {c.completedQuizTypes?.length > 0 && (
-                      <span className="talent-signal-pill talent-signal-pill--quiz">
-                        <Compass size={12} aria-hidden="true" />
-                        <span>{c.completedQuizTypes.join(' · ')}</span>
-                      </span>
-                    )}
-                  </div>
-
                   <footer className="talent-card-footer">
+                    <div className="talent-card-footer-signals">
+                      {c.sharedCvs?.length > 0 && (
+                        <span className="talent-signal-pill talent-signal-pill--cv">
+                          <FileText size={12} aria-hidden="true" />
+                          <span>{number.format(c.sharedCvs.length)} CV</span>
+                        </span>
+                      )}
+                      {(c.practicedSkills?.length > 0 || c.completedExperienceCount > 0) && (
+                        <span
+                          className="talent-signal-pill talent-signal-pill--verified"
+                          title={t('Optional supplementary signal: candidates who also completed Job Explore & shared activity')}
+                        >
+                          <Sparkles size={12} aria-hidden="true" />
+                          <span>
+                            {c.practicedSkills?.length
+                              ? `${number.format(c.practicedSkills.length)} ${t('practiced skills')}`
+                              : `${number.format(c.completedExperienceCount)} ${t('Job Explore')}`}
+                          </span>
+                        </span>
+                      )}
+                      {safeCardLinks.map((lnk, idx) => (
+                        <a
+                          key={`${lnk.href}-${idx}`}
+                          className="talent-mini-link"
+                          href={lnk.href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`${c.displayName} · ${lnk.label || lnk.platform || 'Link'}`}
+                          title={lnk.label ? `${lnk.label} (${lnk.href})` : lnk.href}
+                        >
+                          <ProfileLinkIcon platform={lnk.platform} size={13} />
+                        </a>
+                      ))}
+                    </div>
+
                     <div className="talent-card-actions">
                       <button
                         type="button"

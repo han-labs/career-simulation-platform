@@ -1,6 +1,23 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Link, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
-import { Bookmark, Briefcase, Building2, Camera, Download, ExternalLink, Eye, FileText, LayoutDashboard, Link2, MapPin, Pencil, Plus, UserRound } from 'lucide-react'
+import {
+  Award,
+  Bookmark,
+  Briefcase,
+  Building2,
+  Camera,
+  Compass,
+  Download,
+  ExternalLink,
+  Eye,
+  FileText,
+  LayoutDashboard,
+  Link2,
+  MapPin,
+  Pencil,
+  Plus,
+  UserRound,
+} from 'lucide-react'
 import Button from '../../shared/ui/Button.jsx'
 import Dialog from '../../shared/ui/Dialog.jsx'
 import StatusStateView from '../../shared/ui/StatusStateView.jsx'
@@ -20,7 +37,17 @@ import CandidateSummary from './CandidateSummary.jsx'
 import Applications from './Applications.jsx'
 import CvLibrary from './CvLibrary.jsx'
 import ProfileHero from './ProfileHero.jsx'
-import { followedCompanies, followedCompany, ownCandidate, profileAsset, savedExperiences, sharedCandidate } from './profileApi.js'
+import ProfileLinksCard from './ProfileLinksCard.jsx'
+import {
+  QUIZ_HIGHLIGHT_META,
+  cvLibrary,
+  followedCompanies,
+  followedCompany,
+  ownCandidate,
+  profileAsset,
+  savedExperiences,
+  sharedCandidate,
+} from './profileApi.js'
 import useProfileRead from './useProfileRead.js'
 import RecommendedJobsSection from '../simulations/components/RecommendedJobsSection.jsx'
 
@@ -237,6 +264,198 @@ function ExtraSections({ sections = [], onEdit }) {
   </section>)
 }
 
+function SharedCvCard({ cvs = [], resolveHref, editable = false, onPreview }) {
+  const { t } = useI18n()
+  if (!editable && cvs.length === 0) return null
+  return (
+    <section className="profile-panel profile-panel--shared-cvs" aria-labelledby="shared-cvs-heading">
+      <div className="profile-section-head shared-cvs-head">
+        <span className="profile-section-icon shared-cvs-icon" aria-hidden="true"><FileText size={17} /></span>
+        <div className="shared-cvs-title-group">
+          <h2 id="shared-cvs-heading">{t('Shared CVs')}</h2>
+          {cvs.length > 0 && <span className="shared-cvs-count">{cvs.length}</span>}
+        </div>
+        {editable && (
+          <Link
+            to="/dashboard?tab=cv"
+            className="shared-cv-icon-btn shared-cv-manage-link"
+            aria-label={t('Manage CVs')}
+            title={t('Manage CVs')}
+          >
+            <Pencil size={15} aria-hidden="true" />
+          </Link>
+        )}
+      </div>
+      {cvs.length > 0 ? (
+        <ul className="shared-cvs-list">
+          {cvs.map(cv => {
+            const downloadHref = resolveHref(cv)
+            return (
+              <li key={cv.id} className="shared-cv-row">
+                <div className="shared-cv-info">
+                  <FileText size={16} className="shared-cv-doc-icon" aria-hidden="true" />
+                  <span className="shared-cv-title" title={cv.title}>{cv.title}</span>
+                </div>
+                <div className="shared-cv-actions">
+                  <button
+                    type="button"
+                    className="shared-cv-icon-btn"
+                    aria-label={t('Preview CV')}
+                    title={t('Preview CV')}
+                    onClick={() => onPreview(cv)}
+                  >
+                    <Eye size={16} aria-hidden="true" />
+                  </button>
+                  <a
+                    className="shared-cv-icon-btn"
+                    href={downloadHref}
+                    download
+                    aria-label={t('Download CV')}
+                    title={t('Download CV')}
+                  >
+                    <Download size={16} aria-hidden="true" />
+                  </a>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      ) : (
+        <div className="shared-cvs-empty">
+          <p className="profile-muted">{t('Upload a PDF resume in My CVs and enable visibility to feature it on your profile.')}</p>
+          <Link className="cs-button cs-button--secondary" to="/dashboard?tab=cv">
+            {t('Manage CVs')}
+          </Link>
+        </div>
+      )}
+    </section>
+  )
+}
+
+function SharedCvPreviewDialog({ cv, downloadHref, onClose }) {
+  const { t } = useI18n()
+  if (!cv || !downloadHref) return null
+  const inlineHref = `${downloadHref}${downloadHref.includes('?') ? '&' : '?'}inline=true`
+  return (
+    <Dialog
+      className="enterprise-modal--lg cv-preview-modal shared-cv-preview-dialog"
+      title={`${t('Shared CVs')} · ${cv.title}`}
+      closeLabel={t('Close')}
+      onRequestClose={onClose}
+    >
+      <div className="shared-cv-preview-shell">
+        <div className="shared-cv-preview-toolbar">
+          <span className="shared-cv-preview-name">
+            <FileText size={16} aria-hidden="true" />
+            <span>{cv.title}</span>
+          </span>
+          <div className="shared-cv-preview-links">
+            <a
+              className="cs-button cs-button--secondary"
+              href={inlineHref}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <ExternalLink size={14} aria-hidden="true" />
+              <span>{t('Open in new tab')}</span>
+            </a>
+            <a className="cs-button cs-button--primary" href={downloadHref} download>
+              <Download size={14} aria-hidden="true" />
+              <span>{t('Download PDF')}</span>
+            </a>
+          </div>
+        </div>
+        <iframe
+          className="shared-cv-preview-frame"
+          title={`${t('Shared CVs')} · ${cv.title}`}
+          src={inlineHref}
+        />
+        <p className="cs-caption" style={{ margin: 0 }}>
+          {t('If the browser does not render PDF inline, open it in a new tab or download the file.')}
+        </p>
+      </div>
+    </Dialog>
+  )
+}
+
+function ExperienceAndSkillsCard({ completedExperiences = [], practicedSkills = [] }) {
+  const { t } = useI18n()
+  if (!completedExperiences.length && !practicedSkills.length) return null
+  return (
+    <section className="profile-panel profile-panel--accent-teal profile-panel--compact-evidence">
+      <div className="profile-section-head">
+        <span className="profile-section-icon profile-section-icon--teal" aria-hidden="true">
+          <Award size={17} />
+        </span>
+        <h2>{t('Experience and practiced skills')}</h2>
+      </div>
+      {completedExperiences.length > 0 && (
+        <ul className="profile-plain-list profile-compact-exp-list">
+          {completedExperiences.map(item => <li key={item}>{item}</li>)}
+        </ul>
+      )}
+      {practicedSkills.length > 0 && (
+        <ul className="profile-tags">
+          {practicedSkills.map(item => <li key={item}>{item}</li>)}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+function CareerQuizHighlightsCard({ quizHighlights = [], completedQuizzes = [] }) {
+  const { t } = useI18n()
+  const items = Array.isArray(quizHighlights) && quizHighlights.length > 0
+    ? quizHighlights.map(item => {
+        const typeCode = String(item?.typeCode || '').toUpperCase()
+        const meta = QUIZ_HIGHLIGHT_META[typeCode] || {}
+        return {
+          typeCode,
+          title: meta.title ? t(meta.title) : typeCode,
+          headline: item.headline || (meta.headline ? t(meta.headline) : typeCode),
+          summary: item.summary || (meta.summary ? t(meta.summary) : ''),
+        }
+      })
+    : (Array.isArray(completedQuizzes) ? completedQuizzes : []).map(rawType => {
+        const typeCode = String(rawType || '').toUpperCase()
+        const meta = QUIZ_HIGHLIGHT_META[typeCode] || {}
+        return {
+          typeCode,
+          title: meta.title ? t(meta.title) : t(rawType),
+          headline: meta.headline ? t(meta.headline) : '',
+          summary: meta.summary ? t(meta.summary) : '',
+        }
+      })
+
+  if (items.length === 0) return null
+
+  return (
+    <section className="profile-panel profile-panel--accent-indigo profile-panel--compact-evidence">
+      <div className="profile-section-head">
+        <span className="profile-section-icon profile-section-icon--indigo" aria-hidden="true">
+          <Compass size={17} />
+        </span>
+        <h2>{t('Career quiz highlights')}</h2>
+      </div>
+      <ul className="profile-quiz-highlights-list">
+        {items.map((item, idx) => (
+          <li key={`${item.typeCode}-${idx}`} className="profile-quiz-highlight-card">
+            <div className="profile-quiz-highlight-head">
+              <strong>{item.title}</strong>
+              {item.headline && (
+                <span className="profile-quiz-highlight-badge">{item.headline}</span>
+              )}
+            </div>
+            {item.summary && (
+              <p className="profile-quiz-highlight-summary">{item.summary}</p>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 export default function CandidateProfilePage() {
   const outlet = useOutletContext()
   const role = outlet?.role
@@ -248,6 +467,7 @@ export default function CandidateProfilePage() {
   const data = useProfileRead(ownCandidate)
   const [editing, setEditing] = useState(false)
   const [dialog, setDialog] = useState(null)
+  const [previewCv, setPreviewCv] = useState(null)
   const [copyNotice, setCopyNotice] = useState('')
   if (data.error) return (
     <section className="feature-page section-shell cs-ui">
@@ -312,9 +532,30 @@ export default function CandidateProfilePage() {
           education={education}
           skills={details.skills}
           projects={details.projects}
+          afterProjects={<ExtraSections sections={details.extraSections} onEdit={sectionIndex => setDialog({ mode: 'section', sectionIndex })} />}
+          beforeSkills={
+            <>
+              <SharedCvCard
+                cvs={cvs.filter(c => c.visible || c.defaultCv).length ? cvs.filter(c => c.visible || c.defaultCv) : cvs}
+                resolveHref={cv => profileAsset(`${cvLibrary}/${cv.id}/download`)}
+                editable
+                onPreview={setPreviewCv}
+              />
+              <ProfileLinksCard
+                links={details.links ?? []}
+                editable
+                profile={profile}
+                onSaved={saved => data.update(saved)}
+              />
+            </>
+          }
           afterSkills={<RecommendedJobsSection enabled={role === 'STUDENT'} limit={6} variant="compact-vertical" />}
         />
-        <ExtraSections sections={details.extraSections} onEdit={sectionIndex => setDialog({ mode: 'section', sectionIndex })} />
+        <SharedCvPreviewDialog
+          cv={previewCv}
+          downloadHref={previewCv ? profileAsset(`${cvLibrary}/${previewCv.id}/download`) : ''}
+          onClose={() => setPreviewCv(null)}
+        />
       </>}
       {tab === 'cv' && <CvLibrary cvs={cvs} shared={Boolean(sharedPath)} onUpdated={data.update} />}
       {tab === 'activity' && <CoreDashboardPage embedded />}
@@ -394,54 +635,6 @@ export function SharedCandidateProfilePage() {
   if (!shared.data) return <section className="feature-page section-shell">
     <p role="status">{t('Loading profile…')}</p></section>
   const p = shared.data
-  const previewDownloadHref = previewCv ? profileAsset(`${path}/cvs/${previewCv.id}`) : ''
-  const previewInlineHref = previewDownloadHref
-    ? `${previewDownloadHref}${previewDownloadHref.includes('?') ? '&' : '?'}inline=true`
-    : ''
-  const sharedCvsCard = p.cvs.length > 0 ? (
-    <section className="profile-panel profile-panel--shared-cvs" aria-labelledby="shared-cvs-heading">
-      <div className="profile-section-head shared-cvs-head">
-        <span className="profile-section-icon shared-cvs-icon" aria-hidden="true"><FileText size={17} /></span>
-        <div className="shared-cvs-title-group">
-          <h2 id="shared-cvs-heading">{t('Shared CVs')}</h2>
-          <span className="shared-cvs-count">{p.cvs.length}</span>
-        </div>
-      </div>
-      <ul className="shared-cvs-list">
-        {p.cvs.map(cv => {
-          const downloadHref = profileAsset(`${path}/cvs/${cv.id}`)
-          return (
-            <li key={cv.id} className="shared-cv-row">
-              <div className="shared-cv-info">
-                <FileText size={16} className="shared-cv-doc-icon" aria-hidden="true" />
-                <span className="shared-cv-title" title={cv.title}>{cv.title}</span>
-              </div>
-              <div className="shared-cv-actions">
-                <button
-                  type="button"
-                  className="shared-cv-icon-btn"
-                  aria-label={t('Preview CV')}
-                  title={t('Preview CV')}
-                  onClick={() => setPreviewCv(cv)}
-                >
-                  <Eye size={16} aria-hidden="true" />
-                </button>
-                <a
-                  className="shared-cv-icon-btn"
-                  href={downloadHref}
-                  download
-                  aria-label={t('Download CV')}
-                  title={t('Download CV')}
-                >
-                  <Download size={16} aria-hidden="true" />
-                </a>
-              </div>
-            </li>
-          )
-        })}
-      </ul>
-    </section>
-  ) : null
 
   return <div className="cs-ui feature-page section-shell profile-page candidate-profile-page">
     <ProfileHero label={t('Candidate profile')} name={p.displayName} headline={p.headline}
@@ -471,55 +664,39 @@ export function SharedCandidateProfilePage() {
     {profileNotice && <p className="profile-status-toast" role="status">{t(profileNotice)}</p>}
     {contact && <CandidateProfileDialog mode="contact" profile={p} sharedPath={'/profiles/' + encodeURIComponent(key)}
       onClose={() => setContact(false)} />}
-    <CandidateSummary about={p.about} education={p} skills={p.skills} projects={p.projects} beforeSkills={sharedCvsCard} />
-    <ExtraSections sections={p.extraSections} />
-    {(p.completedExperiences.length > 0 || p.practicedSkills.length > 0) && <section className="profile-panel">
-      <h2>{t('Experience and practiced skills')}</h2>
-      <ul className="profile-plain-list">{p.completedExperiences.map(item => <li key={item}>{item}</li>)}</ul>
-      <ul className="profile-tags">{p.practicedSkills.map(item => <li key={item}>{item}</li>)}</ul>
-    </section>}
-    {p.completedQuizzes.length > 0 && <section className="profile-panel"><h2>{t('Completed quiz types')}</h2>
-      <ul className="profile-tags">{p.completedQuizzes.map(type => <li key={type}>{t(type)}</li>)}</ul>
-    </section>}
-    {previewCv && (
-      <Dialog
-        className="enterprise-modal--lg cv-preview-modal shared-cv-preview-dialog"
-        title={`${t('Shared CVs')} · ${previewCv.title}`}
-        closeLabel={t('Close')}
-        onRequestClose={() => setPreviewCv(null)}
-      >
-        <div className="shared-cv-preview-shell">
-          <div className="shared-cv-preview-toolbar">
-            <span className="shared-cv-preview-name">
-              <FileText size={16} aria-hidden="true" />
-              <span>{previewCv.title}</span>
-            </span>
-            <div className="shared-cv-preview-links">
-              <a
-                className="cs-button cs-button--secondary"
-                href={previewInlineHref}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <ExternalLink size={14} aria-hidden="true" />
-                <span>{t('Open in new tab')}</span>
-              </a>
-              <a className="cs-button cs-button--primary" href={previewDownloadHref} download>
-                <Download size={14} aria-hidden="true" />
-                <span>{t('Download PDF')}</span>
-              </a>
-            </div>
-          </div>
-          <iframe
-            className="shared-cv-preview-frame"
-            title={`${t('Shared CVs')} · ${previewCv.title}`}
-            src={previewInlineHref}
+    <CandidateSummary
+      about={p.about}
+      education={p}
+      skills={p.skills}
+      projects={p.projects}
+      afterProjects={p.extraSections?.length > 0 ? <ExtraSections sections={p.extraSections} /> : null}
+      beforeSkills={
+        <>
+          <SharedCvCard
+            cvs={p.cvs}
+            resolveHref={cv => profileAsset(`${path}/cvs/${cv.id}`)}
+            onPreview={setPreviewCv}
           />
-          <p className="cs-caption" style={{ margin: 0 }}>
-            {t('If the browser does not render PDF inline, open it in a new tab or download the file.')}
-          </p>
-        </div>
-      </Dialog>
-    )}
+          <ProfileLinksCard links={p.links ?? []} />
+        </>
+      }
+      afterSkills={
+        <>
+          <ExperienceAndSkillsCard
+            completedExperiences={p.completedExperiences}
+            practicedSkills={p.practicedSkills}
+          />
+          <CareerQuizHighlightsCard
+            quizHighlights={p.quizHighlights}
+            completedQuizzes={p.completedQuizzes}
+          />
+        </>
+      }
+    />
+    <SharedCvPreviewDialog
+      cv={previewCv}
+      downloadHref={previewCv ? profileAsset(`${path}/cvs/${previewCv.id}`) : ''}
+      onClose={() => setPreviewCv(null)}
+    />
   </div>
 }

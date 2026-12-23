@@ -166,6 +166,93 @@ it('shows Copy link and Enterprise Bookmark synced with savedTalentStore when vi
   expect(stored[0]).toMatchObject({ publicKey: 'pub-ent-1', displayName: 'Long Filename Candidate' })
 })
 
+it('unifies Candidate Overview right column with Shared CVs & editable Links (blocking javascript: URLs) and renders Public quiz conclusions inside grid', async () => {
+  apiRequest.mockImplementation(async (path, options) => {
+    if (path === '/v2/me/candidate-profile' && options?.method === 'PUT') {
+      const body = JSON.parse(options.body)
+      expect(body.links).toEqual([
+        { label: 'GitHub', url: 'https://github.com/giahan', platform: 'github' },
+      ])
+      return {
+        ...profile,
+        details: { ...profile.details, links: body.links },
+      }
+    }
+    if (path === '/v2/me/candidate-profile') {
+      return {
+        ...profile,
+        details: { ...profile.details, links: [] },
+      }
+    }
+    if (path === '/v2/public/candidate-profiles/pub-quiz-1') {
+      return {
+        displayName: 'Gia Han',
+        headline: 'Backend & AI Intern',
+        location: 'HCM',
+        about: 'Builds REST services.',
+        skills: ['Java', 'Spring Boot'],
+        projects: [{ title: 'JobVibe API', description: 'Spring Boot service' }],
+        extraSections: [{ title: 'Languages', content: 'English IELTS 7.0' }],
+        avatar: false,
+        cover: false,
+        completedExperiences: ['Backend Cloud Intern'],
+        practicedSkills: ['Spring Boot'],
+        completedQuizzes: ['RIASEC'],
+        quizHighlights: [
+          {
+            typeCode: 'RIASEC',
+            headline: 'I · R · A',
+            summary: 'Analytical builder suited for Backend Architecture and AI tooling.',
+          },
+        ],
+        links: [
+          { label: 'GitHub', url: 'https://github.com/giahan', platform: 'github' },
+          { label: 'Unsafe', url: 'javascript:alert(1)', platform: 'other' },
+        ],
+        cvs: [{ id: '88', title: 'Han_CV.pdf' }],
+      }
+    }
+    throw new Error('Unexpected request: ' + path)
+  })
+
+  // 1) Owner Overview (/dashboard): Shared CVs + Manage links editor
+  const firstRender = view('/dashboard', 'en', 'STUDENT')
+  expect(await screen.findByRole('heading', { name: 'Shared CVs' })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Links' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Manage links' }))
+  const linkDialog = await screen.findByRole('dialog', { name: 'Manage links' })
+  const urlInput = within(linkDialog).getByLabelText('URL (https://)')
+  fireEvent.change(urlInput, { target: { value: 'javascript:alert(1)' } })
+  fireEvent.click(within(linkDialog).getByRole('button', { name: 'Save links' }))
+  expect(await within(linkDialog).findByText('Enter a valid http:// or https:// link.')).toBeTruthy()
+
+  fireEvent.change(urlInput, { target: { value: 'https://github.com/giahan' } })
+  fireEvent.click(within(linkDialog).getByRole('button', { name: 'Save links' }))
+  expect(await screen.findByRole('link', { name: /GitHub/ })).toBeTruthy()
+  firstRender.unmount()
+
+  // 2) Public Profile (/profiles/pub-quiz-1): ALL right-column sections live INSIDE .profile-summary-grid!
+  const { container } = view('/profiles/pub-quiz-1')
+  const linksHeading = await screen.findByRole('heading', { name: 'Links' })
+  const grid = container.querySelector('.profile-summary-grid')
+  const sharedHeading = within(grid).getByRole('heading', { name: 'Shared CVs' })
+  const skillsHeading = within(grid).getByRole('heading', { name: 'Self-reported skills' })
+  const expHeading = within(grid).getByRole('heading', { name: 'Experience and practiced skills' })
+  const quizHeading = within(grid).getByRole('heading', { name: 'Career quiz highlights' })
+
+  expect(sharedHeading.compareDocumentPosition(linksHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(linksHeading.compareDocumentPosition(skillsHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(skillsHeading.compareDocumentPosition(expHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(expHeading.compareDocumentPosition(quizHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+  expect(within(grid).getByText('I · R · A')).toBeTruthy()
+  expect(within(grid).getByText('Analytical builder suited for Backend Architecture and AI tooling.')).toBeTruthy()
+  const safeGitHubLink = within(grid).getByRole('link', { name: /GitHub/ })
+  expect(safeGitHubLink.getAttribute('href')).toBe('https://github.com/giahan')
+  expect(safeGitHubLink.getAttribute('rel')).toContain('noopener')
+  expect(within(grid).queryByText('Unsafe')).toBeNull()
+})
+
 it('opens independent timelines for multiple owned applications and refreshes recorded milestones', async () => {
   const sharedAt = '2026-11-27T08:00:00Z'
   const first = { reference: '41', title: 'API review', company: 'Fixture Employer',
