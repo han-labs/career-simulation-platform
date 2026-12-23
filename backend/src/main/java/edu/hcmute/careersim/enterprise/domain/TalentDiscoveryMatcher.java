@@ -1,6 +1,7 @@
 package edu.hcmute.careersim.enterprise.domain;
 
 import edu.hcmute.careersim.enterprise.dto.EnterpriseTalentDiscoveryContracts.MatchSummary;
+import edu.hcmute.careersim.enterprise.dto.EnterpriseTalentDiscoveryContracts.ScoreBreakdown;
 import edu.hcmute.careersim.enterprise.dto.EnterpriseTalentDiscoveryContracts.SelectedJob;
 import edu.hcmute.careersim.enterprise.dto.EnterpriseTalentDiscoveryContracts.SharedCvRef;
 import java.text.Normalizer;
@@ -26,51 +27,133 @@ public final class TalentDiscoveryMatcher {
                     "TypeScript",
                     "JavaScript",
                     "React",
+                    "Next.js",
+                    "Vue",
                     "Node.js",
+                    ".NET",
+                    "C#",
                     "Docker",
                     "Kubernetes",
                     "REST API",
+                    "GraphQL",
+                    "MongoDB",
+                    "Redis",
                     "Git",
                     "CI/CD",
+                    "DevOps",
                     "Playwright",
                     "QA Automation",
                     "LLM",
                     "RAG",
                     "Machine Learning",
+                    "NLP",
                     "AWS",
+                    "GCP",
+                    "Azure",
+                    "Flutter",
+                    "Android",
+                    "Kotlin",
+                    "Swift",
+                    "iOS",
                     "Linux",
                     "Figma",
                     "Cybersecurity",
                     "System Design");
 
-    private static final Map<String, List<String>> SKILL_SYNONYMS =
-            Map.ofEntries(
-                    Map.entry("react", List.of("reactjs", "react.js", "react 18", "react 19")),
-                    Map.entry("reactjs", List.of("react", "react.js")),
-                    Map.entry("node.js", List.of("nodejs", "node js", "express", "nestjs")),
-                    Map.entry("nodejs", List.of("node.js", "node js")),
-                    Map.entry("typescript", List.of("ts")),
-                    Map.entry("javascript", List.of("js", "es6")),
-                    Map.entry("postgresql", List.of("postgres", "pg", "pgsql", "sql")),
-                    Map.entry("sql", List.of("postgresql", "mysql", "tsql", "database")),
-                    Map.entry("spring boot", List.of("spring", "java spring")),
-                    Map.entry("java", List.of("jvm", "jdk", "spring boot")),
-                    Map.entry("python", List.of("py", "fastapi", "django", "flask")),
-                    Map.entry("fastapi", List.of("python")),
-                    Map.entry("llm", List.of("large language model", "genai", "prompt", "ai")),
-                    Map.entry(
-                            "llm & prompting",
-                            List.of("llm", "prompt", "genai", "large language model")),
-                    Map.entry("rag", List.of("retrieval", "vector", "embedding", "pgvector")),
-                    Map.entry("rag & vector db", List.of("rag", "vector", "pgvector")),
-                    Map.entry("docker", List.of("container", "dockerfile")),
-                    Map.entry("kubernetes", List.of("k8s", "helm")),
-                    Map.entry(
-                            "ci/cd", List.of("github actions", "jenkins", "gitlab ci", "pipeline")),
-                    Map.entry("rest api", List.of("restful", "openapi", "http api", "api")),
-                    Map.entry("qa automation", List.of("qa", "test automation", "e2e", "testing")),
-                    Map.entry("playwright", List.of("selenium", "cypress", "e2e", "qa automation")),
-                    Map.entry("cybersecurity", List.of("soc", "siem", "security", "owasp")));
+    private static final Map<String, List<String>> SKILL_SYNONYMS = buildSynonyms();
+
+    private static Map<String, List<String>> buildSynonyms() {
+        Map<String, Set<String>> graph = new LinkedHashMap<>();
+
+        // Bidirectional synonym groups for true IT domain aliases/abbreviations.
+        List<List<String>> bidirectionalGroups =
+                List.of(
+                        List.of("be", "backend", "back-end", "back end"),
+                        List.of("fe", "frontend", "front-end", "front end"),
+                        List.of("fullstack", "full-stack", "full stack"),
+                        List.of("react", "reactjs", "react.js", "react 18", "react 19"),
+                        List.of("nextjs", "next.js", "next js"),
+                        List.of("vue", "vuejs", "vue.js", "nuxt"),
+                        List.of("node.js", "nodejs", "node js", "express", "nestjs"),
+                        List.of("typescript", "ts"),
+                        List.of("javascript", "js", "es6"),
+                        List.of("postgresql", "postgres", "pg", "pgsql"),
+                        List.of("mongodb", "mongo"),
+                        List.of("redis", "in-memory cache"),
+                        List.of("graphql", "gql"),
+                        List.of("dotnet", ".net", "c#", "asp.net"),
+                        List.of("spring boot", "spring", "java spring"),
+                        List.of("java", "jvm", "jdk"),
+                        List.of("python", "py"),
+                        List.of("ml", "machine learning"),
+                        List.of("nlp", "natural language processing"),
+                        List.of("llm", "large language model", "genai", "prompt", "ai"),
+                        List.of(
+                                "llm & prompting",
+                                "llm",
+                                "prompt",
+                                "genai",
+                                "large language model"),
+                        List.of("rag", "retrieval", "vector", "embedding", "pgvector"),
+                        List.of("rag & vector db", "rag", "vector", "pgvector"),
+                        List.of("docker", "container", "dockerfile"),
+                        List.of("kubernetes", "k8s", "helm"),
+                        List.of(
+                                "ci/cd",
+                                "github actions",
+                                "jenkins",
+                                "gitlab ci",
+                                "pipeline",
+                                "devops"),
+                        List.of("rest api", "restful", "openapi", "http api", "api"),
+                        List.of("qa automation", "qa", "test automation", "e2e", "testing"),
+                        List.of("playwright", "selenium", "cypress", "e2e", "qa automation"),
+                        List.of("aws", "amazon web services"),
+                        List.of("gcp", "google cloud"),
+                        List.of("azure", "microsoft azure"),
+                        List.of("flutter", "dart"),
+                        List.of("android", "kotlin"),
+                        List.of("swift", "ios"),
+                        List.of("cybersecurity", "soc", "siem", "security", "owasp"),
+                        List.of("figma", "ui/ux", "ui design", "ux design"));
+
+        for (List<String> group : bidirectionalGroups) {
+            for (String term : group) {
+                String key = term.toLowerCase(Locale.ROOT);
+                Set<String> related = graph.computeIfAbsent(key, ignored -> new LinkedHashSet<>());
+                for (String peer : group) {
+                    String peerKey = peer.toLowerCase(Locale.ROOT);
+                    if (!peerKey.equals(key)) {
+                        related.add(peerKey);
+                    }
+                }
+            }
+        }
+
+        // Unidirectional broader-term links (preserved from Round 1 for stack hierarchy matching).
+        addOneWay(graph, "sql", List.of("postgresql", "postgres", "mysql", "tsql", "database"));
+        addOneWay(graph, "postgresql", List.of("sql"));
+        addOneWay(graph, "java", List.of("spring boot"));
+        addOneWay(graph, "python", List.of("fastapi", "django", "flask"));
+        addOneWay(graph, "fastapi", List.of("python"));
+
+        Map<String, List<String>> frozen = new LinkedHashMap<>();
+        graph.forEach((k, v) -> frozen.put(k, List.copyOf(v)));
+        return Map.copyOf(frozen);
+    }
+
+    private static void addOneWay(
+            Map<String, Set<String>> graph, String source, List<String> targets) {
+        Set<String> set =
+                graph.computeIfAbsent(
+                        source.toLowerCase(Locale.ROOT), ignored -> new LinkedHashSet<>());
+        for (String target : targets) {
+            String peer = target.toLowerCase(Locale.ROOT);
+            if (!peer.equals(source)) {
+                set.add(peer);
+            }
+        }
+    }
 
     private TalentDiscoveryMatcher() {}
 
@@ -141,11 +224,24 @@ public final class TalentDiscoveryMatcher {
             haystack.append(' ').append(foldText(project));
         }
         String full = haystack.toString();
-        if (full.contains(needle)) {
+        if (matchesQueryTermOrSynonym(full, needle)) {
             return true;
         }
         String[] tokens = needle.split("\\s+");
-        return tokens.length > 1 && Arrays.stream(tokens).allMatch(full::contains);
+        return tokens.length > 1
+                && Arrays.stream(tokens).allMatch(token -> matchesQueryTermOrSynonym(full, token));
+    }
+
+    private static boolean matchesQueryTermOrSynonym(String haystack, String term) {
+        if (containsWholeTerm(haystack, term)) {
+            return true;
+        }
+        for (String synonym : SKILL_SYNONYMS.getOrDefault(term, List.of())) {
+            if (containsWholeTerm(haystack, synonym)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static boolean matchesSkill(
@@ -243,7 +339,12 @@ public final class TalentDiscoveryMatcher {
                                 + String.join(" ", safeList(projectTexts)));
         long roleOverlap = jobTokens.stream().filter(candidateContextTokens::contains).count();
 
-        double rawScore = 0.0;
+        int skillScore;
+        int skillMax;
+        int contextScore;
+        int contextMax;
+        int readinessScore;
+        int readinessMax;
         if (!required.isEmpty()) {
             double skillRatio = (double) matched.size() / required.size();
             double skillPoints = skillRatio * 60.0 + Math.min(5.0, verifiedMatches * 2.5);
@@ -256,7 +357,12 @@ public final class TalentDiscoveryMatcher {
             double readinessPoints =
                     (!safeList(sharedCvs).isEmpty() ? 8.0 : 0.0)
                             + ((completedExperienceCount > 0 || !practiced.isEmpty()) ? 7.0 : 0.0);
-            rawScore = skillPoints + contextPoints + readinessPoints;
+            skillMax = 65;
+            contextMax = 20;
+            readinessMax = 15;
+            skillScore = Math.max(0, Math.min(skillMax, (int) Math.round(skillPoints)));
+            contextScore = Math.max(0, Math.min(contextMax, (int) Math.round(contextPoints)));
+            readinessScore = Math.max(0, Math.min(readinessMax, (int) Math.round(readinessPoints)));
         } else {
             double contextPoints =
                     jobTokens.isEmpty()
@@ -267,10 +373,23 @@ public final class TalentDiscoveryMatcher {
             double readinessPoints =
                     (!safeList(sharedCvs).isEmpty() ? 25.0 : 0.0)
                             + Math.min(20.0, practiced.size() * 5.0 + selfReported.size() * 2.0);
-            rawScore = contextPoints + readinessPoints;
+            skillMax = 0;
+            contextMax = 55;
+            readinessMax = 45;
+            skillScore = 0;
+            contextScore = Math.max(0, Math.min(contextMax, (int) Math.round(contextPoints)));
+            readinessScore = Math.max(0, Math.min(readinessMax, (int) Math.round(readinessPoints)));
         }
 
-        int matchPercent = Math.max(0, Math.min(100, (int) Math.round(rawScore)));
+        int matchPercent = Math.max(0, Math.min(100, skillScore + contextScore + readinessScore));
+        ScoreBreakdown breakdown =
+                new ScoreBreakdown(
+                        skillScore,
+                        skillMax,
+                        contextScore,
+                        contextMax,
+                        readinessScore,
+                        readinessMax);
         String fitTier =
                 matchPercent >= 75
                         ? "STRONG_MATCH"
@@ -317,7 +436,8 @@ public final class TalentDiscoveryMatcher {
                 fitTier,
                 matched.stream().limit(10).toList(),
                 missing.stream().limit(10).toList(),
-                reasons.stream().limit(4).toList());
+                reasons.stream().limit(4).toList(),
+                breakdown);
     }
 
     public static String foldText(String raw) {

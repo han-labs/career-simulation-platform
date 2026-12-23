@@ -27,6 +27,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.*;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
@@ -143,7 +144,17 @@ class Wave8PackBTalentDiscoveryIntegrationTest {
                         "Java Backend Intern",
                         "AVAILABLE",
                         "PUBLISHED",
-                        "[\"Java\",\"Spring Boot\",\"PostgreSQL\"]");
+                        "[\"Java\",\"Spring Boot\",\"PostgreSQL\"]",
+                        Instant.now().plusSeconds(7 * 86_400L));
+        long expiredScenarioA =
+                createScenario(
+                        entIdA,
+                        "packb-expired-role",
+                        "Expired Java Role",
+                        "AVAILABLE",
+                        "PUBLISHED",
+                        "[\"Java\"]",
+                        Instant.now().minusSeconds(2 * 86_400L));
         long archivedScenarioA =
                 createScenario(
                         entIdA,
@@ -151,7 +162,8 @@ class Wave8PackBTalentDiscoveryIntegrationTest {
                         "Archived Role",
                         "ARCHIVED",
                         "PUBLISHED",
-                        "[\"Java\"]");
+                        "[\"Java\"]",
+                        null);
         long foreignScenarioB =
                 createScenario(
                         entIdB,
@@ -159,7 +171,8 @@ class Wave8PackBTalentDiscoveryIntegrationTest {
                         "Foreign Java Role",
                         "AVAILABLE",
                         "PUBLISHED",
-                        "[\"Java\"]");
+                        "[\"Java\"]",
+                        Instant.now().plusSeconds(7 * 86_400L));
 
         HttpClient guest = client();
         HttpClient privStudentHttp = login("private-packb@jobvibe.test", pass);
@@ -312,8 +325,36 @@ class Wave8PackBTalentDiscoveryIntegrationTest {
 
         JsonNode freeData = json.readTree(freeBody).path("data");
         assertThat(freeData.path("mode").asText()).isEqualTo("FREE_BROWSE");
+        assertThat(freeData.path("openJobs").size()).isEqualTo(2);
+        JsonNode openJobEntry = null;
+        for (JsonNode jobNode : freeData.path("openJobs")) {
+            if (Long.toString(openScenarioA).equals(jobNode.path("scenarioId").asText())) {
+                openJobEntry = jobNode;
+            }
+        }
+        assertThat(openJobEntry).isNotNull();
+        assertThat(openJobEntry.path("requiredSkillCount").asInt()).isEqualTo(3);
+        assertThat(openJobEntry.path("applicationDeadline").asText()).isNotBlank();
+        assertThat(freeData.path("openJobs").toString())
+                .doesNotContain("Expired Java Role", "Archived Role", "Foreign Java Role");
         assertThat(freeData.path("items").toString())
                 .contains(publicKey1.toString(), maskedKey.toString());
+
+        // Synonym-aware free search: "postgres" matches PostgreSQL on publicStudent; "java" omits
+        // React-only maskedStudent
+        var postgresSearch =
+                send(hrAHttp, "GET", "/v2/enterprise/talent-discovery?q=postgres", null);
+        assertThat(postgresSearch.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(postgresSearch.body()).path("data").path("items").size())
+                .isEqualTo(1);
+        assertThat(
+                        json.readTree(postgresSearch.body())
+                                .path("data")
+                                .path("items")
+                                .get(0)
+                                .path("publicKey")
+                                .asText())
+                .isEqualTo(publicKey1.toString());
 
         JsonNode starCard = findCard(freeData.path("items"), publicKey1.toString());
         assertThat(starCard.path("practicedSkills").toString()).contains("Spring Boot");
@@ -340,9 +381,45 @@ class Wave8PackBTalentDiscoveryIntegrationTest {
         assertThat(matchData.path("mode").asText()).isEqualTo("JD_MATCH");
         assertThat(matchData.path("items").get(0).path("publicKey").asText())
                 .isEqualTo(publicKey1.toString());
-        assertThat(matchData.path("items").get(0).path("match").path("matchPercent").asInt())
+        JsonNode topMatch = matchData.path("items").get(0).path("match");
+        assertThat(topMatch.path("matchPercent").asInt())
                 .isGreaterThan(
                         matchData.path("items").get(1).path("match").path("matchPercent").asInt());
+        JsonNode breakdown = topMatch.path("breakdown");
+        assertThat(
+                        breakdown.path("skillScore").asInt()
+                                + breakdown.path("contextScore").asInt()
+                                + breakdown.path("readinessScore").asInt())
+                .isEqualTo(topMatch.path("matchPercent").asInt());
+        assertThat(breakdown.path("skillMax").asInt()).isEqualTo(65);
+
+        // Closed or expired scenario -> 409 CONFLICT on JD Match AND Invite
+        assertThat(
+                        send(
+                                        hrAHttp,
+                                        "GET",
+                                        "/v2/enterprise/talent-discovery?scenarioId="
+                                                + archivedScenarioA,
+                                        null)
+                                .statusCode())
+                .isEqualTo(409);
+        assertThat(
+                        send(
+                                        hrAHttp,
+                                        "GET",
+                                        "/v2/enterprise/talent-discovery?scenarioId="
+                                                + expiredScenarioA,
+                                        null)
+                                .statusCode())
+                .isEqualTo(409);
+        assertThat(
+                        send(
+                                        hrAHttp,
+                                        "POST",
+                                        "/v2/enterprise/talent-discovery/" + publicKey1 + "/invite",
+                                        Map.of("scenarioId", Long.toString(expiredScenarioA)))
+                                .statusCode())
+                .isEqualTo(409);
 
         // Enterprise B cannot match against Enterprise A's scenario (403)
         assertThat(
@@ -355,8 +432,11 @@ class Wave8PackBTalentDiscoveryIntegrationTest {
                                 .statusCode())
                 .isEqualTo(403);
 
-        // 4) Invite flow + student in-app notification + inbox + duplicate 409 + archived 409 +
-        // private 404
+        // 4) Invite flow with 900-char HR template + student in-app notification + inbox +
+        // duplicate 409 + archived 409 + private 404
+        String richTemplateMessage =
+                "Dear Public Talent Star, we are excited to invite you to interview for Java Backend Intern at PackB Tech Corp. "
+                        + "A".repeat(780);
         var inviteResp =
                 send(
                         hrAHttp,
@@ -366,7 +446,7 @@ class Wave8PackBTalentDiscoveryIntegrationTest {
                                 "scenarioId",
                                 Long.toString(openScenarioA),
                                 "message",
-                                "Join our backend team interview!"));
+                                richTemplateMessage));
         assertThat(inviteResp.statusCode()).as(inviteResp.body()).isEqualTo(200);
         assertThat(json.readTree(inviteResp.body()).path("data").path("invited").asBoolean())
                 .isTrue();
@@ -528,7 +608,8 @@ class Wave8PackBTalentDiscoveryIntegrationTest {
             String title,
             String availability,
             String versionStatus,
-            String skillsJson) {
+            String skillsJson,
+            Instant applicationDeadline) {
         long scenarioId =
                 jdbc.queryForObject(
                         "INSERT INTO public.scenario(enterprise_id,slug,availability_status) VALUES (?,?,'ARCHIVED') RETURNING id",
@@ -541,15 +622,18 @@ class Wave8PackBTalentDiscoveryIntegrationTest {
                         INSERT INTO public.scenario_version(
                             scenario_id,version_number,status,title,target_role,career_track,
                             summary,introduction,learning_objectives,difficulty,estimated_minutes,
-                            provenance,experience_mode,skills_json
-                        ) VALUES (?,1,'DRAFT',?,?,'BACKEND','Summary','Intro','Objectives','INTERMEDIATE',45,'{}','RECRUITMENT',?::jsonb)
+                            provenance,experience_mode,skills_json,application_deadline
+                        ) VALUES (?,1,'DRAFT',?,?,'BACKEND','Summary','Intro','Objectives','INTERMEDIATE',45,'{}','RECRUITMENT',?::jsonb,?)
                         RETURNING id
                         """,
                         Long.class,
                         scenarioId,
                         title,
                         title,
-                        skillsJson);
+                        skillsJson,
+                        applicationDeadline == null
+                                ? null
+                                : java.sql.Timestamp.from(applicationDeadline));
         jdbc.update(
                 "INSERT INTO public.scenario_learning_policy(scenario_version_id,policy_version,progression_mode,scoring_schema_version) VALUES (?,'ordered-review/1','ORDERED_SELF_REVIEW','1')",
                 versionId);

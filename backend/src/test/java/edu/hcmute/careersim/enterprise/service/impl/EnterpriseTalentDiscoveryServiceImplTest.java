@@ -271,6 +271,15 @@ class EnterpriseTalentDiscoveryServiceImplTest {
                 .containsExactly("Java", "Spring Boot", "PostgreSQL");
         assertThat(top.match().missingSkills()).containsExactly("Docker");
         assertThat(top.match().reasons()).isNotEmpty();
+        assertThat(top.match().breakdown()).isNotNull();
+        assertThat(top.match().breakdown().skillMax()).isEqualTo(65);
+        assertThat(top.match().breakdown().contextMax()).isEqualTo(20);
+        assertThat(top.match().breakdown().readinessMax()).isEqualTo(15);
+        assertThat(
+                        top.match().breakdown().skillScore()
+                                + top.match().breakdown().contextScore()
+                                + top.match().breakdown().readinessScore())
+                .isEqualTo(top.match().matchPercent());
 
         // Foreign enterprise scenario MUST be rejected with 403 FORBIDDEN
         when(dao.findOwnedScenario(99L))
@@ -484,5 +493,260 @@ class EnterpriseTalentDiscoveryServiceImplTest {
                         .findFirst()
                         .orElseThrow();
         assertThat(javaCard.match().matchedSkills()).containsExactly("Java", "RAG", "API");
+
+        // Synonym-aware free search (q): postgres -> PostgreSQL, k8s -> Kubernetes, reactjs ->
+        // React, genai -> LLM, be -> Backend, while "java" STILL ignores "JavaScript"
+        UUID k8sKey = UUID.fromString("77777777-7777-7777-7777-777777777777");
+        OptInCandidateRow cloudAiCandidate =
+                new OptInCandidateRow(
+                        203L,
+                        k8sKey,
+                        "Cloud AI Specialist",
+                        "Platform Engineer",
+                        "Operates production clusters",
+                        "HCMUT",
+                        "Bachelor",
+                        "IT",
+                        2026,
+                        "Ho Chi Minh City",
+                        false,
+                        List.of("Kubernetes", "PostgreSQL", "LLM", "React"),
+                        List.of(),
+                        0,
+                        false,
+                        false,
+                        Instant.now(),
+                        List.of());
+        when(dao.findOptInCandidates())
+                .thenReturn(List.of(frontendStorageCandidate, javaRagCandidate, cloudAiCandidate));
+
+        assertThat(
+                        service.discover(
+                                        ACTOR_ID,
+                                        "postgres",
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        "relevance",
+                                        0,
+                                        12)
+                                .items())
+                .extracting(CandidateCard::publicKey)
+                .containsExactly(k8sKey.toString());
+        assertThat(
+                        service.discover(
+                                        ACTOR_ID,
+                                        "k8s",
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        "relevance",
+                                        0,
+                                        12)
+                                .items())
+                .extracting(CandidateCard::publicKey)
+                .containsExactly(k8sKey.toString());
+        assertThat(
+                        service.discover(
+                                        ACTOR_ID,
+                                        "reactjs",
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        "relevance",
+                                        0,
+                                        12)
+                                .items())
+                .extracting(CandidateCard::publicKey)
+                .containsExactly(
+                        k8sKey.toString(), frontendStorageCandidate.publicKey().toString());
+        assertThat(
+                        service.discover(
+                                        ACTOR_ID,
+                                        "genai",
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        "relevance",
+                                        0,
+                                        12)
+                                .items())
+                .extracting(CandidateCard::publicKey)
+                .containsExactly(k8sKey.toString(), javaKey.toString());
+        assertThat(
+                        service.discover(
+                                        ACTOR_ID,
+                                        "be",
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        "relevance",
+                                        0,
+                                        12)
+                                .items())
+                .extracting(CandidateCard::publicKey)
+                .containsExactly(javaKey.toString());
+        assertThat(
+                        service.discover(
+                                        ACTOR_ID,
+                                        "java",
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        "relevance",
+                                        0,
+                                        12)
+                                .items())
+                .extracting(CandidateCard::publicKey)
+                .containsExactly(javaKey.toString());
+    }
+
+    @Test
+    void openJobsExcludeAndRejectClosedOrExpiredPostsAndAllow1500CharTemplateInvites() {
+        UUID publicKey = UUID.fromString("88888888-8888-8888-8888-888888888888");
+        var openJobOption =
+                new OpenJobOption(
+                        "55",
+                        "Backend Intern",
+                        "Backend Developer",
+                        "BACKEND",
+                        Instant.now().plusSeconds(86_400),
+                        4);
+        when(dao.findOpenPublishedScenarios(ENTERPRISE_ID)).thenReturn(List.of(openJobOption));
+        when(dao.findOptInCandidates()).thenReturn(List.of());
+
+        DiscoveryResponse free =
+                service.discover(ACTOR_ID, null, null, null, null, null, null, "relevance", 0, 12);
+        assertThat(free.openJobs()).containsExactly(openJobOption);
+
+        // Expired scenario MUST be rejected with 409 CONFLICT in BOTH JD Match & Invite
+        ScenarioSummaryRow expiredJob =
+                new ScenarioSummaryRow(
+                        70L,
+                        ENTERPRISE_ID,
+                        "AVAILABLE",
+                        "PUBLISHED",
+                        "expired-role",
+                        "Expired Role",
+                        "Backend",
+                        "BACKEND",
+                        "",
+                        List.of("Java"),
+                        List.of(),
+                        Instant.now().minusSeconds(60));
+        when(dao.findOwnedScenario(70L)).thenReturn(Optional.of(expiredJob));
+        assertThatThrownBy(
+                        () ->
+                                service.discover(
+                                        ACTOR_ID,
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        "70",
+                                        "match_desc",
+                                        0,
+                                        12))
+                .isInstanceOfSatisfying(
+                        ApiException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.CONFLICT));
+        assertThatThrownBy(() -> service.invite(ACTOR_ID, publicKey, new InviteRequest("70", "")))
+                .isInstanceOfSatisfying(
+                        ApiException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.CONFLICT));
+
+        // Archived scenario MUST also be rejected with 409 CONFLICT in JD Match
+        ScenarioSummaryRow archivedJob =
+                new ScenarioSummaryRow(
+                        71L,
+                        ENTERPRISE_ID,
+                        "ARCHIVED",
+                        "PUBLISHED",
+                        "archived-role",
+                        "Archived Role",
+                        "Backend",
+                        "BACKEND",
+                        "",
+                        List.of("Java"),
+                        List.of(),
+                        null);
+        when(dao.findOwnedScenario(71L)).thenReturn(Optional.of(archivedJob));
+        assertThatThrownBy(
+                        () ->
+                                service.discover(
+                                        ACTOR_ID,
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        "71",
+                                        "match_desc",
+                                        0,
+                                        12))
+                .isInstanceOfSatisfying(
+                        ApiException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.CONFLICT));
+
+        // Template invite messages up to 1500 chars succeed; >1500 fails DOMAIN_VALIDATION
+        ScenarioSummaryRow validOpen =
+                new ScenarioSummaryRow(
+                        55L,
+                        ENTERPRISE_ID,
+                        "AVAILABLE",
+                        "PUBLISHED",
+                        "backend-intern",
+                        "Backend Intern",
+                        "Backend Developer",
+                        "BACKEND",
+                        "",
+                        List.of(),
+                        List.of(),
+                        Instant.now().plusSeconds(3600));
+        when(dao.findOwnedScenario(55L)).thenReturn(Optional.of(validOpen));
+        when(dao.findOptInCandidateByKey(publicKey))
+                .thenReturn(Optional.of(new OptInTarget(301L, "Template Candidate")));
+        when(dao.hasRecentInvite(301L, ENTERPRISE_ID, "Backend Intern")).thenReturn(false);
+        String templateMessage = "T".repeat(1200);
+        Instant sent = Instant.parse("2026-12-23T12:00:00Z");
+        when(dao.insertInviteNotification(
+                        eq(301L),
+                        eq(ENTERPRISE_ID),
+                        eq("JobVibe Demo Company"),
+                        eq("Backend Intern"),
+                        anyString(),
+                        eq(templateMessage)))
+                .thenReturn(sent);
+
+        assertThat(
+                        service.invite(
+                                        ACTOR_ID,
+                                        publicKey,
+                                        new InviteRequest("55", templateMessage))
+                                .invited())
+                .isTrue();
+
+        assertThatThrownBy(
+                        () ->
+                                service.invite(
+                                        ACTOR_ID,
+                                        publicKey,
+                                        new InviteRequest("55", "T".repeat(1501))))
+                .isInstanceOfSatisfying(
+                        ApiException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.DOMAIN_VALIDATION));
     }
 }

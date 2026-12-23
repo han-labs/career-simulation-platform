@@ -16,14 +16,40 @@ public final class EnterpriseTalentDiscoveryContracts {
             String careerTrack,
             List<String> requiredSkills) {}
 
+    public record OpenJobOption(
+            String scenarioId,
+            String title,
+            String targetRole,
+            String careerTrack,
+            Instant applicationDeadline,
+            int requiredSkillCount) {}
+
     public record SharedCvRef(String id, String title) {}
+
+    public record ScoreBreakdown(
+            int skillScore,
+            int skillMax,
+            int contextScore,
+            int contextMax,
+            int readinessScore,
+            int readinessMax) {}
 
     public record MatchSummary(
             int matchPercent,
             String fitTier,
             List<String> matchedSkills,
             List<String> missingSkills,
-            List<String> reasons) {}
+            List<String> reasons,
+            ScoreBreakdown breakdown) {
+        public MatchSummary(
+                int matchPercent,
+                String fitTier,
+                List<String> matchedSkills,
+                List<String> missingSkills,
+                List<String> reasons) {
+            this(matchPercent, fitTier, matchedSkills, missingSkills, reasons, null);
+        }
+    }
 
     public record CandidateCard(
             String publicKey,
@@ -47,15 +73,37 @@ public final class EnterpriseTalentDiscoveryContracts {
     public record DiscoveryResponse(
             String mode,
             SelectedJob selectedJob,
+            List<OpenJobOption> openJobs,
             long total,
             int page,
             int size,
             int totalPages,
             List<String> availableSkills,
-            List<CandidateCard> items) {}
+            List<CandidateCard> items) {
+        public DiscoveryResponse(
+                String mode,
+                SelectedJob selectedJob,
+                long total,
+                int page,
+                int size,
+                int totalPages,
+                List<String> availableSkills,
+                List<CandidateCard> items) {
+            this(
+                    mode,
+                    selectedJob,
+                    List.of(),
+                    total,
+                    page,
+                    size,
+                    totalPages,
+                    availableSkills,
+                    items);
+        }
+    }
 
     public record InviteRequest(
-            @NotBlank @Size(max = 40) String scenarioId, @Size(max = 500) String message) {}
+            @NotBlank @Size(max = 40) String scenarioId, @Size(max = 1500) String message) {}
 
     public record InviteResponse(
             boolean invited, String publicKey, String scenarioId, Instant sentAt) {}
