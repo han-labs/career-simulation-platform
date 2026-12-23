@@ -3,13 +3,22 @@ package edu.hcmute.careersim.enterprise.dao;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import edu.hcmute.careersim.common.storage.FileAssetService;
 import edu.hcmute.careersim.enterprise.domain.TalentDiscoveryMatcher;
 import edu.hcmute.careersim.enterprise.dto.EnterpriseTalentDiscoveryContracts.OpenJobOption;
 import edu.hcmute.careersim.enterprise.dto.EnterpriseTalentDiscoveryContracts.SharedCvRef;
+import edu.hcmute.careersim.identity.dto.CandidateProfileContracts;
+import edu.hcmute.careersim.identity.dto.CandidateProfileContracts.ProfileLink;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.*;
-import lombok.RequiredArgsConstructor;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.text.PDFTextStripper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -18,10 +27,27 @@ import org.springframework.stereotype.Repository;
  * emails, phones, addresses, passwords, or non-visible CVs.
  */
 @Repository
-@RequiredArgsConstructor
 public class EnterpriseTalentDiscoveryDao {
+    private static final Logger log = LoggerFactory.getLogger(EnterpriseTalentDiscoveryDao.class);
+    private static final int MAX_CV_TEXT_CHARS = 4000;
+
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
+    private final FileAssetService fileAssets;
+
+    public EnterpriseTalentDiscoveryDao(JdbcTemplate jdbc, ObjectMapper json) {
+        this(jdbc, json, null);
+    }
+
+    @Autowired
+    public EnterpriseTalentDiscoveryDao(
+            JdbcTemplate jdbc,
+            ObjectMapper json,
+            @Autowired(required = false) FileAssetService fileAssets) {
+        this.jdbc = jdbc;
+        this.json = json;
+        this.fileAssets = fileAssets;
+    }
 
     public record ScenarioSummaryRow(
             long scenarioId,
@@ -88,7 +114,51 @@ public class EnterpriseTalentDiscoveryDao {
             boolean showActivity,
             boolean showQuizzes,
             Instant updatedAt,
-            List<SharedCvRef> sharedCvs) {}
+            List<SharedCvRef> sharedCvs,
+            List<ProfileLink> links,
+            String defaultSharedCvText) {
+        public OptInCandidateRow(
+                long studentId,
+                UUID publicKey,
+                String displayName,
+                String headline,
+                String about,
+                String schoolName,
+                String educationLevel,
+                String major,
+                Integer graduationYear,
+                String location,
+                boolean hasAvatar,
+                List<String> skills,
+                List<String> projectTexts,
+                int projectCount,
+                boolean showActivity,
+                boolean showQuizzes,
+                Instant updatedAt,
+                List<SharedCvRef> sharedCvs) {
+            this(
+                    studentId,
+                    publicKey,
+                    displayName,
+                    headline,
+                    about,
+                    schoolName,
+                    educationLevel,
+                    major,
+                    graduationYear,
+                    location,
+                    hasAvatar,
+                    skills,
+                    projectTexts,
+                    projectCount,
+                    showActivity,
+                    showQuizzes,
+                    updatedAt,
+                    sharedCvs,
+                    List.of(),
+                    "");
+        }
+    }
 
     public record OptInTarget(long studentId, String displayName) {}
 
@@ -311,7 +381,8 @@ public class EnterpriseTalentDiscoveryDao {
                 int projectCount,
                 boolean showActivity,
                 boolean showQuizzes,
-                Instant updatedAt) {}
+                Instant updatedAt,
+                List<ProfileLink> links) {}
 
         List<BaseCandidate> baseRows =
                 jdbc.query(
@@ -329,6 +400,7 @@ public class EnterpriseTalentDiscoveryDao {
                                (cp.avatar_id IS NOT NULL) AS has_avatar,
                                COALESCE(cp.skills, '[]'::jsonb)::text AS skills_json,
                                COALESCE(cp.projects, '[]'::jsonb)::text AS projects_json,
+                               COALESCE(to_jsonb(cp)->'extra_sections', '[]'::jsonb)::text AS extra_sections_json,
                                cp.show_activity,
                                cp.show_quizzes,
                                GREATEST(u.updated_at, sp.updated_at) AS updated_at
@@ -345,6 +417,10 @@ public class EnterpriseTalentDiscoveryDao {
                                     readProjectTexts(r.getString("projects_json"));
                             Number gradYear = (Number) r.getObject("graduation_year");
                             Timestamp updated = r.getTimestamp("updated_at");
+                            List<ProfileLink> links =
+                                    CandidateProfileContracts.splitExtraSections(
+                                                    json, r.getString("extra_sections_json"))
+                                            .links();
                             return new BaseCandidate(
                                     r.getLong("student_id"),
                                     r.getObject("public_key", UUID.class),
@@ -362,7 +438,8 @@ public class EnterpriseTalentDiscoveryDao {
                                     projectTexts.size(),
                                     r.getBoolean("show_activity"),
                                     r.getBoolean("show_quizzes"),
-                                    updated == null ? Instant.now() : updated.toInstant());
+                                    updated == null ? Instant.now() : updated.toInstant(),
+                                    links);
                         });
 
         if (baseRows.isEmpty()) {
@@ -371,14 +448,15 @@ public class EnterpriseTalentDiscoveryDao {
 
         Long[] studentIds = baseRows.stream().map(BaseCandidate::studentId).toArray(Long[]::new);
         Map<Long, List<SharedCvRef>> cvsByStudent = new HashMap<>();
+        Map<Long, Long> primaryCvFileByStudent = new HashMap<>();
         jdbc.query(
                 """
-                SELECT student_id, id, title
+                SELECT student_id, id, title, file_id
                 FROM public.candidate_cv
                 WHERE student_id = ANY(?::bigint[])
                   AND removed_at IS NULL
                   AND is_visible = true
-                ORDER BY is_default DESC, id ASC
+                ORDER BY is_default DESC, id DESC
                 """,
                 rs -> {
                     long sid = rs.getLong("student_id");
@@ -388,6 +466,10 @@ public class EnterpriseTalentDiscoveryDao {
                                     new SharedCvRef(
                                             Long.toString(rs.getLong("id")),
                                             rs.getString("title")));
+                    Number fileId = (Number) rs.getObject("file_id");
+                    if (fileId != null) {
+                        primaryCvFileByStudent.putIfAbsent(sid, fileId.longValue());
+                    }
                 },
                 (Object) studentIds);
 
@@ -414,8 +496,57 @@ public class EnterpriseTalentDiscoveryDao {
                                         b.updatedAt(),
                                         List.copyOf(
                                                 cvsByStudent.getOrDefault(
-                                                        b.studentId(), List.of()))))
+                                                        b.studentId(), List.of())),
+                                        b.links(),
+                                        extractCvText(primaryCvFileByStudent.get(b.studentId()))))
                 .toList();
+    }
+
+    private String extractCvText(Long fileId) {
+        if (fileAssets == null || fileId == null) {
+            return "";
+        }
+        try {
+            var download = fileAssets.readAssociated(fileId);
+            byte[] bytes = download.bytes();
+            if (bytes == null || bytes.length == 0) {
+                return "";
+            }
+            String mime =
+                    download.asset().mimeType() == null
+                            ? ""
+                            : download.asset().mimeType().toLowerCase(Locale.ROOT);
+            String extracted = "";
+            if (mime.contains("pdf") || mime.isBlank() || "application/octet-stream".equals(mime)) {
+                try (PDDocument doc = Loader.loadPDF(bytes)) {
+                    PDFTextStripper stripper = new PDFTextStripper();
+                    stripper.setSortByPosition(true);
+                    extracted = stripper.getText(doc);
+                }
+            } else if (mime.startsWith("text/") && !hasBinaryNull(bytes)) {
+                extracted = new String(bytes, StandardCharsets.UTF_8);
+            }
+            if (extracted == null || extracted.isBlank()) {
+                return "";
+            }
+            String normalized = extracted.replaceAll("\\s+", " ").strip();
+            return normalized.length() > MAX_CV_TEXT_CHARS
+                    ? normalized.substring(0, MAX_CV_TEXT_CHARS)
+                    : normalized;
+        } catch (Exception ex) {
+            log.debug("Unable to extract CV text for fileId={}: {}", fileId, ex.getMessage());
+            return "";
+        }
+    }
+
+    private static boolean hasBinaryNull(byte[] bytes) {
+        int limit = Math.min(bytes.length, 4096);
+        for (int i = 0; i < limit; i++) {
+            if (bytes[i] == 0) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public Optional<OptInTarget> findOptInCandidateByKey(UUID publicKey) {

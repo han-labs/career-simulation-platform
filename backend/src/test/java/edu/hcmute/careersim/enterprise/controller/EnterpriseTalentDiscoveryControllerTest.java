@@ -18,6 +18,7 @@ import edu.hcmute.careersim.common.exception.ErrorCode;
 import edu.hcmute.careersim.enterprise.dto.EnterpriseTalentDiscoveryContracts.*;
 import edu.hcmute.careersim.enterprise.service.EnterpriseTalentDiscoveryService;
 import edu.hcmute.careersim.identity.access.ActorAccess;
+import edu.hcmute.careersim.identity.dto.CandidateProfileContracts.ProfileLink;
 import edu.hcmute.careersim.identity.service.BrowserAuthentication;
 import java.time.Instant;
 import java.util.List;
@@ -86,7 +87,8 @@ class EnterpriseTalentDiscoveryControllerTest {
                                 List.of("Java", "Spring Boot"),
                                 List.of(),
                                 List.of("Matches 2 of 2 job skills."),
-                                new ScoreBreakdown(60, 65, 13, 20, 15, 15)));
+                                new ScoreBreakdown(60, 65, 13, 20, 15, 15)),
+                        List.of(new ProfileLink("GitHub", "https://github.com/minhanh", "github")));
         Instant deadline = Instant.parse("2027-01-15T12:00:00Z");
         when(service.discover(
                         7L,
@@ -141,6 +143,8 @@ class EnterpriseTalentDiscoveryControllerTest {
                 .andExpect(jsonPath("$.data.items[0].match.matchPercent").value(88))
                 .andExpect(jsonPath("$.data.items[0].match.breakdown.skillScore").value(60))
                 .andExpect(jsonPath("$.data.items[0].match.breakdown.skillMax").value(65))
+                .andExpect(jsonPath("$.data.items[0].links[0].label").value("GitHub"))
+                .andExpect(jsonPath("$.data.items[0].links[0].platform").value("github"))
                 .andExpect(jsonPath("$.data.items[0].email").doesNotExist())
                 .andExpect(jsonPath("$.data.items[0].phone").doesNotExist());
 
