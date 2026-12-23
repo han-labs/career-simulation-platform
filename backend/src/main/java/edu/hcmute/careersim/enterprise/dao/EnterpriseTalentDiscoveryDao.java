@@ -3,6 +3,8 @@ package edu.hcmute.careersim.enterprise.dao;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import edu.hcmute.careersim.enterprise.domain.TalentDiscoveryMatcher;
+import edu.hcmute.careersim.enterprise.dto.EnterpriseTalentDiscoveryContracts.OpenJobOption;
 import edu.hcmute.careersim.enterprise.dto.EnterpriseTalentDiscoveryContracts.SharedCvRef;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -32,7 +34,41 @@ public class EnterpriseTalentDiscoveryDao {
             String careerTrack,
             String jobDescription,
             List<String> skillsJson,
-            List<String> taskSkills) {}
+            List<String> taskSkills,
+            Instant applicationDeadline) {
+        public ScenarioSummaryRow(
+                long scenarioId,
+                long enterpriseId,
+                String availabilityStatus,
+                String versionStatus,
+                String slug,
+                String title,
+                String targetRole,
+                String careerTrack,
+                String jobDescription,
+                List<String> skillsJson,
+                List<String> taskSkills) {
+            this(
+                    scenarioId,
+                    enterpriseId,
+                    availabilityStatus,
+                    versionStatus,
+                    slug,
+                    title,
+                    targetRole,
+                    careerTrack,
+                    jobDescription,
+                    skillsJson,
+                    taskSkills,
+                    null);
+        }
+
+        public boolean isOpenAndUnexpired(Instant now) {
+            return "AVAILABLE".equals(availabilityStatus)
+                    && "PUBLISHED".equals(versionStatus)
+                    && (applicationDeadline == null || !applicationDeadline.isBefore(now));
+        }
+    }
 
     public record OptInCandidateRow(
             long studentId,
@@ -71,6 +107,7 @@ public class EnterpriseTalentDiscoveryDao {
                                        COALESCE(v.career_track, '') AS career_track,
                                        COALESCE(to_jsonb(v)->>'job_description', '') AS job_description,
                                        COALESCE(to_jsonb(v)->'skills_json', '[]'::jsonb)::text AS skills_json,
+                                       v.application_deadline,
                                        v.id AS version_id
                                 FROM public.scenario s
                                 LEFT JOIN public.scenario_version v
@@ -104,6 +141,12 @@ public class EnterpriseTalentDiscoveryDao {
                                                         "jobDescription",
                                                         r.getString("job_description")),
                                                 Map.entry("skillsJson", r.getString("skills_json")),
+                                                Map.entry(
+                                                        "applicationDeadline",
+                                                        Optional.ofNullable(
+                                                                        r.getTimestamp(
+                                                                                "application_deadline"))
+                                                                .map(Timestamp::toInstant)),
                                                 Map.entry(
                                                         "versionId",
                                                         r.getObject("version_id", Long.class)
@@ -144,7 +187,110 @@ public class EnterpriseTalentDiscoveryDao {
                         (String) row.get("careerTrack"),
                         (String) row.get("jobDescription"),
                         readStringList((String) row.get("skillsJson")),
-                        taskSkills));
+                        taskSkills,
+                        ((Optional<?>) row.get("applicationDeadline"))
+                                .map(Instant.class::cast)
+                                .orElse(null)));
+    }
+
+    public List<OpenJobOption> findOpenPublishedScenarios(long enterpriseId) {
+        record BaseOpenJob(
+                long scenarioId,
+                long versionId,
+                String title,
+                String targetRole,
+                String careerTrack,
+                Instant applicationDeadline,
+                String jobDescription,
+                String skillsJson) {}
+
+        List<BaseOpenJob> jobs =
+                jdbc.query(
+                        """
+                        SELECT s.id AS scenario_id,
+                               v.id AS version_id,
+                               COALESCE(v.title, '') AS title,
+                               COALESCE(v.target_role, '') AS target_role,
+                               COALESCE(v.career_track, '') AS career_track,
+                               v.application_deadline,
+                               COALESCE(to_jsonb(v)->>'job_description', '') AS job_description,
+                               COALESCE(to_jsonb(v)->'skills_json', '[]'::jsonb)::text AS skills_json
+                        FROM public.scenario s
+                        JOIN public.scenario_version v
+                          ON v.id = COALESCE(
+                              s.current_version_id,
+                              (SELECT v2.id
+                               FROM public.scenario_version v2
+                               WHERE v2.scenario_id = s.id
+                                 AND v2.status = 'PUBLISHED'
+                               ORDER BY v2.version_number DESC, v2.id DESC
+                               LIMIT 1)
+                          )
+                        WHERE s.enterprise_id = ?
+                          AND s.availability_status = 'AVAILABLE'
+                          AND v.status = 'PUBLISHED'
+                          AND (v.application_deadline IS NULL OR v.application_deadline >= CURRENT_TIMESTAMP)
+                        ORDER BY s.updated_at DESC, s.id DESC
+                        """,
+                        (r, n) -> {
+                            Timestamp deadline = r.getTimestamp("application_deadline");
+                            return new BaseOpenJob(
+                                    r.getLong("scenario_id"),
+                                    r.getLong("version_id"),
+                                    r.getString("title"),
+                                    r.getString("target_role"),
+                                    r.getString("career_track"),
+                                    deadline == null ? null : deadline.toInstant(),
+                                    r.getString("job_description"),
+                                    r.getString("skills_json"));
+                        },
+                        enterpriseId);
+
+        if (jobs.isEmpty()) {
+            return List.of();
+        }
+
+        Long[] versionIds = jobs.stream().map(BaseOpenJob::versionId).toArray(Long[]::new);
+        Map<Long, List<String>> taskSkillsByVersion = new HashMap<>();
+        jdbc.query(
+                """
+                SELECT DISTINCT st.scenario_version_id, cs.name
+                FROM public.simulation_task st
+                JOIN public.task_skill ts ON ts.task_id = st.id
+                JOIN public.career_skill cs ON cs.id = ts.skill_id
+                WHERE st.scenario_version_id = ANY(?::bigint[])
+                ORDER BY cs.name ASC
+                """,
+                rs -> {
+                    taskSkillsByVersion
+                            .computeIfAbsent(
+                                    rs.getLong("scenario_version_id"), ignored -> new ArrayList<>())
+                            .add(rs.getString("name"));
+                },
+                (Object) versionIds);
+
+        return jobs.stream()
+                .map(
+                        j -> {
+                            int skillCount =
+                                    TalentDiscoveryMatcher.extractRequiredSkills(
+                                                    readStringList(j.skillsJson()),
+                                                    taskSkillsByVersion.getOrDefault(
+                                                            j.versionId(), List.of()),
+                                                    j.title(),
+                                                    j.targetRole(),
+                                                    j.careerTrack(),
+                                                    j.jobDescription())
+                                            .size();
+                            return new OpenJobOption(
+                                    Long.toString(j.scenarioId()),
+                                    j.title(),
+                                    j.targetRole(),
+                                    j.careerTrack(),
+                                    j.applicationDeadline(),
+                                    skillCount);
+                        })
+                .toList();
     }
 
     public List<OptInCandidateRow> findOptInCandidates() {

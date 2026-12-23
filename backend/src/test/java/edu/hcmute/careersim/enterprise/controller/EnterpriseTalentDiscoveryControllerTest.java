@@ -85,7 +85,9 @@ class EnterpriseTalentDiscoveryControllerTest {
                                 "STRONG_MATCH",
                                 List.of("Java", "Spring Boot"),
                                 List.of(),
-                                List.of("Matches 2 of 2 job skills.")));
+                                List.of("Matches 2 of 2 job skills."),
+                                new ScoreBreakdown(60, 65, 13, 20, 15, 15)));
+        Instant deadline = Instant.parse("2027-01-15T12:00:00Z");
         when(service.discover(
                         7L,
                         "java",
@@ -106,6 +108,14 @@ class EnterpriseTalentDiscoveryControllerTest {
                                         "Backend Developer",
                                         "BACKEND",
                                         List.of("Java", "Spring Boot")),
+                                List.of(
+                                        new OpenJobOption(
+                                                "5",
+                                                "Backend Java Intern",
+                                                "Backend Developer",
+                                                "BACKEND",
+                                                deadline,
+                                                2)),
                                 1L,
                                 0,
                                 12,
@@ -125,8 +135,12 @@ class EnterpriseTalentDiscoveryControllerTest {
                                 .with(user("hr@example.test")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.mode").value("JD_MATCH"))
+                .andExpect(jsonPath("$.data.openJobs[0].scenarioId").value("5"))
+                .andExpect(jsonPath("$.data.openJobs[0].requiredSkillCount").value(2))
                 .andExpect(jsonPath("$.data.items[0].publicKey").value(key.toString()))
                 .andExpect(jsonPath("$.data.items[0].match.matchPercent").value(88))
+                .andExpect(jsonPath("$.data.items[0].match.breakdown.skillScore").value(60))
+                .andExpect(jsonPath("$.data.items[0].match.breakdown.skillMax").value(65))
                 .andExpect(jsonPath("$.data.items[0].email").doesNotExist())
                 .andExpect(jsonPath("$.data.items[0].phone").doesNotExist());
 
@@ -168,5 +182,33 @@ class EnterpriseTalentDiscoveryControllerTest {
                                 .content("{\"scenarioId\":\"9\"}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("CONFLICT"));
+
+        // Template message <= 1500 chars succeeds; > 1500 fails validation
+        String longTemplate = "A".repeat(1200);
+        when(service.invite(eq(7L), eq(key), eq(new InviteRequest("5", longTemplate))))
+                .thenReturn(new InviteResponse(true, key.toString(), "5", sentAt));
+        mockMvc.perform(
+                        post("/v2/enterprise/talent-discovery/" + key + "/invite")
+                                .with(user("hr@example.test"))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"scenarioId\":\"5\",\"message\":\""
+                                                + longTemplate
+                                                + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.invited").value(true));
+
+        mockMvc.perform(
+                        post("/v2/enterprise/talent-discovery/" + key + "/invite")
+                                .with(user("hr@example.test"))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"scenarioId\":\"5\",\"message\":\""
+                                                + "B".repeat(1501)
+                                                + "\"}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
     }
 }

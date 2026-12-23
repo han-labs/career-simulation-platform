@@ -16,6 +16,7 @@ import edu.hcmute.careersim.enterprise.dto.EnterpriseTalentDiscoveryContracts.Di
 import edu.hcmute.careersim.enterprise.dto.EnterpriseTalentDiscoveryContracts.InviteRequest;
 import edu.hcmute.careersim.enterprise.dto.EnterpriseTalentDiscoveryContracts.InviteResponse;
 import edu.hcmute.careersim.enterprise.dto.EnterpriseTalentDiscoveryContracts.MatchSummary;
+import edu.hcmute.careersim.enterprise.dto.EnterpriseTalentDiscoveryContracts.OpenJobOption;
 import edu.hcmute.careersim.enterprise.dto.EnterpriseTalentDiscoveryContracts.SelectedJob;
 import edu.hcmute.careersim.enterprise.service.EnterpriseTalentDiscoveryService;
 import edu.hcmute.careersim.identity.access.ProfileActivityAccess;
@@ -65,6 +66,9 @@ public class EnterpriseTalentDiscoveryServiceImpl implements EnterpriseTalentDis
         }
         int boundedSize = Math.max(1, Math.min(size, MAX_PAGE_SIZE));
 
+        List<OpenJobOption> rawOpenJobs = dao.findOpenPublishedScenarios(enterpriseId);
+        List<OpenJobOption> openJobs = rawOpenJobs == null ? List.of() : rawOpenJobs;
+
         SelectedJob selectedJob = null;
         if (scenarioId != null && !scenarioId.isBlank()) {
             long parsedScenarioId = CoreValues.id(scenarioId.strip());
@@ -73,6 +77,11 @@ public class EnterpriseTalentDiscoveryServiceImpl implements EnterpriseTalentDis
                             .orElseThrow(() -> new NotFoundException("Job post not found."));
             if (scenario.enterpriseId() != enterpriseId) {
                 throw new ApiException(ErrorCode.FORBIDDEN, "You do not own this job post.");
+            }
+            if (!scenario.isOpenAndUnexpired(Instant.now())) {
+                throw new ApiException(
+                        ErrorCode.CONFLICT,
+                        "This job post is closed or past its application deadline.");
             }
             List<String> requiredSkills =
                     TalentDiscoveryMatcher.extractRequiredSkills(
@@ -210,6 +219,7 @@ public class EnterpriseTalentDiscoveryServiceImpl implements EnterpriseTalentDis
         return new DiscoveryResponse(
                 jdMatchMode ? "JD_MATCH" : "FREE_BROWSE",
                 selectedJob,
+                openJobs,
                 total,
                 page,
                 boundedSize,
@@ -228,8 +238,8 @@ public class EnterpriseTalentDiscoveryServiceImpl implements EnterpriseTalentDis
         }
         long scenarioId = CoreValues.id(request.scenarioId().strip());
         String cleanNote = request.message() == null ? "" : request.message().strip();
-        if (cleanNote.length() > 500) {
-            CoreValues.invalid("Invitation message must not exceed 500 characters.");
+        if (cleanNote.length() > 1500) {
+            CoreValues.invalid("Invitation message must not exceed 1500 characters.");
         }
 
         ScenarioSummaryRow scenario =
@@ -238,11 +248,10 @@ public class EnterpriseTalentDiscoveryServiceImpl implements EnterpriseTalentDis
         if (scenario.enterpriseId() != enterpriseId) {
             throw new ApiException(ErrorCode.FORBIDDEN, "You do not own this job post.");
         }
-        if (!"AVAILABLE".equals(scenario.availabilityStatus())
-                || !"PUBLISHED".equals(scenario.versionStatus())) {
+        if (!scenario.isOpenAndUnexpired(Instant.now())) {
             throw new ApiException(
                     ErrorCode.CONFLICT,
-                    "Select an open published job post before inviting candidates.");
+                    "This job post is closed or past its application deadline.");
         }
 
         var target =
