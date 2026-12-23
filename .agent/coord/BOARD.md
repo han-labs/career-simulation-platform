@@ -385,4 +385,9 @@
   4. Frontend `#A`: compact `Table | Kanban` segmented icon toggle on `CandidateParticipants` (default `Table`, 4 columns: Submitted / Reviewing / Reviewed & Not Suitable / Invited).
   5. Frontend `#C`: `Applicants & Pipeline | Talent Discovery` sub-tabs inside *Candidates & evaluation* (no new sidebar item), spacious 2-mode Talent Discovery (`Browse candidates` + `Match to a Job Post`), and `/profiles/:key` `Shared CVs` promoted directly above `Self-reported skills` with compact icon-only Preview (`Eye`) & Download (`Download`) buttons.
 
+### Wave 8 — Gói B Round 2 UAT Polish (Locked 2026-12-23; `TASK-25` DEV1 + `TASK-26` DEV2; 0 DB Migrations)
+- `TASK-25` (DEV1): Return `openJobs` (published, available, unexpired only) on `/v2/enterprise/talent-discovery`, reject closed/expired jobs (`409`) on JD Match & Invite, allow `InviteRequest.message` up to `1500` chars for templates, add bidirectional synonym expansion in `TalentDiscoveryMatcher.matchesQuery(...)`, and expose transparent `MatchSummary.breakdown` (`skillScore/skillMax`, `contextScore/contextMax`, `readinessScore/readinessMax`).
+- `TASK-26` (DEV2): Prominent Job Title header in `EnterpriseAnalyticsPage`, remove `Waiting for delivery` clutter in `CandidateParticipants` Actions column, fix `Shared CVs` CSS Grid overflow & heading alignment + add `Copy profile link` & Enterprise Bookmark on `/profiles/:key`, compact Talent Discovery cards (`Invite` label + grouped buttons + enterprise-scoped Saved Candidates drawer), `Verified Job Explore` label, Searchable Job Picker (unexpired `openJobs` only), and reuse `GET /v2/enterprise/email-templates` (`INVITE`) in Talent Discovery Invite Dialog.
+
+
 
