@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Link, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
 import { Bookmark, Briefcase, Building2, Camera, Download, ExternalLink, Eye, FileText, LayoutDashboard, Link2, MapPin, Pencil, Plus, UserRound } from 'lucide-react'
 import Button from '../../shared/ui/Button.jsx'
@@ -9,6 +9,11 @@ import { useI18n } from '../../shared/i18n/useI18n.js'
 import CoreDashboardPage from '../guidance/pages/CoreDashboardPage.jsx'
 import CompanyAvatar from '../simulations/components/CompanyAvatar.jsx'
 import JobListingCard from '../simulations/components/JobListingCard.jsx'
+import {
+  isCandidateSaved,
+  subscribeSavedTalent,
+  toggleSavedCandidate,
+} from '../enterprise/savedTalentStore.js'
 import CandidateProfileDialog from './CandidateProfileDialog.jsx'
 import CandidateEditor from './CandidateEditor.jsx'
 import CandidateSummary from './CandidateSummary.jsx'
@@ -319,12 +324,60 @@ export default function CandidateProfilePage() {
 }
 
 export function SharedCandidateProfilePage() {
+  const outlet = useOutletContext()
+  const role = outlet?.role
   const { t } = useI18n()
   const { key } = useParams()
   const path = sharedCandidate(key)
   const shared = useProfileRead(path)
   const [contact, setContact] = useState(false)
   const [previewCv, setPreviewCv] = useState(null)
+  const [profileNotice, setProfileNotice] = useState('')
+  const [enterpriseKey, setEnterpriseKey] = useState('')
+
+  useEffect(() => {
+    if (role !== 'ENTERPRISE') return undefined
+    let active = true
+    apiRequest('/v2/enterprises/me')
+      .then(me => {
+        if (active) setEnterpriseKey(me?.enterpriseId ? String(me.enterpriseId) : 'default')
+      })
+      .catch(() => {
+        if (active) setEnterpriseKey('default')
+      })
+    return () => { active = false }
+  }, [role])
+
+  const saved = useSyncExternalStore(
+    subscribeSavedTalent,
+    () => (role === 'ENTERPRISE' && enterpriseKey ? isCandidateSaved(enterpriseKey, key) : false),
+  )
+
+  async function copySharedLink() {
+    const shareUrl = typeof window !== 'undefined'
+      ? new URL(`/profiles/${encodeURIComponent(key)}`, window.location.origin).href
+      : `/profiles/${encodeURIComponent(key)}`
+    try {
+      await navigator.clipboard.writeText(shareUrl)
+      setProfileNotice('Profile link copied.')
+    } catch {
+      setProfileNotice('Copy the profile link from the browser address bar.')
+    }
+  }
+
+  function toggleEnterpriseBookmark() {
+    if (role !== 'ENTERPRISE' || !shared.data) return
+    const activeKey = enterpriseKey || 'default'
+    const res = toggleSavedCandidate(activeKey, {
+      publicKey: key,
+      displayName: shared.data.displayName,
+      headline: shared.data.headline,
+      location: shared.data.location,
+      skills: shared.data.skills,
+      hasAvatar: shared.data.avatar,
+    })
+    setProfileNotice(res.saved ? 'Candidate saved to shortlist.' : 'Removed from saved candidates.')
+  }
   if (shared.error) return (
     <section className="feature-page section-shell">
       <StatusStateView
@@ -361,7 +414,7 @@ export function SharedCandidateProfilePage() {
             <li key={cv.id} className="shared-cv-row">
               <div className="shared-cv-info">
                 <FileText size={16} className="shared-cv-doc-icon" aria-hidden="true" />
-                <span className="shared-cv-title">{cv.title}</span>
+                <span className="shared-cv-title" title={cv.title}>{cv.title}</span>
               </div>
               <div className="shared-cv-actions">
                 <button
@@ -393,7 +446,29 @@ export function SharedCandidateProfilePage() {
   return <div className="cs-ui feature-page section-shell profile-page candidate-profile-page">
     <ProfileHero label={t('Candidate profile')} name={p.displayName} headline={p.headline}
       avatar={p.avatar && profileAsset(path + '/media/avatar')} cover={p.cover && profileAsset(path + '/media/cover')}
-      metadata={<ContactLine location={p.location} onOpen={() => setContact(true)} />} />
+      metadata={<ContactLine location={p.location} onOpen={() => setContact(true)} />}
+      actions={
+        <>
+          <Button
+            className="profile-round"
+            icon={<Link2 />}
+            onClick={copySharedLink}
+            title={t('Copy profile link')}
+            aria-label={t('Copy profile link')}
+          />
+          {role === 'ENTERPRISE' && (
+            <Button
+              className={`profile-round${saved ? ' is-saved' : ''}`}
+              icon={<Bookmark fill={saved ? 'currentColor' : 'none'} />}
+              aria-pressed={saved}
+              onClick={toggleEnterpriseBookmark}
+              title={t(saved ? 'Remove from saved' : 'Save candidate')}
+              aria-label={t(saved ? 'Remove from saved' : 'Save candidate')}
+            />
+          )}
+        </>
+      } />
+    {profileNotice && <p className="profile-status-toast" role="status">{t(profileNotice)}</p>}
     {contact && <CandidateProfileDialog mode="contact" profile={p} sharedPath={'/profiles/' + encodeURIComponent(key)}
       onClose={() => setContact(false)} />}
     <CandidateSummary about={p.about} education={p} skills={p.skills} projects={p.projects} beforeSkills={sharedCvsCard} />

@@ -122,6 +122,48 @@ it('renders a read-only public profile and offers only the returned shared CV', 
   fireEvent.click(within(page).getByRole('button', { name: 'Preview CV' }))
   const previewDialog = await screen.findByRole('dialog', { name: 'Shared CVs · Shared CV' })
   expect(within(previewDialog).getByTitle('Shared CVs · Shared CV').getAttribute('src')).toBe('/api/v2/public/candidate-profiles/key/cvs/72?inline=true')
+  expect(within(page).getByRole('button', { name: 'Copy profile link' })).toBeTruthy()
+  expect(within(page).queryByRole('button', { name: 'Save candidate' })).toBeNull()
+})
+
+it('shows Copy link and Enterprise Bookmark synced with savedTalentStore when viewer is ENTERPRISE', async () => {
+  const writeText = vi.fn().mockResolvedValue()
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+  apiRequest.mockImplementation(async path => {
+    if (path === '/v2/public/candidate-profiles/pub-ent-1') {
+      return {
+        displayName: 'Long Filename Candidate',
+        headline: 'AI Engineer Intern',
+        location: 'HCM',
+        about: '',
+        skills: ['Python', 'RAG'],
+        projects: [],
+        avatar: false,
+        cover: false,
+        completedExperiences: [],
+        practicedSkills: [],
+        completedQuizzes: [],
+        cvs: [{ id: '91', title: 'HuynhGiaHan_AI-Engineer-Intern_2026_Final_LongName.pdf' }],
+      }
+    }
+    if (path === '/v2/enterprises/me') return { enterpriseId: '11', name: 'TechNova', membershipStatus: 'ACTIVE' }
+    throw new Error('Unexpected request: ' + path)
+  })
+  view('/profiles/pub-ent-1', 'en', 'ENTERPRISE')
+  expect(await screen.findByRole('heading', { name: 'Long Filename Candidate' })).toBeTruthy()
+  const cvTitleEl = screen.getByText('HuynhGiaHan_AI-Engineer-Intern_2026_Final_LongName.pdf')
+  expect(cvTitleEl.getAttribute('title')).toBe('HuynhGiaHan_AI-Engineer-Intern_2026_Final_LongName.pdf')
+
+  fireEvent.click(screen.getByRole('button', { name: 'Copy profile link' }))
+  expect(await screen.findByText('Profile link copied.')).toBeTruthy()
+  expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/\/profiles\/pub-ent-1$/))
+
+  const saveBtn = await screen.findByRole('button', { name: 'Save candidate' })
+  fireEvent.click(saveBtn)
+  expect(await screen.findByRole('button', { name: 'Remove from saved' })).toBeTruthy()
+  const stored = JSON.parse(localStorage.getItem('jobvibe:hr-saved-talent:11'))
+  expect(stored).toHaveLength(1)
+  expect(stored[0]).toMatchObject({ publicKey: 'pub-ent-1', displayName: 'Long Filename Candidate' })
 })
 
 it('opens independent timelines for multiple owned applications and refreshes recorded milestones', async () => {

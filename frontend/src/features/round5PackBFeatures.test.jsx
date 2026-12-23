@@ -37,7 +37,26 @@ const PROGRAMS = [
     targetRole: 'Backend Cloud Intern',
     careerTrack: 'Backend',
     availability: 'AVAILABLE',
+    applicationDeadline: '2099-12-31T00:00:00Z',
     applicantsCount: 4,
+  },
+  {
+    scenarioId: '5',
+    title: 'AI Systems Intern',
+    targetRole: 'AI Systems Intern',
+    careerTrack: 'AI & Data',
+    availability: 'AVAILABLE',
+    applicationDeadline: '2099-11-30T00:00:00Z',
+    applicantsCount: 2,
+  },
+  {
+    scenarioId: '8',
+    title: 'Expired Legacy Role',
+    targetRole: 'Expired Legacy Role',
+    careerTrack: 'Mobile',
+    availability: 'AVAILABLE',
+    applicationDeadline: '2020-01-01T00:00:00Z',
+    applicantsCount: 0,
   },
   {
     scenarioId: '9',
@@ -46,6 +65,25 @@ const PROGRAMS = [
     careerTrack: 'QA',
     availability: 'ARCHIVED',
     applicantsCount: 1,
+  },
+]
+
+const OPEN_JOBS = [
+  {
+    scenarioId: '4',
+    title: 'Backend Cloud Intern',
+    targetRole: 'Backend Cloud Intern',
+    careerTrack: 'Backend',
+    applicationDeadline: '2099-12-31T00:00:00Z',
+    requiredSkillCount: 3,
+  },
+  {
+    scenarioId: '5',
+    title: 'AI Systems Intern',
+    targetRole: 'AI Systems Intern',
+    careerTrack: 'AI & Data',
+    applicationDeadline: '2099-11-30T00:00:00Z',
+    requiredSkillCount: 2,
   },
 ]
 
@@ -144,6 +182,8 @@ it('#A Kanban: keeps Table default, toggles compact 4-column Kanban, syncs stage
     </I18nProvider>,
   )
 
+  expect(await screen.findByRole('heading', { name: 'Backend Cloud Intern' })).toBeTruthy()
+  expect(screen.getByText('Candidates & evaluation')).toBeTruthy()
   expect(await screen.findByRole('table')).toBeTruthy()
   const viewGroup = screen.getByRole('group', { name: 'Candidate view mode' })
   expect(within(viewGroup).getByRole('button', { name: 'Table' }).getAttribute('aria-pressed')).toBe('true')
@@ -165,7 +205,6 @@ it('#A Kanban: keeps Table default, toggles compact 4-column Kanban, syncs stage
   expect(within(colReviewed).getByText('Not suitable')).toBeTruthy()
   expect(within(colInvited).getByText('Dung Pham')).toBeTruthy()
 
-  // Live stage sync: opening drawer on An Nguyen and changing Application status to REVIEWED updates Kanban column immediately
   fireEvent.click(within(colSubmitted).getByRole('button', { name: 'Evaluate' }))
   const drawer = await screen.findByRole('dialog')
   const stageSelect = await within(drawer).findByLabelText('Application status')
@@ -180,10 +219,11 @@ it('#A Kanban: keeps Table default, toggles compact 4-column Kanban, syncs stage
   })
 })
 
-it('#C Talent Discovery: switches tabs, supports Free Browse + JD Match modes, View profile new tab, and Invite flow (200 + 409)', async () => {
+it('#C Talent Discovery Round 2: compact cards, Verified Job Explore, Searchable Job Picker (unexpired only), Saved panel, breakdown & templates', async () => {
   const freeResponse = {
     mode: 'FREE_BROWSE',
     selectedJob: null,
+    openJobs: OPEN_JOBS,
     total: 1,
     page: 0,
     size: 12,
@@ -200,7 +240,7 @@ it('#C Talent Discovery: switches tabs, supports Free Browse + JD Match modes, V
         graduationYear: '2026',
         location: 'Ho Chi Minh City',
         hasAvatar: false,
-        skills: ['Java', 'Spring Boot', 'Docker'],
+        skills: ['Java', 'Spring Boot', 'Docker', 'PostgreSQL', 'Redis', 'Kubernetes'],
         practicedSkills: ['Java', 'SQL'],
         completedExperienceCount: 2,
         completedQuizTypes: ['RIASEC'],
@@ -214,6 +254,7 @@ it('#C Talent Discovery: switches tabs, supports Free Browse + JD Match modes, V
 
   const jdResponse = {
     mode: 'JD_MATCH',
+    openJobs: OPEN_JOBS,
     selectedJob: {
       scenarioId: '4',
       title: 'Backend Cloud Intern',
@@ -235,6 +276,14 @@ it('#C Talent Discovery: switches tabs, supports Free Browse + JD Match modes, V
           matchedSkills: ['Java', 'Docker'],
           missingSkills: ['Kubernetes'],
           reasons: ['2 of 3 required skills verified across profile and practice tasks.'],
+          breakdown: {
+            skillScore: 48,
+            skillMax: 65,
+            contextScore: 15,
+            contextMax: 20,
+            readinessScore: 15,
+            readinessMax: 15,
+          },
         },
       },
     ],
@@ -249,11 +298,28 @@ it('#C Talent Discovery: switches tabs, supports Free Browse + JD Match modes, V
     if (path.startsWith('/v2/enterprise/talent-discovery?')) {
       return path.includes('scenarioId=4') ? jdResponse : freeResponse
     }
+    if (path === '/v2/enterprise/email-templates') {
+      return [
+        {
+          id: 'tpl-invite-1',
+          templateType: 'INVITE',
+          name: 'VIP Fast-Track Invite',
+          subjectTemplate: 'Invitation for {{candidateName}}',
+          bodyTemplate: 'Hi {{candidateName}}, join {{jobTitle}} at {{companyName}}! {{feedback}}',
+          defaultTemplate: true,
+        },
+      ]
+    }
     if (path === '/v2/enterprise/talent-discovery/pub-an-1/invite' && opts.method === 'POST') {
       if (failConflict) {
         failConflict = false
         throw new ApiError('You have already invited this candidate to this job recently.', { status: 409, code: 'CONFLICT' })
       }
+      const parsed = JSON.parse(opts.body)
+      expect(parsed.message).toContain('An Nguyen')
+      expect(parsed.message).toContain('Backend Cloud Intern')
+      expect(parsed.message).toContain('TechNova Vietnam')
+      expect(parsed.message).not.toContain('{{feedback}}')
       return { invited: true, publicKey: 'pub-an-1', scenarioId: '4', sentAt: '2026-12-21T16:00:00Z' }
     }
     return {}
@@ -273,28 +339,51 @@ it('#C Talent Discovery: switches tabs, supports Free Browse + JD Match modes, V
   fireEvent.click(screen.getByRole('tab', { name: 'Talent Discovery' }))
 
   expect(await screen.findByText('An Nguyen')).toBeTruthy()
+  expect(screen.getByText('+1')).toBeTruthy()
   expect(screen.getByText(/1 CV/)).toBeTruthy()
   expect(screen.getByText('2 practiced skills')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Verified Job Explore' }).getAttribute('title')).toContain('Job Explore')
   const profileLink = screen.getByRole('link', { name: 'View profile' })
   expect(profileLink.getAttribute('href')).toBe('/profiles/pub-an-1')
   expect(profileLink.getAttribute('target')).toBe('_blank')
   expect(profileLink.getAttribute('rel')).toContain('noopener')
 
+  // Bookmark candidate -> updates Saved (1) & renders Saved candidates drawer
+  fireEvent.click(screen.getByRole('button', { name: 'Save candidate' }))
+  const savedToggle = screen.getByRole('button', { name: /Saved \(1\)/ })
+  fireEvent.click(savedToggle)
+  const savedPanel = await screen.findByRole('region', { name: 'Saved candidates' })
+  expect(within(savedPanel).getByText('An Nguyen')).toBeTruthy()
+
   // Toggle filter + search in Free Browse
   fireEvent.click(screen.getByRole('button', { name: 'Has Shared CV' }))
   await waitFor(() => expect(apiRequest.mock.calls.some(([p]) => p.includes('hasCv=true'))).toBe(true))
 
-  // Switch to JD Match mode
+  // Switch to JD Match mode -> verify searchable picker excludes archived/expired jobs + displays transparent breakdown
   fireEvent.click(screen.getByRole('tab', { name: 'Match to a Job Post' }))
   expect(await screen.findByText('88% Match')).toBeTruthy()
   expect(screen.getByText('Strong match')).toBeTruthy()
-  expect(screen.getByText('Kubernetes')).toBeTruthy()
-  expect(screen.getByText('2 of 3 required skills verified across profile and practice tasks.')).toBeTruthy()
+  expect(screen.getByText('Skills 48/65 · Role 15/20 · Readiness 15/15')).toBeTruthy()
 
-  // Open Invite modal -> check 409 conflict display, then retry -> 200 success and card flips to Invited
-  fireEvent.click(screen.getByRole('button', { name: 'Invite to apply' }))
+  const pickerBtn = screen.getByRole('combobox', { name: /Select Job Post/ })
+  fireEvent.click(pickerBtn)
+  const listbox = await screen.findByRole('listbox', { name: 'Select Job Post' })
+  expect(within(listbox).getByText('Backend Cloud Intern')).toBeTruthy()
+  expect(within(listbox).getByText('AI Systems Intern')).toBeTruthy()
+  expect(within(listbox).queryByText('Expired Legacy Role')).toBeNull()
+  expect(within(listbox).queryByText('Archived QA Role')).toBeNull()
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Filter open jobs' }), { target: { value: 'AI' } })
+  expect(within(listbox).queryByText('Backend Cloud Intern')).toBeNull()
+  expect(within(listbox).getByText('AI Systems Intern')).toBeTruthy()
+  fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Filter open jobs' }), { key: 'Escape' })
+
+  // Open Invite modal from card -> template auto-interpolated, check 409 conflict display, then retry -> 200 success and card flips to Invited
+  const card = screen.getAllByRole('article')[0]
+  fireEvent.click(within(card).getByRole('button', { name: 'Invite' }))
   const dialog = await screen.findByRole('dialog', { name: 'Invite candidate to apply' })
-  fireEvent.change(within(dialog).getByLabelText(/Message to candidate/), { target: { value: 'Great Java portfolio!' } })
+  const textarea = await within(dialog).findByLabelText('Message to candidate')
+  await waitFor(() => expect(textarea.value).toBe('Hi An Nguyen, join Backend Cloud Intern at TechNova Vietnam!'))
+
   fireEvent.click(within(dialog).getByRole('button', { name: 'Send invitation' }))
   expect(await within(dialog).findByText('You have already invited this candidate to this job recently.')).toBeTruthy()
 
