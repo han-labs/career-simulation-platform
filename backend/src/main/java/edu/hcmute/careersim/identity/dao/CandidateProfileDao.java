@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.hcmute.careersim.common.exception.NotFoundException;
 import edu.hcmute.careersim.common.value.CoreValues;
+import edu.hcmute.careersim.identity.dto.CandidateProfileContracts;
 import edu.hcmute.careersim.identity.dto.CandidateProfileContracts.*;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -36,11 +37,14 @@ public class CandidateProfileDao {
                         () ->
                                 new Details(
                                         "", "", List.of(), List.of(), null, null, null, false,
-                                        false, 0, "", "", false, List.of(), ""));
+                                        false, 0, "", "", false, List.of(), "", List.of(),
+                                        List.of()));
     }
 
     private Details details(ResultSet r) throws SQLException {
         try {
+            ParsedExtraSections parsedExtras =
+                    CandidateProfileContracts.splitExtraSections(json, r.getString(14));
             return new Details(
                     r.getString(1),
                     r.getString(2),
@@ -55,8 +59,10 @@ public class CandidateProfileDao {
                     r.getString(11),
                     r.getString(12),
                     r.getBoolean(13),
-                    json.readValue(r.getString(14), new TypeReference<List<Section>>() {}),
-                    r.getString(15) == null ? "" : r.getString(15));
+                    parsedExtras.sections(),
+                    r.getString(15) == null ? "" : r.getString(15),
+                    parsedExtras.links(),
+                    parsedExtras.credentials());
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
             throw new IllegalStateException("Stored profile is invalid", e);
         }
@@ -117,11 +123,42 @@ public class CandidateProfileDao {
                 edit.showContactEmail() == null
                         ? current.showContactEmail()
                         : edit.showContactEmail(),
-                CoreValues.write(
+                serializeExtraSections(
                         edit.extraSections() == null
                                 ? current.extraSections()
-                                : edit.extraSections()),
+                                : edit.extraSections(),
+                        edit.links() == null ? current.links() : edit.links(),
+                        edit.credentials() == null ? current.credentials() : edit.credentials()),
                 phone);
+    }
+
+    private static String serializeExtraSections(
+            List<Section> sections, List<ProfileLink> links, List<Credential> credentials) {
+        List<ProfileLink> safeLinks = links == null ? List.of() : links;
+        List<Credential> safeCreds = credentials == null ? List.of() : credentials;
+        int reserved = (safeLinks.isEmpty() ? 0 : 1) + (safeCreds.isEmpty() ? 0 : 1);
+        int maxSections = Math.max(0, 6 - reserved);
+        List<Object> serialized = new ArrayList<>();
+        if (sections != null) {
+            sections.stream().limit(maxSections).forEach(serialized::add);
+        }
+        if (!safeLinks.isEmpty()) {
+            serialized.add(
+                    Map.of(
+                            "kind",
+                            CandidateProfileContracts.PROFILE_LINKS_KIND,
+                            "items",
+                            safeLinks.stream().limit(8).toList()));
+        }
+        if (!safeCreds.isEmpty()) {
+            serialized.add(
+                    Map.of(
+                            "kind",
+                            CandidateProfileContracts.PROFILE_CREDENTIALS_KIND,
+                            "items",
+                            safeCreds.stream().limit(10).toList()));
+        }
+        return CoreValues.write(serialized);
     }
 
     private static StoredCv cv(ResultSet r, int n) throws SQLException {

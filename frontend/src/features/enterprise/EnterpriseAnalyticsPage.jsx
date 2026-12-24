@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowRight, Mail, Search, Settings, SlidersHorizontal } from 'lucide-react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { ArrowRight, ClipboardList, Mail, Search, Settings, SlidersHorizontal, Users } from 'lucide-react'
 import { useAnalyticsRead } from './useAnalyticsRead.js'
 import { useI18n } from '../../shared/i18n/useI18n.js'
 import Button from '../../shared/ui/Button.jsx'
 import StatusStateView from '../../shared/ui/StatusStateView.jsx'
 import CandidateParticipants from './CandidateParticipants.jsx'
+import TalentDiscoveryView from './TalentDiscoveryView.jsx'
 import EmailSettingsDialog from './EmailSettingsDialog.jsx'
 import EmailTemplatesDialog from './EmailTemplatesDialog.jsx'
 import '../../shared/ui/ui.css'
@@ -208,6 +209,8 @@ function PublishedPrograms({ programs, companyName }) {
 
 function Analytics({ member, scenarioId }) {
   const { t } = useI18n()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const activeWorkspace = !scenarioId && searchParams.get('view') === 'talent' ? 'talent' : 'pipeline'
   const defaults = scenarioId ? { ...EMPTY_FILTER, scenarioId } : EMPTY_FILTER
   const [draft, setDraft] = useState(defaults)
   const [selected, setSelected] = useState(defaults)
@@ -243,18 +246,23 @@ function Analytics({ member, scenarioId }) {
     result.refresh()
   }
 
+  const prominentJobTitle = scenarioId
+    ? (program?.title || program?.targetRole || t('Job applicants'))
+    : t('Candidates & evaluation')
+  const roleIfDistinct = scenarioId && program?.targetRole && program.targetRole !== prominentJobTitle
+    ? program.targetRole
+    : ''
+  const subtitleParts = scenarioId
+    ? [member.name, roleIfDistinct, program?.careerTrack]
+    : [member.name, program?.targetRole || program?.title, program?.careerTrack]
+
   return (
     <>
       <header className="analytics-header browse-heading analytics-header--row">
-        <div>
-          <h1>{t('Candidates & evaluation')}</h1>
-          <p>
-            {[
-              member.name,
-              program?.targetRole || program?.title,
-              program?.careerTrack,
-            ].filter(Boolean).join(' · ')}
-          </p>
+        <div className="analytics-header-copy">
+          {scenarioId && <p className="analytics-header-kicker">{t('Candidates & evaluation')}</p>}
+          <h1>{prominentJobTitle}</h1>
+          <p>{subtitleParts.filter(Boolean).join(' · ')}</p>
         </div>
         {!scenarioId && (
           <div className="analytics-header-actions">
@@ -268,6 +276,47 @@ function Analytics({ member, scenarioId }) {
         )}
       </header>
 
+      {!scenarioId && (
+        <div className="analytics-workspace-tabs" role="tablist" aria-label={t('Candidates & evaluation sections')}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeWorkspace === 'pipeline'}
+            className={`analytics-workspace-tab${activeWorkspace === 'pipeline' ? ' is-active' : ''}`}
+            onClick={() => {
+              const next = new URLSearchParams(searchParams)
+              next.delete('view')
+              setSearchParams(next, { replace: true })
+            }}
+          >
+            <ClipboardList size={15} aria-hidden="true" />
+            <span>{t('Applicants & Pipeline')}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeWorkspace === 'talent'}
+            className={`analytics-workspace-tab${activeWorkspace === 'talent' ? ' is-active' : ''}`}
+            onClick={() => {
+              const next = new URLSearchParams(searchParams)
+              next.set('view', 'talent')
+              setSearchParams(next, { replace: true })
+            }}
+          >
+            <Users size={15} aria-hidden="true" />
+            <span>{t('Talent Discovery')}</span>
+          </button>
+        </div>
+      )}
+
+      {!scenarioId && activeWorkspace === 'talent' ? (
+        <TalentDiscoveryView
+          programs={programs}
+          companyName={member.name || ''}
+          enterpriseId={member.enterpriseId || ''}
+        />
+      ) : (
+      <>
       <section className="cs-surface analytics-summary" aria-label={t(scenarioId ? 'Job summary' : 'Participation summary')}>
         <div className="analytics-summary-grid">
           {(data || result.loading) && <Metrics data={data} />}
@@ -351,6 +400,8 @@ function Analytics({ member, scenarioId }) {
           companyName={program?.companyName || member.name || ''}
           ReadError={ReadError}
         />
+      )}
+      </>
       )}
 
       {emailSettingsOpen && <EmailSettingsDialog onClose={() => setEmailSettingsOpen(false)} />}

@@ -8,9 +8,13 @@ import edu.hcmute.careersim.guidance.agent.domain.*;
 import edu.hcmute.careersim.guidance.agent.service.AgentModelProvider.*;
 import edu.hcmute.careersim.guidance.infrastructure.AgentTransportBudget;
 import edu.hcmute.careersim.guidance.service.*;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.*;
 import java.util.concurrent.atomic.*;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -18,6 +22,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 class AgentModelFailoverTest {
     final List<Map<String, Object>> audit = new ArrayList<>();
     final List<Long> sleeps = new ArrayList<>();
+
+    @AfterEach
+    void clearCooldowns() {
+        AgentModelFailover.clearRateLimitCooldowns();
+    }
 
     AgentModelFailover policy() {
         return new AgentModelFailover(
@@ -363,5 +372,155 @@ class AgentModelFailoverTest {
                 .containsEntry("httpStatusClass", "5xx");
         assertThat(CoreValues.write(audit))
                 .doesNotContain("PRIVATE_DIAGNOSTIC", "rawBody", "Authorization");
+    }
+
+    @Test
+    void connectTimeoutRetriesOnceOnPrimaryBeforeSwitchingToSecondary() {
+        var calls = new ArrayList<String>();
+        try (var scope = SynExecutionScope.open(Duration.ofSeconds(55), () -> true)) {
+            var decision =
+                    policy().call(
+                                    key -> {
+                                        calls.add(key);
+                                        if (key.endsWith("primary")) {
+                                            throw new SynGuidanceProvider.ProviderException(
+                                                    SynGuidanceProvider.FailureKind
+                                                            .PROVIDER_NETWORK_UNAVAILABLE,
+                                                    Map.of("networkCategory", "CONNECT_TIMEOUT"));
+                                        }
+                                        return finalDecision();
+                                    });
+            assertThat(decision.output().path("valid").asBoolean()).isTrue();
+            assertThat(calls)
+                    .containsExactly("gemini/primary", "gemini/primary", "gemini/secondary");
+            assertThat(sleeps).containsExactly(225L);
+            assertThat(audit.get(2))
+                    .containsEntry("effectiveModel", "gemini/secondary")
+                    .containsEntry("reason", "PROVIDER_NETWORK_UNAVAILABLE");
+        }
+    }
+
+    @Test
+    void liveFiftyFiveSecondScopeGrantsTwentySecondPrimaryAndTwentyFiveSecondSecondaryCap() {
+        var observedCaps = new LinkedHashMap<String, Duration>();
+        try (var scope = SynExecutionScope.open(Duration.ofSeconds(55), () -> true)) {
+            var decision =
+                    policy().call(
+                                    key -> {
+                                        observedCaps.put(
+                                                key,
+                                                AgentTransportBudget.bound(Duration.ofSeconds(60)));
+                                        if (key.endsWith("primary")) {
+                                            throw new SynGuidanceProvider.ProviderException(
+                                                    SynGuidanceProvider.FailureKind
+                                                            .PROVIDER_TRANSPORT_DEADLINE);
+                                        }
+                                        return finalDecision();
+                                    });
+            assertThat(decision.output().path("valid").asBoolean()).isTrue();
+        }
+        assertThat(observedCaps.get("gemini/primary"))
+                .isBetween(Duration.ofSeconds(19), Duration.ofSeconds(20));
+        assertThat(observedCaps.get("gemini/secondary"))
+                .isBetween(Duration.ofSeconds(23), Duration.ofSeconds(25));
+    }
+
+    @Test
+    void sharedRateLimitCooldownSkipsPrimaryAcrossExecutionsUntilCooldownExpires() {
+        Instant t0 = Instant.parse("2026-12-24T12:00:00Z");
+        var now = new AtomicReference<>(t0);
+        Clock fakeClock =
+                new Clock() {
+                    @Override
+                    public ZoneOffset getZone() {
+                        return ZoneOffset.UTC;
+                    }
+
+                    @Override
+                    public Clock withZone(java.time.ZoneId zone) {
+                        return this;
+                    }
+
+                    @Override
+                    public Instant instant() {
+                        return now.get();
+                    }
+                };
+        var exp = CoreValues.tree(Map.of("fallbackModelKeys", List.of("gemini/flash-lite")));
+
+        // Turn 1: primary hits 429 -> retries once -> falls back to secondary & starts 45s cooldown
+        var turn1Calls = new ArrayList<String>();
+        try (var scope = SynExecutionScope.open(Duration.ofSeconds(55), () -> true)) {
+            var turn1 =
+                    new AgentModelFailover(
+                            "gemini/hydrogen-cool",
+                            exp,
+                            audit::add,
+                            sleeps::add,
+                            () -> 25,
+                            true,
+                            fakeClock);
+            turn1.call(
+                    key -> {
+                        turn1Calls.add(key);
+                        if ("gemini/hydrogen-cool".equals(key)) {
+                            throw new SynGuidanceProvider.ProviderException(
+                                    SynGuidanceProvider.FailureKind.PROVIDER_RATE_LIMITED,
+                                    Map.of("providerHttpStatus", 429));
+                        }
+                        return finalDecision();
+                    });
+        }
+        assertThat(turn1Calls)
+                .containsExactly(
+                        "gemini/hydrogen-cool", "gemini/hydrogen-cool", "gemini/flash-lite");
+
+        // Turn 2 (within 45s): skips straight to healthy secondary without burning 429 on primary
+        now.set(t0.plusSeconds(20));
+        audit.clear();
+        var turn2Calls = new ArrayList<String>();
+        try (var scope = SynExecutionScope.open(Duration.ofSeconds(55), () -> true)) {
+            var turn2 =
+                    new AgentModelFailover(
+                            "gemini/hydrogen-cool",
+                            exp,
+                            audit::add,
+                            sleeps::add,
+                            () -> 25,
+                            true,
+                            fakeClock);
+            turn2.call(
+                    key -> {
+                        turn2Calls.add(key);
+                        return finalDecision();
+                    });
+        }
+        assertThat(turn2Calls).containsExactly("gemini/flash-lite");
+        assertThat(audit.get(0))
+                .containsEntry("requestedModel", "gemini/hydrogen-cool")
+                .containsEntry("effectiveModel", "gemini/flash-lite")
+                .containsEntry("fallbackFrom", "gemini/hydrogen-cool")
+                .containsEntry("reason", "PROVIDER_RATE_LIMITED");
+
+        // Turn 3 (after 45s cooldown expires): returns cleanly to primary model
+        now.set(t0.plusSeconds(46));
+        var turn3Calls = new ArrayList<String>();
+        try (var scope = SynExecutionScope.open(Duration.ofSeconds(55), () -> true)) {
+            var turn3 =
+                    new AgentModelFailover(
+                            "gemini/hydrogen-cool",
+                            exp,
+                            audit::add,
+                            sleeps::add,
+                            () -> 25,
+                            true,
+                            fakeClock);
+            turn3.call(
+                    key -> {
+                        turn3Calls.add(key);
+                        return finalDecision();
+                    });
+        }
+        assertThat(turn3Calls).containsExactly("gemini/hydrogen-cool");
     }
 }

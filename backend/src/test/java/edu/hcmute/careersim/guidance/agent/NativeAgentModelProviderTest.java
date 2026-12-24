@@ -902,4 +902,178 @@ class NativeAgentModelProviderTest {
             server.stop(0);
         }
     }
+
+    @org.junit.jupiter.api.Test
+    void connectTimeoutMapsToNetworkUnavailableWhileTransportDeadlineStaysDeadline() {
+        var managed =
+                org.mockito.Mockito.mock(
+                        edu.hcmute.careersim.guidance.agent.service.ManagedAgentModels.class);
+        var model =
+                new AgentModelProvider.Model(
+                        "gemini/managed-00000000-0000-0000-0000-000000000002",
+                        "gemini",
+                        "gemini-4-hydrogen",
+                        true,
+                        true);
+        org.mockito.Mockito.when(managed.models()).thenReturn(List.of(model));
+        org.mockito.Mockito.when(managed.apiKey(model)).thenReturn("synthetic-managed-key");
+
+        var nextCause = new AtomicReference<Throwable>();
+        var builder =
+                RestClient.builder()
+                        .requestInterceptor(
+                                (request, body, execution) -> {
+                                    throw new org.springframework.web.client
+                                            .ResourceAccessException(
+                                            "simulated I/O failure",
+                                            new java.io.IOException(nextCause.get()));
+                                });
+        var adapter =
+                new NativeAgentModelProvider(
+                        json,
+                        builder,
+                        "disabled",
+                        "",
+                        "",
+                        "unused",
+                        "unused",
+                        "http://127.0.0.1:1",
+                        "http://127.0.0.1:1",
+                        managed);
+
+        nextCause.set(new java.net.http.HttpConnectTimeoutException("HTTP connect timed out"));
+        assertThatThrownBy(
+                        () ->
+                                adapter.decide(
+                                        model.key(),
+                                        "Synthetic instructions",
+                                        "Synthetic query",
+                                        List.of(),
+                                        false))
+                .isInstanceOfSatisfying(
+                        SynGuidanceProvider.ProviderException.class,
+                        e -> {
+                            assertThat(e.kind())
+                                    .isEqualTo(
+                                            SynGuidanceProvider.FailureKind
+                                                    .PROVIDER_NETWORK_UNAVAILABLE);
+                            assertThat(e.diagnostics())
+                                    .containsEntry("networkCategory", "CONNECT_TIMEOUT");
+                        });
+
+        nextCause.set(new java.net.http.HttpTimeoutException("request timed out"));
+        assertThatThrownBy(
+                        () ->
+                                adapter.decide(
+                                        model.key(),
+                                        "Synthetic instructions",
+                                        "Synthetic query",
+                                        List.of(),
+                                        false))
+                .isInstanceOfSatisfying(
+                        SynGuidanceProvider.ProviderException.class,
+                        e -> {
+                            assertThat(e.kind())
+                                    .isEqualTo(
+                                            SynGuidanceProvider.FailureKind
+                                                    .PROVIDER_TRANSPORT_DEADLINE);
+                            assertThat(e.diagnostics())
+                                    .containsEntry("networkCategory", "TRANSPORT_DEADLINE");
+                        });
+    }
+
+    @org.junit.jupiter.api.Test
+    void geminiFourHydrogenReceivesLowThinkingConfigAndResponseJsonSchema() throws Exception {
+        var managed =
+                org.mockito.Mockito.mock(
+                        edu.hcmute.careersim.guidance.agent.service.ManagedAgentModels.class);
+        var model =
+                new AgentModelProvider.Model(
+                        "gemini/managed-00000000-0000-0000-0000-000000000003",
+                        "gemini",
+                        "gemini-4-hydrogen",
+                        true,
+                        true);
+        org.mockito.Mockito.when(managed.models()).thenReturn(List.of(model));
+        org.mockito.Mockito.when(managed.apiKey(model)).thenReturn("synthetic-managed-key");
+
+        var requests = new ArrayList<JsonNode>();
+        String answer =
+                json.writeValueAsString(
+                        Map.of("outcome", "ANSWER", "text", "OK", "citations", List.of()));
+        byte[] response =
+                json.writeValueAsBytes(
+                        Map.of(
+                                "candidates",
+                                List.of(
+                                        Map.of(
+                                                "content",
+                                                Map.of(
+                                                        "parts",
+                                                        List.of(Map.of("text", answer)))))));
+        var builder =
+                RestClient.builder()
+                        .requestInterceptor(
+                                (request, body, execution) -> {
+                                    requests.add(json.readTree(body));
+                                    var fixture =
+                                            new org.springframework.mock.http.client
+                                                    .MockClientHttpResponse(
+                                                    response,
+                                                    org.springframework.http.HttpStatus.OK);
+                                    fixture.getHeaders()
+                                            .setContentType(
+                                                    org.springframework.http.MediaType
+                                                            .APPLICATION_JSON);
+                                    return fixture;
+                                });
+        var adapter =
+                new NativeAgentModelProvider(
+                        json,
+                        builder,
+                        "disabled",
+                        "",
+                        "",
+                        "unused",
+                        "unused",
+                        "http://127.0.0.1:1",
+                        "http://127.0.0.1:1",
+                        managed);
+
+        var schema =
+                edu.hcmute.careersim.guidance.agent.domain.AgentResponseSchema.forTask(
+                        "CHAT",
+                        edu.hcmute.careersim.common.value.CoreValues.tree(
+                                Map.of("maxCharacters", 4000)));
+        var streamed =
+                adapter.streamStructured(
+                        model.key(),
+                        "Synthetic instructions",
+                        "Synthetic query",
+                        List.of(),
+                        List.of(
+                                new AgentModelProvider.Tool(
+                                        "kb.search",
+                                        "Search KB",
+                                        edu.hcmute.careersim.common.value.CoreValues.tree(
+                                                Map.of(
+                                                        "type",
+                                                        "object",
+                                                        "properties",
+                                                        Map.of("query", Map.of("type", "string")),
+                                                        "required",
+                                                        List.of("query"))))),
+                        schema,
+                        null);
+        assertThat(streamed.output().path("text").asText()).isEqualTo("OK");
+        assertThat(requests).hasSize(1);
+        JsonNode generationConfig = requests.get(0).path("generationConfig");
+        assertThat(generationConfig.has("temperature")).isFalse();
+        assertThat(generationConfig.path("thinkingConfig").path("thinkingLevel").asText())
+                .isEqualTo("LOW");
+        assertThat(generationConfig.path("responseMimeType").asText())
+                .isEqualTo("application/json");
+        assertThat(generationConfig.path("responseJsonSchema").path("properties").has("outcome"))
+                .isTrue();
+    }
 }

@@ -1050,27 +1050,36 @@ public class StudentAgentServiceImpl implements StudentAgentService {
                                         JsonNode validated;
                                         try {
                                             JsonNode candidate = decision.output();
-                                            if ("CHAT".equals(e.taskType())
-                                                    && candidate != null
-                                                    && "PLAN_SUGGESTION"
-                                                            .equals(
-                                                                    candidate
-                                                                            .path("requestedAction")
-                                                                            .asText())
-                                                    && !java.util.regex.Pattern.compile(
-                                                                    "(?iu)\\bplan\\b|kế hoạch|lộ trình")
-                                                            .matcher(
-                                                                    e.inputSnapshot()
-                                                                            .path("query")
-                                                                            .asText())
-                                                            .find()) {
-                                                var withoutPlan =
-                                                        (com.fasterxml.jackson.databind.node
-                                                                        .ObjectNode)
-                                                                candidate.deepCopy();
-                                                withoutPlan.remove("planSuggestion");
-                                                withoutPlan.put("requestedAction", "NONE");
-                                                candidate = withoutPlan;
+                                            if ("CHAT".equals(e.taskType())) {
+                                                if (candidate != null
+                                                        && "PLAN_SUGGESTION"
+                                                                .equals(
+                                                                        candidate
+                                                                                .path(
+                                                                                        "requestedAction")
+                                                                                .asText())
+                                                        && !java.util.regex.Pattern.compile(
+                                                                        "(?iu)\\bplan\\b|kế hoạch|lộ trình")
+                                                                .matcher(
+                                                                        e.inputSnapshot()
+                                                                                .path("query")
+                                                                                .asText())
+                                                                .find()) {
+                                                    var withoutPlan =
+                                                            (com.fasterxml.jackson.databind.node
+                                                                            .ObjectNode)
+                                                                    candidate.deepCopy();
+                                                    withoutPlan.remove("planSuggestion");
+                                                    withoutPlan.put("requestedAction", "NONE");
+                                                    candidate = withoutPlan;
+                                                }
+                                                candidate =
+                                                        normalizeChatOutput(
+                                                                candidate,
+                                                                repairing,
+                                                                new ArrayList<>(kb.values()),
+                                                                domain.values(),
+                                                                c.outputPolicy());
                                             }
                                             validated =
                                                     StudentOutputValidator.validate(
@@ -1162,7 +1171,7 @@ public class StudentAgentServiceImpl implements StudentAgentService {
                                                 decision.output().path("outcome").asText("");
                                         if ("INSUFFICIENT_EVIDENCE".equals(outcomeText)) {
                                             reconsidering = true;
-                                            freshnessToolHint = null;
+                                            freshnessToolHint = liveToolHint.orElse(null);
                                             buffered.clear();
                                             steps.add(
                                                     Map.of(
@@ -1642,6 +1651,141 @@ public class StudentAgentServiceImpl implements StudentAgentService {
                 "currentRunCitationOptionsUntrustedData",
                 CoreValues.tree(AgentResponseSchema.groupedCitationOptions(kb, domain)));
         return CoreValues.write(current);
+    }
+
+    static JsonNode normalizeChatOutput(
+            JsonNode candidate,
+            boolean repairing,
+            List<Passage> kb,
+            Collection<DomainEvidence> domain,
+            JsonNode policy) {
+        if (candidate == null || !candidate.isObject()) {
+            return candidate;
+        }
+        var out = (com.fasterxml.jackson.databind.node.ObjectNode) candidate.deepCopy();
+
+        var cleanSuggestions = out.putArray("suggestions");
+        JsonNode rawSuggestions = candidate.get("suggestions");
+        if (rawSuggestions != null && rawSuggestions.isArray()) {
+            for (JsonNode entry : rawSuggestions) {
+                if (cleanSuggestions.size() >= 3) break;
+                if (entry != null && entry.isTextual()) {
+                    String trimmed = entry.asText().strip();
+                    if (!trimmed.isEmpty()) {
+                        cleanSuggestions.add(truncateWithEllipsis(trimmed, 120));
+                    }
+                }
+            }
+        }
+
+        String outcome = out.path("outcome").asText("");
+        JsonNode rawCitations = candidate.get("citations");
+        if ("INSUFFICIENT_EVIDENCE".equals(outcome) || "REFUSED".equals(outcome)) {
+            out.putArray("citations");
+        } else if (rawCitations == null || rawCitations.isNull()) {
+            out.putArray("citations");
+        } else if (repairing && rawCitations.isArray()) {
+            var deliveredTexts = new LinkedHashMap<String, String>();
+            if (kb != null) {
+                for (var p : kb) {
+                    if (p != null && p.referenceId() != null) {
+                        deliveredTexts.put(p.referenceId(), p.text() == null ? "" : p.text());
+                    }
+                }
+            }
+            if (domain != null) {
+                for (var d : domain) {
+                    if (d != null && d.referenceId() != null) {
+                        deliveredTexts.put(d.referenceId(), d.text() == null ? "" : d.text());
+                    }
+                }
+            }
+            var firstQuoteByRef = new LinkedHashMap<String, String>();
+            for (var opt :
+                    AgentResponseSchema.citationOptions(
+                            kb == null ? List.of() : kb, domain == null ? List.of() : domain)) {
+                String ref = opt.get("referenceId");
+                String quote = opt.get("quote");
+                if (ref != null && quote != null && !quote.isBlank()) {
+                    firstQuoteByRef.putIfAbsent(ref, quote);
+                }
+            }
+            var cleanCitations = out.putArray("citations");
+            var seenRefs = new HashSet<String>();
+            for (JsonNode cite : rawCitations) {
+                if (cleanCitations.size() >= 10) break;
+                if (cite == null || !cite.isObject()) continue;
+                String ref = cite.path("referenceId").asText("").strip();
+                if (ref.isEmpty() || !deliveredTexts.containsKey(ref) || !seenRefs.add(ref)) {
+                    continue;
+                }
+                String source = deliveredTexts.get(ref);
+                String rawQuote = cite.path("quote").asText("");
+                String resolvedQuote = null;
+                if (isSafeCitationText(rawQuote) && source.contains(rawQuote)) {
+                    resolvedQuote = rawQuote;
+                } else {
+                    String strippedQuote = rawQuote.strip();
+                    if (isSafeCitationText(strippedQuote) && source.contains(strippedQuote)) {
+                        resolvedQuote = strippedQuote;
+                    } else {
+                        resolvedQuote = firstQuoteByRef.get(ref);
+                        if (resolvedQuote == null && !source.isBlank()) {
+                            resolvedQuote = fallbackLiteralWindow(source);
+                        }
+                    }
+                }
+                if (isSafeCitationText(resolvedQuote)) {
+                    var normalizedCite = cleanCitations.addObject();
+                    normalizedCite.put("referenceId", ref);
+                    normalizedCite.put("quote", resolvedQuote);
+                }
+            }
+        }
+
+        if (repairing && out.path("text").isTextual()) {
+            int maxChars = policy == null ? 4000 : policy.path("maxCharacters").asInt(4000);
+            String text = out.path("text").asText();
+            if (text.length() > maxChars) {
+                out.put("text", truncateWithEllipsis(text, maxChars));
+            }
+        }
+
+        return out;
+    }
+
+    private static boolean isSafeCitationText(String text) {
+        if (text == null || text.isBlank() || text.length() > 600) {
+            return false;
+        }
+        return !text.codePoints()
+                .anyMatch(
+                        c ->
+                                Character.isISOControl(c) && c != '\n' && c != '\t'
+                                        || c >= 0x202a && c <= 0x202e
+                                        || c >= 0x2066 && c <= 0x2069);
+    }
+
+    private static String fallbackLiteralWindow(String source) {
+        int count = Math.min(120, source.codePointCount(0, source.length()));
+        int end = source.offsetByCodePoints(0, count);
+        int lineBreak = source.indexOf('\n');
+        int cut = lineBreak > 0 && lineBreak < end ? lineBreak : end;
+        return source.substring(0, Math.min(cut, Math.min(600, source.length())));
+    }
+
+    private static String truncateWithEllipsis(String text, int maxLength) {
+        if (text == null || text.length() <= maxLength) {
+            return text;
+        }
+        if (maxLength <= 3) {
+            return text.substring(0, maxLength);
+        }
+        int end = maxLength - 3;
+        if (end > 0 && Character.isHighSurrogate(text.charAt(end - 1))) {
+            end--;
+        }
+        return text.substring(0, end).stripTrailing() + "...";
     }
 
     private static String trim(String value, int length) {

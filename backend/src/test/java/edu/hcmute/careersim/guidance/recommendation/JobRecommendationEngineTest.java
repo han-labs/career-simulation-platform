@@ -201,4 +201,93 @@ class JobRecommendationEngineTest {
         assertThat(JobRecommendationEngine.redactPii("Contact test@example.com +84 912 345 678"))
                 .doesNotContain("test@example.com", "912 345 678");
     }
+
+    @Test
+    void cvFirstSymmetryPrefersCvVerifiedSkillsAndJdContentOverlapOverProfileOnly() {
+        var cvBackedSignals =
+                new CandidateSignals(
+                        List.of("Java", "Spring Boot", "PostgreSQL"),
+                        "Backend Engineer Intern",
+                        "Backend development learner",
+                        List.of(),
+                        "Software Engineering",
+                        "Bachelor",
+                        2026,
+                        "TP. Hồ Chí Minh",
+                        "",
+                        List.of(),
+                        "Built Java and Spring Boot REST microservices with PostgreSQL indexing and automated testing.",
+                        true,
+                        List.of(),
+                        false,
+                        false,
+                        "",
+                        "",
+                        "",
+                        Set.of(),
+                        Set.of(),
+                        Set.of(),
+                        Set.of());
+
+        var profileOnlySignals =
+                new CandidateSignals(
+                        List.of("Java", "Spring Boot", "PostgreSQL"),
+                        "Backend Engineer Intern",
+                        "Backend development learner",
+                        List.of(),
+                        "Software Engineering",
+                        "Bachelor",
+                        2026,
+                        "TP. Hồ Chí Minh",
+                        "",
+                        List.of(),
+                        "",
+                        false,
+                        List.of(),
+                        false,
+                        false,
+                        "",
+                        "",
+                        "",
+                        Set.of(),
+                        Set.of(),
+                        Set.of(),
+                        Set.of());
+
+        var richJdJob =
+                new CandidateJob(
+                        77L,
+                        770L,
+                        "java-microservice-intern",
+                        "Java Microservice Intern",
+                        "CloudCorp",
+                        12L,
+                        "TP. Hồ Chí Minh",
+                        "HYBRID",
+                        "Intern",
+                        "RECRUITMENT",
+                        "Backend Engineer",
+                        "BACKEND",
+                        "INTERMEDIATE",
+                        "Backend APIs",
+                        "Build REST microservices in Java and Spring Boot with PostgreSQL indexing and automated testing.",
+                        List.of("Java", "Spring Boot", "PostgreSQL"),
+                        10_000_000L,
+                        15_000_000L,
+                        "VND",
+                        false,
+                        60,
+                        NOW.plus(20, ChronoUnit.DAYS),
+                        NOW.minus(2, ChronoUnit.DAYS),
+                        true,
+                        CoreValues.tree(Map.of()));
+
+        var cvPreview = JobRecommendationEngine.scoreSingle(cvBackedSignals, richJdJob, NOW);
+        var profilePreview =
+                JobRecommendationEngine.scoreSingle(profileOnlySignals, richJdJob, NOW);
+
+        assertThat(cvPreview.breakdown().skill()).isGreaterThan(profilePreview.breakdown().skill());
+        assertThat(cvPreview.matchScore()).isGreaterThan(profilePreview.matchScore());
+        assertThat(cvPreview.matchedSkills()).containsExactly("Java", "Spring Boot", "PostgreSQL");
+    }
 }

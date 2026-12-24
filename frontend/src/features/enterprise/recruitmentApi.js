@@ -168,3 +168,11 @@ export function renderInterpolatedSegments(templateText, values = {}) {
   }
   return segments
 }
+
+export function isOpenUnexpiredJob(job, nowMs = Date.now()) {
+  if (!job) return false
+  if (job.availability === 'ARCHIVED' || job.availability === 'SUSPENDED') return false
+  if (!job.applicationDeadline) return true
+  const ms = Date.parse(job.applicationDeadline)
+  return Number.isNaN(ms) || ms >= nowMs
+}

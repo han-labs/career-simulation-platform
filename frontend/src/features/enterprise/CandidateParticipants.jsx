@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { Eye, FileText, Mail, MailPlus, RefreshCw, Search, Settings, Sparkles, XCircle } from 'lucide-react'
+import { AlertTriangle, Columns3, Eye, FileText, Mail, MailPlus, RefreshCw, Search, Settings, Sparkles, Table2, XCircle } from 'lucide-react'
 import { useAnalyticsRead } from './useAnalyticsRead.js'
 import { useI18n } from '../../shared/i18n/useI18n.js'
 import Button from '../../shared/ui/Button.jsx'
@@ -9,7 +9,7 @@ import WorkSampleModal from './WorkSampleModal.jsx'
 import DecisionEmailDialog from './DecisionEmailDialog.jsx'
 import EmailSettingsDialog from './EmailSettingsDialog.jsx'
 import EmailTemplatesDialog from './EmailTemplatesDialog.jsx'
-import { deliveryLabels, getCandidateCvHref, responseLabels } from './recruitmentApi.js'
+import { getCandidateCvHref } from './recruitmentApi.js'
 
 const ORDERS = {
   OLDEST: 'Oldest enrollments',
@@ -48,6 +48,21 @@ const EMAIL_DELIVERY_LABELS = {
   SENT: 'Email sent',
   IN_APP_ONLY: 'Web notification only',
   FAILED: 'Email delivery failed',
+}
+
+const KANBAN_COLUMNS = [
+  { key: 'submitted', title: 'Submitted', tone: 'submitted' },
+  { key: 'reviewing', title: 'Reviewing', tone: 'reviewing' },
+  { key: 'reviewed', title: 'Reviewed / Not Suitable', tone: 'reviewed' },
+  { key: 'invited', title: 'Invited', tone: 'invited' },
+]
+
+function resolveKanbanColumn(row) {
+  const stage = row.reviewStage || (row.hrDecision === 'SHORTLISTED' ? 'INVITED' : row.hrDecision === 'NOT_SUITABLE' ? 'NOT_SUITABLE' : 'SHARED')
+  if (stage === 'REVIEWING') return 'reviewing'
+  if (stage === 'REVIEWED' || stage === 'NOT_SUITABLE') return 'reviewed'
+  if (stage === 'INVITED') return 'invited'
+  return 'submitted'
 }
 
 function IntegrityHistory({ path, candidate, scenarioId }) {
@@ -103,6 +118,7 @@ export default function CandidateParticipants({ path, query, isCvOnlyJob = false
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(20)
   const [sort, setSort] = useState('OLDEST')
+  const [viewMode, setViewMode] = useState('table')
   const [selected, setSelected] = useState(null)
   const [workSampleRow, setWorkSampleRow] = useState(null)
   const [cvPreviewTarget, setCvPreviewTarget] = useState(null)
@@ -144,7 +160,6 @@ export default function CandidateParticipants({ path, query, isCvOnlyJob = false
   const selectedRows = rows.filter(row => selectedIds.includes(row.reference))
 
   const candidateLabel = row => row.applicantName || row.displayName || `${t('Candidate')} · #${row.reference}`
-  const inviteStatus = row => t(deliveryLabels[row.invitation.deliveryStatus]) + ' · ' + t(responseLabels[row.invitation.responseStatus])
 
   function navigate(nextPage, nextSort, nextSize = pageSize) {
     setSelected(null)
@@ -234,31 +249,157 @@ export default function CandidateParticipants({ path, query, isCvOnlyJob = false
           </label>
         </div>
 
-        {rows.length > 0 && (
-          <div className="analytics-controls-right">
-            <Button
-              variant="primary"
-              icon={<MailPlus size={15} />}
-              disabled={!selectedRows.length}
-              onClick={() => setDecisionDialog({ mode: 'bulk', targets: selectedRows.slice(0, 50), initialDecision: 'INVITE' })}
+        <div className="analytics-controls-right">
+          <div className="analytics-view-toggle" role="group" aria-label={t('Candidate view mode')}>
+            <button
+              type="button"
+              className={`analytics-view-btn${viewMode === 'table' ? ' is-active' : ''}`}
+              aria-pressed={viewMode === 'table'}
+              onClick={() => setViewMode('table')}
             >
-              {t('Bulk invite')} ({selectedRows.length})
-            </Button>
-            <Button
-              icon={<XCircle size={15} />}
-              disabled={!selectedRows.length}
-              onClick={() => setDecisionDialog({ mode: 'bulk', targets: selectedRows.slice(0, 50), initialDecision: 'REJECT' })}
+              <Table2 size={14} aria-hidden="true" />
+              <span>{t('Table')}</span>
+            </button>
+            <button
+              type="button"
+              className={`analytics-view-btn${viewMode === 'kanban' ? ' is-active' : ''}`}
+              aria-pressed={viewMode === 'kanban'}
+              onClick={() => setViewMode('kanban')}
             >
-              {t('Bulk reject')} ({selectedRows.length})
-            </Button>
+              <Columns3 size={14} aria-hidden="true" />
+              <span>{t('Kanban')}</span>
+            </button>
           </div>
-        )}
+          {rows.length > 0 && (
+            <>
+              <Button
+                variant="primary"
+                icon={<MailPlus size={15} />}
+                disabled={!selectedRows.length}
+                onClick={() => setDecisionDialog({ mode: 'bulk', targets: selectedRows.slice(0, 50), initialDecision: 'INVITE' })}
+              >
+                {t('Bulk invite')} ({selectedRows.length})
+              </Button>
+              <Button
+                icon={<XCircle size={15} />}
+                disabled={!selectedRows.length}
+                onClick={() => setDecisionDialog({ mode: 'bulk', targets: selectedRows.slice(0, 50), initialDecision: 'REJECT' })}
+              >
+                {t('Bulk reject')} ({selectedRows.length})
+              </Button>
+            </>
+          )}
+        </div>
       </div>
 
       {result.loading && <p role="status">{t('Loading participants…')}</p>}
       {result.error && <ReadError error={result.error} refresh={result.refresh} />}
 
       {result.data && (result.data.items.length ? (
+        viewMode === 'kanban' ? (
+          <div className="kanban-board" role="region" aria-label={t('Kanban')}>
+            {KANBAN_COLUMNS.map(col => {
+              const colRows = rows.filter(row => resolveKanbanColumn(row) === col.key)
+              return (
+                <section
+                  key={col.key}
+                  className={`kanban-column kanban-column--${col.tone}`}
+                  aria-labelledby={`kanban-col-${col.key}`}
+                >
+                  <header className="kanban-column-head">
+                    <h3 id={`kanban-col-${col.key}`}>{t(col.title)}</h3>
+                    <span className="kanban-count-pill">{number.format(colRows.length)}</span>
+                  </header>
+                  <div className="kanban-column-cards">
+                    {colRows.length ? colRows.map(row => {
+                      const name = candidateLabel(row)
+                      const cvHref = getCandidateCvHref(row)
+                      const appliedDate = row.appliedAt || row.completedAt || row.enrolledAt
+                      const hasExplore = row.hasExploreWork !== false && !isCvOnlyJob
+                      const isRejected = row.reviewStage === 'NOT_SUITABLE' || row.hrDecision === 'NOT_SUITABLE'
+                      return (
+                        <article key={row.reference} className="kanban-card">
+                          <div className="kanban-card-top">
+                            <div className="analytics-candidate-name">
+                              <strong>{name}</strong>
+                              {(row.attemptNumber > 1 || row.resubmittedAfterReview) && (
+                                <span className="analytics-reapply-badge">
+                                  {t('Re-applied')} #{row.attemptNumber || 2}
+                                </span>
+                              )}
+                            </div>
+                            {appliedDate && (
+                              <time className="kanban-card-date" dateTime={appliedDate}>
+                                {date.format(new Date(appliedDate))}
+                              </time>
+                            )}
+                          </div>
+                          <div className="kanban-card-chips">
+                            {col.key === 'reviewed' && (
+                              <span className={`kanban-stage-chip ${isRejected ? 'kanban-stage-chip--rejected' : 'kanban-stage-chip--reviewed'}`}>
+                                {t(isRejected ? 'Not suitable' : 'Review completed')}
+                              </span>
+                            )}
+                            {row.cvMatchPercent != null && (
+                              <span className="analytics-fit-score">{row.cvMatchPercent}%</span>
+                            )}
+                            {row.fitSignal && row.fitSignal !== 'NOT_EVALUATED' && (
+                              <span className={`analytics-fit-chip analytics-fit-chip--${String(row.fitSignal).toLowerCase()}`}>
+                                {t(FIT_BADGES[row.fitSignal] || row.fitSignal)}
+                              </span>
+                            )}
+                            {row.researchAllowed === false && (
+                              <span className="kanban-warning-chip" title={t('Proctored')}>
+                                <AlertTriangle size={12} aria-hidden="true" />
+                                <span>{t('Proctored')}</span>
+                              </span>
+                            )}
+                          </div>
+                          <div className="kanban-card-actions">
+                            <div className="kanban-card-quick-icons">
+                              {cvHref && (
+                                <button
+                                  type="button"
+                                  className="kanban-icon-btn"
+                                  aria-label={`${t('View CV')} · ${name}`}
+                                  title={t('View CV')}
+                                  onClick={() => setCvPreviewTarget({ row, name })}
+                                >
+                                  <FileText size={14} aria-hidden="true" />
+                                </button>
+                              )}
+                              {hasExplore && (
+                                <button
+                                  type="button"
+                                  className="kanban-icon-btn"
+                                  aria-label={`${t('View work')} · ${name}`}
+                                  title={t('View work')}
+                                  onClick={() => setWorkSampleRow(row)}
+                                >
+                                  <Eye size={14} aria-hidden="true" />
+                                </button>
+                              )}
+                            </div>
+                            <Button
+                              variant="secondary"
+                              className="kanban-evaluate-btn"
+                              icon={<Sparkles size={13} />}
+                              onClick={() => setSelected(row)}
+                            >
+                              {t('Evaluate')}
+                            </Button>
+                          </div>
+                        </article>
+                      )
+                    }) : (
+                      <p className="kanban-empty cs-caption">{t('No candidates in this stage.')}</p>
+                    )}
+                  </div>
+                </section>
+              )
+            })}
+          </div>
+        ) : (
         <>
           <p className="cs-caption analytics-table-hint" id="candidate-table-hint">
             {t('Scroll sideways to see more columns and actions.')}
@@ -401,7 +542,6 @@ export default function CandidateParticipants({ path, query, isCvOnlyJob = false
                             </Button>
                           )}
                         </div>
-                        {row.invitation && <p className="cs-caption">{inviteStatus(row)}</p>}
                       </td>
                     </tr>
                   )
@@ -410,6 +550,7 @@ export default function CandidateParticipants({ path, query, isCvOnlyJob = false
             </table>
           </div>
         </>
+        )
       ) : (
         <p className="cs-feedback" role="status">{t('No participants have shared evidence for these filters.')}</p>
       ))}

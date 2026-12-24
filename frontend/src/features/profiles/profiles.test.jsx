@@ -115,7 +115,185 @@ it('renders a read-only public profile and offers only the returned shared CV', 
   expect(within(page).queryByRole('link', { name: 'Applications' })).toBeNull()
   expect(within(page).queryByRole('button', { name: 'Agent memory' })).toBeNull()
   expect(apiRequest.mock.calls.map(([path]) => path)).toEqual(['/v2/public/candidate-profiles/key'])
-  expect(within(page).getByRole('link', { name: 'Shared CV' }).getAttribute('href')).toBe('/api/v2/public/candidate-profiles/key/cvs/72')
+  expect(within(page).getByText('Shared CV')).toBeTruthy()
+  expect(within(page).getByRole('link', { name: 'Download CV' }).getAttribute('href')).toBe('/api/v2/public/candidate-profiles/key/cvs/72')
+  expect(within(page).getByRole('link', { name: 'Download CV' }).textContent).toBe('')
+  expect(within(page).getByRole('button', { name: 'Preview CV' }).textContent).toBe('')
+  fireEvent.click(within(page).getByRole('button', { name: 'Preview CV' }))
+  const previewDialog = await screen.findByRole('dialog', { name: 'Shared CVs · Shared CV' })
+  expect(within(previewDialog).getByTitle('Shared CVs · Shared CV').getAttribute('src')).toBe('/api/v2/public/candidate-profiles/key/cvs/72?inline=true')
+  expect(within(page).getByRole('button', { name: 'Copy profile link' })).toBeTruthy()
+  expect(within(page).queryByRole('button', { name: 'Save candidate' })).toBeNull()
+})
+
+it('shows Copy link and Enterprise Bookmark synced with savedTalentStore when viewer is ENTERPRISE', async () => {
+  const writeText = vi.fn().mockResolvedValue()
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+  apiRequest.mockImplementation(async path => {
+    if (path === '/v2/public/candidate-profiles/pub-ent-1') {
+      return {
+        displayName: 'Long Filename Candidate',
+        headline: 'AI Engineer Intern',
+        location: 'HCM',
+        about: '',
+        skills: ['Python', 'RAG'],
+        projects: [],
+        avatar: false,
+        cover: false,
+        completedExperiences: [],
+        practicedSkills: [],
+        completedQuizzes: [],
+        cvs: [{ id: '91', title: 'HuynhGiaHan_AI-Engineer-Intern_2026_Final_LongName.pdf' }],
+      }
+    }
+    if (path === '/v2/enterprises/me') return { enterpriseId: '11', name: 'TechNova', membershipStatus: 'ACTIVE' }
+    throw new Error('Unexpected request: ' + path)
+  })
+  view('/profiles/pub-ent-1', 'en', 'ENTERPRISE')
+  expect(await screen.findByRole('heading', { name: 'Long Filename Candidate' })).toBeTruthy()
+  const cvTitleEl = screen.getByText('HuynhGiaHan_AI-Engineer-Intern_2026_Final_LongName.pdf')
+  expect(cvTitleEl.getAttribute('title')).toBe('HuynhGiaHan_AI-Engineer-Intern_2026_Final_LongName.pdf')
+
+  fireEvent.click(screen.getByRole('button', { name: 'Copy profile link' }))
+  expect(await screen.findByText('Profile link copied.')).toBeTruthy()
+  expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/\/profiles\/pub-ent-1$/))
+
+  const saveBtn = await screen.findByRole('button', { name: 'Save candidate' })
+  fireEvent.click(saveBtn)
+  expect(await screen.findByRole('button', { name: 'Remove from saved' })).toBeTruthy()
+  const stored = JSON.parse(localStorage.getItem('jobvibe:hr-saved-talent:11'))
+  expect(stored).toHaveLength(1)
+  expect(stored[0]).toMatchObject({ publicKey: 'pub-ent-1', displayName: 'Long Filename Candidate' })
+})
+
+it('unifies Candidate Overview right column with Shared CVs & editable Links (blocking javascript: URLs) and renders Public quiz conclusions inside grid', async () => {
+  apiRequest.mockImplementation(async (path, options) => {
+    if (path === '/v2/me/candidate-profile' && options?.method === 'PUT') {
+      const body = JSON.parse(options.body)
+      if (body.credentials && body.credentials.length > 0 && body.links?.length === 0) {
+        return {
+          ...profile,
+          details: { ...profile.details, links: [], credentials: body.credentials },
+        }
+      }
+      expect(body.links).toEqual([
+        { label: 'GitHub', url: 'https://github.com/giahan', platform: 'github' },
+      ])
+      return {
+        ...profile,
+        details: { ...profile.details, links: body.links, credentials: body.credentials ?? [] },
+      }
+    }
+    if (path === '/v2/me/candidate-profile') {
+      return {
+        ...profile,
+        details: { ...profile.details, links: [], credentials: [] },
+      }
+    }
+    if (path === '/v2/public/candidate-profiles/pub-quiz-1') {
+      return {
+        displayName: 'Gia Han',
+        headline: 'Backend & AI Intern',
+        location: 'HCM',
+        about: 'Builds REST services.',
+        skills: ['Java', 'Spring Boot'],
+        projects: [{ title: 'JobVibe API', description: 'Spring Boot service' }],
+        credentials: [
+          {
+            kind: 'AWARD',
+            title: 'First Prize Hackathon 2026',
+            issuer: 'HCM-UTE',
+            year: '2026',
+            url: 'https://hcmute.edu.vn/awards/1',
+          },
+          {
+            kind: 'CERTIFICATION',
+            title: 'Blocked Script Cert',
+            issuer: 'Bad',
+            year: '2026',
+            url: 'javascript:alert(1)',
+          },
+        ],
+        extraSections: [{ title: 'Languages', content: 'English IELTS 7.0' }],
+        avatar: false,
+        cover: false,
+        completedExperiences: ['Backend Cloud Intern'],
+        practicedSkills: ['Spring Boot'],
+        completedQuizzes: ['RIASEC'],
+        quizHighlights: [
+          {
+            typeCode: 'RIASEC',
+            headline: 'I · R · A',
+            summary: 'Analytical builder suited for Backend Architecture and AI tooling.',
+          },
+        ],
+        links: [
+          { label: 'GitHub', url: 'https://github.com/giahan', platform: 'github' },
+          { label: 'Unsafe', url: 'javascript:alert(1)', platform: 'other' },
+        ],
+        cvs: [{ id: '88', title: 'Han_CV.pdf' }],
+      }
+    }
+    throw new Error('Unexpected request: ' + path)
+  })
+
+  // 1) Owner Overview (/dashboard): Shared CVs + Manage links + Certifications & Awards editor
+  const firstRender = view('/dashboard', 'en', 'STUDENT')
+  const overviewShared = await screen.findByRole('heading', { name: 'Shared CVs' })
+  expect(overviewShared.closest('section').className).toContain('profile-panel--accent-blue')
+  expect(screen.getByRole('heading', { name: 'Skills' }).closest('section').className).not.toContain('profile-panel--accent-blue')
+  expect(screen.getByRole('heading', { name: 'Links' })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Certifications & Awards' })).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Add certification or award' }))
+  const credDialog = await screen.findByRole('dialog', { name: 'Manage certifications & awards' })
+  fireEvent.change(within(credDialog).getByLabelText('Title'), { target: { value: 'AWS CCP' } })
+  fireEvent.change(within(credDialog).getByLabelText('Credential URL (optional, https://)'), { target: { value: 'javascript:alert(1)' } })
+  fireEvent.click(within(credDialog).getByRole('button', { name: 'Save credentials' }))
+  expect(await within(credDialog).findByText('Enter a valid http:// or https:// link.')).toBeTruthy()
+  fireEvent.change(within(credDialog).getByLabelText('Credential URL (optional, https://)'), { target: { value: 'https://aws.amazon.com/verify/1' } })
+  fireEvent.click(within(credDialog).getByRole('button', { name: 'Save credentials' }))
+  expect(await screen.findByText('AWS CCP')).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Manage links' }))
+  const linkDialog = await screen.findByRole('dialog', { name: 'Manage links' })
+  const urlInput = within(linkDialog).getByLabelText('URL (https://)')
+  fireEvent.change(urlInput, { target: { value: 'javascript:alert(1)' } })
+  fireEvent.click(within(linkDialog).getByRole('button', { name: 'Save links' }))
+  expect(await within(linkDialog).findByText('Enter a valid http:// or https:// link.')).toBeTruthy()
+
+  fireEvent.change(urlInput, { target: { value: 'https://github.com/giahan' } })
+  fireEvent.click(within(linkDialog).getByRole('button', { name: 'Save links' }))
+  expect(await screen.findByRole('link', { name: /GitHub/ })).toBeTruthy()
+  firstRender.unmount()
+
+  // 2) Public Profile (/profiles/pub-quiz-1): ALL right-column sections live INSIDE .profile-summary-grid & Certifications render cleanly!
+  const { container } = view('/profiles/pub-quiz-1')
+  const linksHeading = await screen.findByRole('heading', { name: 'Links' })
+  const grid = container.querySelector('.profile-summary-grid')
+  const sharedHeading = within(grid).getByRole('heading', { name: 'Shared CVs' })
+  const skillsHeading = within(grid).getByRole('heading', { name: 'Skills' })
+  const expHeading = within(grid).getByRole('heading', { name: 'Experience and practiced skills' })
+  const quizHeading = within(grid).getByRole('heading', { name: 'Career quiz highlights' })
+
+  expect(sharedHeading.closest('section').className).toContain('profile-panel--accent-blue')
+  expect(skillsHeading.closest('section').className).not.toContain('profile-panel--accent-blue')
+  expect(sharedHeading.compareDocumentPosition(linksHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(linksHeading.compareDocumentPosition(skillsHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(skillsHeading.compareDocumentPosition(expHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(expHeading.compareDocumentPosition(quizHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+  expect(within(grid).getByRole('heading', { name: 'Certifications & Awards' })).toBeTruthy()
+  expect(within(grid).getByText('First Prize Hackathon 2026')).toBeTruthy()
+  expect(within(grid).getByRole('link', { name: /First Prize Hackathon 2026/ }).getAttribute('href')).toBe('https://hcmute.edu.vn/awards/1')
+  expect(within(grid).queryByRole('link', { name: /Blocked Script Cert/ })).toBeNull()
+
+  expect(within(grid).getByText('I · R · A')).toBeTruthy()
+  expect(within(grid).getByText('Analytical builder suited for Backend Architecture and AI tooling.')).toBeTruthy()
+  const safeGitHubLink = within(grid).getByRole('link', { name: /GitHub/ })
+  expect(safeGitHubLink.getAttribute('href')).toBe('https://github.com/giahan')
+  expect(safeGitHubLink.getAttribute('rel')).toContain('noopener')
+  expect(within(grid).queryByText('Unsafe')).toBeNull()
 })
 
 it('opens independent timelines for multiple owned applications and refreshes recorded milestones', async () => {

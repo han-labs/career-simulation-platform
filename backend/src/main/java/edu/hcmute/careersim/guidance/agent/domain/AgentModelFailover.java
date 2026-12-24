@@ -4,8 +4,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import edu.hcmute.careersim.guidance.agent.service.AgentModelProvider.Decision;
 import edu.hcmute.careersim.guidance.infrastructure.AgentTransportBudget;
 import edu.hcmute.careersim.guidance.service.*;
-import java.time.Duration;
+import java.time.*;
 import java.util.*;
+import java.util.concurrent.*;
 import java.util.function.*;
 
 /**
@@ -13,11 +14,17 @@ import java.util.function.*;
  * or replays a tool.
  */
 public final class AgentModelFailover {
-    public static final int MAX_ATTEMPTS = 6;
+    public static final int MAX_ATTEMPTS = 8;
+    public static final Duration RATE_LIMIT_COOLDOWN = Duration.ofSeconds(45);
+    private static final int MAX_COOLDOWN_ENTRIES = 128;
+    private static final ConcurrentHashMap<String, Instant> RATE_LIMIT_COOLDOWNS =
+            new ConcurrentHashMap<>();
     private final List<String> models;
     private final Consumer<Map<String, Object>> audit;
     private final LongConsumer sleep;
     private final IntSupplier jitter;
+    private final boolean useSharedCooldown;
+    private final Clock clock;
     private int index, attempts, repairs;
     private String fallbackReason = "PRIMARY";
 
@@ -35,7 +42,9 @@ public final class AgentModelFailover {
                         throw failure(SynGuidanceProvider.FailureKind.CONSENT_REVOKED);
                     }
                 },
-                () -> java.util.concurrent.ThreadLocalRandom.current().nextInt(51));
+                () -> java.util.concurrent.ThreadLocalRandom.current().nextInt(51),
+                true,
+                Clock.systemUTC());
     }
 
     public AgentModelFailover(
@@ -44,6 +53,17 @@ public final class AgentModelFailover {
             Consumer<Map<String, Object>> audit,
             LongConsumer sleep,
             IntSupplier jitter) {
+        this(primary, experience, audit, sleep, jitter, false, Clock.systemUTC());
+    }
+
+    public AgentModelFailover(
+            String primary,
+            JsonNode experience,
+            Consumer<Map<String, Object>> audit,
+            LongConsumer sleep,
+            IntSupplier jitter,
+            boolean useSharedCooldown,
+            Clock clock) {
         var chain = new ArrayList<String>();
         chain.add(primary);
         if (experience != null)
@@ -52,6 +72,25 @@ public final class AgentModelFailover {
         this.audit = audit;
         this.sleep = sleep;
         this.jitter = jitter;
+        this.useSharedCooldown = useSharedCooldown;
+        this.clock = clock == null ? Clock.systemUTC() : clock;
+        if (useSharedCooldown && models.size() > 1) {
+            Instant now = this.clock.instant();
+            for (int i = 0; i < models.size(); i++) {
+                if (!isCoolingDown(models.get(i), now)) {
+                    if (i > 0) {
+                        this.index = i;
+                        this.fallbackReason =
+                                SynGuidanceProvider.FailureKind.PROVIDER_RATE_LIMITED.name();
+                    }
+                    break;
+                }
+            }
+        }
+    }
+
+    public static void clearRateLimitCooldowns() {
+        RATE_LIMIT_COOLDOWNS.clear();
     }
 
     public boolean buffered() {
@@ -74,8 +113,8 @@ public final class AgentModelFailover {
                             ? left
                             : index + 1 < models.size()
                                     ? Duration.ofMillis(
-                                            Math.max(1, Math.min(12000, left.toMillis() * 2 / 5)))
-                                    : Duration.ofMillis(Math.min(18000, left.toMillis()));
+                                            Math.max(1, Math.min(20000, left.toMillis() * 2 / 5)))
+                                    : Duration.ofMillis(Math.min(25000, left.toMillis()));
             String key = models.get(index);
             long started = System.nanoTime();
             attempts++;
@@ -88,6 +127,9 @@ public final class AgentModelFailover {
                 return result;
             } catch (SynGuidanceProvider.ProviderException failure) {
                 record(key, failure.kind().name(), "FAILED", started, failure.diagnostics());
+                if (useSharedCooldown && isRateLimited(failure)) {
+                    recordCooldown(key, clock.instant());
+                }
                 if (!safeToRetry.getAsBoolean()) throw failure;
                 if (failure.kind() == SynGuidanceProvider.FailureKind.MALFORMED_OUTPUT
                         && repairInvalidOutput()) {
@@ -143,6 +185,7 @@ public final class AgentModelFailover {
             return true;
         return failure.kind() == SynGuidanceProvider.FailureKind.PROVIDER_NETWORK_UNAVAILABLE
                 && Set.of(
+                                "CONNECT_TIMEOUT",
                                 "CONNECTION_RESET",
                                 "CONNECTION_FAILURE",
                                 "TRANSPORT_TIMEOUT",
@@ -187,6 +230,44 @@ public final class AgentModelFailover {
             step.put("httpStatusClass", (n.intValue() / 100) + "xx");
         }
         audit.accept(step);
+    }
+
+    private static boolean isRateLimited(SynGuidanceProvider.ProviderException failure) {
+        if (failure.kind() == SynGuidanceProvider.FailureKind.PROVIDER_RATE_LIMITED) {
+            return true;
+        }
+        Object status = failure.diagnostics().get("providerHttpStatus");
+        return status instanceof Number n && n.intValue() == 429;
+    }
+
+    private static boolean isCoolingDown(String modelKey, Instant now) {
+        if (modelKey == null || modelKey.isBlank()) {
+            return false;
+        }
+        Instant until = RATE_LIMIT_COOLDOWNS.get(modelKey);
+        if (until == null) {
+            return false;
+        }
+        if (!until.isAfter(now)) {
+            RATE_LIMIT_COOLDOWNS.remove(modelKey, until);
+            return false;
+        }
+        return true;
+    }
+
+    private static void recordCooldown(String modelKey, Instant now) {
+        if (modelKey == null || modelKey.isBlank()) {
+            return;
+        }
+        RATE_LIMIT_COOLDOWNS.entrySet().removeIf(entry -> !entry.getValue().isAfter(now));
+        if (RATE_LIMIT_COOLDOWNS.size() >= MAX_COOLDOWN_ENTRIES
+                && !RATE_LIMIT_COOLDOWNS.containsKey(modelKey)) {
+            RATE_LIMIT_COOLDOWNS.entrySet().stream()
+                    .min(Map.Entry.comparingByValue())
+                    .map(Map.Entry::getKey)
+                    .ifPresent(RATE_LIMIT_COOLDOWNS::remove);
+        }
+        RATE_LIMIT_COOLDOWNS.put(modelKey, now.plus(RATE_LIMIT_COOLDOWN));
     }
 
     private static SynGuidanceProvider.ProviderException failure(

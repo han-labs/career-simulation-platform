@@ -370,3 +370,39 @@
   4. `student-actions-v7.txt`: warm, natural, proactive multi-tool mentor tone while preserving grounding, privacy, anti-cheating, `actionLinks`, `memorySuggestions`, and verbatim `citations[]`.
   5. Frontend: uniform `Jobs & applications` rows (`Submitted work` / `Bài đã nộp` + slim inline status chip on metadata line), compact scrollable `Recommended for you` (2–3 items) & smaller `Self-reported skills` pills on Overview, dead-center circular Notification Bell badge, cute round SVG `JobiMascot` (launcher + header + message mini-avatar) with sharp brand header & smooth open/close transitions, all 6 tools in compact 2-col grid in Admin Agent Studio, unified AI Usage Dashboard (remove duplicate bottom 4 KPIs, `24h|7d|30d|1Y|All time|Custom`, delete `View trend values`, colorful stacked trend chart + compact segmented `Outcome health` bar, `Jobi Agent Execution Audit` with `sort`, plus `Print report` `@media print` & safe `Export CSV`).
 
+---
+
+## Wave 8 — Gói B Contracts (Locked 2026-12-21; Branch `feature/wave8-pack-b-kanban-talent-discovery`; PR → CI Green → Merge; 0 DB Migrations, `V1–V55` Frozen)
+
+- **PO-Approved Scope:** `#A` Compact HR Pipeline Kanban + `#C` Spacious 2-Mode Opt-in Talent Discovery & Public Profile Shared CVs upgrade. (`#B` Funnel/SLA explicitly deferred by PO.)
+- **Tasks:**
+  - `TASK-23` (DEV1 Backend): `.agent/coord/tasks/TASK-23-backend-pack-b-talent-discovery.md`
+  - `TASK-24` (DEV2 Frontend): `.agent/coord/tasks/TASK-24-frontend-pack-b-kanban-talent-discovery.md`
+- **API & UI Contracts:**
+  1. `GET /v2/public/candidate-profiles/{key}/cvs/{id}?inline=true|false`: additive `inline` query param (`defaultValue = "false"`).
+  2. `GET /v2/enterprise/talent-discovery`: active `ENTERPRISE` only; strictly opt-in (`cp.public_key IS NOT NULL`, `u.active = true`, `u.role = 'STUDENT'`, ZERO private PII); supports Mode 1 Free Discovery (`q`, `skill`, `educationLevel`, `hasCv`, `hasPracticedSkills`, `sort=relevance|match_desc|practiced_desc|recent|name_asc`, `page`, `size`) and Mode 2 JD Match (`scenarioId` owned by enterprise → deterministic explainable `matchPercent`, `fitTier`, `matchedSkills`, `missingSkills`, `reasons`).
+  3. `POST /v2/enterprise/talent-discovery/{publicKey}/invite`: active `ENTERPRISE` only; sends `APPLICATION_INVITE` in-app notification for enterprise-owned published `scenarioId` + optional `message` (`<=500` chars); deduplicates within 7 days (`409 CONFLICT`); zero private PII exposed.
+  4. Frontend `#A`: compact `Table | Kanban` segmented icon toggle on `CandidateParticipants` (default `Table`, 4 columns: Submitted / Reviewing / Reviewed & Not Suitable / Invited).
+  5. Frontend `#C`: `Applicants & Pipeline | Talent Discovery` sub-tabs inside *Candidates & evaluation* (no new sidebar item), spacious 2-mode Talent Discovery (`Browse candidates` + `Match to a Job Post`), and `/profiles/:key` `Shared CVs` promoted directly above `Self-reported skills` with compact icon-only Preview (`Eye`) & Download (`Download`) buttons.
+
+### Wave 8 — Gói B Round 2 UAT Polish (Locked 2026-12-23; `TASK-25` DEV1 + `TASK-26` DEV2; 0 DB Migrations)
+- `TASK-25` (DEV1): Return `openJobs` (published, available, unexpired only) on `/v2/enterprise/talent-discovery`, reject closed/expired jobs (`409`) on JD Match & Invite, allow `InviteRequest.message` up to `1500` chars for templates, add bidirectional synonym expansion in `TalentDiscoveryMatcher.matchesQuery(...)`, and expose transparent `MatchSummary.breakdown` (`skillScore/skillMax`, `contextScore/contextMax`, `readinessScore/readinessMax`).
+- `TASK-26` (DEV2): Prominent Job Title header in `EnterpriseAnalyticsPage`, remove `Waiting for delivery` clutter in `CandidateParticipants` Actions column, fix `Shared CVs` CSS Grid overflow & heading alignment + add `Copy profile link` & Enterprise Bookmark on `/profiles/:key`, compact Talent Discovery cards (`Invite` label + grouped buttons + enterprise-scoped Saved Candidates drawer), `Verified Job Explore` label, Searchable Job Picker (unexpired `openJobs` only), and reuse `GET /v2/enterprise/email-templates` (`INVITE`) in Talent Discovery Invite Dialog.
+
+### Wave 8 — Gói B Round 3 UAT Polish (Locked 2026-12-23; `TASK-27` DEV1 + `TASK-28` DEV2; 0 DB Migrations)
+- `TASK-27` (DEV1): Zero-migration customizable IT `links` (`ProfileLink(label, url, platform)`, max 8, strict `http/https` validation, stored in reserved `extra_sections` element `{"kind":"PROFILE_LINKS","items":[...]}` hidden from `extraSections`), real public `quizHighlights` (`QuizHighlight(typeCode, headline, summary, calculatedAt)`) on `/v2/public/candidate-profiles/{key}`, and Profile Skills + Default/Visible Shared CV text as primary Talent Discovery filter/JD-match basis (with Job Explore `practicedSkills` as supplementary bonus badge only).
+- `TASK-28` (DEV2): Reusable `ProfileLinksCard` + Candidate customizable IT links editor (LinkedIn/GitHub presets + custom) directly under `Shared CVs` on BOTH Candidate Overview (`/dashboard`) & Public Profile (`/profiles/:key`), move `Experience and practiced skills` & `Career quiz highlights` (with real conclusions) INSIDE the right column of `.profile-summary-grid` (zero full-width overflow), unify filter label fonts, and redesign Talent Discovery cards for crisp space utilization (showing top profile skills on low-JD-match cards, no blank whitespace chasm, `Job Explore badge` supplementary chip).
+
+### Wave 8 — Gói B Final Polish (Locked 2026-12-24; `TASK-29` DEV1 + `TASK-30` DEV2; 0 DB Migrations)
+- `TASK-29` (DEV1): CV-First ATS Hybrid Matching Engine (0 LLM calls per search, bounded in-memory CV text cache by `(fileAssetId, checksum)`): Pillar 1 CV↔JD Core Fit (`70`: `45` required skills verified in CV / `0.65×` fallback profile-only + `25` full JD↔CV lexical/TF-IDF similarity), Pillar 2 Non-Duplicated Profile & Projects Complement (`15`), Pillar 3 Professionalism/CV Readiness/Job Explore Badge (`15`); additive `MatchSummary` fields (`cvAnalyzed`, `matchedFromCv`, `matchedFromProfileOnly`, `summaryLine`); plus symmetric CV-first alignment in `JobRecommendationEngine.java` (40% Skill & CV pillar).
+- `TASK-30` (DEV2): Minimalist Talent Discovery cards (remove external link icons, project counts, and quiz tags from card face; keep concise highlights + `Match details` button opening a clean 3-pillar ATS breakdown modal showing CV-verified vs profile-only vs missing skills) + airy flat minimalist right-column cards (`Shared CVs`, `Links`, `Career quiz highlights`, `Experience and practiced skills` — remove nested multi-layer boxed wrappers) on BOTH Candidate Overview and Public Profile.
+
+### Wave 8 — Gói B Round 5 Polish (Locked 2026-12-24; `TASK-31` DEV1 + `TASK-32` DEV2; 0 DB Migrations; `main`/Prod Untouched)
+- `TASK-31` (DEV1): Zero-migration `Credential(title, issuer, year, kind, url)` stored in reserved `extra_sections` slot `{"kind":"PROFILE_CREDENTIALS","items":[...]}` (projected on `Details`/`Published`, hidden from `extraSections`, max 10 items); HR-grade holistic 4-dimension CV-first matcher (`50` Core Capability & Skills + `25` Projects/Experience/Nice-to-Have + `15` Education & GPA + `10` Certifications/Awards/Badges = `100`, strictly summing to `matchPercent`); plus PII-scrubbed visual side-by-side `jdHighlights` & `cvHighlights` (`CompareSnippet(text, matchedTerms)`), `niceToHaveMatched`, and `standoutSignals` on `MatchSummary`.
+- `TASK-32` (DEV2): Top blue accent bar symmetry (`Shared CVs` right == `About me` left), rename `Self-reported skills` → `Skills` (`Kỹ năng`), new minimalist `ProfileCredentialsCard` (`Certifications & Awards`, editable on Overview, shown on Public Profile), and upgrade `TalentMatchDetailsDialog` with 2 crisp tabs (`Match breakdown` 4 HR bars + standout signals & `Compare CV & JD` visual highlighted side-by-side snippets).
+
+
+
+
+
+

@@ -274,30 +274,43 @@ public final class JobRecommendationEngine {
                 signals.appliedScenarioIds() != null
                         && signals.appliedScenarioIds().contains(job.scenarioId());
 
-        // 1. Skill & CV Match (40% base)
+        // 1. Skill & CV Match (40% base) — CV-first ATS symmetry
         List<String> targetSkills = resolveTargetSkills(job);
-        String candidateEvidence = buildCandidateSkillHaystack(signals);
+        boolean hasReadableCv =
+                signals.hasCv() && signals.cvText() != null && !signals.cvText().isBlank();
+        String cvEvidence = hasReadableCv ? normalizeText(signals.cvText()) : "";
+        String profileEvidence = buildProfileSkillHaystack(signals);
         List<String> matched = new ArrayList<>();
         List<String> missing = new ArrayList<>();
         double earnedSkills = 0.0;
         for (String skill : targetSkills) {
-            if (matchesSkill(candidateEvidence, skill)) {
+            boolean inCv = hasReadableCv && matchesSkill(cvEvidence, skill);
+            boolean inProfile = matchesSkill(profileEvidence, skill);
+            if (inCv) {
                 matched.add(skill);
                 earnedSkills += 1.0;
+            } else if (inProfile) {
+                matched.add(skill);
+                earnedSkills += 0.8;
             } else {
                 missing.add(skill);
             }
         }
+        double cvJdLexical =
+                (hasReadableCv && job.jobDescription() != null && !job.jobDescription().isBlank())
+                        ? computeJdCvLexicalRatio(cvEvidence, job)
+                        : 0.0;
         int skillScore;
         boolean hasSkillEvidence =
                 (signals.profileSkills() != null && !signals.profileSkills().isEmpty())
-                        || (signals.cvText() != null && !signals.cvText().isBlank());
+                        || hasReadableCv;
         if (targetSkills.isEmpty()) {
-            skillScore = hasSkillEvidence ? 70 : 35;
+            skillScore = hasSkillEvidence ? clamp((int) Math.round(65.0 + cvJdLexical * 30.0)) : 35;
         } else if (!hasSkillEvidence && coldStart) {
             skillScore = 25;
         } else {
-            skillScore = (int) Math.round((earnedSkills * 100.0) / targetSkills.size());
+            double skillRatio = earnedSkills / targetSkills.size();
+            skillScore = clamp((int) Math.round(skillRatio * 88.0 + cvJdLexical * 12.0));
         }
 
         // 2. Role, Track & Experience Level Alignment (20% base)
@@ -418,7 +431,7 @@ public final class JobRecommendationEngine {
         return inferred;
     }
 
-    private static String buildCandidateSkillHaystack(CandidateSignals signals) {
+    private static String buildProfileSkillHaystack(CandidateSignals signals) {
         var sb = new StringBuilder();
         if (signals.profileSkills() != null) {
             signals.profileSkills().forEach(s -> sb.append(' ').append(s));
@@ -434,8 +447,56 @@ public final class JobRecommendationEngine {
             sb.append(' ').append(nonNull(signals.memoryPreferredRole()));
             sb.append(' ').append(nonNull(signals.memoryGoal()));
         }
-        sb.append(' ').append(nonNull(signals.cvText()));
         return normalizeText(sb.toString());
+    }
+
+    private static double computeJdCvLexicalRatio(String cvNorm, CandidateJob job) {
+        if (cvNorm.isBlank()) {
+            return 0.0;
+        }
+        String jdCombined =
+                normalizeText(
+                        nonNull(job.title())
+                                + " "
+                                + nonNull(job.targetRole())
+                                + " "
+                                + nonNull(job.careerTrack())
+                                + " "
+                                + nonNull(job.jobDescription()));
+        Set<String> jdTokens = new LinkedHashSet<>();
+        for (String tok : jdCombined.split("[^a-z0-9+#.]+")) {
+            if ((tok.length() >= 3
+                            || Set.of("ai", "ml", "qa", "ci", "cd", "js", "ts").contains(tok))
+                    && !Set.of(
+                                    "and",
+                                    "the",
+                                    "for",
+                                    "with",
+                                    "you",
+                                    "our",
+                                    "work",
+                                    "team",
+                                    "role",
+                                    "build",
+                                    "using",
+                                    "strong",
+                                    "experience",
+                                    "intern",
+                                    "fresher")
+                            .contains(tok)) {
+                jdTokens.add(tok);
+            }
+        }
+        if (jdTokens.isEmpty()) {
+            return 0.0;
+        }
+        int hits = 0;
+        for (String tok : jdTokens) {
+            if (matchesSkill(cvNorm, tok)) {
+                hits++;
+            }
+        }
+        return Math.min(1.0, ((double) hits / jdTokens.size()) / 0.6);
     }
 
     static boolean matchesSkill(String haystackNorm, String skill) {

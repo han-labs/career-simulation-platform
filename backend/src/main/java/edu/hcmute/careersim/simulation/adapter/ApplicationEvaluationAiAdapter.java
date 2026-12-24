@@ -199,7 +199,7 @@ public class ApplicationEvaluationAiAdapter {
             RestClient.Builder restClientBuilder,
             @Value("${app.ai.provider:disabled}") String provider,
             @Value("${app.ai.gemini.api-key:}") String apiKey,
-            @Value("${app.ai.gemini.model:gemini-2.5-flash}") String model,
+            @Value("${app.ai.gemini.model:gemini-3.5-flash-lite}") String model,
             @Value("${app.ai.gemini.base-url:https://generativelanguage.googleapis.com/v1beta}")
                     String baseUrl,
             @Value("${app.ai.timeout-seconds:15}") int timeoutSeconds) {
@@ -208,7 +208,7 @@ public class ApplicationEvaluationAiAdapter {
         this.restClient = buildClient(restClientBuilder, baseUrl, timeoutSeconds);
         this.provider = provider == null ? "disabled" : provider.trim();
         this.apiKey = apiKey == null ? "" : apiKey.trim();
-        this.model = model == null || model.isBlank() ? "gemini-2.5-flash" : model.trim();
+        this.model = model == null || model.isBlank() ? "gemini-3.5-flash-lite" : model.trim();
     }
 
     ApplicationEvaluationAiAdapter(
@@ -222,7 +222,7 @@ public class ApplicationEvaluationAiAdapter {
         this.restClient = restClient;
         this.provider = provider == null ? "disabled" : provider.trim();
         this.apiKey = apiKey == null ? "" : apiKey.trim();
-        this.model = model == null || model.isBlank() ? "gemini-2.5-flash" : model.trim();
+        this.model = model == null || model.isBlank() ? "gemini-3.5-flash-lite" : model.trim();
     }
 
     @Autowired(required = false)

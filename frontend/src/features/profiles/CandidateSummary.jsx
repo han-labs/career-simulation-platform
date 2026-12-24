@@ -1,7 +1,7 @@
 import { FolderOpen, GraduationCap, Sparkles, UserRound } from 'lucide-react'
 import { useI18n } from '../../shared/i18n/useI18n.js'
 
-export default function CandidateSummary({ about, education, skills, projects, signedIn, afterSkills = null }) {
+export default function CandidateSummary({ about, education, skills, projects, signedIn, beforeSkills = null, afterSkills = null, afterProjects = null }) {
   const { t } = useI18n()
   const study = [education.educationLevel, education.major].filter(Boolean).join(' · ')
   const school = education.schoolName || study
@@ -55,15 +55,17 @@ export default function CandidateSummary({ about, education, skills, projects, s
             )}
           </section>
         )}
+        {afterProjects}
       </div>
 
-      {(skills.length > 0 || signedIn || afterSkills) && (
+      {(beforeSkills || skills.length > 0 || signedIn || afterSkills) && (
         <div className="profile-stack">
+          {beforeSkills}
           {(skills.length > 0 || signedIn) && (
-            <section className="profile-panel profile-panel--accent-blue">
+            <section className={beforeSkills ? 'profile-panel' : 'profile-panel profile-panel--accent-blue'}>
               <div className="profile-section-head">
                 <span className="profile-section-icon" aria-hidden="true"><Sparkles size={17} /></span>
-                <h2>{t('Self-reported skills')}</h2>
+                <h2>{t('Skills')}</h2>
               </div>
               {skills.length ? (
                 <ul className="profile-tags">
