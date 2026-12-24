@@ -97,7 +97,8 @@ public class EnterpriseTalentDiscoveryServiceImpl implements EnterpriseTalentDis
                             scenario.title(),
                             scenario.targetRole(),
                             scenario.careerTrack(),
-                            requiredSkills);
+                            requiredSkills,
+                            scenario.jobDescription());
         }
 
         Set<Long> invitedStudentIds =
@@ -160,9 +161,11 @@ public class EnterpriseTalentDiscoveryServiceImpl implements EnterpriseTalentDis
                                     completedExperienceCount,
                                     row.sharedCvs(),
                                     row.headline(),
+                                    row.about(),
                                     row.major(),
                                     row.educationLevel(),
                                     row.projectTexts(),
+                                    row.links(),
                                     row.defaultSharedCvText());
 
             int baseRelevance =
@@ -366,6 +369,13 @@ public class EnterpriseTalentDiscoveryServiceImpl implements EnterpriseTalentDis
                                                     ? sc.baseRelevance()
                                                     : sc.card().match().matchPercent())
                             .reversed()
+                            .thenComparing(
+                                    sc ->
+                                            sc.card().match() != null
+                                                    && sc.card().match().cvAnalyzed(),
+                                    Comparator.reverseOrder())
+                            .thenComparing(
+                                    ScoredCandidate::baseRelevance, Comparator.reverseOrder())
                             .thenComparing(byPracticedDesc)
                             .thenComparing(byName);
             case "practiced_desc" ->

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.hcmute.careersim.common.storage.FileAssetService;
+import edu.hcmute.careersim.common.value.CoreValues;
 import edu.hcmute.careersim.enterprise.domain.TalentDiscoveryMatcher;
 import edu.hcmute.careersim.enterprise.dto.EnterpriseTalentDiscoveryContracts.OpenJobOption;
 import edu.hcmute.careersim.enterprise.dto.EnterpriseTalentDiscoveryContracts.SharedCvRef;
@@ -29,11 +30,22 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class EnterpriseTalentDiscoveryDao {
     private static final Logger log = LoggerFactory.getLogger(EnterpriseTalentDiscoveryDao.class);
-    private static final int MAX_CV_TEXT_CHARS = 4000;
+    private static final int MAX_CV_TEXT_CHARS = 6000;
+    private static final int MAX_CV_TEXT_CACHE_ENTRIES = 256;
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
     private final FileAssetService fileAssets;
+    private final Map<String, String> cvTextCache =
+            Collections.synchronizedMap(
+                    new LinkedHashMap<>(64, 0.75f, true) {
+                        @Override
+                        protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
+                            return size() > MAX_CV_TEXT_CACHE_ENTRIES;
+                        }
+                    });
+
+    private record PrimaryCvFile(long fileId, String checksum) {}
 
     public EnterpriseTalentDiscoveryDao(JdbcTemplate jdbc, ObjectMapper json) {
         this(jdbc, json, null);
@@ -448,15 +460,20 @@ public class EnterpriseTalentDiscoveryDao {
 
         Long[] studentIds = baseRows.stream().map(BaseCandidate::studentId).toArray(Long[]::new);
         Map<Long, List<SharedCvRef>> cvsByStudent = new HashMap<>();
-        Map<Long, Long> primaryCvFileByStudent = new HashMap<>();
+        Map<Long, PrimaryCvFile> primaryCvFileByStudent = new HashMap<>();
         jdbc.query(
                 """
-                SELECT student_id, id, title, file_id
-                FROM public.candidate_cv
-                WHERE student_id = ANY(?::bigint[])
-                  AND removed_at IS NULL
-                  AND is_visible = true
-                ORDER BY is_default DESC, id DESC
+                SELECT cc.student_id,
+                       cc.id,
+                       cc.title,
+                       cc.file_id,
+                       COALESCE(fa.checksum, '') AS file_checksum
+                FROM public.candidate_cv cc
+                LEFT JOIN public.file_asset fa ON fa.id = cc.file_id
+                WHERE cc.student_id = ANY(?::bigint[])
+                  AND cc.removed_at IS NULL
+                  AND cc.is_visible = true
+                ORDER BY cc.is_default DESC, cc.id DESC
                 """,
                 rs -> {
                     long sid = rs.getLong("student_id");
@@ -468,7 +485,11 @@ public class EnterpriseTalentDiscoveryDao {
                                             rs.getString("title")));
                     Number fileId = (Number) rs.getObject("file_id");
                     if (fileId != null) {
-                        primaryCvFileByStudent.putIfAbsent(sid, fileId.longValue());
+                        String checksum = rs.getString("file_checksum");
+                        primaryCvFileByStudent.putIfAbsent(
+                                sid,
+                                new PrimaryCvFile(
+                                        fileId.longValue(), checksum == null ? "" : checksum));
                     }
                 },
                 (Object) studentIds);
@@ -502,20 +523,50 @@ public class EnterpriseTalentDiscoveryDao {
                 .toList();
     }
 
-    private String extractCvText(Long fileId) {
-        if (fileAssets == null || fileId == null) {
+    private String extractCvText(PrimaryCvFile primary) {
+        if (primary == null) {
             return "";
+        }
+        return extractCvText(primary.fileId(), primary.checksum());
+    }
+
+    String extractCvText(long fileId, String knownChecksum) {
+        if (fileAssets == null || fileId <= 0L) {
+            return "";
+        }
+        String dbChecksum = knownChecksum == null ? "" : knownChecksum.strip();
+        if (!dbChecksum.isEmpty()) {
+            String cached = cvTextCache.get(cvCacheKey(fileId, dbChecksum));
+            if (cached != null) {
+                return cached;
+            }
         }
         try {
             var download = fileAssets.readAssociated(fileId);
-            byte[] bytes = download.bytes();
-            if (bytes == null || bytes.length == 0) {
+            if (download == null || download.bytes() == null || download.bytes().length == 0) {
                 return "";
             }
+            byte[] bytes = download.bytes();
+            String assetChecksum =
+                    download.asset() != null && download.asset().checksum() != null
+                            ? download.asset().checksum().strip()
+                            : "";
+            String effectiveChecksum =
+                    !dbChecksum.isEmpty()
+                            ? dbChecksum
+                            : (!assetChecksum.isEmpty()
+                                    ? assetChecksum
+                                    : CoreValues.bytesHash(bytes));
+            String cacheKey = cvCacheKey(fileId, effectiveChecksum);
+            String cachedAfterAsset = cvTextCache.get(cacheKey);
+            if (cachedAfterAsset != null) {
+                return cachedAfterAsset;
+            }
+
             String mime =
-                    download.asset().mimeType() == null
-                            ? ""
-                            : download.asset().mimeType().toLowerCase(Locale.ROOT);
+                    download.asset() != null && download.asset().mimeType() != null
+                            ? download.asset().mimeType().toLowerCase(Locale.ROOT)
+                            : "";
             String extracted = "";
             if (mime.contains("pdf") || mime.isBlank() || "application/octet-stream".equals(mime)) {
                 try (PDDocument doc = Loader.loadPDF(bytes)) {
@@ -526,17 +577,32 @@ public class EnterpriseTalentDiscoveryDao {
             } else if (mime.startsWith("text/") && !hasBinaryNull(bytes)) {
                 extracted = new String(bytes, StandardCharsets.UTF_8);
             }
-            if (extracted == null || extracted.isBlank()) {
-                return "";
-            }
-            String normalized = extracted.replaceAll("\\s+", " ").strip();
-            return normalized.length() > MAX_CV_TEXT_CHARS
-                    ? normalized.substring(0, MAX_CV_TEXT_CHARS)
-                    : normalized;
+            String normalized =
+                    (extracted == null || extracted.isBlank())
+                            ? ""
+                            : extracted.replaceAll("\\s+", " ").strip();
+            String bounded =
+                    normalized.length() > MAX_CV_TEXT_CHARS
+                            ? normalized.substring(0, MAX_CV_TEXT_CHARS)
+                            : normalized;
+            cvTextCache.put(cacheKey, bounded);
+            return bounded;
         } catch (Exception ex) {
             log.debug("Unable to extract CV text for fileId={}: {}", fileId, ex.getMessage());
             return "";
         }
+    }
+
+    int cvTextCacheSize() {
+        return cvTextCache.size();
+    }
+
+    void clearCvTextCache() {
+        cvTextCache.clear();
+    }
+
+    private static String cvCacheKey(long fileId, String checksum) {
+        return fileId + ":" + checksum;
     }
 
     private static boolean hasBinaryNull(byte[] bytes) {

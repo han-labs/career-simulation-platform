@@ -86,8 +86,12 @@ class EnterpriseTalentDiscoveryControllerTest {
                                 "STRONG_MATCH",
                                 List.of("Java", "Spring Boot"),
                                 List.of(),
-                                List.of("Matches 2 of 2 job skills."),
-                                new ScoreBreakdown(60, 65, 13, 20, 15, 15)),
+                                List.of("CV verifies 2 of 2 required skills (Java, Spring Boot)."),
+                                new ScoreBreakdown(62, 70, 12, 15, 14, 15),
+                                true,
+                                List.of("Java", "Spring Boot"),
+                                List.of(),
+                                "CV matches 2/2 JD skills"),
                         List.of(new ProfileLink("GitHub", "https://github.com/minhanh", "github")));
         Instant deadline = Instant.parse("2027-01-15T12:00:00Z");
         when(service.discover(
@@ -141,8 +145,15 @@ class EnterpriseTalentDiscoveryControllerTest {
                 .andExpect(jsonPath("$.data.openJobs[0].requiredSkillCount").value(2))
                 .andExpect(jsonPath("$.data.items[0].publicKey").value(key.toString()))
                 .andExpect(jsonPath("$.data.items[0].match.matchPercent").value(88))
-                .andExpect(jsonPath("$.data.items[0].match.breakdown.skillScore").value(60))
-                .andExpect(jsonPath("$.data.items[0].match.breakdown.skillMax").value(65))
+                .andExpect(jsonPath("$.data.items[0].match.cvAnalyzed").value(true))
+                .andExpect(jsonPath("$.data.items[0].match.matchedFromCv[0]").value("Java"))
+                .andExpect(
+                        jsonPath("$.data.items[0].match.summaryLine")
+                                .value("CV matches 2/2 JD skills"))
+                .andExpect(jsonPath("$.data.items[0].match.breakdown.skillScore").value(62))
+                .andExpect(jsonPath("$.data.items[0].match.breakdown.skillMax").value(70))
+                .andExpect(jsonPath("$.data.items[0].match.breakdown.contextMax").value(15))
+                .andExpect(jsonPath("$.data.items[0].match.breakdown.readinessMax").value(15))
                 .andExpect(jsonPath("$.data.items[0].links[0].label").value("GitHub"))
                 .andExpect(jsonPath("$.data.items[0].links[0].platform").value("github"))
                 .andExpect(jsonPath("$.data.items[0].email").doesNotExist())
