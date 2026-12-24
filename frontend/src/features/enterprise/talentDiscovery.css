@@ -827,6 +827,12 @@
   border: 1px solid #bfdbfe;
 }
 
+.talent-chip--nice {
+  background: #f0fdfa;
+  color: #0f766e;
+  border: 1px solid #99f6e4;
+}
+
 .talent-chip--probe {
   background: #fffbeb;
   color: #92400e;
@@ -926,10 +932,195 @@
   outline-offset: 2px;
 }
 
-/* Match details dialog */
+/* Match details dialog & 2-tab Compare view */
 .talent-match-dialog__body {
   display: grid;
-  gap: 15px;
+  gap: 14px;
+}
+
+.talent-match-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+  background: #f1f5f9;
+  border: 1px solid #dce5f0;
+  justify-self: start;
+}
+
+.talent-match-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #475569;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.talent-match-tab:hover {
+  color: #0d2444;
+}
+
+.talent-match-tab.is-active {
+  background: #ffffff;
+  color: #0072bd;
+  box-shadow: 0 2px 6px rgba(13, 36, 68, 0.08);
+}
+
+.talent-match-tab:focus-visible {
+  outline: 2px solid var(--cs-primary, #0072bd);
+  outline-offset: 2px;
+}
+
+.talent-match-tabpanel {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.talent-standout-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  color: #0d2444;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.talent-compare-cv-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.talent-compare-cv-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1 1 200px;
+  font-size: 0.85rem;
+  font-weight: 650;
+  color: #0d2444;
+}
+
+.talent-compare-cv-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.talent-compare-cv-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.talent-compare-cv-frame {
+  width: 100%;
+  height: min(56vh, 520px);
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.talent-match-dialog .ats-highlights-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.talent-match-dialog .ats-highlight-col {
+  display: grid;
+  gap: 9px;
+  align-content: start;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  min-width: 0;
+}
+
+.talent-match-dialog .ats-col-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #0d2444;
+}
+
+.talent-match-dialog .ats-col-head h3 {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.talent-match-dialog .ats-snippet-list {
+  display: grid;
+  gap: 8px;
+}
+
+.talent-match-dialog .ats-snippet-card {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  min-width: 0;
+}
+
+.talent-match-dialog .ats-snippet-card--cv {
+  border-left: 3px solid #16a34a;
+}
+
+.talent-match-dialog .ats-snippet-text {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: #1e293b;
+  overflow-wrap: anywhere;
+}
+
+.talent-match-dialog .ats-highlight {
+  background: #fef08a;
+  color: #0f172a;
+  padding: 1px 3px;
+  border-radius: 3px;
+  font-weight: 700;
+}
+
+.talent-match-dialog .ats-snippet-tags {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #15803d;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 780px) {
+  .talent-match-dialog .ats-highlights-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .talent-match-dialog__status {

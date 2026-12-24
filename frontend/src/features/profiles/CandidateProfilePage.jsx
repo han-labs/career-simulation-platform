@@ -37,6 +37,7 @@ import CandidateSummary from './CandidateSummary.jsx'
 import Applications from './Applications.jsx'
 import CvLibrary from './CvLibrary.jsx'
 import ProfileHero from './ProfileHero.jsx'
+import ProfileCredentialsCard from './ProfileCredentialsCard.jsx'
 import ProfileLinksCard from './ProfileLinksCard.jsx'
 import {
   QUIZ_HIGHLIGHT_META,
@@ -268,7 +269,7 @@ function SharedCvCard({ cvs = [], resolveHref, editable = false, onPreview }) {
   const { t } = useI18n()
   if (!editable && cvs.length === 0) return null
   return (
-    <section className="profile-panel profile-panel--shared-cvs" aria-labelledby="shared-cvs-heading">
+    <section className="profile-panel profile-panel--accent-blue profile-panel--shared-cvs" aria-labelledby="shared-cvs-heading">
       <div className="profile-section-head shared-cvs-head">
         <span className="profile-section-icon shared-cvs-icon" aria-hidden="true"><FileText size={17} /></span>
         <div className="shared-cvs-title-group">
@@ -489,6 +490,8 @@ export default function CandidateProfilePage() {
   const profile = data.data
   const { details, education, cvs } = profile
   const sharedPath = details.publicKey ? '/profiles/' + details.publicKey : null
+  const reservedSlots = (details.links?.length ? 1 : 0) + (details.credentials?.length ? 1 : 0)
+  const maxExtraSections = Math.max(0, 6 - reservedSlots)
   async function copy() {
     try {
       await navigator.clipboard.writeText(new URL(sharedPath, window.location.origin).href)
@@ -507,7 +510,7 @@ export default function CandidateProfilePage() {
       metadata={editing ? (details.location || details.phone) && <p className="profile-contact-line">{[details.location, details.phone].filter(Boolean).join(' · ')}</p> :
         <ContactLine location={details.location} phone={details.phone} onOpen={() => setDialog({ mode: 'contact' })} />}
       secondaryActions={!editing && <Button className="profile-pill profile-add-section" icon={<Plus />}
-        disabled={(details.extraSections?.length ?? 0) >= (details.links?.length ? 5 : 6)}
+        disabled={(details.extraSections?.length ?? 0) >= maxExtraSections}
         onClick={() => setDialog({ mode: 'section' })}>{t('Add section')}</Button>}
       actions={!editing && <>
         {sharedPath && <Button className="profile-round" icon={<Link2 />} onClick={copy}
@@ -532,7 +535,20 @@ export default function CandidateProfilePage() {
           education={education}
           skills={details.skills}
           projects={details.projects}
-          afterProjects={<ExtraSections sections={details.extraSections} onEdit={sectionIndex => setDialog({ mode: 'section', sectionIndex })} />}
+          afterProjects={
+            <>
+              <ProfileCredentialsCard
+                credentials={details.credentials ?? []}
+                editable
+                profile={profile}
+                onSaved={saved => data.update(saved)}
+              />
+              <ExtraSections
+                sections={details.extraSections}
+                onEdit={sectionIndex => setDialog({ mode: 'section', sectionIndex })}
+              />
+            </>
+          }
           beforeSkills={
             <>
               <SharedCvCard
@@ -669,7 +685,12 @@ export function SharedCandidateProfilePage() {
       education={p}
       skills={p.skills}
       projects={p.projects}
-      afterProjects={p.extraSections?.length > 0 ? <ExtraSections sections={p.extraSections} /> : null}
+      afterProjects={
+        <>
+          <ProfileCredentialsCard credentials={p.credentials ?? []} />
+          {p.extraSections?.length > 0 && <ExtraSections sections={p.extraSections} />}
+        </>
+      }
       beforeSkills={
         <>
           <SharedCvCard

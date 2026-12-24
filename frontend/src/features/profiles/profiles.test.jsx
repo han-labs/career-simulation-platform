@@ -170,18 +170,24 @@ it('unifies Candidate Overview right column with Shared CVs & editable Links (bl
   apiRequest.mockImplementation(async (path, options) => {
     if (path === '/v2/me/candidate-profile' && options?.method === 'PUT') {
       const body = JSON.parse(options.body)
+      if (body.credentials && body.credentials.length > 0 && body.links?.length === 0) {
+        return {
+          ...profile,
+          details: { ...profile.details, links: [], credentials: body.credentials },
+        }
+      }
       expect(body.links).toEqual([
         { label: 'GitHub', url: 'https://github.com/giahan', platform: 'github' },
       ])
       return {
         ...profile,
-        details: { ...profile.details, links: body.links },
+        details: { ...profile.details, links: body.links, credentials: body.credentials ?? [] },
       }
     }
     if (path === '/v2/me/candidate-profile') {
       return {
         ...profile,
-        details: { ...profile.details, links: [] },
+        details: { ...profile.details, links: [], credentials: [] },
       }
     }
     if (path === '/v2/public/candidate-profiles/pub-quiz-1') {
@@ -192,6 +198,22 @@ it('unifies Candidate Overview right column with Shared CVs & editable Links (bl
         about: 'Builds REST services.',
         skills: ['Java', 'Spring Boot'],
         projects: [{ title: 'JobVibe API', description: 'Spring Boot service' }],
+        credentials: [
+          {
+            kind: 'AWARD',
+            title: 'First Prize Hackathon 2026',
+            issuer: 'HCM-UTE',
+            year: '2026',
+            url: 'https://hcmute.edu.vn/awards/1',
+          },
+          {
+            kind: 'CERTIFICATION',
+            title: 'Blocked Script Cert',
+            issuer: 'Bad',
+            year: '2026',
+            url: 'javascript:alert(1)',
+          },
+        ],
         extraSections: [{ title: 'Languages', content: 'English IELTS 7.0' }],
         avatar: false,
         cover: false,
@@ -215,10 +237,24 @@ it('unifies Candidate Overview right column with Shared CVs & editable Links (bl
     throw new Error('Unexpected request: ' + path)
   })
 
-  // 1) Owner Overview (/dashboard): Shared CVs + Manage links editor
+  // 1) Owner Overview (/dashboard): Shared CVs + Manage links + Certifications & Awards editor
   const firstRender = view('/dashboard', 'en', 'STUDENT')
-  expect(await screen.findByRole('heading', { name: 'Shared CVs' })).toBeTruthy()
+  const overviewShared = await screen.findByRole('heading', { name: 'Shared CVs' })
+  expect(overviewShared.closest('section').className).toContain('profile-panel--accent-blue')
+  expect(screen.getByRole('heading', { name: 'Skills' }).closest('section').className).not.toContain('profile-panel--accent-blue')
   expect(screen.getByRole('heading', { name: 'Links' })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Certifications & Awards' })).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Add certification or award' }))
+  const credDialog = await screen.findByRole('dialog', { name: 'Manage certifications & awards' })
+  fireEvent.change(within(credDialog).getByLabelText('Title'), { target: { value: 'AWS CCP' } })
+  fireEvent.change(within(credDialog).getByLabelText('Credential URL (optional, https://)'), { target: { value: 'javascript:alert(1)' } })
+  fireEvent.click(within(credDialog).getByRole('button', { name: 'Save credentials' }))
+  expect(await within(credDialog).findByText('Enter a valid http:// or https:// link.')).toBeTruthy()
+  fireEvent.change(within(credDialog).getByLabelText('Credential URL (optional, https://)'), { target: { value: 'https://aws.amazon.com/verify/1' } })
+  fireEvent.click(within(credDialog).getByRole('button', { name: 'Save credentials' }))
+  expect(await screen.findByText('AWS CCP')).toBeTruthy()
+
   fireEvent.click(screen.getByRole('button', { name: 'Manage links' }))
   const linkDialog = await screen.findByRole('dialog', { name: 'Manage links' })
   const urlInput = within(linkDialog).getByLabelText('URL (https://)')
@@ -231,19 +267,26 @@ it('unifies Candidate Overview right column with Shared CVs & editable Links (bl
   expect(await screen.findByRole('link', { name: /GitHub/ })).toBeTruthy()
   firstRender.unmount()
 
-  // 2) Public Profile (/profiles/pub-quiz-1): ALL right-column sections live INSIDE .profile-summary-grid!
+  // 2) Public Profile (/profiles/pub-quiz-1): ALL right-column sections live INSIDE .profile-summary-grid & Certifications render cleanly!
   const { container } = view('/profiles/pub-quiz-1')
   const linksHeading = await screen.findByRole('heading', { name: 'Links' })
   const grid = container.querySelector('.profile-summary-grid')
   const sharedHeading = within(grid).getByRole('heading', { name: 'Shared CVs' })
-  const skillsHeading = within(grid).getByRole('heading', { name: 'Self-reported skills' })
+  const skillsHeading = within(grid).getByRole('heading', { name: 'Skills' })
   const expHeading = within(grid).getByRole('heading', { name: 'Experience and practiced skills' })
   const quizHeading = within(grid).getByRole('heading', { name: 'Career quiz highlights' })
 
+  expect(sharedHeading.closest('section').className).toContain('profile-panel--accent-blue')
+  expect(skillsHeading.closest('section').className).not.toContain('profile-panel--accent-blue')
   expect(sharedHeading.compareDocumentPosition(linksHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(linksHeading.compareDocumentPosition(skillsHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(skillsHeading.compareDocumentPosition(expHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(expHeading.compareDocumentPosition(quizHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+  expect(within(grid).getByRole('heading', { name: 'Certifications & Awards' })).toBeTruthy()
+  expect(within(grid).getByText('First Prize Hackathon 2026')).toBeTruthy()
+  expect(within(grid).getByRole('link', { name: /First Prize Hackathon 2026/ }).getAttribute('href')).toBe('https://hcmute.edu.vn/awards/1')
+  expect(within(grid).queryByRole('link', { name: /Blocked Script Cert/ })).toBeNull()
 
   expect(within(grid).getByText('I · R · A')).toBeTruthy()
   expect(within(grid).getByText('Analytical builder suited for Backend Architecture and AI tooling.')).toBeTruthy()

@@ -62,10 +62,10 @@ export default function CandidateSummary({ about, education, skills, projects, s
         <div className="profile-stack">
           {beforeSkills}
           {(skills.length > 0 || signedIn) && (
-            <section className="profile-panel profile-panel--accent-blue">
+            <section className={beforeSkills ? 'profile-panel' : 'profile-panel profile-panel--accent-blue'}>
               <div className="profile-section-head">
                 <span className="profile-section-icon" aria-hidden="true"><Sparkles size={17} /></span>
-                <h2>{t('Self-reported skills')}</h2>
+                <h2>{t('Skills')}</h2>
               </div>
               {skills.length ? (
                 <ul className="profile-tags">
