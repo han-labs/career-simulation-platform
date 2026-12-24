@@ -42,9 +42,19 @@ export function updateCandidateFields(profile, fields) {
     showContactEmail: Boolean(details.showContactEmail), phone: details.phone ?? '',
     extraSections: details.extraSections ?? [],
     ...(details.links !== undefined ? { links: details.links } : {}),
+    ...(details.credentials !== undefined ? { credentials: details.credentials } : {}),
     education: educationFields, ...fields,
   }, details.revision, educationRevision)
 }
+
+export const CREDENTIAL_KINDS = [
+  ['CERTIFICATION', 'Certification'],
+  ['AWARD', 'Award'],
+  ['SCHOLARSHIP', 'Scholarship'],
+  ['HONOR', 'Honor'],
+]
+
+export const MAX_PROFILE_CREDENTIALS = 10
 
 export const LINK_PLATFORM_PRESETS = [
   { key: 'github', label: 'GitHub', placeholder: 'https://github.com/username' },

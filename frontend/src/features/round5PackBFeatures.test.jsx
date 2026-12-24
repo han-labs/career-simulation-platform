@@ -281,16 +281,28 @@ it('#C Talent Discovery Round 2: compact cards, Verified Job Explore, Searchable
           matchedSkills: ['Java', 'Docker', 'PostgreSQL'],
           matchedFromCv: ['Java', 'Docker'],
           matchedFromProfileOnly: ['PostgreSQL'],
+          niceToHaveMatched: ['Redis'],
+          standoutSignals: ['GPA 3.65 / 4.0', 'Quantified project impact'],
+          jdHighlights: [
+            { text: 'Build cloud APIs using Java, Spring Boot, and Docker.', matchedTerms: ['Java', 'Docker'] },
+          ],
+          cvHighlights: [
+            { text: 'Delivered Java and Docker backend services (GPA 3.65/4.0).', matchedTerms: ['Java', 'Docker'] },
+          ],
           missingSkills: ['Kubernetes'],
           summaryLine: 'CV matches 2/3 JD skills · PostgreSQL listed on profile',
           reasons: ['CV demonstrates hands-on Java and Docker workflows.'],
           breakdown: {
-            skillScore: 54,
-            skillMax: 70,
-            contextScore: 11,
-            contextMax: 15,
-            readinessScore: 10,
-            readinessMax: 15,
+            skillScore: 42,
+            skillMax: 50,
+            contextScore: 20,
+            contextMax: 25,
+            readinessScore: 21,
+            readinessMax: 25,
+            qualificationScore: 13,
+            qualificationMax: 15,
+            distinctionsScore: 8,
+            distinctionsMax: 10,
           },
         },
       },
@@ -429,16 +441,31 @@ it('#C Talent Discovery Round 2: compact cards, Verified Job Explore, Searchable
   fireEvent.click(within(card).getByRole('button', { name: 'Match details' }))
   const matchDialog = await screen.findByRole('dialog', { name: 'An Nguyen — Backend Cloud Intern' })
   expect(within(matchDialog).getByText('CV analyzed')).toBeTruthy()
-  expect(within(matchDialog).getByText('CV ↔ JD Core Fit')).toBeTruthy()
-  expect(within(matchDialog).getByText('54 / 70')).toBeTruthy()
-  expect(within(matchDialog).getByText('Profile & Projects Complement')).toBeTruthy()
-  expect(within(matchDialog).getByText('11 / 15')).toBeTruthy()
-  expect(within(matchDialog).getByText('Readiness & Badges')).toBeTruthy()
-  expect(within(matchDialog).getByText('10 / 15')).toBeTruthy()
+  expect(within(matchDialog).getByText('Core Job Capability & Skills')).toBeTruthy()
+  expect(within(matchDialog).getByText('42 / 50')).toBeTruthy()
+  expect(within(matchDialog).getByText('Projects, Experience & Nice-to-Have')).toBeTruthy()
+  expect(within(matchDialog).getByText('20 / 25')).toBeTruthy()
+  expect(within(matchDialog).getByText('Education & GPA')).toBeTruthy()
+  expect(within(matchDialog).getByText('13 / 15')).toBeTruthy()
+  expect(within(matchDialog).getByText('Certifications, Awards & Badges')).toBeTruthy()
+  expect(within(matchDialog).getByText('8 / 10')).toBeTruthy()
+  expect(within(matchDialog).getByText('GPA 3.65 / 4.0')).toBeTruthy()
   expect(within(matchDialog).getByText('Verified in CV')).toBeTruthy()
+  expect(within(matchDialog).getByText('Nice-to-have matched')).toBeTruthy()
+  expect(within(matchDialog).getByText('Redis')).toBeTruthy()
   expect(within(matchDialog).getByText('Listed on profile only')).toBeTruthy()
   expect(within(matchDialog).getByText('Missing / to probe in interview')).toBeTruthy()
   expect(within(matchDialog).getByText('CV demonstrates hands-on Java and Docker workflows.')).toBeTruthy()
+
+  // Switch to Compare CV & JD tab -> highlights & Preview full CV iframe
+  fireEvent.click(within(matchDialog).getByRole('tab', { name: 'Compare CV & JD' }))
+  expect(await within(matchDialog).findByText('JD Requirements')).toBeTruthy()
+  expect(within(matchDialog).getByText('Candidate CV Evidence')).toBeTruthy()
+  expect(matchDialog.querySelectorAll('mark.ats-highlight').length).toBeGreaterThanOrEqual(2)
+  fireEvent.click(within(matchDialog).getByRole('button', { name: 'Preview full CV' }))
+  const inlineFrame = await within(matchDialog).findByTitle('Preview full CV · Backend CV.pdf')
+  expect(inlineFrame.getAttribute('src')).toBe('/api/v2/public/candidate-profiles/pub-an-1/cvs/81?inline=true')
+
   fireEvent.click(within(matchDialog).getAllByRole('button', { name: 'Close' })[0])
 
   const pickerBtn = screen.getByRole('combobox', { name: /Select Job Post/ })
@@ -493,7 +520,10 @@ it('Public Profile Shared CVs: places prominent card ABOVE Self-reported skills 
   )
 
   const sharedHeading = await screen.findByRole('heading', { name: 'Shared CVs' })
-  const skillsHeading = screen.getByRole('heading', { name: 'Self-reported skills' })
+  const skillsHeading = screen.getByRole('heading', { name: 'Skills' })
+  expect(sharedHeading.closest('section').className).toContain('profile-panel--accent-blue')
+  expect(skillsHeading.closest('section').className).not.toContain('profile-panel--accent-blue')
+  expect(screen.queryByRole('heading', { name: 'Certifications & Awards' })).toBeNull()
   expect(sharedHeading.compareDocumentPosition(skillsHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
   const previewBtn = screen.getByRole('button', { name: 'Preview CV' })

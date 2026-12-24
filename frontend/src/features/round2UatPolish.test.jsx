@@ -156,7 +156,7 @@ it('renders StatusStateView and ErrorBoundary fallback cleanly in English and Vi
   expect(screen.getByRole('link', { name: 'Home' }).getAttribute('href')).toBe('/')
 })
 
-it('places compact-vertical RecommendedJobsSection underneath Self-reported skills on CandidateProfilePage Overview', async () => {
+it('places compact-vertical RecommendedJobsSection underneath Skills on CandidateProfilePage Overview', async () => {
   apiRequest.mockImplementation(async path => {
     if (path === '/v2/me/candidate-profile') {
       return {
@@ -196,7 +196,7 @@ it('places compact-vertical RecommendedJobsSection underneath Self-reported skil
     </I18nProvider>,
   )
 
-  const skillsHeading = await screen.findByRole('heading', { name: 'Self-reported skills' })
+  const skillsHeading = await screen.findByRole('heading', { name: 'Skills' })
   const recoHeading = await screen.findByRole('heading', { name: 'Recommended for you' })
   expect(skillsHeading.compareDocumentPosition(recoHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(recoHeading.closest('.reco-section--compact-vertical')).toBeTruthy()
