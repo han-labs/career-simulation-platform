@@ -13,7 +13,7 @@ import java.util.function.*;
  * or replays a tool.
  */
 public final class AgentModelFailover {
-    public static final int MAX_ATTEMPTS = 6;
+    public static final int MAX_ATTEMPTS = 8;
     private final List<String> models;
     private final Consumer<Map<String, Object>> audit;
     private final LongConsumer sleep;
@@ -74,8 +74,8 @@ public final class AgentModelFailover {
                             ? left
                             : index + 1 < models.size()
                                     ? Duration.ofMillis(
-                                            Math.max(1, Math.min(12000, left.toMillis() * 2 / 5)))
-                                    : Duration.ofMillis(Math.min(18000, left.toMillis()));
+                                            Math.max(1, Math.min(20000, left.toMillis() * 2 / 5)))
+                                    : Duration.ofMillis(Math.min(25000, left.toMillis()));
             String key = models.get(index);
             long started = System.nanoTime();
             attempts++;
@@ -143,6 +143,7 @@ public final class AgentModelFailover {
             return true;
         return failure.kind() == SynGuidanceProvider.FailureKind.PROVIDER_NETWORK_UNAVAILABLE
                 && Set.of(
+                                "CONNECT_TIMEOUT",
                                 "CONNECTION_RESET",
                                 "CONNECTION_FAILURE",
                                 "TRANSPORT_TIMEOUT",

@@ -21,6 +21,8 @@ public class NativeAgentModelProvider implements AgentModelProvider {
     private static final String MANAGED_GEMINI = "https://generativelanguage.googleapis.com/v1beta";
     private static final String MANAGED_OPENAI = "https://api.openai.com/v1";
     private static final String MANAGED_GROQ = "https://api.groq.com/openai/v1";
+    private static final Set<String> THINKING_AND_SCHEMA_MODELS =
+            Set.of("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite");
     private final RestClient gemini, openai, groq, managedGemini, managedOpenai, managedGroq;
     private final RestClient.Builder builder;
     private final ManagedAgentModels managedModels;
@@ -209,11 +211,17 @@ public class NativeAgentModelProvider implements AgentModelProvider {
         try {
             String generated;
             if ("gemini".equals(provider)) {
+                var probeConfig = new LinkedHashMap<String, Object>();
+                probeConfig.put("maxOutputTokens", 64);
+                if (supportsThinkingLevelLow(name)) {
+                    probeConfig.put("thinkingConfig", Map.of("thinkingLevel", "LOW"));
+                }
                 var body =
                         Map.of(
                                 "contents",
-                                        List.of(Map.of("parts", List.of(Map.of("text", prompt)))),
-                                "generationConfig", Map.of("maxOutputTokens", 64));
+                                List.of(Map.of("parts", List.of(Map.of("text", prompt)))),
+                                "generationConfig",
+                                probeConfig);
                 var result =
                         client.post()
                                 .uri("/models/{model}:generateContent", name)
@@ -403,12 +411,29 @@ public class NativeAgentModelProvider implements AgentModelProvider {
     }
 
     private SynGuidanceProvider.ProviderException transportFailure(String category) {
+        boolean transportDeadline =
+                !"CONNECT_TIMEOUT".equals(category)
+                        && (category.contains("TIMEOUT") || "TRANSPORT_DEADLINE".equals(category));
         return safeFailure(
-                category.contains("TIMEOUT") || category.equals("TRANSPORT_DEADLINE")
+                transportDeadline
                         ? SynGuidanceProvider.FailureKind.PROVIDER_TRANSPORT_DEADLINE
                         : SynGuidanceProvider.FailureKind.PROVIDER_NETWORK_UNAVAILABLE,
                 true,
                 Map.of("networkCategory", category));
+    }
+
+    static boolean supportsThinkingLevelLow(String modelName) {
+        if (modelName == null || modelName.isBlank()) {
+            return false;
+        }
+        String normalized = modelName.strip().toLowerCase(Locale.ROOT);
+        return THINKING_AND_SCHEMA_MODELS.contains(normalized)
+                || normalized.startsWith("gemini-4-")
+                || normalized.startsWith("gemini-4.");
+    }
+
+    static boolean supportsResponseJsonSchema(String modelName) {
+        return supportsThinkingLevelLow(modelName);
     }
 
     private SynGuidanceProvider.ProviderException responseFailure(RestClientException failure) {
@@ -466,8 +491,7 @@ public class NativeAgentModelProvider implements AgentModelProvider {
         body.put("contents", contents);
         var generation = new LinkedHashMap<String, Object>();
         generation.put("maxOutputTokens", 2048);
-        if (Set.of("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite")
-                .contains(model.model()))
+        if (supportsThinkingLevelLow(model.model()))
             generation.put("thinkingConfig", Map.of("thinkingLevel", "LOW"));
         else generation.put("temperature", 0.2);
         body.put("generationConfig", generation);
@@ -513,9 +537,7 @@ public class NativeAgentModelProvider implements AgentModelProvider {
             if (conclude)
                 body.put("toolConfig", Map.of("functionCallingConfig", Map.of("mode", "NONE")));
         }
-        if (responseSchema != null
-                && Set.of("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite")
-                        .contains(model.model())) {
+        if (responseSchema != null && supportsResponseJsonSchema(model.model())) {
             // GenerateContent supports structured output with native functions for these models.
             // Keep the existing API architecture and validate every result again on the host.
             generation.put("responseMimeType", "application/json");
