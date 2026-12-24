@@ -1,6 +1,6 @@
 # JobVibe — Lessons Learned
 
-> **Single centralized file** for the whole repository (Coordinator, DEV1, DEV2). Last updated: **2026-12-21**.
+> **Single centralized file** for the whole repository (Coordinator, DEV1, DEV2). Last updated: **2026-12-24**.
 > **Rule:** Keep entries concise and symptom-first. Fold repeats into the matching entry rather than adding duplicate files or long narratives.
 
 ---
@@ -21,7 +21,9 @@
 
 ## 3. Git, Migrations & Tests
 
-- **Multiple PRs touch shared files.** Fetch the base branch, preserve unrelated worktree edits, resolve shared routes/i18n/logs carefully, and run `git merge-tree` to preview conflicts before merging.
+- **Multiple PRs touch shared files.** Always develop on a dedicated feature branch, push to open a GitHub Pull Request, and wait for GitHub Actions CI to turn 100% green before merging to `main` (never direct-merge locally without PR verification). Fetch the base branch, preserve unrelated worktree edits, resolve shared routes/i18n/logs carefully, and run `git merge-tree` to preview conflicts before merging.
+- **Inline CV `<iframe>` preview gets blocked silently by global `X-Frame-Options: DENY`.** When adding `?inline=true` preview endpoints (such as `/v2/public/candidate-profiles/{key}/cvs/{id}`), scope `X-Frame-Options: SAMEORIGIN` + `CSP: frame-ancestors 'self'` in BOTH `SecurityConfig.java` (strictly for `?inline=true` GET requests) AND `deployment/nginx/default.conf` + `frontend/nginx.conf`, keeping `DENY`/`'none'` on downloads and all other endpoints.
+- **Avoid re-parsing PDFs or calling LLMs inside search/matching loops.** Cache extracted CV plain text in a bounded LRU keyed by `fileAssetId:checksum` (never serialize raw text to APIs) and keep ranking deterministic & explainable (CV-first ATS lexical/TF-IDF + deduplicated profile complement + supplementary badges) so repeat searches stay `<15ms` and zero-cost.
 - **Flyway reports duplicate/unexpected version.** Check migration inventory on the current base and run `.\mvnw.cmd clean verify` after switching branches to flush stale `target` files. Never edit or renumber shared/applied migrations (`V1–V55` frozen pre-defense). [Migration collision](reports/package-a-migration-numbering-verification.vi.md)
 - **Smoke tests fail intermittently.** Identify the failing layer before editing code. Pace synthetic browser traffic to respect gateway `429` limits. On Windows, run `npm run check` (`VITEST_MAX_WORKERS=2`) and `mvnw verify` (Testcontainers PG17) sequentially rather than in parallel to avoid transient CPU timeouts. [Browser smoke evidence](reports/candidate-application-tracking-verification.md)
 - **PostgreSQL 17 strict SQL & immutability triggers catch unit-only blind spots.** Always run full PG17 Testcontainers ITs before merging: composite PKs (`submitted_deliverable`), `GROUP BY` completeness (`v.id`), pre-V48 upgrade guards (`to_regclass('public.company_profile')`), and `agent_execution` `TERMINAL_EXECUTION_IMMUTABLE` triggers (insert `tool_steps_and_sources` at `INSERT` time) only surface on real Postgres.
