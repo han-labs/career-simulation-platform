@@ -1,6 +1,7 @@
 // System labels only. Never translate authored names, instructions, conversations or quotations.
 export const workspaceMessages = Object.fromEntries(`
 Agent is preparing a response ⇢ Trợ lý đang chuẩn bị phản hồi
+Thinking... ⇢ Đang suy nghĩ...
 Knowledge Bases ⇢ Kho tri thức
 Knowledge Base ⇢ Kho tri thức
 AI Agents ⇢ Trợ lý AI
