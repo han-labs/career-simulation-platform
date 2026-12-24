@@ -397,6 +397,11 @@
 - `TASK-29` (DEV1): CV-First ATS Hybrid Matching Engine (0 LLM calls per search, bounded in-memory CV text cache by `(fileAssetId, checksum)`): Pillar 1 CV↔JD Core Fit (`70`: `45` required skills verified in CV / `0.65×` fallback profile-only + `25` full JD↔CV lexical/TF-IDF similarity), Pillar 2 Non-Duplicated Profile & Projects Complement (`15`), Pillar 3 Professionalism/CV Readiness/Job Explore Badge (`15`); additive `MatchSummary` fields (`cvAnalyzed`, `matchedFromCv`, `matchedFromProfileOnly`, `summaryLine`); plus symmetric CV-first alignment in `JobRecommendationEngine.java` (40% Skill & CV pillar).
 - `TASK-30` (DEV2): Minimalist Talent Discovery cards (remove external link icons, project counts, and quiz tags from card face; keep concise highlights + `Match details` button opening a clean 3-pillar ATS breakdown modal showing CV-verified vs profile-only vs missing skills) + airy flat minimalist right-column cards (`Shared CVs`, `Links`, `Career quiz highlights`, `Experience and practiced skills` — remove nested multi-layer boxed wrappers) on BOTH Candidate Overview and Public Profile.
 
+### Wave 8 — Gói B Round 5 Polish (Locked 2026-12-24; `TASK-31` DEV1 + `TASK-32` DEV2; 0 DB Migrations; `main`/Prod Untouched)
+- `TASK-31` (DEV1): Zero-migration `Credential(title, issuer, year, kind, url)` stored in reserved `extra_sections` slot `{"kind":"PROFILE_CREDENTIALS","items":[...]}` (projected on `Details`/`Published`, hidden from `extraSections`, max 10 items); HR-grade holistic 4-dimension CV-first matcher (`50` Core Capability & Skills + `25` Projects/Experience/Nice-to-Have + `15` Education & GPA + `10` Certifications/Awards/Badges = `100`, strictly summing to `matchPercent`); plus PII-scrubbed visual side-by-side `jdHighlights` & `cvHighlights` (`CompareSnippet(text, matchedTerms)`), `niceToHaveMatched`, and `standoutSignals` on `MatchSummary`.
+- `TASK-32` (DEV2): Top blue accent bar symmetry (`Shared CVs` right == `About me` left), rename `Self-reported skills` → `Skills` (`Kỹ năng`), new minimalist `ProfileCredentialsCard` (`Certifications & Awards`, editable on Overview, shown on Public Profile), and upgrade `TalentMatchDetailsDialog` with 2 crisp tabs (`Match breakdown` 4 HR bars + standout signals & `Compare CV & JD` visual highlighted side-by-side snippets).
+
+
 
 
 
