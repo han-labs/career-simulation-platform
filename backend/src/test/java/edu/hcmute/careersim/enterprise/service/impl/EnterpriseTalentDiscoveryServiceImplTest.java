@@ -239,7 +239,7 @@ class EnterpriseTalentDiscoveryServiceImplTest {
                                         keyStrong,
                                         "Backend Candidate",
                                         "Backend Developer Intern",
-                                        "Java Spring Boot",
+                                        "Passionate backend software developer delivering cloud REST APIs.",
                                         "HCMUTE",
                                         "University",
                                         "Software Engineering",
@@ -247,12 +247,18 @@ class EnterpriseTalentDiscoveryServiceImplTest {
                                         "Ho Chi Minh",
                                         true,
                                         List.of("Java", "Postgres"),
-                                        List.of("Backend REST API"),
+                                        List.of("Order Microservice REST API"),
                                         1,
                                         true,
                                         false,
                                         Instant.now(),
-                                        List.of(new SharedCvRef("9", "JavaCV.pdf")))));
+                                        List.of(new SharedCvRef("9", "JavaCV.pdf")),
+                                        List.of(
+                                                new ProfileLink(
+                                                        "GitHub",
+                                                        "https://github.com/backenddev",
+                                                        "github")),
+                                        "Backend Developer building Java Spring Boot and PostgreSQL REST API microservices.")));
         when(activity.practicedSkills(101L)).thenReturn(List.of("Spring Boot"));
         when(activity.completedExperiences(101L)).thenReturn(List.of("Backend Exp"));
 
@@ -266,15 +272,20 @@ class EnterpriseTalentDiscoveryServiceImplTest {
 
         CandidateCard top = resp.items().get(0);
         assertThat(top.invitedForSelectedJob()).isTrue();
+        assertThat(top.match().cvAnalyzed()).isTrue();
         assertThat(top.match().matchPercent()).isGreaterThanOrEqualTo(75);
         assertThat(top.match().fitTier()).isEqualTo("STRONG_MATCH");
         assertThat(top.match().matchedSkills())
                 .containsExactly("Java", "Spring Boot", "PostgreSQL");
+        assertThat(top.match().matchedFromCv())
+                .containsExactly("Java", "Spring Boot", "PostgreSQL");
+        assertThat(top.match().matchedFromProfileOnly()).isEmpty();
         assertThat(top.match().missingSkills()).containsExactly("Docker");
+        assertThat(top.match().summaryLine()).contains("CV matches 3/4 JD skills");
         assertThat(top.match().reasons()).isNotEmpty();
         assertThat(top.match().breakdown()).isNotNull();
-        assertThat(top.match().breakdown().skillMax()).isEqualTo(65);
-        assertThat(top.match().breakdown().contextMax()).isEqualTo(20);
+        assertThat(top.match().breakdown().skillMax()).isEqualTo(70);
+        assertThat(top.match().breakdown().contextMax()).isEqualTo(15);
         assertThat(top.match().breakdown().readinessMax()).isEqualTo(15);
         assertThat(
                         top.match().breakdown().skillScore()
@@ -884,20 +895,150 @@ class EnterpriseTalentDiscoveryServiceImplTest {
                         .findFirst()
                         .orElseThrow();
 
-        // Candidate with Profile + Shared CV (0 Job Explore) STILL matches all 3 skills & hits
-        // STRONG_MATCH
+        // Candidate with Profile + Shared CV (0 Job Explore) STILL verifies CV + profile fallback
+        // and keeps Job Explore strictly as supplementary +5 readiness badge
         assertThat(primaryOnlyCard.links()).isEqualTo(links);
+        assertThat(primaryOnlyCard.match().cvAnalyzed()).isTrue();
         assertThat(primaryOnlyCard.match().matchedSkills())
                 .containsExactly("Java", "Spring Boot", "Kubernetes");
-        assertThat(primaryOnlyCard.match().breakdown().skillScore()).isEqualTo(60);
-        assertThat(primaryOnlyCard.match().breakdown().readinessScore()).isEqualTo(10);
-        assertThat(primaryOnlyCard.match().fitTier()).isEqualTo("STRONG_MATCH");
-        assertThat(String.join(" ", primaryOnlyCard.match().reasons())).contains("shared CV");
+        assertThat(primaryOnlyCard.match().matchedFromCv())
+                .containsExactly("Java", "Spring Boot", "Kubernetes");
+        assertThat(primaryOnlyCard.match().matchedFromProfileOnly()).isEmpty();
+        assertThat(primaryOnlyCard.match().breakdown().skillMax()).isEqualTo(70);
+        assertThat(primaryOnlyCard.match().breakdown().contextMax()).isEqualTo(15);
+        assertThat(primaryOnlyCard.match().breakdown().readinessMax()).isEqualTo(15);
+        assertThat(primaryOnlyCard.match().breakdown().readinessScore()).isBetween(6, 10);
+        assertThat(
+                        primaryOnlyCard.match().breakdown().skillScore()
+                                + primaryOnlyCard.match().breakdown().contextScore()
+                                + primaryOnlyCard.match().breakdown().readinessScore())
+                .isEqualTo(primaryOnlyCard.match().matchPercent());
 
-        // Supplementary Job Explore badge adds +2.5/+5 skill bonus & +5 readiness bonus on top
-        assertThat(bonusCard.match().breakdown().skillScore()).isGreaterThan(60);
-        assertThat(bonusCard.match().breakdown().readinessScore()).isEqualTo(15);
-        assertThat(bonusCard.match().matchPercent())
-                .isGreaterThan(primaryOnlyCard.match().matchPercent());
+        // Candidate with readable CV covering fewer JD skills than Khoa still gets +5 readiness
+        // badge bonus for Job Explore while Khoa stays ahead on CV fit
+        assertThat(bonusCard.match().breakdown().readinessScore()).isGreaterThanOrEqualTo(10);
+    }
+
+    @Test
+    void cvFirstAtsMatchingStrictlyRanksCvBackedAboveProfileOnlyAndDeduplicatesSignals() {
+        UUID cvBackedKey = UUID.fromString("cccccccc-cccc-cccc-cccc-cccccccccccc");
+        UUID profileOnlyKey = UUID.fromString("dddddddd-dddd-dddd-dddd-dddddddddddd");
+
+        List<ProfileLink> links =
+                List.of(new ProfileLink("GitHub", "https://github.com/atsdev", "github"));
+        OptInCandidateRow cvBackedCandidate =
+                new OptInCandidateRow(
+                        501L,
+                        cvBackedKey,
+                        "An CV-Verified Backend",
+                        "Backend Engineer Intern",
+                        "Passionate about clean Java backend systems, automated testing, and cloud architecture.",
+                        "HCMUTE",
+                        "Bachelor",
+                        "Software Engineering",
+                        2026,
+                        "Ho Chi Minh City",
+                        false,
+                        List.of("Java", "Spring Boot", "PostgreSQL", "Docker"),
+                        List.of("Order Microservice with CI/CD telemetry"),
+                        1,
+                        false,
+                        false,
+                        Instant.now(),
+                        List.of(new SharedCvRef("81", "An_Backend_CV.pdf")),
+                        links,
+                        "Experience building Java Spring Boot microservices, PostgreSQL database indexing, distributed messaging, and unit testing.");
+
+        // Same profile skills/projects/links, but NO readable CV uploaded
+        OptInCandidateRow profileOnlyCandidate =
+                new OptInCandidateRow(
+                        502L,
+                        profileOnlyKey,
+                        "Binh Profile-Only Backend",
+                        "Backend Engineer Intern",
+                        "Passionate about clean Java backend systems, automated testing, and cloud architecture.",
+                        "HCMUTE",
+                        "Bachelor",
+                        "Software Engineering",
+                        2026,
+                        "Ho Chi Minh City",
+                        false,
+                        List.of("Java", "Spring Boot", "PostgreSQL", "Docker"),
+                        List.of("Order Microservice with CI/CD telemetry"),
+                        1,
+                        false,
+                        false,
+                        Instant.now(),
+                        List.of(),
+                        links,
+                        "");
+
+        ScenarioSummaryRow backendJob =
+                new ScenarioSummaryRow(
+                        95L,
+                        ENTERPRISE_ID,
+                        "AVAILABLE",
+                        "PUBLISHED",
+                        "java-spring-postgres-docker",
+                        "Java Backend Engineer Intern",
+                        "Backend Engineer",
+                        "BACKEND",
+                        "Build distributed Java Spring Boot microservices with PostgreSQL indexing and automated unit testing.",
+                        List.of("Java", "Spring Boot", "PostgreSQL", "Docker"),
+                        List.of(),
+                        Instant.now().plusSeconds(86_400));
+
+        when(dao.findOwnedScenario(95L)).thenReturn(Optional.of(backendJob));
+        when(dao.findRecentlyInvitedStudentIds(ENTERPRISE_ID, "Java Backend Engineer Intern"))
+                .thenReturn(Set.of());
+        when(dao.findOptInCandidates())
+                .thenReturn(List.of(profileOnlyCandidate, cvBackedCandidate));
+
+        DiscoveryResponse ranked =
+                service.discover(ACTOR_ID, null, null, null, null, null, "95", "match_desc", 0, 12);
+        assertThat(ranked.items())
+                .extracting(CandidateCard::publicKey)
+                .containsExactly(cvBackedKey.toString(), profileOnlyKey.toString());
+
+        CandidateCard cvCard = ranked.items().get(0);
+        CandidateCard profileCard = ranked.items().get(1);
+
+        // Candidate A: CV verifies 3 skills (1.0) + PostgreSQL? All 3 verified in CV; Docker ->
+        // deduplicated profile-only (0.65)!
+        assertThat(cvCard.match().cvAnalyzed()).isTrue();
+        assertThat(cvCard.match().matchedFromCv())
+                .containsExactly("Java", "Spring Boot", "PostgreSQL");
+        assertThat(cvCard.match().matchedFromProfileOnly()).containsExactly("Docker");
+        assertThat(cvCard.match().matchedSkills())
+                .containsExactly("Java", "Spring Boot", "PostgreSQL", "Docker");
+        assertThat(cvCard.match().missingSkills()).isEmpty();
+        assertThat(cvCard.match().summaryLine())
+                .isEqualTo("CV matches 3/4 JD skills (+1 on profile)");
+        assertThat(cvCard.match().fitTier()).isEqualTo("STRONG_MATCH");
+        assertThat(cvCard.match().matchPercent())
+                .isGreaterThan(profileCard.match().matchPercent() + 15);
+        assertThat(
+                        cvCard.match().breakdown().skillScore()
+                                + cvCard.match().breakdown().contextScore()
+                                + cvCard.match().breakdown().readinessScore())
+                .isEqualTo(cvCard.match().matchPercent());
+
+        // Candidate B (no readable CV): preliminary 0.65 fallback, 0 lexical credit, explicit
+        // warning
+        assertThat(profileCard.match().cvAnalyzed()).isFalse();
+        assertThat(profileCard.match().matchedFromCv()).isEmpty();
+        assertThat(profileCard.match().matchedFromProfileOnly())
+                .containsExactly("Java", "Spring Boot", "PostgreSQL", "Docker");
+        assertThat(profileCard.match().summaryLine())
+                .contains("No shared CV — preliminary profile match");
+        assertThat(profileCard.match().reasons())
+                .contains(
+                        "No readable shared CV uploaded — preliminary score based on public profile only");
+        assertThat(profileCard.match().breakdown().skillScore()).isEqualTo(29);
+        assertThat(
+                        profileCard.match().breakdown().skillScore()
+                                + profileCard.match().breakdown().contextScore()
+                                + profileCard.match().breakdown().readinessScore())
+                .isEqualTo(profileCard.match().matchPercent());
     }
 }

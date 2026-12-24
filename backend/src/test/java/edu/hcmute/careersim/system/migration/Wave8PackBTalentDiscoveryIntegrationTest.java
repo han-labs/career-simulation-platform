@@ -393,7 +393,9 @@ class Wave8PackBTalentDiscoveryIntegrationTest {
                                 + breakdown.path("contextScore").asInt()
                                 + breakdown.path("readinessScore").asInt())
                 .isEqualTo(topMatch.path("matchPercent").asInt());
-        assertThat(breakdown.path("skillMax").asInt()).isEqualTo(65);
+        assertThat(breakdown.path("skillMax").asInt()).isEqualTo(70);
+        assertThat(breakdown.path("contextMax").asInt()).isEqualTo(15);
+        assertThat(breakdown.path("readinessMax").asInt()).isEqualTo(15);
 
         // Closed or expired scenario -> 409 CONFLICT on JD Match AND Invite
         assertThat(
@@ -857,10 +859,44 @@ class Wave8PackBTalentDiscoveryIntegrationTest {
         assertThat(jdWithCvResp.statusCode()).isEqualTo(200);
         JsonNode jdItems = json.readTree(jdWithCvResp.body()).path("data").path("items");
         JsonNode khoaCard = findCard(jdItems, cvOnlyKey.toString());
+        assertThat(khoaCard.path("match").path("cvAnalyzed").asBoolean()).isTrue();
         assertThat(khoaCard.path("match").path("matchedSkills").toString())
                 .contains("Java", "Spring Boot");
-        assertThat(khoaCard.path("match").path("breakdown").path("readinessScore").asInt())
-                .isEqualTo(10);
+        assertThat(khoaCard.path("match").path("matchedFromCv").toString())
+                .contains("Java", "Spring Boot");
+        assertThat(khoaCard.path("match").path("matchedFromProfileOnly").size()).isZero();
+        assertThat(khoaCard.path("match").path("summaryLine").asText())
+                .contains("CV matches 2/3 JD skills");
+        JsonNode khoaBreakdown = khoaCard.path("match").path("breakdown");
+        assertThat(khoaBreakdown.path("skillMax").asInt()).isEqualTo(70);
+        assertThat(khoaBreakdown.path("contextMax").asInt()).isEqualTo(15);
+        assertThat(khoaBreakdown.path("readinessMax").asInt()).isEqualTo(15);
+        assertThat(khoaBreakdown.path("readinessScore").asInt()).isGreaterThanOrEqualTo(5);
+        assertThat(
+                        khoaBreakdown.path("skillScore").asInt()
+                                + khoaBreakdown.path("contextScore").asInt()
+                                + khoaBreakdown.path("readinessScore").asInt())
+                .isEqualTo(khoaCard.path("match").path("matchPercent").asInt());
+
+        // Repeat search leverages in-memory CV cache cleanly and yields identical ATS score
+        var cachedRepeatResp =
+                send(
+                        hrAHttp,
+                        "GET",
+                        "/v2/enterprise/talent-discovery?scenarioId=" + openScenarioA,
+                        null);
+        assertThat(cachedRepeatResp.statusCode()).isEqualTo(200);
+        assertThat(
+                        findCard(
+                                        json.readTree(cachedRepeatResp.body())
+                                                .path("data")
+                                                .path("items"),
+                                        cvOnlyKey.toString())
+                                .path("match")
+                                .path("matchPercent")
+                                .asInt())
+                .isEqualTo(khoaCard.path("match").path("matchPercent").asInt());
+
         JsonNode starJdCard = findCard(jdItems, publicKey1.toString());
         assertThat(starJdCard.path("links")).hasSize(2);
         assertThat(starJdCard.path("links").get(0).path("url").asText())

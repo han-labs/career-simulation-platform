@@ -1,5 +1,6 @@
 package edu.hcmute.careersim.enterprise.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import edu.hcmute.careersim.identity.dto.CandidateProfileContracts.ProfileLink;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -15,7 +16,17 @@ public final class EnterpriseTalentDiscoveryContracts {
             String title,
             String targetRole,
             String careerTrack,
-            List<String> requiredSkills) {}
+            List<String> requiredSkills,
+            @JsonIgnore String jobDescription) {
+        public SelectedJob(
+                String scenarioId,
+                String title,
+                String targetRole,
+                String careerTrack,
+                List<String> requiredSkills) {
+            this(scenarioId, title, targetRole, careerTrack, requiredSkills, "");
+        }
+    }
 
     public record OpenJobOption(
             String scenarioId,
@@ -41,14 +52,48 @@ public final class EnterpriseTalentDiscoveryContracts {
             List<String> matchedSkills,
             List<String> missingSkills,
             List<String> reasons,
-            ScoreBreakdown breakdown) {
+            ScoreBreakdown breakdown,
+            boolean cvAnalyzed,
+            List<String> matchedFromCv,
+            List<String> matchedFromProfileOnly,
+            String summaryLine) {
         public MatchSummary(
                 int matchPercent,
                 String fitTier,
                 List<String> matchedSkills,
                 List<String> missingSkills,
                 List<String> reasons) {
-            this(matchPercent, fitTier, matchedSkills, missingSkills, reasons, null);
+            this(
+                    matchPercent,
+                    fitTier,
+                    matchedSkills,
+                    missingSkills,
+                    reasons,
+                    null,
+                    false,
+                    List.of(),
+                    List.of(),
+                    "");
+        }
+
+        public MatchSummary(
+                int matchPercent,
+                String fitTier,
+                List<String> matchedSkills,
+                List<String> missingSkills,
+                List<String> reasons,
+                ScoreBreakdown breakdown) {
+            this(
+                    matchPercent,
+                    fitTier,
+                    matchedSkills,
+                    missingSkills,
+                    reasons,
+                    breakdown,
+                    false,
+                    List.of(),
+                    List.of(),
+                    "");
         }
     }
 
