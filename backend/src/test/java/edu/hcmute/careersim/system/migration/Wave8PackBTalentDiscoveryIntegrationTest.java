@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.hcmute.careersim.common.value.CoreValues;
+import edu.hcmute.careersim.identity.dto.CandidateProfileContracts.Credential;
 import edu.hcmute.careersim.identity.dto.CandidateProfileContracts.CvEdit;
 import edu.hcmute.careersim.identity.dto.CandidateProfileContracts.Edit;
 import edu.hcmute.careersim.identity.dto.CandidateProfileContracts.ProfileLink;
@@ -393,9 +394,15 @@ class Wave8PackBTalentDiscoveryIntegrationTest {
                                 + breakdown.path("contextScore").asInt()
                                 + breakdown.path("readinessScore").asInt())
                 .isEqualTo(topMatch.path("matchPercent").asInt());
-        assertThat(breakdown.path("skillMax").asInt()).isEqualTo(70);
-        assertThat(breakdown.path("contextMax").asInt()).isEqualTo(15);
-        assertThat(breakdown.path("readinessMax").asInt()).isEqualTo(15);
+        assertThat(breakdown.path("skillMax").asInt()).isEqualTo(50);
+        assertThat(breakdown.path("contextMax").asInt()).isEqualTo(25);
+        assertThat(breakdown.path("readinessMax").asInt()).isEqualTo(25);
+        assertThat(breakdown.path("qualificationMax").asInt()).isEqualTo(15);
+        assertThat(breakdown.path("distinctionsMax").asInt()).isEqualTo(10);
+        assertThat(
+                        breakdown.path("qualificationScore").asInt()
+                                + breakdown.path("distinctionsScore").asInt())
+                .isEqualTo(breakdown.path("readinessScore").asInt());
 
         // Closed or expired scenario -> 409 CONFLICT on JD Match AND Invite
         assertThat(
@@ -627,6 +634,48 @@ class Wave8PackBTalentDiscoveryIntegrationTest {
                                 .statusCode())
                 .isEqualTo(422);
 
+        var badCredentialEdit =
+                new Edit(
+                        "Public Talent Star",
+                        "Java & Spring Boot Backend Intern",
+                        "Passionate about backend APIs",
+                        List.of("Java", "PostgreSQL"),
+                        List.of(new Project("Order Service", "Built REST APIs with Spring Boot")),
+                        new Profile(
+                                "HCMUTE",
+                                "University",
+                                (short) 2027,
+                                "Software Engineering",
+                                null,
+                                CoreValues.tree(List.of("Backend"))),
+                        null,
+                        null,
+                        true,
+                        true,
+                        true,
+                        "Ho Chi Minh City",
+                        "public-private-email@jobvibe.test",
+                        false,
+                        List.of(new Section("Achievements", "Dean List 2026")),
+                        "0901112233",
+                        null,
+                        List.of(
+                                new Credential(
+                                        "Unsafe Award",
+                                        "Org",
+                                        "2026",
+                                        "AWARD",
+                                        "javascript:alert(9)")));
+        assertThat(
+                        send(
+                                        pubStudentHttp,
+                                        "PUT",
+                                        "/v2/me/candidate-profile",
+                                        badCredentialEdit,
+                                        revHeaders)
+                                .statusCode())
+                .isEqualTo(422);
+
         var goodLinkEdit =
                 new Edit(
                         "Public Talent Star",
@@ -655,7 +704,20 @@ class Wave8PackBTalentDiscoveryIntegrationTest {
                                 new ProfileLink(
                                         "GitHub", "https://github.com/talentstar", "GitHub"),
                                 new ProfileLink(
-                                        "Portfolio", "https://talentstar.dev", "portfolio")));
+                                        "Portfolio", "https://talentstar.dev", "portfolio")),
+                        List.of(
+                                new Credential(
+                                        "AWS Certified Developer",
+                                        "Amazon Web Services",
+                                        "2026",
+                                        "CERTIFICATION",
+                                        "https://aws.amazon.com/verify"),
+                                new Credential(
+                                        "Valedictorian Scholarship",
+                                        "HCMUTE",
+                                        "2026",
+                                        "SCHOLARSHIP",
+                                        "")));
         var updatedProfileResp =
                 send(pubStudentHttp, "PUT", "/v2/me/candidate-profile", goodLinkEdit, revHeaders);
         assertThat(updatedProfileResp.statusCode()).as(updatedProfileResp.body()).isEqualTo(200);
@@ -664,10 +726,14 @@ class Wave8PackBTalentDiscoveryIntegrationTest {
         assertThat(updatedDetails.path("links")).hasSize(2);
         assertThat(updatedDetails.path("links").get(0).path("platform").asText())
                 .isEqualTo("github");
+        assertThat(updatedDetails.path("credentials")).hasSize(2);
+        assertThat(updatedDetails.path("credentials").get(1).path("kind").asText())
+                .isEqualTo("SCHOLARSHIP");
         assertThat(updatedDetails.path("extraSections")).hasSize(1);
-        assertThat(updatedDetails.path("extraSections").toString()).doesNotContain("PROFILE_LINKS");
+        assertThat(updatedDetails.path("extraSections").toString())
+                .doesNotContain("PROFILE_LINKS", "PROFILE_CREDENTIALS");
 
-        // Legacy Edit with links=null preserves stored links!
+        // Legacy Edit with links=null & credentials=null preserves BOTH stored buckets!
         long revAfterLinks = updatedDetails.path("revision").asLong();
         long eduRevAfterLinks =
                 json.readTree(updatedProfileResp.body())
@@ -713,9 +779,15 @@ class Wave8PackBTalentDiscoveryIntegrationTest {
         assertThat(preservedResp.statusCode()).isEqualTo(200);
         assertThat(json.readTree(preservedResp.body()).path("data").path("details").path("links"))
                 .hasSize(2);
+        assertThat(
+                        json.readTree(preservedResp.body())
+                                .path("data")
+                                .path("details")
+                                .path("credentials"))
+                .hasSize(2);
 
-        // Public profile returns links (without PROFILE_LINKS in extraSections) AND real
-        // quizHighlights
+        // Public profile returns links & credentials (without internal buckets in extraSections)
+        // AND real quizHighlights
         var publicShown =
                 json.readTree(
                                 send(
@@ -726,8 +798,10 @@ class Wave8PackBTalentDiscoveryIntegrationTest {
                                         .body())
                         .path("data");
         assertThat(publicShown.path("links")).hasSize(2);
+        assertThat(publicShown.path("credentials")).hasSize(2);
         assertThat(publicShown.path("extraSections")).hasSize(1);
-        assertThat(publicShown.path("extraSections").toString()).doesNotContain("PROFILE_LINKS");
+        assertThat(publicShown.path("extraSections").toString())
+                .doesNotContain("PROFILE_LINKS", "PROFILE_CREDENTIALS");
         assertThat(publicShown.path("quizHighlights")).hasSize(1);
         assertThat(publicShown.path("quizHighlights").get(0).path("typeCode").asText())
                 .isEqualTo("RIASEC");
@@ -812,7 +886,8 @@ class Wave8PackBTalentDiscoveryIntegrationTest {
                 uploadPdf(
                         cvOnlyHttp,
                         "khoa_backend_cv.pdf",
-                        buildPdf("Built Spring Boot Kubernetes and Docker microservices in Java."));
+                        buildPdf(
+                                "Built Spring Boot Kubernetes and Docker microservices in Java cutting latency by 35%. GPA 3.55/4.0. Email khoa-secret@student.edu +84 912 345 678."));
         var cv0 = profiles.mine(cvOnlyStudent);
         var cvUpdated =
                 profiles.update(
@@ -868,14 +943,23 @@ class Wave8PackBTalentDiscoveryIntegrationTest {
         assertThat(khoaCard.path("match").path("summaryLine").asText())
                 .contains("CV matches 2/3 JD skills");
         JsonNode khoaBreakdown = khoaCard.path("match").path("breakdown");
-        assertThat(khoaBreakdown.path("skillMax").asInt()).isEqualTo(70);
-        assertThat(khoaBreakdown.path("contextMax").asInt()).isEqualTo(15);
-        assertThat(khoaBreakdown.path("readinessMax").asInt()).isEqualTo(15);
-        assertThat(khoaBreakdown.path("readinessScore").asInt()).isGreaterThanOrEqualTo(5);
+        assertThat(khoaBreakdown.path("skillMax").asInt()).isEqualTo(50);
+        assertThat(khoaBreakdown.path("contextMax").asInt()).isEqualTo(25);
+        assertThat(khoaBreakdown.path("readinessMax").asInt()).isEqualTo(25);
+        assertThat(khoaBreakdown.path("qualificationMax").asInt()).isEqualTo(15);
+        assertThat(khoaBreakdown.path("distinctionsMax").asInt()).isEqualTo(10);
+        assertThat(khoaCard.path("match").path("standoutSignals").toString())
+                .contains("GPA 3.55 / 4.0", "Quantified project impact");
+        assertThat(khoaCard.path("match").path("cvHighlights")).isNotEmpty();
+        assertThat(khoaCard.path("match").path("cvHighlights").toString())
+                .contains("Spring Boot")
+                .doesNotContain("khoa-secret@student.edu", "912 345 678");
+        assertThat(khoaCard.path("match").path("jdHighlights")).isNotEmpty();
         assertThat(
                         khoaBreakdown.path("skillScore").asInt()
                                 + khoaBreakdown.path("contextScore").asInt()
-                                + khoaBreakdown.path("readinessScore").asInt())
+                                + khoaBreakdown.path("qualificationScore").asInt()
+                                + khoaBreakdown.path("distinctionsScore").asInt())
                 .isEqualTo(khoaCard.path("match").path("matchPercent").asInt());
 
         // Repeat search leverages in-memory CV cache cleanly and yields identical ATS score

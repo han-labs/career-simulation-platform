@@ -37,7 +37,8 @@ public class CandidateProfileDao {
                         () ->
                                 new Details(
                                         "", "", List.of(), List.of(), null, null, null, false,
-                                        false, 0, "", "", false, List.of(), "", List.of()));
+                                        false, 0, "", "", false, List.of(), "", List.of(),
+                                        List.of()));
     }
 
     private Details details(ResultSet r) throws SQLException {
@@ -60,7 +61,8 @@ public class CandidateProfileDao {
                     r.getBoolean(13),
                     parsedExtras.sections(),
                     r.getString(15) == null ? "" : r.getString(15),
-                    parsedExtras.links());
+                    parsedExtras.links(),
+                    parsedExtras.credentials());
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
             throw new IllegalStateException("Stored profile is invalid", e);
         }
@@ -125,13 +127,17 @@ public class CandidateProfileDao {
                         edit.extraSections() == null
                                 ? current.extraSections()
                                 : edit.extraSections(),
-                        edit.links() == null ? current.links() : edit.links()),
+                        edit.links() == null ? current.links() : edit.links(),
+                        edit.credentials() == null ? current.credentials() : edit.credentials()),
                 phone);
     }
 
-    private static String serializeExtraSections(List<Section> sections, List<ProfileLink> links) {
+    private static String serializeExtraSections(
+            List<Section> sections, List<ProfileLink> links, List<Credential> credentials) {
         List<ProfileLink> safeLinks = links == null ? List.of() : links;
-        int maxSections = safeLinks.isEmpty() ? 6 : 5;
+        List<Credential> safeCreds = credentials == null ? List.of() : credentials;
+        int reserved = (safeLinks.isEmpty() ? 0 : 1) + (safeCreds.isEmpty() ? 0 : 1);
+        int maxSections = Math.max(0, 6 - reserved);
         List<Object> serialized = new ArrayList<>();
         if (sections != null) {
             sections.stream().limit(maxSections).forEach(serialized::add);
@@ -143,6 +149,14 @@ public class CandidateProfileDao {
                             CandidateProfileContracts.PROFILE_LINKS_KIND,
                             "items",
                             safeLinks.stream().limit(8).toList()));
+        }
+        if (!safeCreds.isEmpty()) {
+            serialized.add(
+                    Map.of(
+                            "kind",
+                            CandidateProfileContracts.PROFILE_CREDENTIALS_KIND,
+                            "items",
+                            safeCreds.stream().limit(10).toList()));
         }
         return CoreValues.write(serialized);
     }
