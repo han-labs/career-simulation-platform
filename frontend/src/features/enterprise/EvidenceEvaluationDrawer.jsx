@@ -247,18 +247,21 @@ export default function EvidenceEvaluationDrawer({
       <div style={{ display: 'grid', gap: 16 }}>
         <div className="evidence-drawer-header">
           <div className="evidence-drawer-toolbar">
-            <div className="evidence-drawer-meta-cluster">
-              {resubmitted && (
-                <span className="evidence-attempt-badge">
-                  {t('Re-applied')} #{attemptNum}
-                </span>
-              )}
-              <span className="cs-caption evidence-submitted-meta">{t('Submitted')}: {submittedDate}</span>
+            <div className="evidence-drawer-meta-row">
+              <div className="evidence-drawer-meta-left">
+                <span className="evidence-submitted-meta">{t('Submitted')}: {submittedDate}</span>
+                {resubmitted && (
+                  <span className="evidence-attempt-badge">
+                    {t('Re-applied')} #{attemptNum}
+                  </span>
+                )}
+              </div>
               {cvHref && (
                 <Button
                   type="button"
                   variant="secondary"
-                  icon={<FileText size={15} />}
+                  className="evidence-cv-btn"
+                  icon={<FileText size={14} />}
                   onClick={() => (onOpenCv ? onOpenCv(candidateRow) : window.open(cvHref, '_blank', 'noreferrer'))}
                 >
                   {t('View CV')}
@@ -266,7 +269,7 @@ export default function EvidenceEvaluationDrawer({
               )}
             </div>
 
-            <div className="evidence-drawer-action-cluster">
+            <div className="evidence-drawer-action-row">
               <select
                 aria-label={t('Application status')}
                 className="evidence-stage-select"
@@ -277,15 +280,28 @@ export default function EvidenceEvaluationDrawer({
                   <option key={val} value={val}>{t(lbl)}</option>
                 ))}
               </select>
-              {(candidateRow.canInvite !== false) && (
-                <Button variant="primary" icon={<MailPlus size={15} />} onClick={() => onInvite(candidateRow, feedbackText)}>
-                  {t('Invite to interview')}
-                </Button>
-              )}
-              {onReject && (
-                <Button icon={<XCircle size={15} />} onClick={() => onReject(candidateRow, feedbackText)}>
-                  {t('Polite rejection')}
-                </Button>
+              {((candidateRow.canInvite !== false) || onReject) && (
+                <div className="evidence-drawer-decision-btns">
+                  {(candidateRow.canInvite !== false) && (
+                    <Button
+                      variant="primary"
+                      className="evidence-action-btn"
+                      icon={<MailPlus size={14} />}
+                      onClick={() => onInvite(candidateRow, feedbackText)}
+                    >
+                      {t('Invite to interview')}
+                    </Button>
+                  )}
+                  {onReject && (
+                    <Button
+                      className="evidence-action-btn"
+                      icon={<XCircle size={14} />}
+                      onClick={() => onReject(candidateRow, feedbackText)}
+                    >
+                      {t('Polite rejection')}
+                    </Button>
+                  )}
+                </div>
               )}
             </div>
           </div>

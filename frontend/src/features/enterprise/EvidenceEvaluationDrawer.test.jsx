@@ -303,3 +303,65 @@ it('renders inspectionStatus badges and distinct email delivery banners includin
     'PUT',
   ))
 })
+
+it('renders a two-row header keeping stage selector and action buttons separated from metadata badges', async () => {
+  apiRequest.mockResolvedValue({
+    enrollmentId: '99',
+    feedbackDraft: '',
+    hrDecision: 'PENDING',
+    reviewStage: 'REVIEWING',
+    originalWorkSample: [],
+    quizAnswers: [],
+  })
+
+  const firstView = render(
+    <I18nProvider initialLocale="en">
+      <EvidenceEvaluationDrawer
+        candidateRow={{
+          reference: '99',
+          appliedAt: '2026-10-12T08:00:00Z',
+          attemptNumber: 1,
+          resubmitted: false,
+          reviewStage: 'REVIEWING',
+        }}
+        candidateName="Linh Nguyen"
+        onClose={() => {}}
+        onInvite={() => {}}
+        onReject={() => {}}
+      />
+    </I18nProvider>,
+  )
+
+  expect(firstView.container.querySelector('.evidence-drawer-meta-row')).toBeTruthy()
+  expect(firstView.container.querySelector('.evidence-drawer-action-row')).toBeTruthy()
+  expect(firstView.container.querySelector('.evidence-attempt-badge')).toBeNull()
+  expect(firstView.container.querySelector('.evidence-cv-btn')).toBeNull()
+  expect(firstView.container.querySelector('.evidence-stage-select')).toBeTruthy()
+  expect(firstView.container.querySelectorAll('.evidence-action-btn')).toHaveLength(2)
+
+  firstView.unmount()
+
+  const secondView = render(
+    <I18nProvider initialLocale="en">
+      <EvidenceEvaluationDrawer
+        candidateRow={{
+          reference: '100',
+          appliedAt: '2026-10-12T08:00:00Z',
+          attemptNumber: 2,
+          resubmittedAfterReview: true,
+          hasCv: true,
+          reviewStage: 'REVIEWED',
+        }}
+        candidateName="Linh Nguyen"
+        onClose={() => {}}
+        onInvite={() => {}}
+        onReject={() => {}}
+      />
+    </I18nProvider>,
+  )
+
+  expect(await screen.findByText('Re-applied #2')).toBeTruthy()
+  expect(secondView.container.querySelector('.evidence-drawer-meta-row .evidence-cv-btn')).toBeTruthy()
+  expect(secondView.container.querySelector('.evidence-drawer-action-row .evidence-stage-select')).toBeTruthy()
+  expect(secondView.container.querySelectorAll('.evidence-drawer-action-row .evidence-action-btn')).toHaveLength(2)
+})

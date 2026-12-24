@@ -215,7 +215,35 @@ function Conversation({ owner, agentId, id, agentName, jobSlug, visible, expande
         {item.actorType === 'USER' ? <article className="student-chat-bubble"><strong className="student-chat-speaker">{t('You')}</strong><p>{item.content.text}</p></article> : <AssistantMessage name={name} agentId={agentId} item={item} reportId={item.executionId === run?.id ? run?.reportId : null} ttsMode={ttsMode} ttsState={ttsState} onSpeak={(msgId, msgText) => ttsController.current?.play({ id: msgId, text: msgText, mode: ttsMode, sessionId: id })} onStopSpeech={() => ttsController.current?.stop()} onActionLink={handleActionLink} />}
       </li>)}</ol>
       {sent && !history.some(item => item.actorType === 'USER' && item.executionId && item.executionId === sent.executionId) && <div data-chat-anchor={sent.key} className="student-chat-turn student-chat-turn--user"><article className="student-chat-bubble"><strong className="student-chat-speaker">{t('You')}</strong><p>{sent.text}</p>{!sent.executionId && <small role="status">{t('Sending...')}</small>}</article></div>}
-      {working && <div className="student-chat-turn student-chat-turn--agent"><div className="student-chat-bubble"><strong className="student-chat-speaker student-chat-speaker--agent"><JobiMascot size={20} variant="badge" decorative /><span>{name}</span></strong>{segments && <SafeChatMarkdown text={segments} />}<AgentActivity /><Button className="student-icon-button student-stop" aria-label={t('Cancel execution')} title={t('Cancel execution')} icon={<Square size={12} fill="currentColor" />} onClick={async () => { try { setRun(await command(`${runPath(run.id)}/cancel`, {})) } catch (failure) { setError(failure.message) } }} /></div></div>}
+      {working && (
+        <div className="student-chat-turn student-chat-turn--agent">
+          <div className="student-chat-bubble">
+            <strong className="student-chat-speaker student-chat-speaker--agent">
+              <JobiMascot size={20} variant="badge" decorative />
+              <span>{name}</span>
+            </strong>
+            {segments && <SafeChatMarkdown text={segments} />}
+            <div className="student-thinking-bar">
+              <AgentActivity />
+              <Button
+                className="student-stop-pill"
+                aria-label={t('Cancel execution')}
+                title={t('Cancel execution')}
+                icon={<Square size={10} fill="currentColor" />}
+                onClick={async () => {
+                  try {
+                    setRun(await command(`${runPath(run.id)}/cancel`, {}))
+                  } catch (failure) {
+                    setError(failure.message)
+                  }
+                }}
+              >
+                {t('Stop')}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
       {!running && run && !hasAssistant && <div className="student-chat-turn student-chat-turn--agent"><AssistantMessage name={name} agentId={agentId} item={{ id: run.id, executionId: run.id, content: run.output ?? { text: '' } }} reportId={run.reportId} ttsMode={ttsMode} ttsState={ttsState} onSpeak={(msgId, msgText) => ttsController.current?.play({ id: msgId, text: msgText, mode: ttsMode, sessionId: id })} onStopSpeech={() => ttsController.current?.stop()} onActionLink={handleActionLink} /></div>}
       {run?.status === 'FAILED' && <FeedbackPanel kind="error" title={t('Request failed')}>{t(run.errorCode === 'CONTEXT_LIMIT' ? 'This request has too much context. Try a shorter question or split the job description into parts.' : run.errorCode === 'ITERATION_LIMIT' ? 'This request reached the Agent execution limit. Try a more focused question; your conversation is still saved.' : run.errorCode === 'MALFORMED_OUTPUT' ? 'The model response did not pass validation. No answer was accepted.' : 'AI assistance is temporarily unavailable. Please try again later.')}</FeedbackPanel>}
       {streamId && error && !busy && <Button onClick={() => setRetry(value => value + 1)}>{t('Reconnect saved execution')}</Button>}
