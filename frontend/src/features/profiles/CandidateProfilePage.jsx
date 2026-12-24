@@ -507,7 +507,7 @@ export default function CandidateProfilePage() {
       metadata={editing ? (details.location || details.phone) && <p className="profile-contact-line">{[details.location, details.phone].filter(Boolean).join(' · ')}</p> :
         <ContactLine location={details.location} phone={details.phone} onOpen={() => setDialog({ mode: 'contact' })} />}
       secondaryActions={!editing && <Button className="profile-pill profile-add-section" icon={<Plus />}
-        disabled={(details.extraSections?.length ?? 0) >= 6}
+        disabled={(details.extraSections?.length ?? 0) >= (details.links?.length ? 5 : 6)}
         onClick={() => setDialog({ mode: 'section' })}>{t('Add section')}</Button>}
       actions={!editing && <>
         {sharedPath && <Button className="profile-round" icon={<Link2 />} onClick={copy}
