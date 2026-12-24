@@ -17,11 +17,12 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-it.each([['en','Agent is preparing a response'],['vi','Trợ lý đang chuẩn bị phản hồi']])('provides an accessible animated Agent activity indicator in %s', (locale,label) => {
+it.each([['en','Agent is preparing a response','Thinking...'],['vi','Trợ lý đang chuẩn bị phản hồi','Đang suy nghĩ...']])('provides an accessible animated Agent activity indicator in %s', (locale,label,visibleText) => {
   render(<I18nProvider initialLocale={locale}><AgentActivity /></I18nProvider>)
   const activity=screen.getByRole('status',{name:label})
-  expect(activity.querySelector('svg').getAttribute('aria-hidden')).toBe('true')
-  expect(activity.textContent).toBe(label)
+  expect(activity.querySelector('svg')).toBeNull()
+  expect(activity.querySelectorAll('.agent-activity-dots i')).toHaveLength(3)
+  expect(screen.getByText(visibleText)).toBeTruthy()
   expect(screen.queryByText('Processing...')).toBeNull()
 })
 

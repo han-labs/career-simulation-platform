@@ -315,3 +315,34 @@ it('anchors the newly submitted User turn near the top immediately, then locks w
   accept({id:'anchored',status:'RUNNING'});await waitFor(()=>expect(receive).toBeTypeOf('function'));end=1500;const {act}=await import('@testing-library/react');await act(()=>receive({sequenceNumber:1,type:'answer.segment',payload:{text:'Long growing response'}}));expect(viewport.scrollTop).toBe(880);expect(input.value).toBe('')
  }finally{vi.restoreAllMocks()}
 })
+
+it('renders inline thinking bar with pulsing status and compact Stop pill that cancels execution', async () => {
+ fixture()
+ const original = apiRequest.getMockImplementation()
+ const run = { id: 'thinking-run', status: 'RUNNING' }
+ apiRequest.mockImplementation(async (path, request = {}) => {
+  if (path.endsWith('/messages') || path.endsWith('/thinking-run')) return run
+  if (path.endsWith('/thinking-run/cancel')) return { id: 'thinking-run', status: 'CANCELLED', cancellationRequested: true }
+  return original(path, request)
+ })
+ streamExecution.mockImplementation(() => new Promise(() => {}))
+
+ const view = page()
+ const input = await screen.findByLabelText('Message to Agent')
+ fireEvent.change(input, { target: { value: 'Check loading bar' } })
+ fireEvent.keyDown(input, { key: 'Enter' })
+
+ const status = await screen.findByRole('status', { name: 'Agent is preparing a response' })
+ expect(status.querySelector('svg')).toBeNull()
+ expect(screen.getByText('Thinking...')).toBeTruthy()
+ const thinkingBar = view.container.querySelector('.student-thinking-bar')
+ expect(thinkingBar).toBeTruthy()
+ const stopButton = screen.getByRole('button', { name: 'Cancel execution' })
+ expect(stopButton.className).toContain('student-stop-pill')
+ expect(within(stopButton).getByText('Stop')).toBeTruthy()
+ expect(thinkingBar.contains(status)).toBe(true)
+ expect(thinkingBar.contains(stopButton)).toBe(true)
+
+ fireEvent.click(stopButton)
+ await waitFor(() => expect(apiRequest.mock.calls.some(([path]) => path === '/v2/agent-executions/thinking-run/cancel')).toBe(true))
+})
