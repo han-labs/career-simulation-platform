@@ -38,13 +38,39 @@ public final class EnterpriseTalentDiscoveryContracts {
 
     public record SharedCvRef(String id, String title) {}
 
+    public record CompareSnippet(String text, List<String> matchedTerms) {}
+
     public record ScoreBreakdown(
             int skillScore,
             int skillMax,
             int contextScore,
             int contextMax,
             int readinessScore,
-            int readinessMax) {}
+            int readinessMax,
+            int qualificationScore,
+            int qualificationMax,
+            int distinctionsScore,
+            int distinctionsMax) {
+        public ScoreBreakdown(
+                int skillScore,
+                int skillMax,
+                int contextScore,
+                int contextMax,
+                int readinessScore,
+                int readinessMax) {
+            this(
+                    skillScore,
+                    skillMax,
+                    contextScore,
+                    contextMax,
+                    readinessScore,
+                    readinessMax,
+                    0,
+                    0,
+                    0,
+                    0);
+        }
+    }
 
     public record MatchSummary(
             int matchPercent,
@@ -56,7 +82,11 @@ public final class EnterpriseTalentDiscoveryContracts {
             boolean cvAnalyzed,
             List<String> matchedFromCv,
             List<String> matchedFromProfileOnly,
-            String summaryLine) {
+            String summaryLine,
+            List<String> niceToHaveMatched,
+            List<String> standoutSignals,
+            List<CompareSnippet> jdHighlights,
+            List<CompareSnippet> cvHighlights) {
         public MatchSummary(
                 int matchPercent,
                 String fitTier,
@@ -73,7 +103,11 @@ public final class EnterpriseTalentDiscoveryContracts {
                     false,
                     List.of(),
                     List.of(),
-                    "");
+                    "",
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of());
         }
 
         public MatchSummary(
@@ -93,7 +127,39 @@ public final class EnterpriseTalentDiscoveryContracts {
                     false,
                     List.of(),
                     List.of(),
-                    "");
+                    "",
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of());
+        }
+
+        public MatchSummary(
+                int matchPercent,
+                String fitTier,
+                List<String> matchedSkills,
+                List<String> missingSkills,
+                List<String> reasons,
+                ScoreBreakdown breakdown,
+                boolean cvAnalyzed,
+                List<String> matchedFromCv,
+                List<String> matchedFromProfileOnly,
+                String summaryLine) {
+            this(
+                    matchPercent,
+                    fitTier,
+                    matchedSkills,
+                    missingSkills,
+                    reasons,
+                    breakdown,
+                    cvAnalyzed,
+                    matchedFromCv,
+                    matchedFromProfileOnly,
+                    summaryLine,
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of());
         }
     }
 

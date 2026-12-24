@@ -1,12 +1,15 @@
 package edu.hcmute.careersim.enterprise.domain;
 
+import edu.hcmute.careersim.enterprise.dto.EnterpriseTalentDiscoveryContracts.CompareSnippet;
 import edu.hcmute.careersim.enterprise.dto.EnterpriseTalentDiscoveryContracts.MatchSummary;
 import edu.hcmute.careersim.enterprise.dto.EnterpriseTalentDiscoveryContracts.ScoreBreakdown;
 import edu.hcmute.careersim.enterprise.dto.EnterpriseTalentDiscoveryContracts.SelectedJob;
 import edu.hcmute.careersim.enterprise.dto.EnterpriseTalentDiscoveryContracts.SharedCvRef;
+import edu.hcmute.careersim.identity.dto.CandidateProfileContracts.Credential;
 import edu.hcmute.careersim.identity.dto.CandidateProfileContracts.ProfileLink;
 import java.text.Normalizer;
 import java.util.*;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -16,6 +19,103 @@ import java.util.regex.Pattern;
 public final class TalentDiscoveryMatcher {
     private static final Pattern NON_ASCII_MARKS = Pattern.compile("\\p{M}+");
     private static final Pattern NON_ALNUM = Pattern.compile("[^a-z0-9+.#]+");
+    private static final Pattern EMAIL_PII =
+            Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}");
+    private static final Pattern PHONE_INTL_PII = Pattern.compile("\\+\\d[\\d\\s().-]{7,}\\d");
+    private static final Pattern PHONE_LOCAL_PII =
+            Pattern.compile(
+                    "(?:\\(\\d{2,4}\\)[\\s.-]?\\d{3,4}[\\s.-]?\\d{3,4}|\\b0\\d{1,3}[\\s.-]?\\d{3,4}[\\s.-]?\\d{3,4}\\b)");
+    private static final Pattern ADDRESS_LABEL_PII =
+            Pattern.compile(
+                    "(?iu)(?:address|dia chi|địa chỉ|noi o|nơi ở|residence)\\s*[:\\-]\\s*[^\\n;]{4,90}");
+    private static final Pattern STREET_SUFFIX_PII =
+            Pattern.compile(
+                    "(?iu)\\b\\d{1,5}(?:/\\d{1,4})?\\s+[\\p{L}][\\w\\p{L}\\s.-]{1,35}\\s+(?:street|st\\.?|avenue|ave\\.?|boulevard|blvd\\.?|road|rd\\.?|lane|ln\\.?|drive|dr\\.?|way)\\b(?:,\\s*[\\w\\p{L}0-9\\s.-]{2,30})*");
+    private static final Pattern VN_ADDRESS_PII =
+            Pattern.compile(
+                    "(?iu)\\b(?:đường|duong|phường|phuong|quận|quan|huyện|huyen|số nhà|so nha|district|ward)\\s+[\\w\\p{L}0-9\\s.-]{2,35}(?:,\\s*[\\w\\p{L}0-9\\s.-]{2,30})*");
+    private static final Pattern PREFERRED_LINE_MARKER =
+            Pattern.compile(
+                    "(?iu)(?:nice\\s+to\\s+have|nice-to-have|preferred|bonus|plus|advantage|optional|ưu tiên|uu tien|điểm cộng|diem cong|lợi thế|loi the)");
+    private static final Pattern METRICS_IMPACT_PATTERN =
+            Pattern.compile(
+                    "(?i)(?:\\b\\d+(?:\\.\\d+)?\\s*(?:%|ms\\b|rps\\b|qps\\b|x\\b|k\\+?\\b|tb\\b|gb\\b)|<\\s*\\d+\\s*ms|\\b(?:99\\.\\d%|\\d+[k+]?\\s*(?:users?|requests?|req/s|endpoints?|tests?|clients?|students?)))");
+    private static final Pattern PRACTICE_EXPERIENCE_CUE =
+            Pattern.compile(
+                    "(?iu)\\b(?:experience|intern|internship|engineer|developer|deployed|production|ci/cd|docker|kubernetes|testing|unit test|integration test|microservice|microservices|capstone|architected|designed|implemented|built|kinh nghiem|thuc tap|trien khai|du an|he thong)\\b");
+    private static final Pattern GPA_EXPLICIT_4 =
+            Pattern.compile(
+                    "(?i)\\b(?:gpa|cpa|diem tb|grade)\\s*[:=\\-]?\\s*(\\d(?:\\.\\d{1,2})?)\\s*/\\s*4(?:\\.0+)?\\b|\\b(\\d\\.\\d{1,2})\\s*/\\s*4(?:\\.0+)?\\b");
+    private static final Pattern GPA_EXPLICIT_10 =
+            Pattern.compile(
+                    "(?i)\\b(?:gpa|cpa|diem tb|grade)\\s*[:=\\-]?\\s*(\\d{1,2}(?:\\.\\d{1,2})?)\\s*/\\s*10(?:\\.0+)?\\b|\\b(10(?:\\.0+)?|[5-9](?:\\.\\d{1,2})?)\\s*/\\s*10(?:\\.0+)?\\b");
+    private static final Pattern GPA_SCALELESS =
+            Pattern.compile(
+                    "(?i)\\b(?:gpa|cpa)\\s*[:=\\-]?\\s*(\\d{1,2}(?:\\.\\d{1,2})?)(?!\\s*/)");
+    private static final Pattern JD_GPA_REQUIREMENT =
+            Pattern.compile(
+                    "(?i)\\bgpa\\s*(?:>=|>|at least|min(?:imum)?|from|of|tu|tren)?\\s*[:=\\-]?\\s*(\\d{1,2}(?:\\.\\d{1,2})?)(?:\\s*/\\s*(4(?:\\.0+)?|10(?:\\.0+)?))?");
+    private static final Pattern HONORS_STANDING_CUE =
+            Pattern.compile(
+                    "(?i)\\b(?:cum laude|magna cum laude|summa cum laude|dean'?s? list|honors?|excellent|valedictorian|xuat sac|gioi)\\b");
+    private static final Pattern IT_MAJOR_CUE =
+            Pattern.compile(
+                    "(?iu)\\b(?:software|computer|information|technology|engineering|data|ai|analytics|cyber|security|network|system|cntt|ky thuat phan mem|khoa hoc may tinh|he thong thong tin|an toan thong tin)\\b");
+    private static final Pattern DISTINCTION_LINE_CUE =
+            Pattern.compile(
+                    "(?iu)\\b(?:aws|azure|gcp|google cloud|oracle|ckad|cka|ccna|comptia|istqb|pmp|scrum|toeic|ielts|jlpt|icpc|hackathon|olympiad|olympic|dean'?s? list|valedictorian|scholarship|hoc bong|certified|certificate|certification|chung chi|first prize|second prize|third prize|giai nhat|giai nhi|giai ba|champion|winner|finalist|best paper|ieee|acm)\\b");
+    private static final Set<String> KNOWN_DISTINCTION_TOKENS =
+            Set.of(
+                    "aws",
+                    "azure",
+                    "gcp",
+                    "oracle",
+                    "ckad",
+                    "cka",
+                    "ccna",
+                    "comptia",
+                    "istqb",
+                    "pmp",
+                    "scrum",
+                    "toeic",
+                    "ielts",
+                    "jlpt",
+                    "icpc",
+                    "hackathon",
+                    "olympiad",
+                    "olympic",
+                    "valedictorian",
+                    "scholarship",
+                    "finalist",
+                    "winner",
+                    "champion",
+                    "ieee",
+                    "acm");
+    private static final List<String> SECONDARY_NICE_TO_HAVE_STACK =
+            List.of(
+                    "Docker",
+                    "Kubernetes",
+                    "Redis",
+                    "Kafka",
+                    "RabbitMQ",
+                    "GraphQL",
+                    "CI/CD",
+                    "Git",
+                    "AWS",
+                    "GCP",
+                    "Azure",
+                    "Linux",
+                    "Terraform",
+                    "Playwright",
+                    "Jenkins",
+                    "Microservices",
+                    "gRPC",
+                    "Elasticsearch",
+                    "OAuth2",
+                    "JWT",
+                    "Unit Testing",
+                    "Prometheus",
+                    "Grafana");
 
     private static final List<String> IT_STACK_KEYWORDS =
             List.of(
@@ -482,14 +582,44 @@ public final class TalentDiscoveryMatcher {
             List<String> projectTexts,
             List<ProfileLink> links,
             String defaultSharedCvText) {
+        return evaluateMatch(
+                job,
+                selfReportedSkills,
+                practicedSkills,
+                completedExperienceCount,
+                sharedCvs,
+                headline,
+                about,
+                major,
+                educationLevel,
+                projectTexts,
+                links,
+                List.of(),
+                defaultSharedCvText);
+    }
+
+    public static MatchSummary evaluateMatch(
+            SelectedJob job,
+            List<String> selfReportedSkills,
+            List<String> practicedSkills,
+            int completedExperienceCount,
+            List<SharedCvRef> sharedCvs,
+            String headline,
+            String about,
+            String major,
+            String educationLevel,
+            List<String> projectTexts,
+            List<ProfileLink> links,
+            List<Credential> credentials,
+            String defaultSharedCvText) {
         List<String> required = safeList(job.requiredSkills());
         List<String> practiced = safeList(practicedSkills);
         List<String> selfReported = safeList(selfReportedSkills);
-        String foldedCv = foldText(defaultSharedCvText);
+        String scrubbedCvRaw = scrubPii(safe(defaultSharedCvText));
+        String foldedCv = foldText(scrubbedCvRaw);
         boolean cvAnalyzed = !foldedCv.isEmpty();
 
-        // Pillar 1A: Required JD Skills verified directly in CV (1.0) vs deduplicated Profile-only
-        // (0.65)
+        // Dimension 1 (50 max): Core Job Capability & Must-Have Skills
         List<String> matched = new ArrayList<>();
         List<String> matchedFromCv = new ArrayList<>();
         List<String> matchedFromProfileOnly = new ArrayList<>();
@@ -515,10 +645,10 @@ public final class TalentDiscoveryMatcher {
             }
         }
 
-        // Pillar 1B: Full JD <-> CV Lexical/TF-IDF Content Similarity (0 when no readable CV)
         Map<String, Double> jdTermWeights = extractWeightedJdTerms(job);
         Set<String> cvTokenSet = cvAnalyzed ? extractAtsTokens(foldedCv) : Set.of();
         double lexicalRatio = 0.0;
+        List<String> lexicalMatchedTerms = new ArrayList<>();
         if (cvAnalyzed && !jdTermWeights.isEmpty()) {
             double totalWeight = 0.0;
             double coveredWeight = 0.0;
@@ -529,6 +659,7 @@ public final class TalentDiscoveryMatcher {
                 if (cvTokenMatchesTerm(foldedCv, cvTokenSet, term)) {
                     coveredWeight += weight;
                     cvCreditedTerms.add(term);
+                    lexicalMatchedTerms.add(term);
                     for (String syn : SKILL_SYNONYMS.getOrDefault(term, List.of())) {
                         cvCreditedTerms.addAll(extractAtsTokens(syn));
                     }
@@ -539,13 +670,13 @@ public final class TalentDiscoveryMatcher {
             }
         }
 
-        int skillMax = 70;
+        int skillMax = 50;
         int skillScore;
         if (!required.isEmpty()) {
             double weightedSkillCredits =
                     matchedFromCv.size() * 1.0 + matchedFromProfileOnly.size() * 0.65;
-            double requiredSkillPoints = (weightedSkillCredits / required.size()) * 45.0;
-            double lexicalPoints = cvAnalyzed ? lexicalRatio * 25.0 : 0.0;
+            double requiredSkillPoints = (weightedSkillCredits / required.size()) * 32.0;
+            double lexicalPoints = cvAnalyzed ? lexicalRatio * 18.0 : 0.0;
             skillScore =
                     Math.max(
                             0,
@@ -555,22 +686,43 @@ public final class TalentDiscoveryMatcher {
         } else {
             skillScore =
                     cvAnalyzed
-                            ? Math.max(0, Math.min(skillMax, (int) Math.round(lexicalRatio * 70.0)))
+                            ? Math.max(0, Math.min(skillMax, (int) Math.round(lexicalRatio * 50.0)))
                             : 0;
         }
 
-        // Pillar 2 (15 max): Non-duplicated Profile & Projects Complement (strip CV-credited terms)
-        Set<String> complementTokens =
-                extractAtsTokens(
-                        safe(headline)
-                                + " "
-                                + safe(major)
-                                + " "
-                                + safe(educationLevel)
-                                + " "
-                                + String.join(" ", safeList(projectTexts)));
-        complementTokens.removeAll(cvCreditedTerms);
+        // Dimension 2 (25 max): Projects, Practical Experience & Nice-to-Have Fit
+        List<String> niceToHavePool = extractNiceToHaveSkills(job, required);
+        List<String> niceToHaveMatched = new ArrayList<>();
+        double niceCredit = 0.0;
+        String nonDupProfileProjectsFolded = foldText(String.join(" ", safeList(projectTexts)));
+        for (String bonusSkill : niceToHavePool) {
+            String bonusFolded = foldText(bonusSkill);
+            boolean inCv = cvAnalyzed && cvContainsSkill(foldedCv, bonusFolded);
+            boolean inSelf =
+                    selfReported.stream().anyMatch(s -> skillsMatch(bonusFolded, foldText(s)));
+            boolean inProject =
+                    !nonDupProfileProjectsFolded.isEmpty()
+                            && cvContainsSkill(nonDupProfileProjectsFolded, bonusFolded);
+            if (inCv) {
+                niceToHaveMatched.add(bonusSkill);
+                niceCredit += 1.0;
+                addCreditedSkillTerms(cvCreditedTerms, bonusFolded);
+            } else if (inSelf || inProject) {
+                niceToHaveMatched.add(bonusSkill);
+                niceCredit += 0.7;
+            }
+        }
 
+        String projectsJoined = String.join(" ", safeList(projectTexts));
+        String combinedExperienceText = (cvAnalyzed ? scrubbedCvRaw + " " : "") + projectsJoined;
+        boolean hasQuantifiedImpact =
+                !combinedExperienceText.isBlank()
+                        && METRICS_IMPACT_PATTERN.matcher(combinedExperienceText).find();
+        int expCueHits = countPracticeCues(combinedExperienceText);
+
+        Set<String> complementTokens =
+                extractAtsTokens(safe(headline) + " " + safe(major) + " " + projectsJoined);
+        complementTokens.removeAll(cvCreditedTerms);
         Set<String> nonDupJobTokens =
                 new LinkedHashSet<>(
                         extractAtsTokens(
@@ -582,54 +734,119 @@ public final class TalentDiscoveryMatcher {
                                         + " "
                                         + safe(job.jobDescription())));
         nonDupJobTokens.removeAll(cvCreditedTerms);
-
         long complementHits = countMatchingTokens(complementTokens, nonDupJobTokens);
-        double alignPts;
-        if (!nonDupJobTokens.isEmpty()) {
-            alignPts =
-                    Math.min(
-                            10.0,
-                            ((double) complementHits / Math.min(3, nonDupJobTokens.size())) * 10.0);
-        } else {
-            alignPts = Math.min(10.0, complementTokens.size() * 2.5);
+
+        int contextMax = 25;
+        double niceWeightMax = niceToHavePool.isEmpty() ? 0.0 : 10.0;
+        double nicePts =
+                niceToHavePool.isEmpty()
+                        ? 0.0
+                        : Math.min(
+                                niceWeightMax,
+                                (niceCredit / Math.min(4.0, niceToHavePool.size()))
+                                        * niceWeightMax);
+        double depthBudget = contextMax - niceWeightMax;
+        double rawDepthPts =
+                (hasQuantifiedImpact ? 6.5 : 0.0)
+                        + Math.min(8.0, expCueHits * 2.5)
+                        + Math.min(4.5, complementHits * 1.5)
+                        + Math.min(6.0, safeList(projectTexts).size() * 3.0);
+        double normalizedDepthPts =
+                Math.min(depthBudget, rawDepthPts * (depthBudget / 25.0) * 1.25);
+        int contextScore =
+                Math.max(0, Math.min(contextMax, (int) Math.round(nicePts + normalizedDepthPts)));
+
+        // Dimension 3 (15 max): Education, Academic Standing & GPA
+        ParsedGpa parsedGpa = parseGpa(scrubbedCvRaw);
+        Double requiredGpa4 = parseRequiredGpa4Scale(safe(job.jobDescription()));
+        String eduCombinedFolded =
+                foldText(safe(educationLevel) + " " + safe(major) + " " + scrubbedCvRaw);
+        boolean itMajorRelevant =
+                !safe(major).isBlank() && IT_MAJOR_CUE.matcher(foldText(major)).find();
+        if (!itMajorRelevant && cvAnalyzed) {
+            itMajorRelevant = IT_MAJOR_CUE.matcher(foldedCv).find();
+        }
+        String levelFolded = foldText(educationLevel);
+        double degreePts = 0.0;
+        if (itMajorRelevant) {
+            degreePts += 5.0;
+        } else if (!safe(major).isBlank()
+                && (!matched.isEmpty()
+                        || complementHits > 0
+                        || (cvAnalyzed && lexicalRatio >= 0.2))) {
+            degreePts += 2.5;
+        }
+        if (levelFolded.contains("master")
+                || levelFolded.contains("bachelor")
+                || levelFolded.contains("university")
+                || levelFolded.contains("dai hoc")
+                || levelFolded.contains("ky su")
+                || levelFolded.contains("cu nhan")) {
+            degreePts += 3.0;
+        } else if (!levelFolded.isEmpty()) {
+            degreePts += 2.0;
+        } else if (cvAnalyzed && IT_MAJOR_CUE.matcher(foldedCv).find()) {
+            degreePts += 2.0;
         }
 
-        Set<String> nonCvProjectTokens = extractAtsTokens(String.join(" ", safeList(projectTexts)));
-        nonCvProjectTokens.removeAll(cvCreditedTerms);
-        double projectBreadthPts =
-                (!safeList(projectTexts).isEmpty() && !nonCvProjectTokens.isEmpty()) ? 3.0 : 0.0;
-        boolean hasRelevanceAnchor =
-                complementHits > 0 || !matched.isEmpty() || (cvAnalyzed && lexicalRatio >= 0.2);
-        double eduPts =
-                (hasRelevanceAnchor && (!safe(major).isBlank() || !safe(educationLevel).isBlank()))
-                        ? 2.0
-                        : 0.0;
+        double gpaPts = 0.0;
+        if (parsedGpa != null) {
+            if (requiredGpa4 != null) {
+                if (parsedGpa.scale4() >= requiredGpa4) {
+                    gpaPts = 7.0;
+                } else if (parsedGpa.scale4() >= requiredGpa4 - 0.3) {
+                    gpaPts = 4.0;
+                } else {
+                    gpaPts = 2.0;
+                }
+            } else {
+                if (parsedGpa.scale4() >= 3.5) {
+                    gpaPts = 7.0;
+                } else if (parsedGpa.scale4() >= 3.2) {
+                    gpaPts = 6.0;
+                } else if (parsedGpa.scale4() >= 2.8) {
+                    gpaPts = 4.5;
+                } else {
+                    gpaPts = 3.0;
+                }
+            }
+        } else if (HONORS_STANDING_CUE.matcher(eduCombinedFolded).find()) {
+            gpaPts = 5.5;
+        } else if (!safe(educationLevel).isBlank() || !safe(major).isBlank()) {
+            gpaPts = requiredGpa4 != null ? 2.5 : 3.5;
+        }
 
-        int contextMax = 15;
-        int contextScore =
+        int qualificationMax = 15;
+        int qualificationScore =
+                Math.max(0, Math.min(qualificationMax, (int) Math.round(degreePts + gpaPts)));
+
+        // Dimension 4 (10 max): Certifications, Awards, Scholarships & Badges
+        List<String> distinctions = collectDistinctDistinctions(credentials, scrubbedCvRaw);
+        double distinctionPts =
+                distinctions.size() >= 2 ? 6.0 : (distinctions.size() == 1 ? 4.0 : 0.0);
+        int profTraits =
+                (!safe(headline).isBlank() ? 1 : 0)
+                        + (safe(about).strip().length() >= 40 ? 1 : 0)
+                        + (!safeList(projectTexts).isEmpty() ? 1 : 0)
+                        + (!safeList(links).isEmpty() ? 1 : 0);
+        double profAndCvPts =
+                ((!safeList(sharedCvs).isEmpty() && cvAnalyzed) ? 1.0 : 0.0)
+                        + (profTraits >= 4 ? 1.0 : (profTraits >= 2 ? 0.5 : 0.0));
+        boolean hasJobExploreBadge = completedExperienceCount > 0 || !practiced.isEmpty();
+        double explorePts = hasJobExploreBadge ? 2.0 : 0.0;
+
+        int distinctionsMax = 10;
+        int distinctionsScore =
                 Math.max(
                         0,
                         Math.min(
-                                contextMax,
-                                (int) Math.round(alignPts + projectBreadthPts + eduPts)));
+                                distinctionsMax,
+                                (int) Math.round(distinctionPts + profAndCvPts + explorePts)));
 
-        // Pillar 3 (15 max): Profile Professionalism (5) + CV Readiness (5) + Job Explore Badge (5)
-        double profPts =
-                (!safe(headline).isBlank() ? 1.0 : 0.0)
-                        + (safe(about).strip().length() >= 40 ? 1.5 : 0.0)
-                        + (!safeList(projectTexts).isEmpty() ? 1.5 : 0.0)
-                        + (!safeList(links).isEmpty() ? 1.0 : 0.0);
-        int cvReadyPts = (!safeList(sharedCvs).isEmpty() && cvAnalyzed) ? 5 : 0;
-        int jobExplorePts = (completedExperienceCount > 0 || !practiced.isEmpty()) ? 5 : 0;
-        int readinessMax = 15;
-        int readinessScore =
-                Math.max(
-                        0,
-                        Math.min(
-                                readinessMax,
-                                (int) Math.round(profPts) + cvReadyPts + jobExplorePts));
-
+        int readinessMax = qualificationMax + distinctionsMax;
+        int readinessScore = qualificationScore + distinctionsScore;
         int matchPercent = Math.max(0, Math.min(100, skillScore + contextScore + readinessScore));
+
         ScoreBreakdown breakdown =
                 new ScoreBreakdown(
                         skillScore,
@@ -637,7 +854,11 @@ public final class TalentDiscoveryMatcher {
                         contextScore,
                         contextMax,
                         readinessScore,
-                        readinessMax);
+                        readinessMax,
+                        qualificationScore,
+                        qualificationMax,
+                        distinctionsScore,
+                        distinctionsMax);
         String fitTier =
                 matchPercent >= 75
                         ? "STRONG_MATCH"
@@ -645,7 +866,23 @@ public final class TalentDiscoveryMatcher {
 
         String summaryLine =
                 buildSummaryLine(
-                        cvAnalyzed, required, matched, matchedFromCv, matchedFromProfileOnly);
+                        cvAnalyzed,
+                        required,
+                        matched,
+                        matchedFromCv,
+                        matchedFromProfileOnly,
+                        parsedGpa,
+                        distinctions);
+
+        List<String> standoutSignals =
+                buildStandoutSignals(
+                        parsedGpa,
+                        hasQuantifiedImpact,
+                        distinctions,
+                        niceToHaveMatched,
+                        hasJobExploreBadge,
+                        itMajorRelevant ? major : "");
+
         List<String> reasons =
                 buildReasons(
                         cvAnalyzed,
@@ -653,10 +890,29 @@ public final class TalentDiscoveryMatcher {
                         matchedFromCv,
                         matchedFromProfileOnly,
                         missing,
+                        niceToHaveMatched,
+                        parsedGpa,
+                        distinctions,
                         lexicalRatio,
                         contextScore,
                         job.targetRole(),
-                        jobExplorePts > 0);
+                        hasJobExploreBadge);
+
+        List<String> highlightKeywords =
+                collectHighlightKeywords(
+                        matched,
+                        niceToHaveMatched,
+                        required,
+                        niceToHavePool,
+                        lexicalMatchedTerms,
+                        parsedGpa,
+                        distinctions);
+        List<CompareSnippet> jdHighlights =
+                extractCompareSnippets(buildJdComparisonSource(job), highlightKeywords, true, 4);
+        List<CompareSnippet> cvHighlights =
+                cvAnalyzed
+                        ? extractCompareSnippets(scrubbedCvRaw, highlightKeywords, false, 4)
+                        : List.of();
 
         return new MatchSummary(
                 matchPercent,
@@ -668,7 +924,443 @@ public final class TalentDiscoveryMatcher {
                 cvAnalyzed,
                 matchedFromCv.stream().limit(10).toList(),
                 matchedFromProfileOnly.stream().limit(10).toList(),
-                summaryLine);
+                summaryLine,
+                niceToHaveMatched.stream().limit(6).toList(),
+                standoutSignals.stream().limit(6).toList(),
+                jdHighlights,
+                cvHighlights);
+    }
+
+    public static String scrubPii(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "";
+        }
+        String clean = EMAIL_PII.matcher(raw).replaceAll("[email redacted]");
+        clean = PHONE_INTL_PII.matcher(clean).replaceAll("[phone redacted]");
+        clean = PHONE_LOCAL_PII.matcher(clean).replaceAll("[phone redacted]");
+        clean = ADDRESS_LABEL_PII.matcher(clean).replaceAll("[address redacted]");
+        clean = STREET_SUFFIX_PII.matcher(clean).replaceAll("[address redacted]");
+        clean = VN_ADDRESS_PII.matcher(clean).replaceAll("[address redacted]");
+        return clean;
+    }
+
+    private record ParsedGpa(double scale4, String display) {}
+
+    private static ParsedGpa parseGpa(String rawText) {
+        if (rawText == null || rawText.isBlank()) {
+            return null;
+        }
+        Matcher m4 = GPA_EXPLICIT_4.matcher(rawText);
+        if (m4.find()) {
+            String token = m4.group(1) != null ? m4.group(1) : m4.group(2);
+            double v = parsePositiveDouble(token);
+            if (v > 0.0 && v <= 4.0) {
+                return new ParsedGpa(v, "GPA " + formatDecimal(v) + " / 4.0");
+            }
+        }
+        Matcher m10 = GPA_EXPLICIT_10.matcher(rawText);
+        if (m10.find()) {
+            String token = m10.group(1) != null ? m10.group(1) : m10.group(2);
+            double v = parsePositiveDouble(token);
+            if (v > 4.0 && v <= 10.0) {
+                return new ParsedGpa((v / 10.0) * 4.0, "GPA " + formatDecimal(v) + " / 10");
+            }
+        }
+        Matcher mPlain = GPA_SCALELESS.matcher(rawText);
+        if (mPlain.find()) {
+            double v = parsePositiveDouble(mPlain.group(1));
+            if (v > 0.0 && v <= 4.0) {
+                return new ParsedGpa(v, "GPA " + formatDecimal(v) + " / 4.0");
+            }
+            if (v > 4.0 && v <= 10.0) {
+                return new ParsedGpa((v / 10.0) * 4.0, "GPA " + formatDecimal(v) + " / 10");
+            }
+        }
+        return null;
+    }
+
+    private static Double parseRequiredGpa4Scale(String jobDescription) {
+        if (jobDescription == null || jobDescription.isBlank()) {
+            return null;
+        }
+        Matcher m = JD_GPA_REQUIREMENT.matcher(jobDescription);
+        if (!m.find()) {
+            return null;
+        }
+        double v = parsePositiveDouble(m.group(1));
+        if (v <= 0.0) {
+            return null;
+        }
+        String denom = m.group(2);
+        if ((denom != null && denom.startsWith("10")) || v > 4.0) {
+            return v <= 10.0 ? (v / 10.0) * 4.0 : null;
+        }
+        return v <= 4.0 ? v : null;
+    }
+
+    private static double parsePositiveDouble(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return -1.0;
+        }
+        try {
+            return Double.parseDouble(raw);
+        } catch (NumberFormatException ex) {
+            return -1.0;
+        }
+    }
+
+    private static String formatDecimal(double value) {
+        return String.format(Locale.ROOT, "%.2f", value).replaceAll("\\.?0+$", "");
+    }
+
+    private static List<String> extractNiceToHaveSkills(SelectedJob job, List<String> required) {
+        String jd = safe(job.jobDescription());
+        if (jd.isBlank()) {
+            return List.of();
+        }
+        Set<String> requiredFolded = new LinkedHashSet<>();
+        for (String req : required) {
+            String f = foldText(req);
+            if (!f.isEmpty()) {
+                requiredFolded.add(f);
+            }
+        }
+        List<String> candidatePool = new ArrayList<>();
+        candidatePool.addAll(IT_STACK_KEYWORDS);
+        for (String s : SECONDARY_NICE_TO_HAVE_STACK) {
+            if (!candidatePool.contains(s)) {
+                candidatePool.add(s);
+            }
+        }
+
+        Map<String, String> found = new LinkedHashMap<>();
+        String[] lines = jd.split("\\r?\\n+");
+        for (String line : lines) {
+            if (!PREFERRED_LINE_MARKER.matcher(line).find()) {
+                continue;
+            }
+            String foldedLine = foldText(line);
+            for (String kw : candidatePool) {
+                String foldedKw = foldText(kw);
+                if (!isExcludedAsRequired(foldedKw, requiredFolded)
+                        && cvContainsSkill(foldedLine, foldedKw)) {
+                    found.putIfAbsent(foldedKw, kw);
+                }
+            }
+        }
+
+        if (found.isEmpty()) {
+            String foldedJd = foldText(jd);
+            for (String kw : SECONDARY_NICE_TO_HAVE_STACK) {
+                String foldedKw = foldText(kw);
+                if (!isExcludedAsRequired(foldedKw, requiredFolded)
+                        && containsWholeTerm(foldedJd, foldedKw)) {
+                    found.putIfAbsent(foldedKw, kw);
+                }
+                if (found.size() >= 6) {
+                    break;
+                }
+            }
+        }
+        return found.values().stream().limit(6).toList();
+    }
+
+    private static boolean isExcludedAsRequired(String foldedTerm, Set<String> requiredFolded) {
+        for (String req : requiredFolded) {
+            if (skillsMatch(foldedTerm, req)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static int countPracticeCues(String text) {
+        if (text == null || text.isBlank()) {
+            return 0;
+        }
+        Set<String> seen = new LinkedHashSet<>();
+        Matcher m = PRACTICE_EXPERIENCE_CUE.matcher(text);
+        while (m.find()) {
+            seen.add(foldText(m.group()));
+        }
+        return seen.size();
+    }
+
+    private static List<String> collectDistinctDistinctions(
+            List<Credential> credentials, String cvText) {
+        List<String> labels = new ArrayList<>();
+        List<Set<String>> existingTokenSets = new ArrayList<>();
+
+        for (Credential cred : safeList(credentials)) {
+            if (cred == null || safe(cred.title()).isBlank()) {
+                continue;
+            }
+            String clean = cred.title().strip();
+            Set<String> tokens = extractAtsTokens(clean + " " + safe(cred.issuer()));
+            if (!isDuplicateDistinction(tokens, existingTokenSets)) {
+                labels.add(clean);
+                existingTokenSets.add(tokens);
+            }
+        }
+
+        if (cvText != null && !cvText.isBlank()) {
+            for (String line : splitRawLines(cvText)) {
+                for (String clause : line.split("\\s*[;|•]+\\s*")) {
+                    String trimmed = clause.strip();
+                    if (trimmed.isEmpty() || !DISTINCTION_LINE_CUE.matcher(trimmed).find()) {
+                        continue;
+                    }
+                    Set<String> clauseTokens = extractAtsTokens(trimmed);
+                    if (!isDuplicateDistinction(clauseTokens, existingTokenSets)) {
+                        labels.add(truncateWordBoundary(trimmed, 64));
+                        existingTokenSets.add(clauseTokens);
+                        if (labels.size() >= 6) {
+                            return labels;
+                        }
+                    }
+                }
+            }
+        }
+        return labels;
+    }
+
+    private static boolean isDuplicateDistinction(
+            Set<String> candidateTokens, List<Set<String>> existingSets) {
+        if (candidateTokens.isEmpty()) {
+            return false;
+        }
+        for (Set<String> existing : existingSets) {
+            int overlap = 0;
+            boolean sharedDistinctKeyword = false;
+            for (String tok : candidateTokens) {
+                if (existing.contains(tok)) {
+                    overlap++;
+                    if (KNOWN_DISTINCTION_TOKENS.contains(tok)) {
+                        sharedDistinctKeyword = true;
+                    }
+                }
+            }
+            if (overlap >= 2 || sharedDistinctKeyword) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static List<String> buildStandoutSignals(
+            ParsedGpa parsedGpa,
+            boolean hasQuantifiedImpact,
+            List<String> distinctions,
+            List<String> niceToHaveMatched,
+            boolean hasJobExploreBadge,
+            String alignedMajor) {
+        List<String> out = new ArrayList<>(6);
+        if (parsedGpa != null) {
+            out.add(parsedGpa.display());
+        }
+        if (hasQuantifiedImpact) {
+            out.add("Quantified project impact");
+        }
+        if (!distinctions.isEmpty()) {
+            out.add(
+                    distinctions.size() == 1
+                            ? "1 certification/award"
+                            : distinctions.size() + " certifications/awards");
+        }
+        if (!niceToHaveMatched.isEmpty()) {
+            out.add(
+                    "Bonus stack: "
+                            + String.join(", ", niceToHaveMatched.stream().limit(2).toList()));
+        }
+        if (hasJobExploreBadge) {
+            out.add("Job Explore badge");
+        }
+        if (!safe(alignedMajor).isBlank() && out.size() < 6) {
+            out.add(alignedMajor.strip());
+        }
+        return out;
+    }
+
+    private static List<String> collectHighlightKeywords(
+            List<String> matched,
+            List<String> niceToHaveMatched,
+            List<String> required,
+            List<String> niceToHavePool,
+            List<String> lexicalMatchedTerms,
+            ParsedGpa parsedGpa,
+            List<String> distinctions) {
+        LinkedHashMap<String, String> terms = new LinkedHashMap<>();
+        addHighlightTerms(terms, matched);
+        addHighlightTerms(terms, niceToHaveMatched);
+        for (String kw : safeList(matched)) {
+            for (String syn : SKILL_SYNONYMS.getOrDefault(foldText(kw), List.of())) {
+                if (syn.length() >= 2) {
+                    terms.putIfAbsent(foldText(syn), syn);
+                }
+            }
+        }
+        addHighlightTerms(terms, required);
+        addHighlightTerms(terms, niceToHavePool);
+        for (String lex : safeList(lexicalMatchedTerms)) {
+            if (lex.length() >= 3) {
+                terms.putIfAbsent(lex, lex);
+            }
+        }
+        if (parsedGpa != null) {
+            terms.putIfAbsent("gpa", "GPA");
+        }
+        for (String dist : safeList(distinctions)) {
+            for (String tok : extractAtsTokensRaw(dist)) {
+                if (KNOWN_DISTINCTION_TOKENS.contains(tok)) {
+                    terms.putIfAbsent(tok, tok);
+                }
+            }
+        }
+        return List.copyOf(terms.values());
+    }
+
+    private static void addHighlightTerms(Map<String, String> target, List<String> incoming) {
+        for (String raw : safeList(incoming)) {
+            if (raw != null && !raw.isBlank()) {
+                String clean = raw.strip();
+                target.putIfAbsent(foldText(clean), clean);
+            }
+        }
+    }
+
+    private static String buildJdComparisonSource(SelectedJob job) {
+        String jd = scrubPii(safe(job.jobDescription()));
+        if (!jd.isBlank()) {
+            return jd;
+        }
+        return String.join(
+                " — ",
+                Arrays.stream(
+                                new String[] {
+                                    safe(job.title()),
+                                    safe(job.targetRole()),
+                                    safeList(job.requiredSkills()).isEmpty()
+                                            ? ""
+                                            : "Required: " + String.join(", ", job.requiredSkills())
+                                })
+                        .filter(s -> !s.isBlank())
+                        .toList());
+    }
+
+    private static List<CompareSnippet> extractCompareSnippets(
+            String rawText, List<String> candidateTerms, boolean isJd, int maxItems) {
+        if (rawText == null || rawText.isBlank()) {
+            return List.of();
+        }
+        record RankedSnippet(CompareSnippet snippet, int score, int index) {}
+        List<String> lines = splitRawLines(rawText);
+        List<RankedSnippet> ranked = new ArrayList<>();
+        for (int i = 0; i < lines.size(); i++) {
+            String line = lines.get(i);
+            if (line.length() < 8) {
+                continue;
+            }
+            String foldedLine = foldText(line);
+            List<String> hitTerms = new ArrayList<>();
+            for (String term : safeList(candidateTerms)) {
+                String termFolded = foldText(term);
+                if (!termFolded.isEmpty()
+                        && containsWholeTerm(foldedLine, termFolded)
+                        && !containsIgnoreCase(hitTerms, term)) {
+                    hitTerms.add(resolveSurfaceMatch(line, term));
+                }
+            }
+            int score = hitTerms.size() * 10;
+            if (!isJd) {
+                if (METRICS_IMPACT_PATTERN.matcher(line).find()) score += 5;
+                if (GPA_EXPLICIT_4.matcher(line).find() || GPA_EXPLICIT_10.matcher(line).find()) {
+                    score += 4;
+                }
+                if (DISTINCTION_LINE_CUE.matcher(line).find()) score += 4;
+            }
+            if (score > 0 || (lines.size() <= maxItems && !hitTerms.isEmpty())) {
+                String snippetText = truncateWordBoundary(line, 220);
+                List<String> exactLineTerms =
+                        hitTerms.stream()
+                                .filter(
+                                        t ->
+                                                snippetText
+                                                        .toLowerCase(Locale.ROOT)
+                                                        .contains(t.toLowerCase(Locale.ROOT)))
+                                .limit(8)
+                                .toList();
+                ranked.add(
+                        new RankedSnippet(
+                                new CompareSnippet(snippetText, exactLineTerms), score, i));
+            }
+        }
+        ranked.sort(
+                Comparator.<RankedSnippet>comparingInt(RankedSnippet::score)
+                        .reversed()
+                        .thenComparingInt(RankedSnippet::index));
+        List<CompareSnippet> out = new ArrayList<>(Math.min(maxItems, ranked.size()));
+        Set<String> seen = new HashSet<>();
+        for (RankedSnippet r : ranked) {
+            if (seen.add(r.snippet().text())) {
+                out.add(r.snippet());
+                if (out.size() >= maxItems) {
+                    break;
+                }
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    private static List<String> splitRawLines(String rawText) {
+        if (rawText == null || rawText.isBlank()) {
+            return List.of();
+        }
+        List<String> lines = new ArrayList<>();
+        for (String rawLine : rawText.split("\\r?\\n+")) {
+            String cleaned = rawLine.replaceFirst("^[\\s•\\-*\\d.)]+", "").strip();
+            if (cleaned.isBlank()) {
+                continue;
+            }
+            if (cleaned.length() > 220) {
+                for (String sent : cleaned.split("(?<=[.!?])\\s+")) {
+                    String s = sent.strip();
+                    if (!s.isBlank()) {
+                        lines.add(s);
+                    }
+                }
+            } else {
+                lines.add(cleaned);
+            }
+        }
+        return lines;
+    }
+
+    private static String truncateWordBoundary(String text, int maxLen) {
+        if (text == null || text.length() <= maxLen) {
+            return text == null ? "" : text;
+        }
+        int cut = text.lastIndexOf(' ', maxLen - 1);
+        if (cut < maxLen / 2) {
+            cut = maxLen - 1;
+        }
+        return text.substring(0, cut).strip() + "…";
+    }
+
+    private static String resolveSurfaceMatch(String line, String term) {
+        int idx = line.toLowerCase(Locale.ROOT).indexOf(term.toLowerCase(Locale.ROOT));
+        if (idx >= 0) {
+            return line.substring(idx, idx + term.length());
+        }
+        return term;
+    }
+
+    private static boolean containsIgnoreCase(List<String> list, String candidate) {
+        for (String existing : list) {
+            if (existing.equalsIgnoreCase(candidate)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String buildSummaryLine(
@@ -676,7 +1368,9 @@ public final class TalentDiscoveryMatcher {
             List<String> required,
             List<String> matched,
             List<String> matchedFromCv,
-            List<String> matchedFromProfileOnly) {
+            List<String> matchedFromProfileOnly,
+            ParsedGpa parsedGpa,
+            List<String> distinctions) {
         if (!cvAnalyzed) {
             return required.isEmpty()
                     ? "No shared CV — preliminary profile match"
@@ -689,11 +1383,22 @@ public final class TalentDiscoveryMatcher {
         if (required.isEmpty()) {
             return "CV analyzed against job description";
         }
-        String base = "CV matches " + matchedFromCv.size() + "/" + required.size() + " JD skills";
+        StringBuilder sb =
+                new StringBuilder("CV matches ")
+                        .append(matchedFromCv.size())
+                        .append("/")
+                        .append(required.size())
+                        .append(" JD skills");
         if (!matchedFromProfileOnly.isEmpty()) {
-            return base + " (+" + matchedFromProfileOnly.size() + " on profile)";
+            sb.append(" (+").append(matchedFromProfileOnly.size()).append(" on profile)");
+        } else if (parsedGpa != null) {
+            sb.append(" · ").append(parsedGpa.display());
+        } else if (!distinctions.isEmpty()) {
+            sb.append(" · ")
+                    .append(distinctions.size())
+                    .append(distinctions.size() == 1 ? " distinction" : " distinctions");
         }
-        return base;
+        return sb.toString();
     }
 
     private static List<String> buildReasons(
@@ -702,6 +1407,9 @@ public final class TalentDiscoveryMatcher {
             List<String> matchedFromCv,
             List<String> matchedFromProfileOnly,
             List<String> missing,
+            List<String> niceToHaveMatched,
+            ParsedGpa parsedGpa,
+            List<String> distinctions,
             double lexicalRatio,
             int contextScore,
             String targetRole,
@@ -740,14 +1448,28 @@ public final class TalentDiscoveryMatcher {
                                 + " listed skills.");
             }
         }
-        if (cvAnalyzed && lexicalRatio >= 0.45 && reasons.size() < 4) {
+        if (!niceToHaveMatched.isEmpty() && reasons.size() < 4) {
+            reasons.add(
+                    "Matches bonus JD preferences: "
+                            + String.join(", ", niceToHaveMatched.stream().limit(3).toList())
+                            + ".");
+        }
+        if (parsedGpa != null && reasons.size() < 4) {
+            reasons.add("Strong academic profile (" + parsedGpa.display() + ").");
+        } else if (cvAnalyzed && lexicalRatio >= 0.45 && reasons.size() < 4) {
             reasons.add("Shared CV content aligns closely with full job description terminology.");
         }
-        if (contextScore >= 6 && reasons.size() < 4 && !safe(targetRole).isBlank()) {
-            reasons.add("Profile headline, major & projects complement " + targetRole + ".");
+        if (!distinctions.isEmpty() && reasons.size() < 4) {
+            reasons.add(
+                    "Verified distinction(s): "
+                            + String.join(", ", distinctions.stream().limit(2).toList())
+                            + ".");
+        }
+        if (contextScore >= 10 && reasons.size() < 4 && !safe(targetRole).isBlank()) {
+            reasons.add("Projects & practical background complement " + targetRole + ".");
         }
         if (hasJobExploreBadge && reasons.size() < 4) {
-            reasons.add("Includes verified Job Explore badge (+5 readiness bonus).");
+            reasons.add("Includes verified Job Explore badge.");
         }
         if (!missing.isEmpty() && reasons.size() < 4) {
             reasons.add(
