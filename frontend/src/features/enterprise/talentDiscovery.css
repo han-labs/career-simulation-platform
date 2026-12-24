@@ -779,30 +779,25 @@
   min-width: 0;
 }
 
-.talent-match-reason {
+.talent-match-summary {
   margin: 0;
-  font-size: 0.8rem;
+  font-size: 0.81rem;
   color: #334155;
   line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.talent-match-breakdown {
+.talent-free-about {
   margin: 0;
-  font-size: 0.74rem;
-  font-weight: 600;
-  color: #475569;
-  font-variant-numeric: tabular-nums;
-}
-
-.talent-skill-group {
-  display: grid;
-  gap: 4px;
-}
-
-.talent-skill-group-label {
-  font-size: 0.73rem;
-  font-weight: 650;
-  color: #475569;
+  font-size: 0.81rem;
+  color: #334155;
+  line-height: 1.42;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .talent-chip {
@@ -824,6 +819,12 @@
   background: #ecfdf5;
   color: #065f46;
   border: 1px solid #a7f3d0;
+}
+
+.talent-chip--profile-only {
+  background: #eff6ff;
+  color: #1e40af;
+  border: 1px solid #bfdbfe;
 }
 
 .talent-chip--probe {
@@ -897,29 +898,153 @@
   min-width: 0;
 }
 
-.talent-mini-link {
+.talent-match-details-btn {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
-  border: 1px solid #dbe4f0;
-  background: #f8fafc;
-  color: #334155;
-  text-decoration: none;
+  gap: 5px;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0d2444;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 650;
+  cursor: pointer;
   transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
 }
 
-.talent-mini-link:hover {
-  border-color: #6366f1;
-  background: #eef2ff;
-  color: #3730a3;
+.talent-match-details-btn:hover {
+  border-color: #93c5fd;
+  background: #eff6ff;
+  color: #0369a1;
 }
 
-.talent-mini-link:focus-visible {
+.talent-match-details-btn:focus-visible {
   outline: 2px solid var(--cs-primary, #0072bd);
   outline-offset: 2px;
+}
+
+/* Match details dialog */
+.talent-match-dialog__body {
+  display: grid;
+  gap: 15px;
+}
+
+.talent-match-dialog__status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.talent-match-badge--inline {
+  justify-items: start;
+  text-align: left;
+  padding: 5px 11px;
+}
+
+.talent-cv-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 650;
+}
+
+.talent-cv-status-pill.is-analyzed {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+}
+
+.talent-cv-status-pill.is-profile-only {
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  color: #334155;
+}
+
+.talent-match-dialog__summary {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #1e293b;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.talent-match-dialog__group {
+  display: grid;
+  gap: 7px;
+}
+
+.talent-match-dialog__heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #334155;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.talent-ats-bars {
+  display: grid;
+  gap: 9px;
+}
+
+.talent-ats-bar-row {
+  display: grid;
+  gap: 4px;
+}
+
+.talent-ats-bar-label {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 10px;
+  font-size: 0.82rem;
+  color: #1e293b;
+}
+
+.talent-ats-bar-label strong {
+  font-variant-numeric: tabular-nums;
+  color: #0d2444;
+}
+
+.talent-ats-bar-track {
+  height: 8px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+
+.talent-ats-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #0072bd;
+  transition: width 200ms ease;
+}
+
+.talent-ats-bar-fill.is-strong {
+  background: #059669;
+}
+
+.talent-match-reasons-list {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 5px;
+  font-size: 0.84rem;
+  line-height: 1.48;
+  color: #334155;
 }
 
 .talent-card-actions {
@@ -969,6 +1094,9 @@
   .talent-icon-action {
     width: 44px;
     height: 44px;
+  }
+  .talent-match-details-btn {
+    min-height: 44px;
   }
 }
 

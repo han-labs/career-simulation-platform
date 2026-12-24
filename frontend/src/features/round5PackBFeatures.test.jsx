@@ -266,7 +266,7 @@ it('#C Talent Discovery Round 2: compact cards, Verified Job Explore, Searchable
       careerTrack: 'Backend',
       requiredSkills: ['Java', 'Spring Boot', 'Docker'],
     },
-    total: 1,
+    total: 2,
     page: 0,
     size: 12,
     totalPages: 1,
@@ -277,15 +277,57 @@ it('#C Talent Discovery Round 2: compact cards, Verified Job Explore, Searchable
         match: {
           matchPercent: 88,
           fitTier: 'STRONG_MATCH',
-          matchedSkills: ['Java', 'Docker'],
+          cvAnalyzed: true,
+          matchedSkills: ['Java', 'Docker', 'PostgreSQL'],
+          matchedFromCv: ['Java', 'Docker'],
+          matchedFromProfileOnly: ['PostgreSQL'],
           missingSkills: ['Kubernetes'],
-          reasons: ['2 of 3 required skills verified across profile and practice tasks.'],
+          summaryLine: 'CV matches 2/3 JD skills · PostgreSQL listed on profile',
+          reasons: ['CV demonstrates hands-on Java and Docker workflows.'],
           breakdown: {
-            skillScore: 48,
-            skillMax: 65,
-            contextScore: 15,
-            contextMax: 20,
-            readinessScore: 15,
+            skillScore: 54,
+            skillMax: 70,
+            contextScore: 11,
+            contextMax: 15,
+            readinessScore: 10,
+            readinessMax: 15,
+          },
+        },
+      },
+      {
+        publicKey: 'pub-binh-2',
+        displayName: 'Binh Python',
+        headline: 'Python Developer',
+        schoolName: 'HCMUS',
+        educationLevel: 'Bachelor',
+        major: 'CS',
+        graduationYear: '2026',
+        location: 'HCMC',
+        hasAvatar: false,
+        skills: ['Python', 'FastAPI'],
+        practicedSkills: [],
+        completedExperienceCount: 0,
+        completedQuizTypes: ['INTERESTS'],
+        projectCount: 3,
+        sharedCvs: [],
+        links: [{ label: 'LinkedIn', url: 'https://linkedin.com/in/binh', platform: 'linkedin' }],
+        invitedForSelectedJob: false,
+        match: {
+          matchPercent: 32,
+          fitTier: 'EXPLORING',
+          cvAnalyzed: false,
+          matchedSkills: [],
+          matchedFromCv: [],
+          matchedFromProfileOnly: [],
+          missingSkills: ['Java', 'Docker'],
+          summaryLine: 'No shared CV — preliminary profile match',
+          reasons: ['No readable shared CV uploaded.'],
+          breakdown: {
+            skillScore: 0,
+            skillMax: 70,
+            contextScore: 8,
+            contextMax: 15,
+            readinessScore: 5,
             readinessMax: 15,
           },
         },
@@ -343,16 +385,14 @@ it('#C Talent Discovery Round 2: compact cards, Verified Job Explore, Searchable
   fireEvent.click(screen.getByRole('tab', { name: 'Talent Discovery' }))
 
   expect(await screen.findByText('An Nguyen')).toBeTruthy()
-  expect(screen.getByText('+1')).toBeTruthy()
+  expect(screen.getByText('+2')).toBeTruthy()
   expect(screen.getByText(/1 CV/)).toBeTruthy()
-  expect(screen.getByText('2 practiced skills')).toBeTruthy()
-  expect(screen.getByText(/2 projects/)).toBeTruthy()
+  expect(screen.queryByRole('link', { name: /GitHub/ })).toBeNull()
+  expect(screen.queryByRole('link', { name: /Unsafe/ })).toBeNull()
+  expect(screen.queryByText(/2 projects/)).toBeNull()
+  expect(screen.queryByText('RIASEC')).toBeNull()
   const exploreToggle = screen.getByRole('button', { name: 'Job Explore badge' })
   expect(exploreToggle.getAttribute('title')).toContain('Optional supplementary signal')
-  const miniGhLink = screen.getByRole('link', { name: 'An Nguyen · GitHub' })
-  expect(miniGhLink.getAttribute('href')).toBe('https://github.com/an-nguyen')
-  expect(miniGhLink.getAttribute('rel')).toContain('noopener')
-  expect(screen.queryByRole('link', { name: /Unsafe/ })).toBeNull()
   const profileLink = screen.getByRole('link', { name: 'View profile' })
   expect(profileLink.getAttribute('href')).toBe('/profiles/pub-an-1')
   expect(profileLink.getAttribute('target')).toBe('_blank')
@@ -369,14 +409,37 @@ it('#C Talent Discovery Round 2: compact cards, Verified Job Explore, Searchable
   fireEvent.click(screen.getByRole('button', { name: 'Has Shared CV' }))
   await waitFor(() => expect(apiRequest.mock.calls.some(([p]) => p.includes('hasCv=true'))).toBe(true))
 
-  // Switch to JD Match mode -> verify searchable picker excludes archived/expired jobs + displays transparent breakdown
+  // Switch to JD Match mode -> minimalist cards (no inline breakdown wall, no links/quizzes/projects),
+  // top profile skills shown when 0 matched, and Match details modal renders full 3-pillar ATS provenance
   fireEvent.click(screen.getByRole('tab', { name: 'Match to a Job Post' }))
   expect(await screen.findByText('88% Match')).toBeTruthy()
   expect(screen.getByText('Strong match')).toBeTruthy()
-  expect(screen.getByText('Skills 48/65 · Role 15/20 · Readiness 15/15')).toBeTruthy()
-  const card = screen.getAllByRole('article')[0]
-  expect(within(card).getByText('Top skills:')).toBeTruthy()
-  expect(within(card).getByText('Spring Boot')).toBeTruthy()
+  expect(screen.getByText('CV matches 2/3 JD skills · PostgreSQL listed on profile')).toBeTruthy()
+  expect(screen.queryByText(/54 \/ 70/)).toBeNull()
+  expect(screen.queryByRole('link', { name: /LinkedIn/ })).toBeNull()
+  expect(screen.queryByText('INTERESTS')).toBeNull()
+  expect(screen.queryByText(/3 projects/)).toBeNull()
+
+  const cards = screen.getAllByRole('article')
+  const card = cards[0]
+  expect(within(card).getByText('+1 missing')).toBeTruthy()
+  expect(within(cards[1]).getByText('Python')).toBeTruthy()
+  expect(within(cards[1]).getByText('FastAPI')).toBeTruthy()
+
+  fireEvent.click(within(card).getByRole('button', { name: 'Match details' }))
+  const matchDialog = await screen.findByRole('dialog', { name: 'An Nguyen — Backend Cloud Intern' })
+  expect(within(matchDialog).getByText('CV analyzed')).toBeTruthy()
+  expect(within(matchDialog).getByText('CV ↔ JD Core Fit')).toBeTruthy()
+  expect(within(matchDialog).getByText('54 / 70')).toBeTruthy()
+  expect(within(matchDialog).getByText('Profile & Projects Complement')).toBeTruthy()
+  expect(within(matchDialog).getByText('11 / 15')).toBeTruthy()
+  expect(within(matchDialog).getByText('Readiness & Badges')).toBeTruthy()
+  expect(within(matchDialog).getByText('10 / 15')).toBeTruthy()
+  expect(within(matchDialog).getByText('Verified in CV')).toBeTruthy()
+  expect(within(matchDialog).getByText('Listed on profile only')).toBeTruthy()
+  expect(within(matchDialog).getByText('Missing / to probe in interview')).toBeTruthy()
+  expect(within(matchDialog).getByText('CV demonstrates hands-on Java and Docker workflows.')).toBeTruthy()
+  fireEvent.click(within(matchDialog).getAllByRole('button', { name: 'Close' })[0])
 
   const pickerBtn = screen.getByRole('combobox', { name: /Select Job Post/ })
   fireEvent.click(pickerBtn)

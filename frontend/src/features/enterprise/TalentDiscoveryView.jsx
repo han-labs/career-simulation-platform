@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import {
   Award,
+  BarChart3,
   Bookmark,
   BriefcaseBusiness,
   Check,
@@ -11,7 +12,6 @@ import {
   MapPin,
   Search,
   ShieldCheck,
-  Sparkles,
   Users,
   X,
 } from 'lucide-react'
@@ -22,10 +22,14 @@ import { useI18n } from '../../shared/i18n/useI18n.js'
 import Button from '../../shared/ui/Button.jsx'
 import Dialog from '../../shared/ui/Dialog.jsx'
 import FeedbackPanel from '../../shared/ui/FeedbackPanel.jsx'
-import { ProfileLinkIcon } from '../profiles/ProfileLinksCard.jsx'
-import { safeExternalHref } from '../profiles/profileApi.js'
 import SearchableJobPicker from './SearchableJobPicker.jsx'
+import TalentMatchDetailsDialog from './TalentMatchDetailsDialog.jsx'
 import { isOpenUnexpiredJob } from './recruitmentApi.js'
+import {
+  FIT_TIER_CONFIG,
+  isCandidateInvitedForJob,
+  resolveMatchProvenance,
+} from './talentMatchPresentation.js'
 import {
   parseSavedCandidatesRaw,
   readSavedCandidatesRaw,
@@ -46,12 +50,6 @@ const JD_SORTS = [
   ['match_desc', 'Best match'],
   ...FREE_SORTS,
 ]
-
-const FIT_TIER_CONFIG = {
-  STRONG_MATCH: { label: 'Strong match', cls: 'strong' },
-  GOOD_FIT: { label: 'Good fit', cls: 'good' },
-  EXPLORING: { label: 'Exploring', cls: 'exploring' },
-}
 
 const EDUCATION_LEVELS = [
   ['', 'All education levels'],
@@ -77,15 +75,6 @@ function interpolateInviteTemplate(templateBody, { candidateName, jobTitle, comp
     .replace(/\r?\n{3,}/g, '\n\n')
     .trim()
     .slice(0, 1500)
-}
-
-function formatBreakdown(breakdown, t) {
-  if (!breakdown) return ''
-  const parts = []
-  if (breakdown.skillMax > 0) parts.push(`${t('Skills')} ${breakdown.skillScore}/${breakdown.skillMax}`)
-  if (breakdown.contextMax > 0) parts.push(`${t('Role')} ${breakdown.contextScore}/${breakdown.contextMax}`)
-  if (breakdown.readinessMax > 0) parts.push(`${t('Readiness')} ${breakdown.readinessScore}/${breakdown.readinessMax}`)
-  return parts.join(' · ')
 }
 
 function initialsOf(name) {
@@ -144,6 +133,7 @@ export default function TalentDiscoveryView({ programs = [], companyName = '', e
   )
   const savedList = useMemo(() => parseSavedCandidatesRaw(savedRaw), [savedRaw])
   const [savedOpen, setSavedOpen] = useState(false)
+  const [matchDetailsTarget, setMatchDetailsTarget] = useState(null)
 
   const [inviteTarget, setInviteTarget] = useState(null)
   const [inviteJobId, setInviteJobId] = useState('')
@@ -674,31 +664,17 @@ export default function TalentDiscoveryView({ programs = [], companyName = '', e
               const metaText = [eduLine, c.location].filter(Boolean).join(' · ')
               const match = c.match
               const tierCfg = match ? (FIT_TIER_CONFIG[match.fitTier] || FIT_TIER_CONFIG.EXPLORING) : null
-              const breakdownLine = match ? formatBreakdown(match.breakdown, t) : ''
-              const isInvited = mode === 'jd' && (c.invitedForSelectedJob || sessionInvited.has(`${c.publicKey}:${effectiveJobId}`))
+              const provenance = resolveMatchProvenance(c, match, data.selectedJob, t)
+              const isInvited = mode === 'jd' && isCandidateInvitedForJob(c, effectiveJobId, sessionInvited)
               const isSaved = savedSet.has(c.publicKey)
-              const displaySkills = Array.isArray(c.skills) ? c.skills.slice(0, 6) : []
+              const displaySkills = Array.isArray(c.skills) ? c.skills.slice(0, 5) : []
               const extraSkillsCount = Math.max(0, (c.skills?.length ?? 0) - displaySkills.length)
-              const matchedSet = new Set(
-                (match?.matchedSkills || []).map(sk => String(sk || '').trim().toLocaleLowerCase()),
-              )
-              const lowMatchTopSkills = match && (match.matchedSkills?.length ?? 0) < 3 && Array.isArray(c.skills)
-                ? (() => {
-                    const distinct = c.skills.filter(
-                      sk => !matchedSet.has(String(sk || '').trim().toLocaleLowerCase()),
-                    )
-                    return (distinct.length ? distinct : c.skills).slice(0, 4)
-                  })()
+              const jdMatchedChips = match ? (match.matchedSkills || []).slice(0, 4) : []
+              const jdFallbackTopSkills = match && jdMatchedChips.length === 0 && Array.isArray(c.skills)
+                ? c.skills.slice(0, 4)
                 : []
-              const freeContextLine = [
-                c.major && !eduLine.includes(c.major) ? c.major : '',
-                c.projectCount > 0 ? `${number.format(c.projectCount)} ${t('projects')}` : '',
-                c.completedQuizTypes?.length > 0 ? c.completedQuizTypes.slice(0, 2).join(' · ') : '',
-              ].filter(Boolean).join(' · ')
-              const safeCardLinks = (Array.isArray(c.links) ? c.links : [])
-                .map(lnk => ({ ...lnk, href: safeExternalHref(lnk?.url) }))
-                .filter(lnk => Boolean(lnk.href))
-                .slice(0, 3)
+              const jdExtraMatchedCount = match ? Math.max(0, (match.matchedSkills?.length ?? 0) - jdMatchedChips.length) : 0
+              const missingCount = provenance.missingSkills.length
 
               return (
                 <article key={c.publicKey} className="cs-surface talent-card">
@@ -739,57 +715,34 @@ export default function TalentDiscoveryView({ programs = [], companyName = '', e
 
                   {match ? (
                     <div className="talent-match-body">
-                      {match.reasons?.[0] && (
-                        <p className="talent-match-reason">{match.reasons[0]}</p>
+                      {provenance.summaryLine && (
+                        <p className="talent-match-summary" title={provenance.summaryLine}>
+                          {provenance.summaryLine}
+                        </p>
                       )}
-                      {breakdownLine && (
-                        <p className="talent-match-breakdown">{breakdownLine}</p>
-                      )}
-                      {match.matchedSkills?.length > 0 && (
-                        <div className="talent-skill-group">
-                          <span className="talent-skill-group-label">{t('Matched skills')}:</span>
-                          <div className="talent-chip-list">
-                            {match.matchedSkills.slice(0, 5).map(sk => (
-                              <span key={sk} className="talent-chip talent-chip--matched">{sk}</span>
-                            ))}
-                            {match.matchedSkills.length > 5 && (
-                              <span className="talent-chip talent-chip--more">
-                                +{match.matchedSkills.length - 5}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      )}
-                      {lowMatchTopSkills.length > 0 && (
-                        <div className="talent-skill-group">
-                          <span className="talent-skill-group-label">{t('Top skills')}:</span>
-                          <div className="talent-chip-list">
-                            {lowMatchTopSkills.map(sk => (
-                              <span key={sk} className="talent-chip talent-chip--skill">{sk}</span>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                      {match.missingSkills?.length > 0 && (
-                        <div className="talent-skill-group">
-                          <span className="talent-skill-group-label">{t('Skills to probe')}:</span>
-                          <div className="talent-chip-list">
-                            {match.missingSkills.slice(0, 4).map(sk => (
-                              <span key={sk} className="talent-chip talent-chip--probe">{sk}</span>
-                            ))}
-                            {match.missingSkills.length > 4 && (
-                              <span className="talent-chip talent-chip--more">
-                                +{match.missingSkills.length - 4}
-                              </span>
-                            )}
-                          </div>
+                      {(jdMatchedChips.length > 0 || jdFallbackTopSkills.length > 0 || missingCount > 0) && (
+                        <div className="talent-chip-list">
+                          {jdMatchedChips.map(sk => (
+                            <span key={sk} className="talent-chip talent-chip--matched">{sk}</span>
+                          ))}
+                          {jdExtraMatchedCount > 0 && (
+                            <span className="talent-chip talent-chip--more">+{jdExtraMatchedCount}</span>
+                          )}
+                          {jdFallbackTopSkills.map(sk => (
+                            <span key={sk} className="talent-chip talent-chip--skill">{sk}</span>
+                          ))}
+                          {missingCount > 0 && (
+                            <span className="talent-chip talent-chip--probe">
+                              +{number.format(missingCount)} {t('missing')}
+                            </span>
+                          )}
                         </div>
                       )}
                     </div>
                   ) : (
                     <div className="talent-free-body">
-                      {freeContextLine && (
-                        <p className="talent-context-snippet" title={freeContextLine}>{freeContextLine}</p>
+                      {c.about && (
+                        <p className="talent-free-about" title={c.about}>{c.about}</p>
                       )}
                       {displaySkills.length > 0 && (
                         <div className="talent-chip-list">
@@ -812,32 +765,16 @@ export default function TalentDiscoveryView({ programs = [], companyName = '', e
                           <span>{number.format(c.sharedCvs.length)} CV</span>
                         </span>
                       )}
-                      {(c.practicedSkills?.length > 0 || c.completedExperienceCount > 0) && (
-                        <span
-                          className="talent-signal-pill talent-signal-pill--verified"
-                          title={t('Optional supplementary signal: candidates who also completed Job Explore & shared activity')}
+                      {match && (
+                        <button
+                          type="button"
+                          className="talent-match-details-btn"
+                          onClick={() => setMatchDetailsTarget(c)}
                         >
-                          <Sparkles size={12} aria-hidden="true" />
-                          <span>
-                            {c.practicedSkills?.length
-                              ? `${number.format(c.practicedSkills.length)} ${t('practiced skills')}`
-                              : `${number.format(c.completedExperienceCount)} ${t('Job Explore')}`}
-                          </span>
-                        </span>
+                          <BarChart3 size={13} aria-hidden="true" />
+                          <span>{t('Match details')}</span>
+                        </button>
                       )}
-                      {safeCardLinks.map((lnk, idx) => (
-                        <a
-                          key={`${lnk.href}-${idx}`}
-                          className="talent-mini-link"
-                          href={lnk.href}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          aria-label={`${c.displayName} · ${lnk.label || lnk.platform || 'Link'}`}
-                          title={lnk.label ? `${lnk.label} (${lnk.href})` : lnk.href}
-                        >
-                          <ProfileLinkIcon platform={lnk.platform} size={13} />
-                        </a>
-                      ))}
                     </div>
 
                     <div className="talent-card-actions">
@@ -966,6 +903,21 @@ export default function TalentDiscoveryView({ programs = [], companyName = '', e
             </div>
           </form>
         </Dialog>
+      )}
+
+      {matchDetailsTarget && matchDetailsTarget.match && (
+        <TalentMatchDetailsDialog
+          candidate={matchDetailsTarget}
+          selectedJob={data?.selectedJob}
+          effectiveJobId={effectiveJobId}
+          openJobs={openJobs}
+          sessionInvited={sessionInvited}
+          onClose={() => setMatchDetailsTarget(null)}
+          onInvite={cand => {
+            setMatchDetailsTarget(null)
+            openInviteModal(cand)
+          }}
+        />
       )}
     </div>
   )

@@ -268,7 +268,10 @@
   color: #0072bd;
 }
 :is(.candidate-profile-page, .company-profile-page) .profile-panel {
-  padding: clamp(14px, 2vw, 22px);
+  padding: clamp(16px, 2vw, 20px);
+}
+.candidate-profile-page .profile-stack {
+  gap: 14px;
 }
 :is(.candidate-profile-page, .company-profile-page) .profile-hero-row h1 {
   font-size: clamp(1.35rem, 2.3vw, 1.75rem);
@@ -344,6 +347,11 @@
 .profile-panel--accent-blue { border-top: 3px solid #0072bd; }
 .profile-panel--accent-teal { border-top: 3px solid #0f766e; }
 .profile-panel--accent-indigo { border-top: 3px solid #4f46e5; }
+.candidate-profile-page :is(.profile-panel--accent-teal, .profile-panel--accent-indigo, .profile-panel--shared-cvs, .profile-panel--links) {
+  background: var(--paper, #ffffff);
+  border: 1px solid var(--line, #dbe4f0);
+  box-shadow: none;
+}
 .profile-section-head {
   display: flex;
   align-items: center;
@@ -1282,10 +1290,8 @@
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
-  background: linear-gradient(135deg, #f8fbff 0%, #eff6ff 100%);
-  border: 1.5px solid #93c5fd;
-  border-top: 3px solid #0284c7;
-  box-shadow: 0 4px 16px rgba(2, 132, 199, 0.08);
+  background: var(--paper, #ffffff);
+  border: 1px solid var(--line, #dbe4f0);
 }
 
 .shared-cvs-head {
@@ -1293,7 +1299,7 @@
 }
 
 .shared-cvs-icon {
-  background: #dbeafe;
+  background: #eff6ff;
   color: #0369a1;
 }
 
@@ -1321,8 +1327,8 @@
   height: 20px;
   padding: 0 7px;
   border-radius: 999px;
-  background: #0284c7;
-  color: #ffffff;
+  background: #eff6ff;
+  color: #0369a1;
   font-size: 0.74rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -1331,13 +1337,13 @@
 
 .shared-cvs-list {
   list-style: none;
-  margin: 12px 0 0;
+  margin: 6px 0 0;
   padding: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   max-width: 100%;
-  gap: 8px;
+  gap: 0;
 }
 
 .shared-cv-row {
@@ -1348,10 +1354,20 @@
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
-  padding: 8px 10px;
-  border-radius: 10px;
-  border: 1px solid #bfdbfe;
-  background: #ffffff;
+  padding: 10px 8px;
+  margin-inline: -8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  transition: background-color 140ms ease;
+}
+
+.shared-cv-row + .shared-cv-row {
+  border-top: 1px solid #f1f5f9;
+}
+
+.shared-cv-row:hover {
+  background: #f8fafc;
 }
 
 .shared-cv-info {
@@ -1395,17 +1411,17 @@
   height: 34px;
   padding: 0;
   border-radius: 8px;
-  border: 1px solid #cbd5e1;
-  background: #f8fafc;
-  color: #0d2444;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #334155;
   text-decoration: none;
   cursor: pointer;
   transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
 .shared-cv-icon-btn:hover {
-  background: #e0f2fe;
-  border-color: #0284c7;
+  background: #eff6ff;
+  border-color: #93c5fd;
   color: #0369a1;
 }
 
@@ -1497,50 +1513,61 @@
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
-  border-top: 3px solid #4f46e5;
+  background: var(--paper, #ffffff);
+  border: 1px solid var(--line, #dbe4f0);
 }
 
 .profile-links-list {
   list-style: none;
-  margin: 0;
+  margin: 4px 0 0;
   padding: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 7px;
+  gap: 0;
 }
 
 .profile-link-row {
   min-width: 0;
 }
 
+.profile-link-row + .profile-link-row {
+  border-top: 1px solid #f1f5f9;
+}
+
 .profile-link-anchor {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   min-width: 0;
-  padding: 8px 10px;
-  border-radius: 9px;
-  border: 1px solid #e2e8f0;
-  background: #f8fafc;
+  padding: 10px 8px;
+  margin-inline: -8px;
+  border-radius: 8px;
+  border: 0;
+  background: transparent;
   color: #0d2444;
   text-decoration: none;
-  transition: border-color 140ms ease, background-color 140ms ease;
+  transition: background-color 140ms ease, color 140ms ease;
 }
 
 .profile-link-anchor:hover {
-  border-color: #6366f1;
-  background: #eef2ff;
+  background: #f8fafc;
 }
 
 .profile-link-platform {
   display: inline-grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
-  background: #eef2ff;
-  color: #4f46e5;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: #f1f5f9;
+  color: #334155;
   flex: none;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.profile-link-anchor:hover .profile-link-platform {
+  background: #eef2ff;
+  color: #4338ca;
 }
 
 .profile-link-copy {
@@ -1550,8 +1577,8 @@
 }
 
 .profile-link-label {
-  font-size: 0.86rem;
-  font-weight: 650;
+  font-size: 0.88rem;
+  font-weight: 600;
   color: #0d2444;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1559,7 +1586,7 @@
 }
 
 .profile-link-host {
-  font-size: 0.75rem;
+  font-size: 0.76rem;
   color: #64748b;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1568,7 +1595,14 @@
 
 .profile-link-ext {
   color: #64748b;
+  opacity: 0.45;
   flex: none;
+  transition: opacity 140ms ease, color 140ms ease;
+}
+
+.profile-link-anchor:hover .profile-link-ext {
+  opacity: 1;
+  color: #0072bd;
 }
 
 .profile-links-empty {
@@ -1656,21 +1690,29 @@
 
 .profile-quiz-highlights-list {
   list-style: none;
-  margin: 0;
+  margin: 2px 0 0;
   padding: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 9px;
+  gap: 0;
 }
 
 .profile-quiz-highlight-card {
   display: grid;
-  gap: 5px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid #e2e8f0;
-  background: #f8fafc;
+  gap: 4px;
+  padding: 11px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   min-width: 0;
+}
+
+.profile-quiz-highlight-card + .profile-quiz-highlight-card {
+  border-top: 1px solid #f1f5f9;
+}
+
+.profile-quiz-highlight-card:last-child {
+  padding-bottom: 2px;
 }
 
 .profile-quiz-highlight-head {
@@ -1679,25 +1721,26 @@
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  font-size: 0.86rem;
+  font-size: 0.88rem;
   color: #0d2444;
 }
 
 .profile-quiz-highlight-badge {
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
+  padding: 2px 9px;
   border-radius: 999px;
-  background: #eef2ff;
-  color: #3730a3;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  color: #334155;
   font-size: 0.74rem;
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .profile-quiz-highlight-summary {
   margin: 0;
   font-size: 0.82rem;
-  line-height: 1.45;
+  line-height: 1.48;
   color: #475569;
   overflow-wrap: anywhere;
 }
