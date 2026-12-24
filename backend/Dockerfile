@@ -12,4 +12,4 @@ RUN mkdir -p /app/private-assets && chown careersim:careersim /app/private-asset
 COPY --from=build /workspace/target/career-simulation-platform-0.1.0-SNAPSHOT.jar app.jar
 USER careersim
 EXPOSE 8080
-ENTRYPOINT ["java", "-Duser.timezone=Asia/Ho_Chi_Minh", "-jar", "/app/app.jar"]
+ENTRYPOINT ["java", "-Djava.net.preferIPv4Stack=true", "-Duser.timezone=Asia/Ho_Chi_Minh", "-jar", "/app/app.jar"]

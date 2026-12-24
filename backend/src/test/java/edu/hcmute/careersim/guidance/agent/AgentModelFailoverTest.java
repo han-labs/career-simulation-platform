@@ -364,4 +364,55 @@ class AgentModelFailoverTest {
         assertThat(CoreValues.write(audit))
                 .doesNotContain("PRIVATE_DIAGNOSTIC", "rawBody", "Authorization");
     }
+
+    @Test
+    void connectTimeoutRetriesOnceOnPrimaryBeforeSwitchingToSecondary() {
+        var calls = new ArrayList<String>();
+        try (var scope = SynExecutionScope.open(Duration.ofSeconds(55), () -> true)) {
+            var decision =
+                    policy().call(
+                                    key -> {
+                                        calls.add(key);
+                                        if (key.endsWith("primary")) {
+                                            throw new SynGuidanceProvider.ProviderException(
+                                                    SynGuidanceProvider.FailureKind
+                                                            .PROVIDER_NETWORK_UNAVAILABLE,
+                                                    Map.of("networkCategory", "CONNECT_TIMEOUT"));
+                                        }
+                                        return finalDecision();
+                                    });
+            assertThat(decision.output().path("valid").asBoolean()).isTrue();
+            assertThat(calls)
+                    .containsExactly("gemini/primary", "gemini/primary", "gemini/secondary");
+            assertThat(sleeps).containsExactly(225L);
+            assertThat(audit.get(2))
+                    .containsEntry("effectiveModel", "gemini/secondary")
+                    .containsEntry("reason", "PROVIDER_NETWORK_UNAVAILABLE");
+        }
+    }
+
+    @Test
+    void liveFiftyFiveSecondScopeGrantsTwentySecondPrimaryAndTwentyFiveSecondSecondaryCap() {
+        var observedCaps = new LinkedHashMap<String, Duration>();
+        try (var scope = SynExecutionScope.open(Duration.ofSeconds(55), () -> true)) {
+            var decision =
+                    policy().call(
+                                    key -> {
+                                        observedCaps.put(
+                                                key,
+                                                AgentTransportBudget.bound(Duration.ofSeconds(60)));
+                                        if (key.endsWith("primary")) {
+                                            throw new SynGuidanceProvider.ProviderException(
+                                                    SynGuidanceProvider.FailureKind
+                                                            .PROVIDER_TRANSPORT_DEADLINE);
+                                        }
+                                        return finalDecision();
+                                    });
+            assertThat(decision.output().path("valid").asBoolean()).isTrue();
+        }
+        assertThat(observedCaps.get("gemini/primary"))
+                .isBetween(Duration.ofSeconds(19), Duration.ofSeconds(20));
+        assertThat(observedCaps.get("gemini/secondary"))
+                .isBetween(Duration.ofSeconds(23), Duration.ofSeconds(25));
+    }
 }
