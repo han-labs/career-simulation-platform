@@ -166,6 +166,7 @@ public class EnterpriseTalentDiscoveryServiceImpl implements EnterpriseTalentDis
                                     row.educationLevel(),
                                     row.projectTexts(),
                                     row.links(),
+                                    row.credentials(),
                                     row.defaultSharedCvText());
 
             int baseRelevance =

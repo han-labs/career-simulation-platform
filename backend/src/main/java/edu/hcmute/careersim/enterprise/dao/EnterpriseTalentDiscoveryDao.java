@@ -9,6 +9,7 @@ import edu.hcmute.careersim.enterprise.domain.TalentDiscoveryMatcher;
 import edu.hcmute.careersim.enterprise.dto.EnterpriseTalentDiscoveryContracts.OpenJobOption;
 import edu.hcmute.careersim.enterprise.dto.EnterpriseTalentDiscoveryContracts.SharedCvRef;
 import edu.hcmute.careersim.identity.dto.CandidateProfileContracts;
+import edu.hcmute.careersim.identity.dto.CandidateProfileContracts.Credential;
 import edu.hcmute.careersim.identity.dto.CandidateProfileContracts.ProfileLink;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
@@ -128,7 +129,8 @@ public class EnterpriseTalentDiscoveryDao {
             Instant updatedAt,
             List<SharedCvRef> sharedCvs,
             List<ProfileLink> links,
-            String defaultSharedCvText) {
+            String defaultSharedCvText,
+            List<Credential> credentials) {
         public OptInCandidateRow(
                 long studentId,
                 UUID publicKey,
@@ -168,7 +170,53 @@ public class EnterpriseTalentDiscoveryDao {
                     updatedAt,
                     sharedCvs,
                     List.of(),
-                    "");
+                    "",
+                    List.of());
+        }
+
+        public OptInCandidateRow(
+                long studentId,
+                UUID publicKey,
+                String displayName,
+                String headline,
+                String about,
+                String schoolName,
+                String educationLevel,
+                String major,
+                Integer graduationYear,
+                String location,
+                boolean hasAvatar,
+                List<String> skills,
+                List<String> projectTexts,
+                int projectCount,
+                boolean showActivity,
+                boolean showQuizzes,
+                Instant updatedAt,
+                List<SharedCvRef> sharedCvs,
+                List<ProfileLink> links,
+                String defaultSharedCvText) {
+            this(
+                    studentId,
+                    publicKey,
+                    displayName,
+                    headline,
+                    about,
+                    schoolName,
+                    educationLevel,
+                    major,
+                    graduationYear,
+                    location,
+                    hasAvatar,
+                    skills,
+                    projectTexts,
+                    projectCount,
+                    showActivity,
+                    showQuizzes,
+                    updatedAt,
+                    sharedCvs,
+                    links,
+                    defaultSharedCvText,
+                    List.of());
         }
     }
 
@@ -394,7 +442,8 @@ public class EnterpriseTalentDiscoveryDao {
                 boolean showActivity,
                 boolean showQuizzes,
                 Instant updatedAt,
-                List<ProfileLink> links) {}
+                List<ProfileLink> links,
+                List<Credential> credentials) {}
 
         List<BaseCandidate> baseRows =
                 jdbc.query(
@@ -429,10 +478,9 @@ public class EnterpriseTalentDiscoveryDao {
                                     readProjectTexts(r.getString("projects_json"));
                             Number gradYear = (Number) r.getObject("graduation_year");
                             Timestamp updated = r.getTimestamp("updated_at");
-                            List<ProfileLink> links =
+                            var parsedExtras =
                                     CandidateProfileContracts.splitExtraSections(
-                                                    json, r.getString("extra_sections_json"))
-                                            .links();
+                                            json, r.getString("extra_sections_json"));
                             return new BaseCandidate(
                                     r.getLong("student_id"),
                                     r.getObject("public_key", UUID.class),
@@ -451,7 +499,8 @@ public class EnterpriseTalentDiscoveryDao {
                                     r.getBoolean("show_activity"),
                                     r.getBoolean("show_quizzes"),
                                     updated == null ? Instant.now() : updated.toInstant(),
-                                    links);
+                                    parsedExtras.links(),
+                                    parsedExtras.credentials());
                         });
 
         if (baseRows.isEmpty()) {
@@ -519,7 +568,8 @@ public class EnterpriseTalentDiscoveryDao {
                                                 cvsByStudent.getOrDefault(
                                                         b.studentId(), List.of())),
                                         b.links(),
-                                        extractCvText(primaryCvFileByStudent.get(b.studentId()))))
+                                        extractCvText(primaryCvFileByStudent.get(b.studentId())),
+                                        b.credentials()))
                 .toList();
     }
 
@@ -580,7 +630,14 @@ public class EnterpriseTalentDiscoveryDao {
             String normalized =
                     (extracted == null || extracted.isBlank())
                             ? ""
-                            : extracted.replaceAll("\\s+", " ").strip();
+                            : extracted
+                                    .replace("\r\n", "\n")
+                                    .replace('\r', '\n')
+                                    .replaceAll("[\\t\\x0B\\f]+", " ")
+                                    .replaceAll(" +", " ")
+                                    .replaceAll(" ?\\n ?", "\n")
+                                    .replaceAll("\\n{2,}", "\n")
+                                    .strip();
             String bounded =
                     normalized.length() > MAX_CV_TEXT_CHARS
                             ? normalized.substring(0, MAX_CV_TEXT_CHARS)

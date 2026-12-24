@@ -87,11 +87,21 @@ class EnterpriseTalentDiscoveryControllerTest {
                                 List.of("Java", "Spring Boot"),
                                 List.of(),
                                 List.of("CV verifies 2 of 2 required skills (Java, Spring Boot)."),
-                                new ScoreBreakdown(62, 70, 12, 15, 14, 15),
+                                new ScoreBreakdown(44, 50, 22, 25, 22, 25, 13, 15, 9, 10),
                                 true,
                                 List.of("Java", "Spring Boot"),
                                 List.of(),
-                                "CV matches 2/2 JD skills"),
+                                "CV matches 2/2 JD skills · GPA 3.55 / 4.0",
+                                List.of("Redis"),
+                                List.of("GPA 3.55 / 4.0", "1 certification/award"),
+                                List.of(
+                                        new CompareSnippet(
+                                                "Build scalable Java & Spring Boot APIs.",
+                                                List.of("Java", "Spring Boot"))),
+                                List.of(
+                                        new CompareSnippet(
+                                                "Engineered Java Spring Boot backend APIs with Redis.",
+                                                List.of("Java", "Spring Boot", "Redis")))),
                         List.of(new ProfileLink("GitHub", "https://github.com/minhanh", "github")));
         Instant deadline = Instant.parse("2027-01-15T12:00:00Z");
         when(service.discover(
@@ -149,11 +159,25 @@ class EnterpriseTalentDiscoveryControllerTest {
                 .andExpect(jsonPath("$.data.items[0].match.matchedFromCv[0]").value("Java"))
                 .andExpect(
                         jsonPath("$.data.items[0].match.summaryLine")
-                                .value("CV matches 2/2 JD skills"))
-                .andExpect(jsonPath("$.data.items[0].match.breakdown.skillScore").value(62))
-                .andExpect(jsonPath("$.data.items[0].match.breakdown.skillMax").value(70))
-                .andExpect(jsonPath("$.data.items[0].match.breakdown.contextMax").value(15))
-                .andExpect(jsonPath("$.data.items[0].match.breakdown.readinessMax").value(15))
+                                .value("CV matches 2/2 JD skills · GPA 3.55 / 4.0"))
+                .andExpect(jsonPath("$.data.items[0].match.niceToHaveMatched[0]").value("Redis"))
+                .andExpect(
+                        jsonPath("$.data.items[0].match.standoutSignals[0]")
+                                .value("GPA 3.55 / 4.0"))
+                .andExpect(
+                        jsonPath("$.data.items[0].match.jdHighlights[0].matchedTerms[0]")
+                                .value("Java"))
+                .andExpect(
+                        jsonPath("$.data.items[0].match.cvHighlights[0].matchedTerms[2]")
+                                .value("Redis"))
+                .andExpect(jsonPath("$.data.items[0].match.breakdown.skillScore").value(44))
+                .andExpect(jsonPath("$.data.items[0].match.breakdown.skillMax").value(50))
+                .andExpect(jsonPath("$.data.items[0].match.breakdown.contextMax").value(25))
+                .andExpect(jsonPath("$.data.items[0].match.breakdown.readinessMax").value(25))
+                .andExpect(jsonPath("$.data.items[0].match.breakdown.qualificationScore").value(13))
+                .andExpect(jsonPath("$.data.items[0].match.breakdown.qualificationMax").value(15))
+                .andExpect(jsonPath("$.data.items[0].match.breakdown.distinctionsScore").value(9))
+                .andExpect(jsonPath("$.data.items[0].match.breakdown.distinctionsMax").value(10))
                 .andExpect(jsonPath("$.data.items[0].links[0].label").value("GitHub"))
                 .andExpect(jsonPath("$.data.items[0].links[0].platform").value("github"))
                 .andExpect(jsonPath("$.data.items[0].email").doesNotExist())

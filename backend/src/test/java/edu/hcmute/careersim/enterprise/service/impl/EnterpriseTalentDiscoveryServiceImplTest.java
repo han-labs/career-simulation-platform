@@ -17,6 +17,7 @@ import edu.hcmute.careersim.enterprise.dao.EnterpriseTalentDiscoveryDao.OptInTar
 import edu.hcmute.careersim.enterprise.dao.EnterpriseTalentDiscoveryDao.ScenarioSummaryRow;
 import edu.hcmute.careersim.enterprise.dto.EnterpriseTalentDiscoveryContracts.*;
 import edu.hcmute.careersim.identity.access.ProfileActivityAccess;
+import edu.hcmute.careersim.identity.dto.CandidateProfileContracts.Credential;
 import edu.hcmute.careersim.identity.dto.CandidateProfileContracts.ProfileLink;
 import java.time.Instant;
 import java.util.List;
@@ -258,7 +259,14 @@ class EnterpriseTalentDiscoveryServiceImplTest {
                                                         "GitHub",
                                                         "https://github.com/backenddev",
                                                         "github")),
-                                        "Backend Developer building Java Spring Boot and PostgreSQL REST API microservices.")));
+                                        "Backend Developer building Java Spring Boot and PostgreSQL REST API microservices cutting p95 latency by 35%. GPA 3.55/4.0. AWS Certified Developer.",
+                                        List.of(
+                                                new Credential(
+                                                        "AWS Certified Developer",
+                                                        "AWS",
+                                                        "2026",
+                                                        "CERTIFICATION",
+                                                        "")))));
         when(activity.practicedSkills(101L)).thenReturn(List.of("Spring Boot"));
         when(activity.completedExperiences(101L)).thenReturn(List.of("Backend Exp"));
 
@@ -284,13 +292,20 @@ class EnterpriseTalentDiscoveryServiceImplTest {
         assertThat(top.match().summaryLine()).contains("CV matches 3/4 JD skills");
         assertThat(top.match().reasons()).isNotEmpty();
         assertThat(top.match().breakdown()).isNotNull();
-        assertThat(top.match().breakdown().skillMax()).isEqualTo(70);
-        assertThat(top.match().breakdown().contextMax()).isEqualTo(15);
-        assertThat(top.match().breakdown().readinessMax()).isEqualTo(15);
+        assertThat(top.match().breakdown().skillMax()).isEqualTo(50);
+        assertThat(top.match().breakdown().contextMax()).isEqualTo(25);
+        assertThat(top.match().breakdown().readinessMax()).isEqualTo(25);
+        assertThat(top.match().breakdown().qualificationMax()).isEqualTo(15);
+        assertThat(top.match().breakdown().distinctionsMax()).isEqualTo(10);
+        assertThat(
+                        top.match().breakdown().qualificationScore()
+                                + top.match().breakdown().distinctionsScore())
+                .isEqualTo(top.match().breakdown().readinessScore());
         assertThat(
                         top.match().breakdown().skillScore()
                                 + top.match().breakdown().contextScore()
-                                + top.match().breakdown().readinessScore())
+                                + top.match().breakdown().qualificationScore()
+                                + top.match().breakdown().distinctionsScore())
                 .isEqualTo(top.match().matchPercent());
 
         // Foreign enterprise scenario MUST be rejected with 403 FORBIDDEN
@@ -904,19 +919,23 @@ class EnterpriseTalentDiscoveryServiceImplTest {
         assertThat(primaryOnlyCard.match().matchedFromCv())
                 .containsExactly("Java", "Spring Boot", "Kubernetes");
         assertThat(primaryOnlyCard.match().matchedFromProfileOnly()).isEmpty();
-        assertThat(primaryOnlyCard.match().breakdown().skillMax()).isEqualTo(70);
-        assertThat(primaryOnlyCard.match().breakdown().contextMax()).isEqualTo(15);
-        assertThat(primaryOnlyCard.match().breakdown().readinessMax()).isEqualTo(15);
-        assertThat(primaryOnlyCard.match().breakdown().readinessScore()).isBetween(6, 10);
+        assertThat(primaryOnlyCard.match().breakdown().skillMax()).isEqualTo(50);
+        assertThat(primaryOnlyCard.match().breakdown().contextMax()).isEqualTo(25);
+        assertThat(primaryOnlyCard.match().breakdown().readinessMax()).isEqualTo(25);
+        assertThat(primaryOnlyCard.match().breakdown().qualificationMax()).isEqualTo(15);
+        assertThat(primaryOnlyCard.match().breakdown().distinctionsMax()).isEqualTo(10);
+        assertThat(
+                        primaryOnlyCard.match().breakdown().qualificationScore()
+                                + primaryOnlyCard.match().breakdown().distinctionsScore())
+                .isEqualTo(primaryOnlyCard.match().breakdown().readinessScore());
         assertThat(
                         primaryOnlyCard.match().breakdown().skillScore()
                                 + primaryOnlyCard.match().breakdown().contextScore()
                                 + primaryOnlyCard.match().breakdown().readinessScore())
                 .isEqualTo(primaryOnlyCard.match().matchPercent());
 
-        // Candidate with readable CV covering fewer JD skills than Khoa still gets +5 readiness
-        // badge bonus for Job Explore while Khoa stays ahead on CV fit
-        assertThat(bonusCard.match().breakdown().readinessScore()).isGreaterThanOrEqualTo(10);
+        // Candidate with Job Explore earns supplementary badge bonus in distinctionsScore
+        assertThat(bonusCard.match().breakdown().distinctionsScore()).isGreaterThanOrEqualTo(3);
     }
 
     @Test
@@ -1013,14 +1032,15 @@ class EnterpriseTalentDiscoveryServiceImplTest {
                 .containsExactly("Java", "Spring Boot", "PostgreSQL", "Docker");
         assertThat(cvCard.match().missingSkills()).isEmpty();
         assertThat(cvCard.match().summaryLine())
-                .isEqualTo("CV matches 3/4 JD skills (+1 on profile)");
+                .contains("CV matches 3/4 JD skills (+1 on profile)");
         assertThat(cvCard.match().fitTier()).isEqualTo("STRONG_MATCH");
         assertThat(cvCard.match().matchPercent())
                 .isGreaterThan(profileCard.match().matchPercent() + 15);
         assertThat(
                         cvCard.match().breakdown().skillScore()
                                 + cvCard.match().breakdown().contextScore()
-                                + cvCard.match().breakdown().readinessScore())
+                                + cvCard.match().breakdown().qualificationScore()
+                                + cvCard.match().breakdown().distinctionsScore())
                 .isEqualTo(cvCard.match().matchPercent());
 
         // Candidate B (no readable CV): preliminary 0.65 fallback, 0 lexical credit, explicit
@@ -1034,11 +1054,150 @@ class EnterpriseTalentDiscoveryServiceImplTest {
         assertThat(profileCard.match().reasons())
                 .contains(
                         "No readable shared CV uploaded — preliminary score based on public profile only");
-        assertThat(profileCard.match().breakdown().skillScore()).isEqualTo(29);
+        assertThat(profileCard.match().breakdown().skillScore()).isEqualTo(21);
         assertThat(
                         profileCard.match().breakdown().skillScore()
                                 + profileCard.match().breakdown().contextScore()
                                 + profileCard.match().breakdown().readinessScore())
                 .isEqualTo(profileCard.match().matchPercent());
+    }
+
+    @Test
+    void holisticFourDimensionMatcherParsesGpaNiceToHaveAwardsAndScrubsHighlightPii() {
+        UUID starKey = UUID.fromString("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee");
+        UUID tenScaleKey = UUID.fromString("ffffffff-ffff-ffff-ffff-ffffffffffff");
+
+        List<ProfileLink> links =
+                List.of(new ProfileLink("GitHub", "https://github.com/star-eng", "github"));
+        List<Credential> starCreds =
+                List.of(
+                        new Credential(
+                                "AWS Certified Developer - Associate",
+                                "AWS",
+                                "2026",
+                                "CERTIFICATION",
+                                "https://aws.amazon.com/verify"),
+                        new Credential(
+                                "IELTS 7.5 Academic",
+                                "British Council",
+                                "2025",
+                                "CERTIFICATION",
+                                ""));
+
+        OptInCandidateRow starCandidate =
+                new OptInCandidateRow(
+                        601L,
+                        starKey,
+                        "Minh Holistic CV",
+                        "Backend Engineer Intern",
+                        "Engineering student shipping cloud microservices and automated tests.",
+                        "HCMUTE",
+                        "Bachelor",
+                        "Software Engineering",
+                        2026,
+                        "Ho Chi Minh City",
+                        false,
+                        List.of("Java", "Spring Boot", "PostgreSQL"),
+                        List.of("Distributed Payment Gateway"),
+                        1,
+                        false,
+                        false,
+                        Instant.now(),
+                        List.of(new SharedCvRef("91", "Minh_Backend_CV.pdf")),
+                        links,
+                        """
+                        Contact: private-star@student.edu | +84 912 345 678 | Address: 123 Le Loi Street, District 1
+                        EXPERIENCE: Backend Engineering Intern built Java Spring Boot microservices and PostgreSQL indexing cutting p95 latency by 40% for 12k users.
+                        INFRASTRUCTURE: Configured Redis caching and automated GitHub Actions CI/CD unit tests in Docker.
+                        EDUCATION: B.Sc. Software Engineering, HCMUTE, GPA 3.55/4.0.
+                        HONORS & CERTS: AWS Certified Developer Associate; 1st Prize Hackathon 2026.
+                        """,
+                        starCreds);
+
+        OptInCandidateRow tenScaleCandidate =
+                new OptInCandidateRow(
+                        602L,
+                        tenScaleKey,
+                        "Lan Ten-Scale GPA",
+                        "Backend Learner",
+                        "Backend learner building APIs",
+                        "UIT",
+                        "Bachelor",
+                        "Computer Science",
+                        2026,
+                        "Ho Chi Minh City",
+                        false,
+                        List.of("Java", "Spring Boot"),
+                        List.of("REST API Project"),
+                        1,
+                        false,
+                        false,
+                        Instant.now(),
+                        List.of(new SharedCvRef("92", "Lan_CV.pdf")),
+                        links,
+                        "Built Java REST API services. B.Sc Computer Science, GPA 8.5/10.",
+                        List.of());
+
+        ScenarioSummaryRow backendJd =
+                new ScenarioSummaryRow(
+                        99L,
+                        ENTERPRISE_ID,
+                        "AVAILABLE",
+                        "PUBLISHED",
+                        "holistic-java-intern",
+                        "Java Backend Engineer Intern",
+                        "Backend Engineer",
+                        "BACKEND",
+                        """
+                        Design and build Java Spring Boot microservices backed by PostgreSQL indexing.
+                        Minimum GPA 3.2/4.0 in Software Engineering or Computer Science.
+                        Nice to have: Redis caching, CI/CD with GitHub Actions, Docker unit tests.
+                        """,
+                        List.of("Java", "Spring Boot", "PostgreSQL"),
+                        List.of(),
+                        Instant.now().plusSeconds(86_400));
+
+        when(dao.findOwnedScenario(99L)).thenReturn(Optional.of(backendJd));
+        when(dao.findRecentlyInvitedStudentIds(ENTERPRISE_ID, "Java Backend Engineer Intern"))
+                .thenReturn(Set.of());
+        when(dao.findOptInCandidates()).thenReturn(List.of(tenScaleCandidate, starCandidate));
+
+        DiscoveryResponse resp =
+                service.discover(ACTOR_ID, null, null, null, null, null, "99", "match_desc", 0, 12);
+        CandidateCard starCard = resp.items().get(0);
+        CandidateCard tenCard = resp.items().get(1);
+
+        assertThat(starCard.publicKey()).isEqualTo(starKey.toString());
+        assertThat(starCard.match().fitTier()).isEqualTo("STRONG_MATCH");
+        assertThat(starCard.match().breakdown().skillMax()).isEqualTo(50);
+        assertThat(starCard.match().breakdown().contextMax()).isEqualTo(25);
+        assertThat(starCard.match().breakdown().qualificationMax()).isEqualTo(15);
+        assertThat(starCard.match().breakdown().distinctionsMax()).isEqualTo(10);
+        assertThat(starCard.match().breakdown().qualificationScore()).isEqualTo(15);
+        // AWS Certified is deduplicated across profile + CV; IELTS + Hackathon make 3 distinct
+        // items
+        assertThat(starCard.match().breakdown().distinctionsScore()).isEqualTo(8);
+        assertThat(starCard.match().niceToHaveMatched()).contains("Redis", "CI/CD");
+        assertThat(starCard.match().standoutSignals())
+                .contains("GPA 3.55 / 4.0", "Quantified project impact", "3 certifications/awards");
+        assertThat(starCard.match().jdHighlights()).isNotEmpty();
+        assertThat(starCard.match().cvHighlights()).isNotEmpty();
+        String allCvSnippetText =
+                starCard.match().cvHighlights().stream()
+                        .map(CompareSnippet::text)
+                        .collect(java.util.stream.Collectors.joining(" "));
+        assertThat(allCvSnippetText)
+                .contains("Spring Boot", "Redis")
+                .doesNotContain("private-star@student.edu", "+84 912 345 678", "123 Le Loi Street");
+        assertThat(
+                        starCard.match().breakdown().skillScore()
+                                + starCard.match().breakdown().contextScore()
+                                + starCard.match().breakdown().qualificationScore()
+                                + starCard.match().breakdown().distinctionsScore())
+                .isEqualTo(starCard.match().matchPercent());
+
+        // 8.5 / 10 GPA cleanly converts (>= 3.4 / 4.0) to clear >= 3.2 JD threshold
+        assertThat(tenCard.match().standoutSignals()).contains("GPA 8.5 / 10");
+        assertThat(tenCard.match().breakdown().qualificationScore()).isEqualTo(15);
     }
 }
