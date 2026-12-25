@@ -61,7 +61,11 @@ public class CompletionServiceImpl implements CompletionService {
         snapshot.put("studentDisplayName", a.displayName());
         snapshot.put("scenarioId", v.scenarioId());
         snapshot.put("scenarioVersionId", v.id());
-        snapshot.put("scenarioTitle", v.metadata().title());
+        snapshot.put(
+                "scenarioTitle",
+                v.metadata().targetRole() != null && !v.metadata().targetRole().isBlank()
+                        ? v.metadata().targetRole().strip()
+                        : v.metadata().title());
         snapshot.put("enterpriseId", v.enterpriseId());
         snapshot.put("enterpriseName", enterprises.name(CoreValues.id(v.enterpriseId())));
         snapshot.put("completedAt", now.toString());
@@ -72,7 +76,11 @@ public class CompletionServiceImpl implements CompletionService {
                         enrollment,
                         now,
                         CompletionArtifacts.snippet(
-                                v.metadata().title(), dao.requiredSkills(enrollment)),
+                                v.metadata().targetRole() != null
+                                                && !v.metadata().targetRole().isBlank()
+                                        ? v.metadata().targetRole().strip()
+                                        : v.metadata().title(),
+                                dao.requiredSkills(enrollment)),
                         UUID.randomUUID().toString(),
                         snapshot);
         dao.complete(enrollment, now);

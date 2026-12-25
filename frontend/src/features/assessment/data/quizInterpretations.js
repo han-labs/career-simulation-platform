@@ -405,7 +405,7 @@ export function buildQuizNarrative(input, locale = 'en') {
 
   return {
     quizTitle,
-    badgeLabel: headline,
+    badgeLabel: '',
     headline,
     narrative,
     strengthsNote: primary.summary[l],

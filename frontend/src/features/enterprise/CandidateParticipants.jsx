@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Columns3, Eye, FileText, Mail, MailPlus, RefreshCw, Search, Settings, Sparkles, Table2, XCircle } from 'lucide-react'
 import { useAnalyticsRead } from './useAnalyticsRead.js'
 import { useI18n } from '../../shared/i18n/useI18n.js'
@@ -9,7 +9,7 @@ import WorkSampleModal from './WorkSampleModal.jsx'
 import DecisionEmailDialog from './DecisionEmailDialog.jsx'
 import EmailSettingsDialog from './EmailSettingsDialog.jsx'
 import EmailTemplatesDialog from './EmailTemplatesDialog.jsx'
-import { getCandidateCvHref } from './recruitmentApi.js'
+import { getCandidateCvHref, resolveEvaluatedStage } from './recruitmentApi.js'
 
 const ORDERS = {
   OLDEST: 'Oldest enrollments',
@@ -19,6 +19,7 @@ const ORDERS = {
 }
 
 const STAGE_BADGES = {
+  SUBMITTED: 'Submitted',
   SHARED: 'Submission shared',
   REVIEWING: 'Employer reviewing',
   REVIEWED: 'Review completed',
@@ -140,19 +141,29 @@ export default function CandidateParticipants({ path, query, isCvOnlyJob = false
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'Asia/Ho_Chi_Minh' })
   const number = new Intl.NumberFormat(locale)
 
-  const rawRows = result.data?.items ?? []
+  const rawRows = useMemo(() => result.data?.items ?? [], [result.data?.items])
+  const rawRowsRef = useRef(rawRows)
+  useEffect(() => {
+    rawRowsRef.current = rawRows
+  }, [rawRows])
   const rows = rawRows.map(row => (rowPatches[row.reference] ? { ...row, ...rowPatches[row.reference] } : row))
   const handleEvaluated = useCallback((ref, data) => {
     if (!ref || !data) return
-    setRowPatches(prev => ({
-      ...prev,
-      [ref]: {
+    setRowPatches(prev => {
+      const existingRow = {
+        ...(rawRowsRef.current.find(row => row.reference === ref) || {}),
         ...(prev[ref] || {}),
-        reviewStage: data.reviewStage || prev[ref]?.reviewStage || 'REVIEWING',
-        ...(data.cvMatchPercent != null ? { cvMatchPercent: data.cvMatchPercent } : {}),
-        ...(data.fitSignal ? { fitSignal: data.fitSignal } : {}),
-      },
-    }))
+      }
+      return {
+        ...prev,
+        [ref]: {
+          ...(prev[ref] || {}),
+          reviewStage: resolveEvaluatedStage(existingRow, data),
+          ...(data.cvMatchPercent != null ? { cvMatchPercent: data.cvMatchPercent } : {}),
+          ...(data.fitSignal ? { fitSignal: data.fitSignal } : {}),
+        },
+      }
+    })
   }, [])
   const active = selected ? (rows.find(row => row.reference === selected.reference) || selected) : null
   const eligibleRows = rows.filter(row => row.canInvite !== false)

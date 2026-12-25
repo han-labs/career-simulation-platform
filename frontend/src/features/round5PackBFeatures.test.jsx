@@ -440,6 +440,7 @@ it('#C Talent Discovery Round 2: compact cards, Verified Job Explore, Searchable
 
   fireEvent.click(within(card).getByRole('button', { name: 'Match details' }))
   const matchDialog = await screen.findByRole('dialog', { name: 'An Nguyen — Backend Cloud Intern' })
+  expect(within(matchDialog).getByText('4-Pillar ATS Breakdown')).toBeTruthy()
   expect(within(matchDialog).getByText('CV analyzed')).toBeTruthy()
   expect(within(matchDialog).getByText('Core Job Capability & Skills')).toBeTruthy()
   expect(within(matchDialog).getByText('42 / 50')).toBeTruthy()
@@ -467,6 +468,9 @@ it('#C Talent Discovery Round 2: compact cards, Verified Job Explore, Searchable
   expect(inlineFrame.getAttribute('src')).toBe('/api/v2/public/candidate-profiles/pub-an-1/cvs/81?inline=true')
 
   fireEvent.click(within(matchDialog).getAllByRole('button', { name: 'Close' })[0])
+
+  const pickerTrigger = screen.getByRole('combobox', { name: /Select Job Post/ })
+  expect(within(pickerTrigger).getByText(/\d{2}\/\d{2}\/\d{4}/)).toBeTruthy()
 
   const pickerBtn = screen.getByRole('combobox', { name: /Select Job Post/ })
   fireEvent.click(pickerBtn)

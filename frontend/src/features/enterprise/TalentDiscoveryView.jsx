@@ -220,7 +220,7 @@ export default function TalentDiscoveryView({ programs = [], companyName = '', e
             setInviteMessage(
               interpolateInviteTemplate(preferred.bodyTemplate, {
                 candidateName: inviteTarget.displayName,
-                jobTitle: jobObj?.title || jobObj?.targetRole || '',
+                jobTitle: jobObj?.targetRole || jobObj?.title || '',
                 companyName,
               }),
             )
@@ -285,7 +285,7 @@ export default function TalentDiscoveryView({ programs = [], companyName = '', e
     setInviteMessage(
       interpolateInviteTemplate(defaultTpl.bodyTemplate, {
         candidateName: candidate.displayName,
-        jobTitle: defaultJobObj?.title || defaultJobObj?.targetRole || '',
+        jobTitle: defaultJobObj?.targetRole || defaultJobObj?.title || '',
         companyName,
       }),
     )
@@ -302,7 +302,7 @@ export default function TalentDiscoveryView({ programs = [], companyName = '', e
       setInviteMessage(
         interpolateInviteTemplate(tpl.bodyTemplate, {
           candidateName: inviteTarget.displayName,
-          jobTitle: nextJob?.title || nextJob?.targetRole || '',
+          jobTitle: nextJob?.targetRole || nextJob?.title || '',
           companyName,
         }),
       )
@@ -318,7 +318,7 @@ export default function TalentDiscoveryView({ programs = [], companyName = '', e
     setInviteMessage(
       interpolateInviteTemplate(tpl.bodyTemplate, {
         candidateName: inviteTarget.displayName,
-        jobTitle: currentJob?.title || currentJob?.targetRole || '',
+        jobTitle: currentJob?.targetRole || currentJob?.title || '',
         companyName,
       }),
     )

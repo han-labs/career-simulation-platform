@@ -141,6 +141,8 @@ export const enterpriseAnalyticsMessages = {
   'Profile & Projects Complement': 'Bổ trợ từ Hồ sơ & Dự án',
   'Readiness & Badges': 'Mức sẵn sàng & Huy hiệu',
   '3-Pillar ATS Breakdown': 'Phân tích ATS 3 trụ cột',
+  '4-Pillar ATS Breakdown': 'Phân tích ATS 4 trụ cột',
+  'Manage applicants': 'Quản lý ứng viên',
   'Verified in CV': 'Đã xác thực trong CV',
   'Listed on profile only': 'Chỉ khai báo trên hồ sơ',
   'Missing / to probe in interview': 'Còn thiếu / cần hỏi thêm khi phỏng vấn',

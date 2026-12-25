@@ -6,7 +6,7 @@ import StatusStateView from './StatusStateView.jsx'
 function ErrorBoundaryFallback({ onReset }) {
   const { t } = useI18n()
   return (
-    <main className="feature-page section-shell">
+    <div className="feature-page section-shell">
       <StatusStateView
         variant="error"
         title={t('Something went wrong')}
@@ -25,7 +25,7 @@ function ErrorBoundaryFallback({ onReset }) {
           },
         }}
       />
-    </main>
+    </div>
   )
 }
 

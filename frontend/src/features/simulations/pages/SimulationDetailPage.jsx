@@ -33,16 +33,16 @@ function SimulationDetailPage() {
   }, [slug])
 
   if (state.status === 'loading') {
-    return <main className="catalog-page section-shell"><section className="catalog-state"><LoaderCircle className="spin" aria-hidden="true" /><p>{t("Loading simulation...")}</p></section></main>
+    return <div className="catalog-page section-shell"><section className="catalog-state"><LoaderCircle className="spin" aria-hidden="true" /><p>{t("Loading simulation...")}</p></section></div>
   }
 
   if (!state.simulation) {
-    return <main className="catalog-page section-shell">
+    return <div className="catalog-page section-shell">
       <section className="catalog-state" role="alert"><TriangleAlert size={28} aria-hidden="true" /><h1>{t("Simulation not found")}</h1><Link className="button" to="/simulations"><ArrowLeft size={17} aria-hidden="true" /> {t("Back to catalog")}</Link></section>
-    </main>
+    </div>
   }
 
-  return <main className="detail-page section-shell"><SimulationDetail simulation={state.simulation} /></main>
+  return <div className="detail-page section-shell"><SimulationDetail simulation={state.simulation} /></div>
 }
 
 export default SimulationDetailPage

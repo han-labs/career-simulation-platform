@@ -312,6 +312,7 @@ export const discoveryMessages = {
   'total': 'tổng',
   'Published job posts': 'Tin tuyển dụng đang quản lý',
   'Search by job, role, or ID': 'Tìm theo tin, vị trí hoặc mã ID',
+  'applicant': 'ứng viên',
   'applicants': 'ứng viên',
   'Review Fit assessment & send decisions': 'Xem mức độ phù hợp & gửi quyết định',
   'Cannot delete a job that already has applicants. Hide/close it instead.': 'Không thể xóa tin đã có ứng viên nộp hồ sơ. Hãy Ẩn/đóng tin thay thế.',

@@ -19,6 +19,11 @@ import java.util.regex.Pattern;
 public final class TalentDiscoveryMatcher {
     private static final Pattern NON_ASCII_MARKS = Pattern.compile("\\p{M}+");
     private static final Pattern NON_ALNUM = Pattern.compile("[^a-z0-9+.#]+");
+    private static final Pattern LEADING_LIST_MARKER =
+            Pattern.compile("^(?:\\s*[•\\-*▪▸–—]+\\s*|\\s*\\d{1,2}[.)]\\s+)+");
+    private static final Pattern URL_SPAN_PATTERN =
+            Pattern.compile(
+                    "(?iu)(?:https?://\\S+|www\\.\\S+|\\b[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.(?:com|org|io|dev|vn|edu|gov|co|cv)(?:/\\S*)?\\b)");
     private static final Pattern EMAIL_PII =
             Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}");
     private static final Pattern PHONE_INTL_PII = Pattern.compile("\\+\\d[\\d\\s().-]{7,}\\d");
@@ -235,11 +240,136 @@ public final class TalentDiscoveryMatcher {
                     "thanh",
                     "thao",
                     "thuc",
-                    "tap");
+                    "tap",
+                    "ho",
+                    "chi",
+                    "minh",
+                    "city",
+                    "hcm",
+                    "hcmc",
+                    "vietnam",
+                    "viet",
+                    "nam",
+                    "ha",
+                    "noi",
+                    "hanoi",
+                    "da",
+                    "danang",
+                    "quan",
+                    "phuong",
+                    "duong",
+                    "district",
+                    "ward",
+                    "street",
+                    "github",
+                    "gitlab",
+                    "linkedin",
+                    "http",
+                    "https",
+                    "www",
+                    "com",
+                    "org",
+                    "net",
+                    "edu",
+                    "gmail",
+                    "email",
+                    "phone",
+                    "contact",
+                    "address",
+                    "redacted",
+                    "profile",
+                    "cv",
+                    "resume",
+                    "year",
+                    "years",
+                    "month",
+                    "months",
+                    "student",
+                    "university",
+                    "college",
+                    "school",
+                    "bachelor",
+                    "master",
+                    "degree",
+                    "major",
+                    "gpa",
+                    "cpa",
+                    "honors",
+                    "basic",
+                    "ability",
+                    "able",
+                    "knowledge",
+                    "understand",
+                    "understanding",
+                    "participate",
+                    "related",
+                    "environment",
+                    "opportunity",
+                    "looking",
+                    "seeking",
+                    "required",
+                    "preferred",
+                    "nice",
+                    "have",
+                    "plus",
+                    "bonus",
+                    "responsibilities",
+                    "requirements",
+                    "qualifications",
+                    "benefits",
+                    "company",
+                    "location",
+                    "salary",
+                    "full",
+                    "time",
+                    "part");
+
+    private static final Set<String> HIGHLIGHTABLE_LEXICAL_TERMS = buildHighlightableLexicalTerms();
+
+    private static Set<String> buildHighlightableLexicalTerms() {
+        Set<String> out = new LinkedHashSet<>();
+        for (String kw : IT_STACK_KEYWORDS) {
+            String folded = foldText(kw);
+            if (!folded.isEmpty() && !folded.contains(" ")) {
+                out.add(folded);
+            }
+        }
+        for (String kw : SECONDARY_NICE_TO_HAVE_STACK) {
+            String folded = foldText(kw);
+            if (!folded.isEmpty() && !folded.contains(" ")) {
+                out.add(folded);
+            }
+        }
+        out.addAll(
+                Set.of(
+                        "backend",
+                        "frontend",
+                        "fullstack",
+                        "postgres",
+                        "mongo",
+                        "express",
+                        "nestjs",
+                        "mysql",
+                        "tsql",
+                        "django",
+                        "flask",
+                        "k8s",
+                        "helm",
+                        "pgvector",
+                        "selenium",
+                        "cypress",
+                        "owasp",
+                        "restful",
+                        "openapi"));
+        return Set.copyOf(out);
+    }
 
     private static Set<String> buildTechTermKeys() {
         Set<String> keys = new LinkedHashSet<>();
         for (String kw : IT_STACK_KEYWORDS) {
+            keys.addAll(extractAtsTokensRaw(kw));
+        }
+        for (String kw : SECONDARY_NICE_TO_HAVE_STACK) {
             keys.addAll(extractAtsTokensRaw(kw));
         }
         SKILL_SYNONYMS.keySet().forEach(k -> keys.addAll(extractAtsTokensRaw(k)));
@@ -843,6 +973,35 @@ public final class TalentDiscoveryMatcher {
                                 distinctionsMax,
                                 (int) Math.round(distinctionPts + profAndCvPts + explorePts)));
 
+        boolean noRequiredOrBonusSkillsMatched =
+                !required.isEmpty() && matched.isEmpty() && niceToHaveMatched.isEmpty();
+        boolean noRequiredSkillsMatched = !required.isEmpty() && matched.isEmpty();
+        if (noRequiredOrBonusSkillsMatched) {
+            skillScore = Math.min(skillScore, 8);
+            int[] capped =
+                    capDimensionsToBudget(
+                            new int[] {
+                                skillScore, contextScore, qualificationScore, distinctionsScore
+                            },
+                            28);
+            skillScore = capped[0];
+            contextScore = capped[1];
+            qualificationScore = capped[2];
+            distinctionsScore = capped[3];
+        } else if (noRequiredSkillsMatched) {
+            skillScore = Math.min(skillScore, 12);
+            int[] capped =
+                    capDimensionsToBudget(
+                            new int[] {
+                                skillScore, contextScore, qualificationScore, distinctionsScore
+                            },
+                            45);
+            skillScore = capped[0];
+            contextScore = capped[1];
+            qualificationScore = capped[2];
+            distinctionsScore = capped[3];
+        }
+
         int readinessMax = qualificationMax + distinctionsMax;
         int readinessScore = qualificationScore + distinctionsScore;
         int matchPercent = Math.max(0, Math.min(100, skillScore + contextScore + readinessScore));
@@ -859,10 +1018,13 @@ public final class TalentDiscoveryMatcher {
                         qualificationMax,
                         distinctionsScore,
                         distinctionsMax);
+        boolean eligibleForPositiveFitTier = required.isEmpty() || !matched.isEmpty();
         String fitTier =
-                matchPercent >= 75
+                (eligibleForPositiveFitTier && matchPercent >= 75)
                         ? "STRONG_MATCH"
-                        : (matchPercent >= 50 ? "GOOD_FIT" : "EXPLORING");
+                        : ((eligibleForPositiveFitTier && matchPercent >= 50)
+                                ? "GOOD_FIT"
+                                : "EXPLORING");
 
         String summaryLine =
                 buildSummaryLine(
@@ -1202,7 +1364,7 @@ public final class TalentDiscoveryMatcher {
         addHighlightTerms(terms, required);
         addHighlightTerms(terms, niceToHavePool);
         for (String lex : safeList(lexicalMatchedTerms)) {
-            if (lex.length() >= 3) {
+            if (lex.length() >= 3 && HIGHLIGHTABLE_LEXICAL_TERMS.contains(lex)) {
                 terms.putIfAbsent(lex, lex);
             }
         }
@@ -1260,16 +1422,18 @@ public final class TalentDiscoveryMatcher {
             if (line.length() < 8) {
                 continue;
             }
-            String foldedLine = foldText(line);
+            String maskedLine = maskUrlSpansWithSpaces(line);
+            String foldedLine = foldText(maskedLine);
             List<String> hitTerms = new ArrayList<>();
             for (String term : safeList(candidateTerms)) {
                 String termFolded = foldText(term);
                 if (!termFolded.isEmpty()
                         && containsWholeTerm(foldedLine, termFolded)
                         && !containsIgnoreCase(hitTerms, term)) {
-                    hitTerms.add(resolveSurfaceMatch(line, term));
+                    hitTerms.add(resolveSurfaceMatch(maskedLine, term));
                 }
             }
+            hitTerms = deduplicateSubTokenTerms(hitTerms);
             int score = hitTerms.size() * 10;
             if (!isJd) {
                 if (METRICS_IMPACT_PATTERN.matcher(line).find()) score += 5;
@@ -1279,14 +1443,16 @@ public final class TalentDiscoveryMatcher {
                 if (DISTINCTION_LINE_CUE.matcher(line).find()) score += 4;
             }
             if (score > 0 || (lines.size() <= maxItems && !hitTerms.isEmpty())) {
-                String snippetText = truncateWordBoundary(line, 220);
+                String snippetText = extractSnippetCleanly(line, hitTerms, 220);
+                String maskedFoldedSnippet = foldText(maskUrlSpansWithSpaces(snippetText));
                 List<String> exactLineTerms =
                         hitTerms.stream()
                                 .filter(
-                                        t ->
-                                                snippetText
-                                                        .toLowerCase(Locale.ROOT)
-                                                        .contains(t.toLowerCase(Locale.ROOT)))
+                                        t -> {
+                                            String tf = foldText(t);
+                                            return !tf.isEmpty()
+                                                    && containsWholeTerm(maskedFoldedSnippet, tf);
+                                        })
                                 .limit(8)
                                 .toList();
                 ranked.add(
@@ -1317,7 +1483,7 @@ public final class TalentDiscoveryMatcher {
         }
         List<String> lines = new ArrayList<>();
         for (String rawLine : rawText.split("\\r?\\n+")) {
-            String cleaned = rawLine.replaceFirst("^[\\s•\\-*\\d.)]+", "").strip();
+            String cleaned = LEADING_LIST_MARKER.matcher(rawLine).replaceFirst("").strip();
             if (cleaned.isBlank()) {
                 continue;
             }
@@ -1335,6 +1501,111 @@ public final class TalentDiscoveryMatcher {
         return lines;
     }
 
+    private static List<String> deduplicateSubTokenTerms(List<String> rawTerms) {
+        if (rawTerms == null || rawTerms.size() <= 1) {
+            return rawTerms == null ? List.of() : rawTerms;
+        }
+        List<String> bySpecificityDesc =
+                rawTerms.stream()
+                        .sorted(
+                                Comparator.<String>comparingInt(t -> foldText(t).length())
+                                        .reversed())
+                        .toList();
+        List<String> keptSpecific = new ArrayList<>(bySpecificityDesc.size());
+        Set<String> droppedFolded = new HashSet<>();
+        for (String candidate : bySpecificityDesc) {
+            String candFold = foldText(candidate);
+            if (candFold.isEmpty()) {
+                continue;
+            }
+            boolean covered = false;
+            for (String sup : keptSpecific) {
+                String supFold = foldText(sup);
+                if (supFold.equals(candFold)
+                        || (supFold.length() > candFold.length()
+                                && containsWholeTerm(supFold, candFold))) {
+                    covered = true;
+                    break;
+                }
+            }
+            if (covered) {
+                droppedFolded.add(candFold);
+            } else {
+                keptSpecific.add(candidate);
+            }
+        }
+        List<String> ordered = new ArrayList<>(keptSpecific.size());
+        Set<String> emitted = new HashSet<>();
+        for (String original : rawTerms) {
+            String key = foldText(original);
+            if (!droppedFolded.contains(key) && emitted.add(key)) {
+                ordered.add(original);
+            }
+        }
+        return ordered;
+    }
+
+    private static String extractSnippetCleanly(
+            String line, List<String> matchedTerms, int maxLen) {
+        if (line == null || line.length() <= maxLen) {
+            return line == null ? "" : line;
+        }
+        int anchor = firstWholeMatchIndex(line, matchedTerms);
+        if (anchor < 0 || anchor + 30 <= maxLen) {
+            return truncateWordBoundary(line, maxLen);
+        }
+        int rawStart = Math.max(0, anchor - 55);
+        int start = snapToStartBoundary(line, rawStart);
+        if (start == 0) {
+            return truncateWordBoundary(line, maxLen);
+        }
+        return "…" + truncateWordBoundary(line.substring(start).stripLeading(), maxLen - 1);
+    }
+
+    private static int firstWholeMatchIndex(String line, List<String> terms) {
+        if (line == null || line.isEmpty() || terms == null || terms.isEmpty()) {
+            return -1;
+        }
+        String masked = maskUrlSpansWithSpaces(line);
+        String lower = masked.toLowerCase(Locale.ROOT);
+        int best = Integer.MAX_VALUE;
+        for (String term : terms) {
+            if (term == null || term.isBlank()) {
+                continue;
+            }
+            int idx = findWholeMatchIndex(lower, term.toLowerCase(Locale.ROOT));
+            if (idx >= 0 && idx < best) {
+                best = idx;
+            }
+        }
+        return best == Integer.MAX_VALUE ? -1 : best;
+    }
+
+    private static int snapToStartBoundary(String line, int rawStart) {
+        if (rawStart <= 0) {
+            return 0;
+        }
+        for (int i = rawStart; i >= Math.max(1, rawStart - 35); i--) {
+            char prev = line.charAt(i - 1);
+            if ((prev == '.' || prev == '!' || prev == '?' || prev == ';')
+                    && Character.isWhitespace(line.charAt(i))) {
+                int next = i + 1;
+                while (next < line.length() && Character.isWhitespace(line.charAt(next))) {
+                    next++;
+                }
+                return next;
+            }
+        }
+        int pos = rawStart;
+        while (pos > 0 && !Character.isWhitespace(line.charAt(pos - 1))) {
+            pos--;
+        }
+        while (pos < line.length() && Character.isWhitespace(line.charAt(pos))) {
+            pos++;
+        }
+        return pos;
+    }
+
     private static String truncateWordBoundary(String text, int maxLen) {
         if (text == null || text.length() <= maxLen) {
             return text == null ? "" : text;
@@ -1346,12 +1617,89 @@ public final class TalentDiscoveryMatcher {
         return text.substring(0, cut).strip() + "…";
     }
 
-    private static String resolveSurfaceMatch(String line, String term) {
-        int idx = line.toLowerCase(Locale.ROOT).indexOf(term.toLowerCase(Locale.ROOT));
-        if (idx >= 0) {
-            return line.substring(idx, idx + term.length());
+    private static String resolveSurfaceMatch(String maskedLine, String term) {
+        if (maskedLine == null || maskedLine.isEmpty() || term == null || term.isBlank()) {
+            return term;
+        }
+        int idx =
+                findWholeMatchIndex(
+                        maskedLine.toLowerCase(Locale.ROOT), term.toLowerCase(Locale.ROOT));
+        if (idx >= 0 && idx + term.length() <= maskedLine.length()) {
+            return maskedLine.substring(idx, idx + term.length());
         }
         return term;
+    }
+
+    private static int findWholeMatchIndex(String haystack, String term) {
+        if (haystack.isEmpty() || term.isEmpty()) {
+            return -1;
+        }
+        boolean allowAdjacentDot = term.indexOf('.') >= 0;
+        int idx = haystack.indexOf(term);
+        while (idx >= 0) {
+            int end = idx + term.length();
+            if (isWordBoundaryOk(haystack, idx, end, allowAdjacentDot)) {
+                return idx;
+            }
+            idx = haystack.indexOf(term, idx + 1);
+        }
+        return -1;
+    }
+
+    private static int[] capDimensionsToBudget(int[] dims, int budget) {
+        int total = 0;
+        for (int d : dims) {
+            total += Math.max(0, d);
+        }
+        if (total <= budget || total == 0) {
+            return dims;
+        }
+        int[] scaled = new int[dims.length];
+        double[] remainders = new double[dims.length];
+        int used = 0;
+        for (int i = 0; i < dims.length; i++) {
+            double exact = (double) Math.max(0, dims[i]) * budget / total;
+            scaled[i] = (int) Math.floor(exact);
+            remainders[i] = exact - scaled[i];
+            used += scaled[i];
+        }
+        while (used < budget) {
+            int bestIdx = -1;
+            double bestRem = -1.0;
+            for (int i = 0; i < dims.length; i++) {
+                if (scaled[i] < dims[i] && remainders[i] > bestRem) {
+                    bestRem = remainders[i];
+                    bestIdx = i;
+                }
+            }
+            if (bestIdx < 0) {
+                break;
+            }
+            scaled[bestIdx]++;
+            remainders[bestIdx] = -1.0;
+            used++;
+        }
+        return scaled;
+    }
+
+    private static String maskUrlSpansWithSpaces(String text) {
+        if (text == null || text.isEmpty()) {
+            return "";
+        }
+        if (text.indexOf('.') < 0 && !text.contains("http")) {
+            return text;
+        }
+        Matcher m = URL_SPAN_PATTERN.matcher(text);
+        if (!m.find()) {
+            return text;
+        }
+        StringBuilder sb = new StringBuilder(text);
+        do {
+            for (int i = m.start(); i < m.end(); i++) {
+                sb.setCharAt(i, ' ');
+            }
+        } while (m.find());
+        return sb.toString();
     }
 
     private static boolean containsIgnoreCase(List<String> list, String candidate) {
@@ -1563,7 +1911,7 @@ public final class TalentDiscoveryMatcher {
         if (text == null || text.isBlank()) {
             return List.of();
         }
-        String[] parts = NON_ALNUM.split(foldText(text));
+        String[] parts = NON_ALNUM.split(maskUrlSpansWithSpaces(foldText(text)));
         List<String> out = new ArrayList<>(parts.length);
         for (String p : parts) {
             if (!p.isEmpty()) {
@@ -1628,18 +1976,49 @@ public final class TalentDiscoveryMatcher {
         if (haystack.isEmpty() || foldedTerm.isEmpty()) {
             return false;
         }
-        int idx = haystack.indexOf(foldedTerm);
+        String searchable =
+                (foldedTerm.indexOf('.') >= 0 || foldedTerm.indexOf('/') >= 0)
+                        ? haystack
+                        : maskUrlSpansWithSpaces(haystack);
+        boolean allowAdjacentDot = foldedTerm.indexOf('.') >= 0;
+        int idx = searchable.indexOf(foldedTerm);
         while (idx >= 0) {
-            boolean startOk = idx == 0 || !Character.isLetterOrDigit(haystack.charAt(idx - 1));
             int end = idx + foldedTerm.length();
-            boolean endOk =
-                    end >= haystack.length() || !Character.isLetterOrDigit(haystack.charAt(end));
-            if (startOk && endOk) {
+            if (isWordBoundaryOk(searchable, idx, end, allowAdjacentDot)) {
                 return true;
             }
-            idx = haystack.indexOf(foldedTerm, idx + 1);
+            idx = searchable.indexOf(foldedTerm, idx + 1);
         }
         return false;
+    }
+
+    private static boolean isWordBoundaryOk(
+            String text, int start, int end, boolean allowAdjacentDot) {
+        if (start > 0) {
+            char prev = text.charAt(start - 1);
+            if (Character.isLetterOrDigit(prev)) {
+                return false;
+            }
+            if (!allowAdjacentDot
+                    && prev == '.'
+                    && start >= 2
+                    && Character.isLetterOrDigit(text.charAt(start - 2))) {
+                return false;
+            }
+        }
+        if (end < text.length()) {
+            char next = text.charAt(end);
+            if (Character.isLetterOrDigit(next)) {
+                return false;
+            }
+            if (!allowAdjacentDot
+                    && next == '.'
+                    && end + 1 < text.length()
+                    && Character.isLetterOrDigit(text.charAt(end + 1))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static Set<String> significantTokens(String text) {

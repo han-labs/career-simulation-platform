@@ -431,8 +431,8 @@ export default function EnterpriseWorkspace() {
                                 <Link
                                   className="enterprise-applicant-count"
                                   to={analyticsTarget}
-                                  title={`${job.applicantsCount} ${t('applicants')} — ${roleName}`}
-                                  aria-label={`${job.applicantsCount} ${t('applicants')} — ${roleName}`}
+                                  title={`${job.applicantsCount} ${t(job.applicantsCount === 1 ? 'applicant' : 'applicants')} — ${roleName}`}
+                                  aria-label={`${job.applicantsCount} ${t(job.applicantsCount === 1 ? 'applicant' : 'applicants')} — ${roleName}`}
                                 >
                                   {job.applicantsCount}
                                 </Link>

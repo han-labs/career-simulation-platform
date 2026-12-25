@@ -66,7 +66,7 @@ export default function CoreSimulationResultsPage() {
   })()
 
   return (
-    <main className="cs-ui feature-page section-shell core-flow core-completion-page">
+    <div className="cs-ui feature-page section-shell core-flow core-completion-page">
       <Link className="back-link" to="/simulations">{t('Browse more jobs')}</Link>
 
       {status === 'loading' && <p role="status">{t('Loading completion status…')}</p>}
@@ -196,6 +196,6 @@ export default function CoreSimulationResultsPage() {
           )}
         </>
       )}
-    </main>
+    </div>
   )
 }

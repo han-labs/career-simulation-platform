@@ -4,7 +4,10 @@ import './CompanyAvatar.css'
 
 export default function CompanyAvatar({ name, logoUrl, size = 'md', className = '' }) {
   const [failedSrc, setFailedSrc] = useState(null)
-  const showImage = Boolean(logoUrl) && failedSrc !== logoUrl
+  const cleanLogoUrl = typeof logoUrl === 'string' && !['null', 'undefined'].includes(logoUrl.trim().toLowerCase())
+    ? logoUrl.trim()
+    : ''
+  const showImage = Boolean(cleanLogoUrl) && failedSrc !== cleanLogoUrl
   const tone = getCompanyAvatarTone(name)
   const initials = getCompanyInitials(name)
 
@@ -15,10 +18,10 @@ export default function CompanyAvatar({ name, logoUrl, size = 'md', className = 
     >
       {showImage ? (
         <img
-          src={logoUrl}
+          src={cleanLogoUrl}
           alt=""
           loading="lazy"
-          onError={() => setFailedSrc(logoUrl)}
+          onError={() => setFailedSrc(cleanLogoUrl)}
         />
       ) : (
         <span>{initials}</span>

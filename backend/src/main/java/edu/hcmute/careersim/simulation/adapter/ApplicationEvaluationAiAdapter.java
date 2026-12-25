@@ -1362,11 +1362,14 @@ public class ApplicationEvaluationAiAdapter {
         return List.copyOf(result);
     }
 
+    private static final Pattern LEADING_LIST_MARKER =
+            Pattern.compile("^(?:\\s*[•\\-*▪▸–—]+\\s*|\\s*\\d{1,2}[.)]\\s+)+");
+
     private static List<String> splitRawLines(String rawText) {
         if (rawText == null || rawText.isBlank()) return List.of();
         List<String> lines = new ArrayList<>();
         for (String rawLine : rawText.split("\\r?\\n+")) {
-            String cleaned = rawLine.replaceFirst("^[\\s•\\-*\\d.)]+", "").strip();
+            String cleaned = LEADING_LIST_MARKER.matcher(rawLine).replaceFirst("").strip();
             if (!cleaned.isBlank()) {
                 if (cleaned.length() > 260) {
                     for (String sent : cleaned.split("(?<=[.!?])\\s+")) {

@@ -9,6 +9,7 @@ import CandidateParticipants from './CandidateParticipants.jsx'
 import TalentDiscoveryView from './TalentDiscoveryView.jsx'
 import EmailSettingsDialog from './EmailSettingsDialog.jsx'
 import EmailTemplatesDialog from './EmailTemplatesDialog.jsx'
+import { formatDeadlineDate } from './recruitmentApi.js'
 import '../../shared/ui/ui.css'
 import './enterpriseAnalytics.css'
 
@@ -94,7 +95,6 @@ function PublishedPrograms({ programs, companyName }) {
   const currentPage = Math.min(page, pages - 1)
   const rows = matches.slice(currentPage * JOB_PAGE_SIZE, (currentPage + 1) * JOB_PAGE_SIZE)
   const number = new Intl.NumberFormat(locale)
-  const dateFmt = new Intl.DateTimeFormat(locale === 'vi' ? 'vi-VN' : 'en-US', { day: '2-digit', month: '2-digit', year: 'numeric' })
 
   return (
     <section className="cs-surface analytics-programs" aria-labelledby="published-roles-heading">
@@ -147,7 +147,7 @@ function PublishedPrograms({ programs, companyName }) {
               {rows.map((job, idx) => {
                 const count = Number.isFinite(job.applicantsCount) ? job.applicantsCount : null
                 const targetPath = `/enterprise/analytics/${job.scenarioId}`
-                const deadlineText = job.applicationDeadline ? dateFmt.format(new Date(job.applicationDeadline)) : '—'
+                const deadlineText = formatDeadlineDate(job.applicationDeadline, locale) || '—'
                 const metaLine = [job.companyName || companyName, job.careerTrack].filter(Boolean).join(' · ')
                 return (
                   <tr
@@ -180,7 +180,7 @@ function PublishedPrograms({ programs, companyName }) {
                     <td>
                       <Link to={targetPath} className="analytics-program-pill">
                         <span>
-                          {count != null ? `${number.format(count)} ${t('applicants')}` : t('View participants')}
+                          {count != null ? `${number.format(count)} ${t(count === 1 ? 'applicant' : 'applicants')}` : t('View participants')}
                         </span>
                         <span className="sr-only">{t('View participants')}</span>
                         <ArrowRight size={14} aria-hidden="true" />
@@ -247,13 +247,13 @@ function Analytics({ member, scenarioId }) {
   }
 
   const prominentJobTitle = scenarioId
-    ? (program?.title || program?.targetRole || t('Job applicants'))
+    ? (program?.targetRole || program?.title || t('Job applicants'))
     : t('Candidates & evaluation')
-  const roleIfDistinct = scenarioId && program?.targetRole && program.targetRole !== prominentJobTitle
-    ? program.targetRole
+  const titleIfDistinct = scenarioId && program?.title && program.title !== prominentJobTitle
+    ? program.title
     : ''
   const subtitleParts = scenarioId
-    ? [member.name, roleIfDistinct, program?.careerTrack]
+    ? [member.name, titleIfDistinct, program?.careerTrack]
     : [member.name, program?.targetRole || program?.title, program?.careerTrack]
 
   return (
@@ -333,7 +333,7 @@ function Analytics({ member, scenarioId }) {
 
         {activeCount > 0 && (
           <ul className="analytics-applied" aria-label={t('Applied filters')}>
-            {!scenarioId && selected.scenarioId && <li>{programs.find(item => item.scenarioId === selected.scenarioId)?.title}</li>}
+            {!scenarioId && selected.scenarioId && <li>{(() => { const item = programs.find(entry => entry.scenarioId === selected.scenarioId); return item?.targetRole || item?.title })()}</li>}
             {(selected.from || selected.to) && <li>{selected.from || '…'} – {selected.to || '…'}</li>}
             {selected.status && <li>{t(STATUS[selected.status])}</li>}
           </ul>
@@ -351,7 +351,7 @@ function Analytics({ member, scenarioId }) {
                 {t('Program')}
                 <select name="scenarioId" value={draft.scenarioId} onChange={edit}>
                   <option value="">{t('All programs')}</option>
-                  {programs.map(job => <option key={job.scenarioId} value={job.scenarioId}>{job.title}</option>)}
+                  {programs.map(job => <option key={job.scenarioId} value={job.scenarioId}>{job.targetRole || job.title}</option>)}
                 </select>
               </label>
             )}

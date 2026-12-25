@@ -16,6 +16,7 @@ import edu.hcmute.careersim.identity.access.ActorAccess;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +27,10 @@ public class EnterpriseEmailServiceImpl
         implements EnterpriseEmailService, EnterpriseEmailDispatchAccess {
     private static final Set<String> PROVIDERS = Set.of("DISABLED", "SMTP", "RESEND");
     private static final Set<String> TEMPLATE_TYPES = Set.of("INVITE", "REJECT");
+    private static final Pattern BLANK_FEEDBACK_HEADER_LINE =
+            Pattern.compile(
+                    "(?im)^[ \\t]*(?:(?:constructive|hr)[ \\t]+)?feedback[ \\t]*:[ \\t]*(?:\\n[ \\t]*)*\\{\\{feedback\\}\\}[ \\t]*$");
+    private static final Pattern EXCESS_NEWLINES = Pattern.compile("\\n{3,}");
 
     private final ActorAccess actors;
     private final EnterpriseAccess enterprises;
@@ -330,13 +335,19 @@ public class EnterpriseEmailServiceImpl
                         ? "Our Company"
                         : cmd.companyName().strip();
         String feedback =
-                cmd.feedback() == null || cmd.feedback().isBlank()
-                        ? "Thank you for completing the JobVibe application workflow."
-                        : cmd.feedback().strip();
-        return template.replace("{{candidateName}}", candidate)
-                .replace("{{jobTitle}}", jobTitle)
-                .replace("{{companyName}}", company)
-                .replace("{{feedback}}", feedback);
+                cmd.feedback() == null || cmd.feedback().isBlank() ? "" : cmd.feedback().strip();
+        String rendered =
+                template.replace("{{candidateName}}", candidate)
+                        .replace("{{jobTitle}}", jobTitle)
+                        .replace("{{companyName}}", company);
+        if (!feedback.isEmpty()) {
+            return rendered.replace("{{feedback}}", feedback);
+        }
+        String normalized = rendered.replace("\r\n", "\n").replace('\r', '\n');
+        normalized = BLANK_FEEDBACK_HEADER_LINE.matcher(normalized).replaceAll("");
+        normalized = normalized.replace("{{feedback}}", "");
+        normalized = normalized.replaceAll("(?m)^[ \\t]+$", "");
+        return EXCESS_NEWLINES.matcher(normalized).replaceAll("\n\n").strip();
     }
 
     private static String sanitizeSubjectLine(String raw) {

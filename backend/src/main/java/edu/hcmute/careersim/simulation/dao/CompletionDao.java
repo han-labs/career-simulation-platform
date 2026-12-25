@@ -1,5 +1,7 @@
 package edu.hcmute.careersim.simulation.dao;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import edu.hcmute.careersim.common.exception.NotFoundException;
 import edu.hcmute.careersim.common.value.CoreValues;
 import edu.hcmute.careersim.simulation.dto.ScenarioContracts.Completion;
@@ -38,17 +40,32 @@ public class CompletionDao {
     public Completion read(long owner, long id) {
         return jdbc
                 .query(
-                        "SELECT c.* FROM public.simulation_completion c JOIN public.simulation_enrollment e ON e.id=c.enrollment_id WHERE c.id=? AND e.student_id=?",
-                        (r, n) ->
-                                new Completion(
-                                        Long.toString(r.getLong("id")),
-                                        Long.toString(r.getLong("enrollment_id")),
-                                        r.getTimestamp("completed_at").toInstant(),
-                                        r.getString("resume_snippet_text"),
-                                        r.getString("snippet_template_version"),
-                                        r.getString("certificate_code"),
-                                        CoreValues.json(r.getString("certificate_snapshot")),
-                                        r.getTimestamp("certificate_issued_at").toInstant()),
+                        """
+                        SELECT c.*, COALESCE(NULLIF(BTRIM(v.target_role), ''), v.title) AS canonical_title
+                        FROM public.simulation_completion c
+                        JOIN public.simulation_enrollment e ON e.id=c.enrollment_id
+                        LEFT JOIN public.scenario_version v ON v.id=e.scenario_version_id
+                        WHERE c.id=? AND e.student_id=?
+                        """,
+                        (r, n) -> {
+                            JsonNode snapshot =
+                                    CoreValues.json(r.getString("certificate_snapshot"));
+                            String canonicalTitle = r.getString("canonical_title");
+                            if (canonicalTitle != null
+                                    && !canonicalTitle.isBlank()
+                                    && snapshot instanceof ObjectNode objectSnapshot) {
+                                objectSnapshot.put("scenarioTitle", canonicalTitle);
+                            }
+                            return new Completion(
+                                    Long.toString(r.getLong("id")),
+                                    Long.toString(r.getLong("enrollment_id")),
+                                    r.getTimestamp("completed_at").toInstant(),
+                                    r.getString("resume_snippet_text"),
+                                    r.getString("snippet_template_version"),
+                                    r.getString("certificate_code"),
+                                    snapshot,
+                                    r.getTimestamp("certificate_issued_at").toInstant());
+                        },
                         id,
                         owner)
                 .stream()

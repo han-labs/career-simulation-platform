@@ -22,7 +22,8 @@ public class ScenarioAnalyticsDao {
             """
             WITH selected AS (
                 SELECT e.id, e.student_id, e.scenario_version_id, e.status, e.started_at,
-                       v.title, v.version_number, e.enrolled_at, e.cv_file_id,
+                       COALESCE(NULLIF(BTRIM(v.target_role), ''), v.title) AS title,
+                       v.version_number, e.enrolled_at, e.cv_file_id,
                        e.attempt_number, e.resubmitted_after_review,
                        e.applicant_name, e.applicant_email, e.applicant_phone, e.applicant_note,
                        s.availability_status, v.research_allowed
@@ -170,7 +171,8 @@ public class ScenarioAnalyticsDao {
                 FROM public.scenario s
                 JOIN public.enterprise ent ON ent.id = s.enterprise_id
                 JOIN LATERAL (
-                    SELECT v.title, v.target_role, v.career_track, v.version_number,
+                    SELECT COALESCE(NULLIF(BTRIM(v.target_role), ''), v.title) AS title,
+                           v.target_role, v.career_track, v.version_number,
                            v.estimated_minutes, v.application_deadline
                     FROM public.scenario_version v
                     WHERE v.scenario_id = s.id AND v.status = 'PUBLISHED'

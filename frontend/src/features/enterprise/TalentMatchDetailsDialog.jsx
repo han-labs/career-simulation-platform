@@ -115,7 +115,7 @@ export default function TalentMatchDetailsDialog({
   const inlineCvHref = primaryCv
     ? `${API_BASE_URL}/v2/public/candidate-profiles/${encodeURIComponent(candidate.publicKey)}/cvs/${encodeURIComponent(primaryCv.id)}?inline=true`
     : ''
-  const jobTitle = selectedJob?.title || selectedJob?.targetRole || t('Match details')
+  const jobTitle = selectedJob?.targetRole || selectedJob?.title || t('Match details')
   const subtitle = [candidate.headline, candidate.schoolName, candidate.location]
     .filter(Boolean)
     .join(' · ')
@@ -221,7 +221,7 @@ export default function TalentMatchDetailsDialog({
               <section className="talent-match-dialog__group">
                 <h3 className="talent-match-dialog__heading">
                   <BarChart3 size={14} aria-hidden="true" />
-                  <span>{t('3-Pillar ATS Breakdown')}</span>
+                  <span>{t('4-Pillar ATS Breakdown')}</span>
                 </h3>
                 <div className="talent-ats-bars">
                   {pillars.map(pillar => {
