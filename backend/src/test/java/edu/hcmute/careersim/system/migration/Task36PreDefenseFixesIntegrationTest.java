@@ -156,12 +156,7 @@ class Task36PreDefenseFixesIntegrationTest {
                                         null,
                                         null))));
         submissions.selfReview(studentId, eid1, distinctRoleJob.taskId());
-        for (String purpose :
-                List.of(
-                        "PROFILE_SHARE",
-                        "COMPLETION_SHARE",
-                        "SUBMISSION_SHARE",
-                        "RECRUITMENT_CONTACT")) {
+        for (String purpose : List.of("PROFILE_SHARE", "COMPLETION_SHARE", "SUBMISSION_SHARE")) {
             consents.grant(
                     studentId,
                     new IdentityContracts.Grant(
@@ -171,6 +166,7 @@ class Task36PreDefenseFixesIntegrationTest {
                             "careersim-purpose-v1",
                             true));
         }
+        consents.grantRecruitmentContact(studentId, entId);
 
         // Also enroll & finalize Scenario 2 to verify blank target_role fallback across DAOs
         var enr2 = enrollments.enroll(studentId, blankRoleJob.versionId());
