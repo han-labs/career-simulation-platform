@@ -214,7 +214,7 @@ public class ApplicationEvaluationServiceImpl implements ApplicationEvaluationSe
         if (currentOpt.isEmpty()) {
             currentOpt = Optional.of(generateAndPersist(context));
         }
-        String feedback = request.feedbackText().strip();
+        String feedback = request.feedbackText() == null ? "" : request.feedbackText().strip();
         String effDecision =
                 request.hrDecision() != null ? request.hrDecision() : currentOpt.get().hrDecision();
         Instant sentAt = null;
@@ -394,7 +394,7 @@ public class ApplicationEvaluationServiceImpl implements ApplicationEvaluationSe
             generateAndPersist(context);
         }
 
-        String feedback = request.feedbackText().strip();
+        String feedback = request.feedbackText() == null ? "" : request.feedbackText().strip();
         boolean invite = "SHORTLISTED".equals(request.decision());
         String templateType = invite ? "INVITE" : "REJECT";
         Long templateId =

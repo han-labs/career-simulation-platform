@@ -95,7 +95,8 @@ public class ApplicationEvaluationDao {
                 .query(
                         """
                         SELECT e.id, s.enterprise_id, e.student_id, v.id AS version_id,
-                               v.title AS scenario_title, ent.name AS company_name,
+                               COALESCE(NULLIF(BTRIM(v.target_role), ''), v.title) AS scenario_title,
+                               ent.name AS company_name,
                                v.target_role, v.experience_mode,
                                COALESCE(v.skills_json::text, '[]') AS skills_json,
                                COALESCE(v.job_description, v.introduction, v.summary) AS jd,

@@ -232,7 +232,9 @@ public class EnterpriseTalentDiscoveryDao {
                                        s.availability_status,
                                        COALESCE(v.status, '') AS version_status,
                                        s.slug,
-                                       COALESCE(v.title, '') AS title,
+                                       COALESCE(
+                                               NULLIF(BTRIM(v.target_role), ''),
+                                               COALESCE(v.title, '')) AS title,
                                        COALESCE(v.target_role, '') AS target_role,
                                        COALESCE(v.career_track, '') AS career_track,
                                        COALESCE(to_jsonb(v)->>'job_description', '') AS job_description,
@@ -339,7 +341,9 @@ public class EnterpriseTalentDiscoveryDao {
                         """
                         SELECT s.id AS scenario_id,
                                v.id AS version_id,
-                               COALESCE(v.title, '') AS title,
+                               COALESCE(
+                                       NULLIF(BTRIM(v.target_role), ''),
+                                       COALESCE(v.title, '')) AS title,
                                COALESCE(v.target_role, '') AS target_role,
                                COALESCE(v.career_track, '') AS career_track,
                                v.application_deadline,

@@ -730,7 +730,7 @@ public class StudentEvidenceTools {
                                 "scenarioVersionId",
                                 e.scenarioVersionId(),
                                 "title",
-                                e.metadata().title(),
+                                canonicalTitle(e.metadata()),
                                 "status",
                                 e.status(),
                                 "requiredTasks",
@@ -818,7 +818,7 @@ public class StudentEvidenceTools {
         var fields = new LinkedHashMap<String, Object>();
         fields.put("scenarioVersionId", s.scenarioVersionId());
         fields.put("slug", s.slug());
-        fields.put("title", s.metadata().title());
+        fields.put("title", canonicalTitle(s.metadata()));
         fields.put("company", s.enterpriseName());
         fields.put("careerTrack", s.metadata().careerTrack());
         fields.put("difficulty", s.metadata().difficulty());
@@ -946,7 +946,7 @@ public class StudentEvidenceTools {
                         """
                 SELECT se.id AS enrollment_id,
                        s.slug,
-                       sv.title,
+                       COALESCE(NULLIF(BTRIM(sv.target_role), ''), sv.title) AS title,
                        e.name AS company_name,
                        sv.experience_mode,
                        se.attempt_number,
@@ -1197,7 +1197,7 @@ public class StudentEvidenceTools {
     private Map<String, Object> publicJobExperience(
             edu.hcmute.careersim.simulation.dto.ScenarioContracts.Summary job) {
         var fields = publicScenario(job);
-        fields.put("title", jobExcerpt(job.metadata().title(), 180));
+        fields.put("title", jobExcerpt(canonicalTitle(job.metadata()), 180));
         fields.put("company", jobExcerpt(job.enterpriseName(), 160));
         fields.put("targetRole", jobExcerpt(job.metadata().targetRole(), 120));
         fields.put("careerTrack", jobExcerpt(job.metadata().careerTrack(), 60));
@@ -1303,7 +1303,7 @@ public class StudentEvidenceTools {
                                 s -> {
                                     var row = new LinkedHashMap<String, Object>();
                                     row.put("slug", s.slug());
-                                    row.put("title", jobExcerpt(s.metadata().title(), 120));
+                                    row.put("title", jobExcerpt(canonicalTitle(s.metadata()), 120));
                                     row.put("company", jobExcerpt(s.enterpriseName(), 100));
                                     row.put("workMode", s.metadata().workMode());
                                     row.put("experienceMode", s.metadata().experienceMode());
@@ -1325,6 +1325,18 @@ public class StudentEvidenceTools {
         }
         data.put("openJobs", openJobs);
         add(result, "CD:open-jobs", "OPEN_CATALOG_DIRECTORY", "PUBLIC", "CURRENT", data);
+    }
+
+    private static String canonicalTitle(
+            edu.hcmute.careersim.simulation.dto.ScenarioContracts.Metadata metadata) {
+        if (metadata == null) {
+            return "";
+        }
+        String role = metadata.targetRole();
+        if (role != null && !role.isBlank()) {
+            return role.strip();
+        }
+        return metadata.title() == null ? "" : metadata.title();
     }
 
     private static int fuzzyMatchScore(

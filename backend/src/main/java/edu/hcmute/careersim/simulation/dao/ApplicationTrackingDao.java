@@ -54,7 +54,9 @@ public class ApplicationTrackingDao {
     public List<Entry> applications(long student, long before, int limit) {
         return jdbc.query(
                 """
-                SELECT e.id::text AS reference, v.title, company.name, v.version_number,
+                SELECT e.id::text AS reference,
+                       COALESCE(NULLIF(BTRIM(v.target_role), ''), v.title) AS title,
+                       company.name, v.version_number,
                        access.shared_at, access.sharing_active, reviewing.occurred_at AS started,
                        reviewed.occurred_at AS reviewed,
                        COALESCE(invitation.delivered_at, invited_ev.occurred_at) AS invited,

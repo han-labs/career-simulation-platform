@@ -459,7 +459,7 @@ public class EnrollmentDao {
                 """
                 SELECT e.id::text AS enrollment_id,
                        c.slug,
-                       v.title,
+                       COALESCE(NULLIF(BTRIM(v.target_role), ''), v.title) AS title,
                        ent.name AS company,
                        e.status,
                        v.experience_mode,
@@ -518,7 +518,7 @@ public class EnrollmentDao {
                         .query(
                                 """
                                 SELECT e.id::text AS enrollment_id,
-                                       v.title AS job_title,
+                                       COALESCE(NULLIF(BTRIM(v.target_role), ''), v.title) AS job_title,
                                        s.slug AS job_slug,
                                        ent.name AS company_name,
                                        e.status,
