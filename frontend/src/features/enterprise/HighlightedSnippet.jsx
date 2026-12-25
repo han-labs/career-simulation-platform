@@ -18,7 +18,10 @@ export default function HighlightedSnippet({ text, matchedTerms = [] }) {
       : []
     if (!source || !terms.length) return [{ matched: false, value: source }]
 
-    const regex = new RegExp(`(${terms.map(escapeRegExp).join('|')})`, 'gi')
+    const regex = new RegExp(
+      `(?<![A-Za-z0-9\\p{L}])(${terms.map(escapeRegExp).join('|')})(?![A-Za-z0-9\\p{L}])`,
+      'giu',
+    )
     const out = []
     let last = 0
     let match = regex.exec(source)

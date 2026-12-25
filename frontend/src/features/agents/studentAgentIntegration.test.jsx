@@ -346,3 +346,33 @@ it('renders inline thinking bar with pulsing status and compact Stop pill that c
  fireEvent.click(stopButton)
  await waitFor(() => expect(apiRequest.mock.calls.some(([path]) => path === '/v2/agent-executions/thinking-run/cancel')).toBe(true))
 })
+
+it('clears the Jobi composer immediately on Send button click and Enter press without leftover newline', async () => {
+ fixture()
+ let releasePost
+ const original = apiRequest.getMockImplementation()
+ apiRequest.mockImplementation(async (path, request = {}) => {
+  if (path.endsWith('/messages')) {
+   return new Promise(resolve => { releasePost = () => resolve({ id: 'fast-send', status: 'SUCCEEDED', output: { text: 'Answered' } }) })
+  }
+  if (path.endsWith('/fast-send')) return { id: 'fast-send', status: 'SUCCEEDED', output: { text: 'Answered' } }
+  return original(path, request)
+ })
+
+ page()
+ const input = await screen.findByLabelText('Message to Agent')
+ fireEvent.change(input, { target: { value: 'Hello via Send button' } })
+ fireEvent.click(screen.getByRole('button', { name: 'Send message' }))
+ expect(input.value).toBe('')
+ expect(screen.getByText('Sending...')).toBeTruthy()
+ releasePost()
+ await screen.findByText('Answered')
+
+ fireEvent.change(input, { target: { value: 'Hello via Enter' } })
+ fireEvent.keyDown(input, { key: 'Enter' })
+ expect(input.value).toBe('')
+ fireEvent.change(input, { target: { value: '\n' } })
+ expect(input.value).toBe('')
+ releasePost()
+ await waitFor(() => expect(apiRequest.mock.calls.filter(([p]) => p.endsWith('/messages'))).toHaveLength(2))
+})

@@ -154,3 +154,21 @@ it('retains legacy dashboard evidence and saved plans without dangling popup-lau
   expect(screen.queryByRole('button', { name: 'Draft with Syn' })).toBeNull()
   expect(view.container.querySelector('.syn-launcher, .syn-widget')).toBeNull()
 })
+
+it('hides Open Admin Studio on 404 for anonymous/non-admin actors and redirects /how-it-works to /#how-it-works', async () => {
+  apiRequest.mockImplementation(async path => {
+    if (path === '/v2/auth/providers') return { google: false }
+    if (path === '/v2/me') return { id: '7', role: 'STUDENT' }
+    if (path === '/v2/scenarios') return []
+    if (path.startsWith('/v2/scenarios?')) return { items: [] }
+    if (path === '/v2/agents') return []
+    throw new Error(`Unexpected: ${path}`)
+  })
+  page('/missing-public-route')
+  await screen.findByRole('heading', { name: 'Page not found' })
+  expect(screen.queryByRole('link', { name: 'Open Admin Studio' })).toBeNull()
+
+  cleanup()
+  page('/how-it-works')
+  await waitFor(() => expect(screen.getByLabelText('Current route').textContent).toBe('/#how-it-works'))
+})

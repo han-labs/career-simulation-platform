@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import I18nProvider from '../../shared/i18n/I18nProvider.jsx'
 import EvidenceEvaluationDrawer from './EvidenceEvaluationDrawer.jsx'
 import EmailSettingsDialog from './EmailSettingsDialog.jsx'
+import HighlightedSnippet from './HighlightedSnippet.jsx'
 import { apiRequest } from '../../shared/api/httpClient.js'
 import { command } from '../../shared/api/coreApi.js'
 
@@ -154,6 +155,7 @@ it('renders Evidence-First drawer with original work first, AI reference, and fe
   expect(screen.getByText('Re-applied #2')).toBeTruthy()
   expect(screen.getByText(/Excited about distributed Java teams/)).toBeTruthy()
   expect(await screen.findByRole('img', { name: '1. CV–JD Match (Reference): 78%' })).toBeTruthy()
+  expect(screen.getAllByRole('button', { name: /Compare CV & JD/ })).toHaveLength(1)
   expect(screen.getByText('78%')).toBeTruthy()
   expect(screen.getByText('Weighted Rubric Fit: 88/100')).toBeTruthy()
   expect(screen.getByText('9/10 · Strong')).toBeTruthy()
@@ -364,4 +366,15 @@ it('renders a two-row header keeping stage selector and action buttons separated
   expect(secondView.container.querySelector('.evidence-drawer-meta-row .evidence-cv-btn')).toBeTruthy()
   expect(secondView.container.querySelector('.evidence-drawer-action-row .evidence-stage-select')).toBeTruthy()
   expect(secondView.container.querySelectorAll('.evidence-drawer-action-row .evidence-action-btn')).toHaveLength(2)
+})
+
+it('uses strict word boundaries in HighlightedSnippet so partial tokens do not split github.com or words', () => {
+  const { container } = render(
+    <HighlightedSnippet
+      text="Profile at https://github.com/minh, proficient in Git and Chinh quy."
+      matchedTerms={['Git', 'Chi']}
+    />,
+  )
+  const marks = [...container.querySelectorAll('mark.ats-highlight')].map(m => m.textContent)
+  expect(marks).toEqual(['Git'])
 })

@@ -97,6 +97,9 @@ function EnterpriseShellOutlet() {
 
 function NotFoundPage() {
   const { t } = useI18n()
+  const outlet = useOutletContext()
+  const role = outlet?.role
+  const isAdmin = role === 'ADMIN' || role === 'ADMINISTRATOR'
   return (
     <section className="section-shell core-flow">
       <StatusStateView
@@ -105,7 +108,7 @@ function NotFoundPage() {
         title={t('Page not found')}
         description={t('The page you requested does not exist or may have moved.')}
         primaryAction={{ label: t('Back to home'), to: '/' }}
-        secondaryAction={{ label: t('Open Admin Studio'), to: '/admin' }}
+        secondaryAction={isAdmin ? { label: t('Open Admin Studio'), to: '/admin' } : undefined}
       />
     </section>
   )
@@ -116,6 +119,7 @@ function App() {
     <Routes>
       <Route element={<ApplicationLayout />}>
         <Route index element={<LandingPage />} />
+        <Route path="how-it-works" element={<Navigate to="/#how-it-works" replace />} />
         <Route path="account" element={<AccountPage />} />
         {agentPlatformEnabled && <Route path="admin" element={<AdminAccessGate><AdminStudioLayout /></AdminAccessGate>}>
           <Route index element={<Navigate to="/admin/knowledge" replace />} />

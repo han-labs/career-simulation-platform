@@ -20,10 +20,14 @@ const difficultyLabels = {
 function SimulationCard({ simulation, compact = false }) {
   const { t, locale } = useI18n()
   const difficultyText = difficultyLabels[simulation.difficulty] ?? simulation.difficulty?.toLowerCase()
+  const rawCardImage = simulation.media?.cardImageUrl
+  const cardImageUrl = typeof rawCardImage === 'string' && !['null', 'undefined'].includes(rawCardImage.trim().toLowerCase())
+    ? rawCardImage.trim()
+    : ''
 
   return (
     <article className={`simulation-card${compact ? ' simulation-card--compact' : ''}`}>
-      {compact && <div className="simulation-card__preview" aria-hidden="true"><Code2 size={28} />{simulation.media?.cardImageUrl && <img src={simulation.media.cardImageUrl} alt="" width="320" height="160" loading="lazy" onError={event => { event.currentTarget.hidden = true }} />}</div>}
+      {compact && <div className="simulation-card__preview" aria-hidden="true"><Code2 size={28} />{cardImageUrl && <img src={cardImageUrl} alt="" width="320" height="160" loading="lazy" onError={event => { event.currentTarget.hidden = true }} />}</div>}
       <div className="simulation-card__topline">
         <span className="pill pill--blue">
           {t(trackLabels[simulation.careerTrack] ?? simulation.careerTrack)}

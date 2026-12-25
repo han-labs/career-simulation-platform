@@ -7,7 +7,7 @@ import Dialog from '../../shared/ui/Dialog.jsx'
 import Button from '../../shared/ui/Button.jsx'
 import CvJdCompareModal from './CvJdCompareModal.jsx'
 import { OriginalWorkBlocks, QuizAnswersBlocks } from './WorkSampleModal.jsx'
-import { flattenQuizQuestions, getCandidateCvHref } from './recruitmentApi.js'
+import { flattenQuizQuestions, getCandidateCvHref, resolveEvaluatedStage } from './recruitmentApi.js'
 import './evidenceDrawer.css'
 
 const FIT_SIGNAL_LABELS = {
@@ -128,10 +128,10 @@ export default function EvidenceEvaluationDrawer({
 
   const loading = Boolean(activeRef && evalState.ref !== activeRef)
   const evaluation = evalState.ref === activeRef ? evalState.data : null
-  const hrDecision = evaluation?.hrDecision || 'PENDING'
+  const hrDecision = evaluation?.hrDecision || candidateRow.hrDecision || 'PENDING'
   const reviewStage = (draftState.ref === activeRef && draftState.stage != null)
     ? draftState.stage
-    : (evaluation?.reviewStage || candidateRow.reviewStage || 'REVIEWING')
+    : resolveEvaluatedStage(candidateRow, evaluation)
   const feedbackText = (draftState.ref === activeRef && draftState.feedback != null)
     ? draftState.feedback
     : (evaluation?.feedbackDraft || '')
@@ -408,15 +408,9 @@ export default function EvidenceEvaluationDrawer({
               </div>
               <div className="evidence-pillar1-layout">
                 {evaluation?.cvMatchPercent != null ? (
-                  <button
-                    type="button"
-                    className="evidence-donut-btn"
-                    title={t('Compare CV & JD')}
-                    aria-label={`${t('Compare CV & JD')} (${evaluation.cvMatchPercent}%)`}
-                    onClick={() => setCompareOpen(true)}
-                  >
+                  <div className="evidence-donut-wrap">
                     <MatchDonut percent={evaluation.cvMatchPercent} label={t('1. CV–JD Match (Reference)')} />
-                  </button>
+                  </div>
                 ) : (
                   <span className="cs-caption">—</span>
                 )}

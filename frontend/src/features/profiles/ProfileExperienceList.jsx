@@ -4,6 +4,12 @@ import { localized } from '../../shared/api/coreApi.js'
 import { useI18n } from '../../shared/i18n/useI18n.js'
 import { formatExploreHours, isExploreJob } from '../simulations/utils/jobPresentation.js'
 
+function cleanMediaUrl(url) {
+  if (typeof url !== 'string') return ''
+  const trimmed = url.trim()
+  return !trimmed || trimmed === 'null' || trimmed === 'undefined' ? '' : trimmed
+}
+
 export default function ProfileExperienceList({ title, experiences, empty, onRemove, pending, company }) {
   const { t, locale } = useI18n()
   return (
@@ -18,19 +24,22 @@ export default function ProfileExperienceList({ title, experiences, empty, onRem
             const timeLabel = explore
               ? (formatExploreHours(item.metadata?.estimatedMinutes, t, locale) || t('Job Explore'))
               : t('CV only')
+            const logoUrl = cleanMediaUrl(item.media?.companyLogoUrl)
+            const cardImgUrl = cleanMediaUrl(item.media?.cardImageUrl)
+            const roleHeading = localized(item.metadata, locale, 'targetRole') || localized(item.metadata, locale, 'title')
             return (
               <li key={item.id}>
                 <Link to={'/simulations/' + encodeURIComponent(item.slug)} className="profile-experience-link">
                   {company ? (
                     <span className="profile-symbol">
-                      {item.media?.companyLogoUrl ? <img src={item.media.companyLogoUrl} alt="" loading="lazy" /> : <BriefcaseBusiness aria-hidden="true" />}
+                      {logoUrl ? <img src={logoUrl} alt="" loading="lazy" /> : <BriefcaseBusiness aria-hidden="true" />}
                     </span>
                   ) : (
-                    item.media?.cardImageUrl && <img src={item.media.cardImageUrl} alt="" loading="lazy" />
+                    cardImgUrl && <img src={cardImgUrl} alt="" loading="lazy" />
                   )}
                   <span className="profile-experience-copy">
-                    <strong>{localized(item.metadata, locale, 'title')}</strong>
-                    {company && <small>{localized(item.metadata, locale, 'targetRole') || company}</small>}
+                    <strong>{roleHeading}</strong>
+                    {company && <small>{company}</small>}
                     {company ? (
                       <span className="company-listing-tags">
                         <span>{localized(item.metadata, locale, 'careerTrack')}</span>

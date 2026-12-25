@@ -233,8 +233,8 @@ it('opens an owned job and keeps CV, WorkSample, 3-pillar Fit analysis, and Deci
     <Route path="/enterprise/analytics/:scenarioId" element={<EnterpriseAnalyticsPage />} />
   </Routes></I18nProvider></MemoryRouter>)
   fireEvent.click(await screen.findByRole('link', { name: 'Example Program' }))
-  expect(await screen.findByRole('heading', { name: 'Example Program' })).toBeTruthy()
-  expect(screen.getByText('Example Enterprise · Backend Intern · Backend')).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'Backend Intern' })).toBeTruthy()
+  expect(screen.getByText('Example Enterprise · Example Program · Backend')).toBeTruthy()
   const shared = await screen.findByRole('row', { name: /Shared Candidate/ })
   expect(within(shared).queryByText(/Waiting for delivery/)).toBeNull()
   fireEvent.click(within(shared).getByRole('button', { name: /View CV/ }))
@@ -458,4 +458,116 @@ it('enforces Wave 6 bulk conflict safe-skip, single reversal confirmation, and h
   expect(submitBtn.disabled).toBe(true)
   fireEvent.click(within(singleDialog).getByRole('checkbox', { name: 'Confirm decision change' }))
   expect(submitBtn.disabled).toBe(false)
+})
+
+it('preserves finalized NOT_SUITABLE/INVITED stages when viewing evaluation, promotes SUBMITTED, uses DD/MM/YYYY deadlines, and renders 1 applicant', async () => {
+  const read = apiRequest.getMockImplementation()
+  apiRequest.mockImplementation(url => {
+    if (url.includes('/participants?')) {
+      return Promise.resolve({
+        items: [
+          {
+            reference: '41',
+            displayName: 'Final Rejected',
+            applicantName: 'Final Rejected',
+            status: 'COMPLETED',
+            reviewStage: 'NOT_SUITABLE',
+            hrDecision: 'NOT_SUITABLE',
+            emailDeliveryStatus: 'SENT',
+            versionNumber: 1,
+            enrolledAt: '2026-12-10T10:00:00Z',
+            hasCv: true,
+            canInvite: true,
+          },
+          {
+            reference: '42',
+            displayName: 'Pending Submitted',
+            applicantName: 'Pending Submitted',
+            status: 'COMPLETED',
+            reviewStage: 'SUBMITTED',
+            hrDecision: 'PENDING',
+            versionNumber: 1,
+            enrolledAt: '2026-12-10T10:00:00Z',
+            hasCv: true,
+            canInvite: true,
+          },
+        ],
+        hasNext: false,
+        totalCount: 2,
+      })
+    }
+    if (url.includes('?scenarioId=4')) {
+      return Promise.resolve({
+        ...result,
+        programs: [
+          {
+            scenarioId: '4',
+            title: 'AI Product Case',
+            targetRole: 'Senior AI Engineer',
+            careerTrack: 'AI Engineering',
+            applicationDeadline: '2026-12-31T23:59:59Z',
+            applicantsCount: 1,
+          },
+        ],
+      })
+    }
+    if (url === path) {
+      return Promise.resolve({
+        ...result,
+        programs: [
+          {
+            scenarioId: '4',
+            title: 'AI Product Case',
+            targetRole: 'Senior AI Engineer',
+            careerTrack: 'AI Engineering',
+            applicationDeadline: '2026-12-31T23:59:59Z',
+            applicantsCount: 1,
+          },
+        ],
+      })
+    }
+    if (url === '/v2/enterprise/applications/41/evaluation') {
+      return Promise.resolve({
+        enrollmentId: '41',
+        hrDecision: 'NOT_SUITABLE',
+        reviewStage: 'REVIEWING',
+        cvMatchPercent: 52,
+        fitSignal: 'NEEDS_REVIEW',
+        originalWorkSample: [],
+        quizAnswers: [],
+      })
+    }
+    if (url === '/v2/enterprise/applications/42/evaluation') {
+      return Promise.resolve({
+        enrollmentId: '42',
+        hrDecision: 'PENDING',
+        cvMatchPercent: 88,
+        fitSignal: 'HIGH_FIT',
+        originalWorkSample: [],
+        quizAnswers: [],
+      })
+    }
+    return read(url)
+  })
+
+  const overview = open()
+  expect(await screen.findByText('31/12/2026')).toBeTruthy()
+  expect(screen.getByText('1 applicant')).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Senior AI Engineer' })).toBeTruthy()
+  overview.unmount()
+
+  openJob()
+  const rejectedRow = await screen.findByRole('row', { name: /Final Rejected/ })
+  expect(within(rejectedRow).getByText('Not suitable')).toBeTruthy()
+  fireEvent.click(within(rejectedRow).getByRole('button', { name: 'View analysis' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Final Rejected' })
+  await waitFor(() => expect(within(drawer).getByLabelText('Application status').value).toBe('NOT_SUITABLE'))
+  fireEvent.keyDown(drawer, { key: 'Escape' })
+  expect(within(rejectedRow).getByText('Not suitable')).toBeTruthy()
+  expect(within(rejectedRow).queryByText('Employer reviewing')).toBeNull()
+
+  const submittedRow = screen.getByRole('row', { name: /Pending Submitted/ })
+  fireEvent.click(within(submittedRow).getByRole('button', { name: 'View analysis' }))
+  await screen.findByRole('dialog', { name: 'Pending Submitted' })
+  await waitFor(() => expect(within(submittedRow).getByText('Employer reviewing')).toBeTruthy())
 })

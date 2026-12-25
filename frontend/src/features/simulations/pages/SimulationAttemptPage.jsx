@@ -54,18 +54,18 @@ function SimulationAttemptPage() {
   }, [hasTaskError])
 
   if (state.status === 'loading') {
-    return <main className="catalog-page section-shell"><section className="catalog-state"><LoaderCircle className="spin" aria-hidden="true" /><p>{t("Loading simulation...")}</p></section></main>
+    return <div className="catalog-page section-shell"><section className="catalog-state"><LoaderCircle className="spin" aria-hidden="true" /><p>{t("Loading simulation...")}</p></section></div>
   }
 
   if (!simulation) {
     return (
-      <main className="catalog-page section-shell">
+      <div className="catalog-page section-shell">
         <section className="catalog-state">
           <h1>{t("Simulation not found")}</h1>
           <Link className="button" to="/simulations">
             <ArrowLeft size={17} aria-hidden="true" /> {t("Back to catalog")} </Link>
         </section>
-      </main>
+      </div>
     )
   }
 
@@ -85,7 +85,7 @@ function SimulationAttemptPage() {
   }
 
   return (
-    <main className="attempt-page section-shell">
+    <div className="attempt-page section-shell">
       <Link className="back-link" to="/simulations">
         <ArrowLeft size={17} aria-hidden="true" /> {t("Back to simulations")} </Link>
       <header className="attempt-intro">
@@ -124,7 +124,7 @@ function SimulationAttemptPage() {
         onConfirm={handleConfirmSubmit}
         onCancel={handleCancelSubmit}
       />
-    </main>
+    </div>
   )
 }
 

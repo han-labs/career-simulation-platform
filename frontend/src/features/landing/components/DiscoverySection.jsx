@@ -62,7 +62,11 @@ function ExperiencePreview({ simulations }) {
   const locationText = localizeLocation(localized(item, locale, 'location') || item.location, locale)
   const workModeText = formatWorkMode(item.workMode, t)
   const locationLine = [locationText, workModeText].filter(Boolean).join(' · ')
-  const hasImage = Boolean(item.media?.cardImageUrl) && !failedMedia[item.slug]
+  const rawCardImage = item.media?.cardImageUrl
+  const cardImageUrl = typeof rawCardImage === 'string' && !['null', 'undefined'].includes(rawCardImage.trim().toLowerCase())
+    ? rawCardImage.trim()
+    : ''
+  const hasImage = Boolean(cardImageUrl) && !failedMedia[item.slug]
 
   return (
     <section
@@ -78,7 +82,7 @@ function ExperiencePreview({ simulations }) {
       <Link className={`home-role-slide${hasImage ? '' : ' home-role-slide--backdrop'}`} to={detailsPath(item.slug)}>
         {hasImage && (
           <img
-            src={item.media.cardImageUrl}
+            src={cardImageUrl}
             alt=""
             onError={() => setFailedMedia(prev => ({ ...prev, [item.slug]: true }))}
           />

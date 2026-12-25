@@ -176,3 +176,51 @@ export function isOpenUnexpiredJob(job, nowMs = Date.now()) {
   const ms = Date.parse(job.applicationDeadline)
   return Number.isNaN(ms) || ms >= nowMs
 }
+
+const FINALIZED_REVIEW_STAGES = new Set(['INVITED', 'NOT_SUITABLE', 'SHORTLISTED'])
+
+/**
+ * Resolves the safe review stage after fetching evaluation details so opening CV,
+ * work sample, or evaluation never overwrites a finalized HR stage back to REVIEWING.
+ */
+export function resolveEvaluatedStage(currentRow, evaluation) {
+  const evalDecision = String(evaluation?.hrDecision || '').toUpperCase()
+  if (evalDecision === 'SHORTLISTED') return 'INVITED'
+  if (evalDecision === 'NOT_SUITABLE') return 'NOT_SUITABLE'
+
+  const rowDecision = String(currentRow?.hrDecision || '').toUpperCase()
+  const rowDecisionStage = rowDecision === 'SHORTLISTED'
+    ? 'INVITED'
+    : rowDecision === 'NOT_SUITABLE'
+      ? 'NOT_SUITABLE'
+      : null
+
+  const existingStage = currentRow?.reviewStage || rowDecisionStage
+  if (existingStage && FINALIZED_REVIEW_STAGES.has(String(existingStage).toUpperCase())) {
+    return existingStage
+  }
+
+  const incomingStage = evaluation?.reviewStage
+  if (String(existingStage || '').toUpperCase() === 'REVIEWED' && (!incomingStage || incomingStage === 'REVIEWING')) {
+    return 'REVIEWED'
+  }
+  return incomingStage || 'REVIEWING'
+}
+
+/**
+ * Formats an application deadline consistently as DD/MM/YYYY across EN and VI
+ * without UTC+7 day-shift on date-only YYYY-MM-DDT00:00:00Z / T23:59:59Z timestamps.
+ */
+export function formatDeadlineDate(value, locale = 'en') {
+  if (!value) return ''
+  const raw = typeof value === 'string' ? value.trim() : ''
+  const parsed = value instanceof Date ? value : new Date(raw || value)
+  if (Number.isNaN(parsed.getTime())) return ''
+  const isDateBoundaryUtc = raw && /^\d{4}-\d{2}-\d{2}(?:$|[T\s](?:00:00:00|23:59:59)(?:\.\d+)?Z$)/.test(raw)
+  return new Intl.DateTimeFormat(locale === 'vi' ? 'vi-VN' : 'en-GB', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    timeZone: isDateBoundaryUtc ? 'UTC' : 'Asia/Ho_Chi_Minh',
+  }).format(parsed)
+}
