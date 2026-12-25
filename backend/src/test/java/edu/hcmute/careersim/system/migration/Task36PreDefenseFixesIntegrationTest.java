@@ -51,12 +51,14 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
 @SpringBootTest(
-        webEnvironment = SpringBootTest.WebEnvironment.NONE,
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
+            "app.agent-platform-enabled=true",
             "app.core-v2-enabled=true",
             "app.legacy-write-enabled=false",
             "app.ai.provider=disabled",
-            "app.syn.cleanup-enabled=false"
+            "app.syn.cleanup-enabled=false",
+            "server.servlet.session.cookie.secure=false"
         })
 @Testcontainers
 class Task36PreDefenseFixesIntegrationTest {
