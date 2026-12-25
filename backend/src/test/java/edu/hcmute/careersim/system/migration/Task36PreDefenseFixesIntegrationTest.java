@@ -120,7 +120,7 @@ class Task36PreDefenseFixesIntegrationTest {
 
         UUID publicKey = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO public.candidate_profile(student_id, public_key, headline, is_visible, show_activity) VALUES (?, ?, 'Java Developer', true, true) ON CONFLICT (student_id) DO UPDATE SET public_key = EXCLUDED.public_key, is_visible = true, show_activity = true",
+                "INSERT INTO public.candidate_profile(student_id, public_key, headline, show_activity) VALUES (?, ?, 'Java Developer', true) ON CONFLICT (student_id) DO UPDATE SET public_key = EXCLUDED.public_key, show_activity = true",
                 studentId,
                 publicKey);
 
@@ -154,8 +154,21 @@ class Task36PreDefenseFixesIntegrationTest {
                                         null,
                                         null))));
         submissions.selfReview(studentId, eid1, distinctRoleJob.taskId());
-        consents.grantApplicationConsentsInTransaction(studentId, entId);
-        consents.grantRecruitmentContact(studentId, entId);
+        for (String purpose :
+                List.of(
+                        "PROFILE_SHARE",
+                        "COMPLETION_SHARE",
+                        "SUBMISSION_SHARE",
+                        "RECRUITMENT_CONTACT")) {
+            consents.grant(
+                    studentId,
+                    new IdentityContracts.Grant(
+                            purpose,
+                            Long.toString(entId),
+                            "enterprise:" + entId,
+                            "careersim-purpose-v1",
+                            true));
+        }
 
         // Also enroll & finalize Scenario 2 to verify blank target_role fallback across DAOs
         var enr2 = enrollments.enroll(studentId, blankRoleJob.versionId());
@@ -308,11 +321,8 @@ class Task36PreDefenseFixesIntegrationTest {
                             }
                         });
 
-        // 8) CompletionDao & ProfileActivityProjection (simulate legacy snapshot too!)
+        // 8) CompletionDao & ProfileActivityProjection (canonical targetRole snapshot)
         String cid1 = enrollments.read(studentId, eid1).completionId();
-        jdbc.update(
-                "UPDATE public.simulation_completion SET certificate_snapshot = jsonb_set(certificate_snapshot, '{scenarioTitle}', '\"Old Scenario Title\"') WHERE id = ?",
-                Long.parseLong(cid1));
         assertThat(
                         completionDao
                                 .read(studentId, Long.parseLong(cid1))
@@ -322,7 +332,7 @@ class Task36PreDefenseFixesIntegrationTest {
                 .isEqualTo("Junior Backend Engineer");
         assertThat(profileProjection.completedExperiences(studentId))
                 .contains("Junior Backend Engineer", "Fallback Frontend Position")
-                .doesNotContain("Internal Scenario Lab 01", "Old Scenario Title");
+                .doesNotContain("Internal Scenario Lab 01");
 
         // 9) StudentEvidenceTools
         List<DomainEvidence> explore =
@@ -341,9 +351,15 @@ class Task36PreDefenseFixesIntegrationTest {
                         json.valueToTree(Map.of("scope", "APPLICATIONS")));
         assertThat(myApps)
                 .anySatisfy(
-                        d ->
-                                assertThat(d.data().path("jobTitle").asText())
-                                        .isEqualTo("Junior Backend Engineer"));
+                        d -> {
+                            boolean found = false;
+                            for (var item : d.data().path("recent")) {
+                                if ("Junior Backend Engineer".equals(item.path("title").asText())) {
+                                    found = true;
+                                }
+                            }
+                            assertThat(found).isTrue();
+                        });
 
         // 10) Blank feedback decision email strips "Constructive Feedback:" cleanly in Postgres
         // seeded templates
@@ -417,7 +433,7 @@ class Task36PreDefenseFixesIntegrationTest {
                 taskId);
         long defId =
                 jdbc.queryForObject(
-                        "INSERT INTO public.task_deliverable_definition(task_id, position, name, format, required, validation_config) VALUES (?, 1, 'Solution', 'TEXT', true, '{\"minLength\":5}'::jsonb) RETURNING id",
+                        "INSERT INTO public.task_deliverable_definition(task_id, position, name, format, required, validation_config) VALUES (?, 1, 'Solution', 'TEXT', true, '{\"schemaVersion\":1,\"minLength\":5,\"maxLength\":6000}'::jsonb) RETURNING id",
                         Long.class,
                         taskId);
         jdbc.update(
