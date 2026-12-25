@@ -1197,7 +1197,14 @@ public class StudentEvidenceTools {
     private Map<String, Object> publicJobExperience(
             edu.hcmute.careersim.simulation.dto.ScenarioContracts.Summary job) {
         var fields = publicScenario(job);
-        fields.put("title", jobExcerpt(canonicalTitle(job.metadata()), 180));
+        String canonical = canonicalTitle(job.metadata());
+        fields.put("title", jobExcerpt(canonical, 180));
+        String rawExperienceTitle = job.metadata().title();
+        if (rawExperienceTitle != null
+                && !rawExperienceTitle.isBlank()
+                && !rawExperienceTitle.strip().equalsIgnoreCase(canonical)) {
+            fields.put("experienceTitle", jobExcerpt(rawExperienceTitle, 180));
+        }
         fields.put("company", jobExcerpt(job.enterpriseName(), 160));
         fields.put("targetRole", jobExcerpt(job.metadata().targetRole(), 120));
         fields.put("careerTrack", jobExcerpt(job.metadata().careerTrack(), 60));
