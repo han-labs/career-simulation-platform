@@ -389,7 +389,7 @@ export default function CoreDashboardPage({ embedded = false }) {
                             )}
                           </div>
                           <div className="activity-assessment-conclusion">
-                            {summary.badgeLabel && (
+                            {summary.badgeLabel && summary.badgeLabel !== summary.headline && (
                               <span className="activity-conclusion-badge">{summary.badgeLabel}</span>
                             )}
                             <strong>{summary.headline}</strong>

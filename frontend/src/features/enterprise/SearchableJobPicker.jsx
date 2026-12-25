@@ -1,16 +1,12 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Calendar, Check, ChevronDown, Search, Sparkles, X } from 'lucide-react'
 import { useI18n } from '../../shared/i18n/useI18n.js'
+import { formatDeadlineDate } from './recruitmentApi.js'
 
 function formatShortDeadline(deadline, locale, t) {
-  if (!deadline) return t('Open deadline')
-  const parsed = new Date(deadline)
-  if (Number.isNaN(parsed.getTime())) return t('Open deadline')
-  return `${t('Deadline')}: ${new Intl.DateTimeFormat(locale === 'vi' ? 'vi-VN' : 'en-GB', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  }).format(parsed)}`
+  const formatted = formatDeadlineDate(deadline, locale)
+  if (!formatted) return t('Open deadline')
+  return `${t('Deadline')}: ${formatted}`
 }
 
 /**
@@ -102,7 +98,7 @@ export default function SearchableJobPicker({
   }
 
   const displayTitle = selectedJob
-    ? selectedJob.title || selectedJob.targetRole
+    ? selectedJob.targetRole || selectedJob.title
     : t('Choose an open job post')
 
   return (
@@ -183,7 +179,7 @@ export default function SearchableJobPicker({
               filteredJobs.map((job, idx) => {
                 const isSelected = String(job.scenarioId) === String(value)
                 const isActive = idx === activeIndex
-                const title = job.title || job.targetRole
+                const title = job.targetRole || job.title
                 return (
                   <li
                     key={job.scenarioId}

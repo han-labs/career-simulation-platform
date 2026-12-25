@@ -539,19 +539,10 @@
 }
 
 /* Wave 6 ATS Compare Modal, Rubric Cards & Quiz Quick Facts */
-.evidence-donut-btn {
+.evidence-donut-wrap {
+  display: inline-flex;
+  justify-content: center;
   padding: 4px;
-  border: 1.5px solid transparent;
-  border-radius: 999px;
-  background: transparent;
-  cursor: pointer;
-  transition: border-color 150ms ease, background-color 150ms ease;
-}
-
-.evidence-donut-btn:hover,
-.evidence-donut-btn:focus-visible {
-  border-color: #93c5fd;
-  background: #f0f7ff;
 }
 
 .evidence-pillar1-right {

@@ -115,7 +115,7 @@ function Conversation({ owner, agentId, id, agentName, jobSlug, visible, expande
   }, [navContext, onClosePopup])
   const [saved] = useState(() => readDraft(key) ?? {}), [text, setText] = useState(saved.text ?? ''), [requestId, setRequestId] = useState(saved.requestId ?? crypto.randomUUID())
   const [session, setSession] = useState(null), [history, setHistory] = useState([]), [run, setRun] = useState(null), [streamId, setStreamId] = useState(saved.executionId ?? null), [segments, setSegments] = useState(''), [error, setError] = useState(''), [notice, setNotice] = useState(''), [busy, setBusy] = useState(false), [retry, setRetry] = useState(0), [requestTask, setRequestTask] = useState(saved.requestTask ?? null), [requestText, setRequestText] = useState(saved.requestText ?? null)
-  const mounted = useRef(true), cursor = useRef(0), pending = useRef(false), composing = useRef(false), composer = useRef(null), morePending = useRef(false), draftRevision = useRef(0)
+  const mounted = useRef(true), cursor = useRef(0), pending = useRef(false), composing = useRef(false), composer = useRef(null), morePending = useRef(false), draftRevision = useRef(0), enterClearedAt = useRef(0)
   const [sent, setSent] = useState(null), [historyLoaded, setHistoryLoaded] = useState(false), [hasMore, setHasMore] = useState(false), [loadingMore, setLoadingMore] = useState(false), [reportsOpen, setReportsOpen] = useState(false)
   const [ttsMode, setTtsMode] = useState('DISABLED'), [ttsState, setTtsState] = useState({ id: null, status: 'idle', error: '' })
   const ttsController = useRef(null)
@@ -171,9 +171,18 @@ function Conversation({ owner, agentId, id, agentName, jobSlug, visible, expande
   }
   async function submit(task) {
     if (pending.current || !session || (streamId && (!run || ['ACCEPTED', 'RUNNING'].includes(run.status))) || (task === 'messages' && !text.trim())) return
-    pending.current = true; const submittedRevision = draftRevision.current
-    setBusy(true); setError(''); setNotice(''); const content = task === requestTask && requestText ? requestText : task === 'messages' ? text.trim() : task === 'insight-reports' ? t('Create an evidence-based insight report for me.') : t('Suggest an exploration plan draft for me.')
-    const actualId = task === requestTask && (task === 'messages' || requestText) ? requestId : crypto.randomUUID(); setRequestId(actualId); setRequestTask(task); setRequestText(content); writeDraft(key, { text, requestId: actualId, requestTask: task, requestText: content, executionId: streamId });
+    pending.current = true
+    const submittedRevision = draftRevision.current
+    const prevText = text
+    setBusy(true); setError(''); setNotice('')
+    const content = task === requestTask && requestText ? requestText : task === 'messages' ? text.trim() : task === 'insight-reports' ? t('Create an evidence-based insight report for me.') : t('Suggest an exploration plan draft for me.')
+    const actualId = task === requestTask && (task === 'messages' || requestText) ? requestId : crypto.randomUUID()
+    setRequestId(actualId); setRequestTask(task); setRequestText(content)
+    writeDraft(key, { text: prevText, requestId: actualId, requestTask: task, requestText: content, executionId: streamId })
+    if (task === 'messages') {
+      setText('')
+      if (composer.current) composer.current.value = ''
+    }
     setSent({ key: actualId, text: content, executionId: null }); markSent(actualId)
     let accepted = false
     try {
@@ -187,7 +196,17 @@ function Conversation({ owner, agentId, id, agentName, jobSlug, visible, expande
       setSent({ key: actualId, text: content, executionId: e.id })
       if (clear) { setText(''); setRequestId(next.requestId); setRequestTask(null); setRequestText(null) }
       setRun(e); setSegments(''); cursor.current = 0; setStreamId(e.id); await reload()
-    } catch (e) { if (mounted.current) { setError(e.message); if (!accepted) setSent(null) } } finally { pending.current = false; if (mounted.current) setBusy(false) }
+    } catch (e) {
+      if (mounted.current) {
+        setError(e.message)
+        if (!accepted) {
+          setSent(null)
+          if (task === 'messages' && draftRevision.current === submittedRevision) {
+            setText(prevText)
+          }
+        }
+      }
+    } finally { pending.current = false; if (mounted.current) setBusy(false) }
   }
   async function confirm() {
     if (pending.current) return
@@ -254,7 +273,7 @@ function Conversation({ owner, agentId, id, agentName, jobSlug, visible, expande
     </div>
     {!following && <Button className="student-icon-button student-jump-latest" aria-label={t('Jump to latest')} title={t('Jump to latest')} icon={<ArrowDown size={17} />} onClick={jump} />}</div>
     <div className="student-chat-composer"><AgentQuickActions kind="student" jobSlug={jobSlug} disabled={running || !session} onChoose={edit} onReport={() => submit('insight-reports')} onPlan={() => submit('plan-suggestions')} onSavedReports={() => setReportsOpen(true)} />
-      <form onSubmit={event => { event.preventDefault(); submit('messages') }}><FormField className="student-composer-field" label={t('Message to Agent')}><textarea ref={composer} placeholder={t('Message to Agent')} rows={1} maxLength={2000} value={text} onChange={event => edit(event.target.value)} onCompositionStart={() => { composing.current = true }} onCompositionEnd={() => { composing.current = false }} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && !composing.current && event.keyCode !== 229) { event.preventDefault(); submit('messages') } }} /></FormField>
+      <form onSubmit={event => { event.preventDefault(); void submit('messages') }}><FormField className="student-composer-field" label={t('Message to Agent')}><textarea ref={composer} placeholder={t('Message to Agent')} rows={1} maxLength={2000} value={text} onChange={event => { const nextVal = event.target.value; if ((nextVal === '\n' || nextVal === '\r\n') && Date.now() - enterClearedAt.current < 150) { event.target.value = ''; setText(''); return } edit(nextVal) }} onCompositionStart={() => { composing.current = true }} onCompositionEnd={() => { composing.current = false }} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && !composing.current && event.keyCode !== 229) { event.preventDefault(); enterClearedAt.current = Date.now(); void submit('messages') } }} /></FormField>
         <StudentVoiceInput owner={owner} id={id} visible={visible} disabled={running || !session} onTranscript={appendVoiceTranscript} />
         <div className="cs-actions"><Button className="student-icon-button student-send" type="submit" variant="primary" aria-label={t('Send message')} title={t('Send message')} icon={<ArrowUp size={19} />} busy={running} disabled={!session || !text.trim()} /></div>
       </form>

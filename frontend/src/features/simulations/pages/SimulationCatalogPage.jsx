@@ -30,7 +30,7 @@ function SimulationCatalogPage() {
   }
 
   return (
-    <main className="catalog-page us03-page section-shell">
+    <div className="catalog-page us03-page section-shell">
       <Link className="back-link" to="/">
         <ArrowLeft size={17} aria-hidden="true" /> {t("Back to overview")} </Link>
       <header className="dashboard-heading">
@@ -45,7 +45,7 @@ function SimulationCatalogPage() {
         simulations={state.simulations}
         onRetry={retry}
       />
-    </main>
+    </div>
   )
 }
 

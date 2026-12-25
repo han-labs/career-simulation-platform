@@ -352,6 +352,13 @@ it('overhauls My Activity with unified 3-in-1 KPIs, Top-10 skills, compact invit
   expect(container.querySelectorAll('.activity-assessment-item')).toHaveLength(3)
   expect(screen.getByText(/Holland: I/)).toBeTruthy()
   expect(screen.queryByText(/Holland: R/)).toBeNull()
+  for (const block of container.querySelectorAll('.activity-assessment-conclusion')) {
+    const headlineEl = block.querySelector('strong')
+    const badgeEl = block.querySelector('.activity-conclusion-badge')
+    if (badgeEl && headlineEl) {
+      expect(badgeEl.textContent).not.toBe(headlineEl.textContent)
+    }
+  }
 
   // Compact recruitment invitation card -> clicks open detail modal with View job link
   fireEvent.click(await screen.findByRole('button', { name: /Backend Intern/ }))

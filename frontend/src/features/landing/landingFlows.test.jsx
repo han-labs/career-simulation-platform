@@ -8,6 +8,7 @@ import { apiRequest, invalidateAccount } from '../../shared/api/httpClient.js'
 import CatalogSection from './components/CatalogSection.jsx'
 import CompaniesSection from './components/CompaniesSection.jsx'
 import SimulationCard from '../simulations/components/SimulationCard.jsx'
+import CompanyAvatar from '../simulations/components/CompanyAvatar.jsx'
 
 vi.mock('../../shared/api/httpClient.js', async original => ({ ...await original(), apiRequest: vi.fn() }))
 vi.mock('../../shared/api/coreApi.js', async original => ({ ...await original(), coreEnabled: true }))
@@ -252,4 +253,17 @@ it('keeps the default main SimulationCard unchanged and makes only compact prese
   expect(shown.container.querySelector('.simulation-card--compact')).toBeNull()
   expect(screen.getByText('Original published practice.')).toBeTruthy()
   expect(screen.getByRole('link',{name:'View Simulation'}).getAttribute('href')).toBe('/simulations/audited-published-simulation')
+})
+
+it('shows Manage applicants CTA for ENTERPRISE in How It Works and omits <img> tags when company logos are missing', async () => {
+  actor = { id: 'hr-1', role: 'ENTERPRISE', consents: [] }
+  view('/')
+  const hrLink = await screen.findByRole('link', { name: 'Manage applicants' })
+  expect(hrLink.getAttribute('href')).toBe('/enterprise/analytics')
+  expect(screen.queryByRole('button', { name: /Track applications/ })).toBeNull()
+
+  cleanup()
+  const avatarView = component(<CompanyAvatar name="No Logo Corp" logoUrl={null} />)
+  expect(avatarView.container.querySelector('img')).toBeNull()
+  expect(avatarView.container.textContent).toBeTruthy()
 })

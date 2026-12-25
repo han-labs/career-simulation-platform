@@ -85,7 +85,12 @@ function JourneySection({ recruitment = false }) {
               <h3>{t(title)}</h3>
               <p>{t(copy)}</p>
               {to && (
-                requiresStudentAuth && role !== 'STUDENT' ? (
+                requiresStudentAuth && role === 'ENTERPRISE' ? (
+                  <Link className="text-link recruitment-step-card__action" to="/enterprise/analytics">
+                    <span>{t('Manage applicants')}</span>
+                    <ArrowRight size={14} aria-hidden="true" />
+                  </Link>
+                ) : requiresStudentAuth && role !== 'STUDENT' ? (
                   <button
                     type="button"
                     className="text-link recruitment-step-card__action"

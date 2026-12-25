@@ -340,7 +340,7 @@ export default function CoreSimulationPage() {
   const screeningQuestions = parseScreeningQuestions(task)
   const hasUnsavedLocal = notice === 'Local draft. Save to keep it on the server.'
   void wistiaEmbed(catalog?.media?.overviewVideoUrl)
-  return <main className={`feature-page core-flow${enrollment ? ' core-simulation-page' : ' section-shell core-simulation-public'}`}>
+  return <div className={`feature-page core-flow${enrollment ? ' core-simulation-page' : ' section-shell core-simulation-public'}`}>
     {enrollment && (
       <div className="core-simulation-page__topbar">
         <button
@@ -625,5 +625,5 @@ export default function CoreSimulationPage() {
       returnToPath={`/simulations/${encodeURIComponent(slug)}`}
       onClose={() => setBookmarkAuthOpen(false)}
     />
-  </main>
+  </div>
 }

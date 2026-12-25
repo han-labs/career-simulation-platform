@@ -440,6 +440,30 @@
 
 .cs-ui.cs-dialog.enterprise-modal--md { width: min(680px, 95vw); }
 .cs-ui.cs-dialog.enterprise-modal--lg { width: min(920px, 96vw); }
+.cs-ui.cs-dialog.enterprise-modal[open] {
+  display: flex;
+  flex-direction: column;
+  max-height: min(85dvh, calc(100dvh - 32px));
+  overflow: hidden;
+}
+.cs-ui.cs-dialog.enterprise-modal[open] > .cs-dialog-header,
+.cs-ui.cs-dialog.enterprise-modal[open] > .cs-dialog-footer {
+  flex: none;
+}
+.cs-ui.cs-dialog.enterprise-modal[open] > .cs-dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+.cs-ui.cs-dialog.enterprise-modal .enterprise-modal-actions {
+  position: sticky;
+  bottom: 0;
+  margin-top: 4px;
+  padding-top: 12px;
+  padding-bottom: 4px;
+  background: #ffffff;
+  border-top: 1px solid #e2e8f0;
+}
 
 .enterprise-modal-form {
   display: grid;
