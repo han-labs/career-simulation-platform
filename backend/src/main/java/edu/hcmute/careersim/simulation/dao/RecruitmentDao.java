@@ -184,7 +184,9 @@ public class RecruitmentDao {
 
     private static final String INBOX =
             """
-            SELECT i.id::text, org.name, v.title, v.version_number, i.title, i.body,
+            SELECT i.id::text, org.name,
+                   COALESCE(NULLIF(BTRIM(v.target_role), ''), v.title) AS title,
+                   v.version_number, i.title, i.body,
                    CASE WHEN i.response_status='ACCEPTED' THEN i.next_step END AS next_step,
                    i.response_status,
                    COALESCE(i.delivered_at, i.responded_at, i.created_at) AS sent_at,
@@ -227,7 +229,9 @@ public class RecruitmentDao {
     public List<UnifiedInviteItem> legacyInboxItems(long student) {
         return jdbc.query(
                 """
-                SELECT i.id::text, org.name, v.title, v.version_number, i.title, i.body,
+                SELECT i.id::text, org.name,
+                       COALESCE(NULLIF(BTRIM(v.target_role), ''), v.title) AS title,
+                       v.version_number, i.title, i.body,
                        CASE WHEN i.response_status='ACCEPTED' THEN i.next_step END AS next_step,
                        i.response_status,
                        COALESCE(i.delivered_at, i.responded_at, i.created_at) AS sent_at,
@@ -274,7 +278,11 @@ public class RecruitmentDao {
                 """
                 SELECT n.id,
                        COALESCE(NULLIF(n.company_name, ''), ent.name, '') AS enterprise_name,
-                       COALESCE(NULLIF(n.job_title, ''), v.title, '') AS job_title,
+                       COALESCE(
+                               NULLIF(BTRIM(v.target_role), ''),
+                               NULLIF(BTRIM(n.job_title), ''),
+                               v.title,
+                               '') AS job_title,
                        COALESCE(v.version_number, 1) AS version_number,
                        n.title,
                        n.body,
@@ -286,7 +294,10 @@ public class RecruitmentDao {
                             JOIN public.scenario_version v2 ON v2.scenario_id = s2.id
                             WHERE n.enterprise_id IS NOT NULL
                               AND s2.enterprise_id = n.enterprise_id
-                              AND lower(btrim(v2.title)) = lower(btrim(n.job_title))
+                              AND (
+                                  lower(btrim(COALESCE(v2.target_role, ''))) = lower(btrim(n.job_title))
+                                  OR lower(btrim(v2.title)) = lower(btrim(n.job_title))
+                              )
                             ORDER BY v2.published_at DESC NULLS LAST, v2.id DESC
                             LIMIT 1)
                        ) AS scenario_slug,
@@ -348,7 +359,7 @@ public class RecruitmentDao {
                 """
                 SELECT eval.id,
                        COALESCE(ent.name, '') AS enterprise_name,
-                       COALESCE(v.title, '') AS job_title,
+                       COALESCE(NULLIF(BTRIM(v.target_role), ''), v.title, '') AS job_title,
                        COALESCE(v.version_number, 1) AS version_number,
                        CASE
                            WHEN eval.hr_decision = 'SHORTLISTED' THEN 'Application Update — Invited'
